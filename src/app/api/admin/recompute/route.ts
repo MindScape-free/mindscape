@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 // ── Auth ──────────────────────────────────────────────────────
 
@@ -57,10 +58,9 @@ async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid
  *     }
  *   }
  */
-export async function POST(request: Request) {
+export const POST = jsonSafe(async (request: Request) => {
   const startTotal = performance.now();
 
-  try {
     // ── Auth ────────────────────────────────────────────────
     const authCheck = await verifyAdmin(request);
     if (!authCheck.authorized) {
@@ -130,11 +130,4 @@ export async function POST(request: Request) {
       },
     });
 
-  } catch (error: any) {
-    console.error('❌ [RecomputeAPI] Error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Recomputation failed' },
-      { status: 500 }
-    );
-  }
-}
+});

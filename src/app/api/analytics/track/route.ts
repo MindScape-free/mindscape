@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 export const runtime = 'nodejs';
 
@@ -41,8 +42,7 @@ function truncateDeep(value: unknown, depth = 0, budget: { remaining: number }):
   return null;
 }
 
-export async function POST(request: Request) {
-  try {
+export const POST = jsonSafe(async (request: Request) => {
     // P0: Rate-limit anonymous + authenticated clients alike to prevent
     // unbounded flooding of the analytics_events table.
     const clientId = getClientIdentifier(request);
@@ -60,8 +60,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Payload too large' }, { status: 413 });
     }
 
-    const body = JSON.parse(raw);
-    const { events } = body;
+    let body: any;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      try {
+        const { jsonrepair } = await import('jsonrepair');
+        body = JSON.parse(jsonrepair(raw));
+      } catch {
+        return NextResponse.json({ success: false, error: 'Invalid JSON payload' }, { status: 400 });
+      }
+    }
+    const { events } = body || {};
 
     if (!Array.isArray(events) || events.length === 0) {
       return NextResponse.json({ success: true, message: 'No events to process' });
@@ -131,16 +141,9 @@ export async function POST(request: Request) {
     const { error } = await supabase.from('analytics_events').insert(eventsToInsert);
 
     if (error) {
-      console.error('[AnalyticsAPI] Database error:', error);
-      throw error;
+      console.warn('[AnalyticsAPI] Database insert warning:', error.message || error);
+      return NextResponse.json({ success: false, warning: error.message || 'Database write skipped' });
     }
 
     return NextResponse.json({ success: true, processed: eventsToInsert.length });
-  } catch (error: any) {
-    console.error('[AnalyticsAPI] Error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
-}
+});

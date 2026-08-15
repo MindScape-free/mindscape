@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
 import type { PlatformStats, UserProfile, UserEvent, UnifiedAdminResponse } from '@/types/admin';
 import { DEFAULT_MAP_ANALYTICS } from '@/types/admin';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 // ── Auth ──────────────────────────────────────────────────────
 
@@ -394,8 +395,7 @@ function computeMapAnalytics(profiles: UserProfile[]): typeof DEFAULT_MAP_ANALYT
  *   scope=full:
  *     { platform, profiles, events, metrics: { mapAnalytics, topUsers, latestUsers }, bundles: { feedback, aiCalls }, meta }
  */
-export async function GET(request: Request) {
-  try {
+export const GET = jsonSafe(async (request: Request) => {
     const url = new URL(request.url);
     const targetUserId = url.searchParams.get('userId') || undefined;
     const isSelfRequest = url.searchParams.get('self') === 'true';
@@ -665,11 +665,4 @@ export async function GET(request: Request) {
       headers: { 'Cache-Control': 'no-store' },
     });
 
-  } catch (error: any) {
-    console.error('❌ [UnifiedAPI] Error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Failed to fetch unified data' },
-      { status: 500 }
-    );
-  }
-}
+});

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
 import { getOrSetCache, invalidateCache } from '@/server/cache/admin.cache';
 import { getAdminStats, getMindmapsList } from '@/server/admin/admin.service';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
   try {
@@ -35,8 +36,7 @@ async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid
   }
 }
 
-export async function GET(request: Request) {
-  try {
+export const GET = jsonSafe(async (request: Request) => {
     const authCheck = await verifyAdmin(request);
     if (!authCheck.authorized) {
       return NextResponse.json({ error: authCheck.error || 'Unauthorized' }, { status: 403 });
@@ -91,11 +91,4 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
 
-  } catch (error: any) {
-    console.error('[AdminStatsAPI] Error:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch stats' },
-      { status: 500 }
-    );
-  }
-}
+});

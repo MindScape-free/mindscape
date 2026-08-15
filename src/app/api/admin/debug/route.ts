@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 export const runtime = 'nodejs';
 
@@ -31,8 +32,7 @@ async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid
   }
 }
 
-export async function GET(request: Request) {
-  try {
+export const GET = jsonSafe(async (request: Request) => {
     const authCheck = await verifyAdmin(request);
     if (!authCheck.authorized) {
       return NextResponse.json({ error: authCheck.error || 'Unauthorized' }, { status: 403 });
@@ -86,12 +86,4 @@ export async function GET(request: Request) {
       sampleUsers: (users || []).slice(0, 3),
       sampleLogs: (logs || []).slice(0, 3),
     });
-  } catch (error: any) {
-    console.error('[DebugAPI] Error:', error);
-    return NextResponse.json({
-      success: false,
-      error: error.message,
-      stack: error.stack,
-    }, { status: 500 });
-  }
-}
+});

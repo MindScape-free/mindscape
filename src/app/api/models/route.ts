@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 // In-memory cache
 let pollinationsTextCache: any = null;
@@ -10,7 +11,7 @@ let openrouterLastFetch = 0;
 
 const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
-export async function GET(req: Request) {
+export const GET = jsonSafe(async (req: Request) => {
   const { searchParams } = new URL(req.url);
   const type = searchParams.get('type') || 'all'; // 'text' | 'image' | 'all'
   const provider = searchParams.get('provider') || 'pollinations'; // 'pollinations' | 'openrouter'
@@ -119,8 +120,15 @@ export async function GET(req: Request) {
 
   const headers = { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=120' };
 
-  if (type === 'text') return NextResponse.json({ models: pollinationsTextCache }, { headers });
-  if (type === 'image') return NextResponse.json({ models: pollinationsImageCache }, { headers });
+  const textList = pollinationsTextCache || [];
+  const imageList = pollinationsImageCache || [];
+
+  if (type === 'text') return NextResponse.json({ models: textList }, { headers });
+  if (type === 'image') return NextResponse.json({ models: imageList }, { headers });
   
-  return NextResponse.json({ textModels: pollinationsTextCache, imageModels: pollinationsImageCache }, { headers });
-}
+  return NextResponse.json({ 
+    models: [...textList, ...imageList],
+    textModels: textList, 
+    imageModels: imageList 
+  }, { headers });
+});

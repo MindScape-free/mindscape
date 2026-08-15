@@ -1063,8 +1063,15 @@ export const MindMap = React.memo(({
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Image generation failed');
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const errorData = await response.json();
+          throw new Error(errorData.error || 'Image generation failed');
+        } else {
+          const errorText = await response.text();
+          console.error('Non-JSON error response:', errorText.substring(0, 200));
+          throw new Error(`Image generation failed (HTTP ${response.status}). Please try again.`);
+        }
       }
 
       const imageData = await response.json();

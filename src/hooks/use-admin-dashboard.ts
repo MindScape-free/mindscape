@@ -154,7 +154,7 @@ export function useAdminDashboard() {
         return;
       }
 
-      const newData: UnifiedFullResponse = await response.json();
+      const newData: UnifiedFullResponse = await response.json().catch(() => ({ profiles: [], events: [], bundles: {} } as any));
       setPersistentBundle({
         users: newData.profiles || [],
         logs: newData.events || [],

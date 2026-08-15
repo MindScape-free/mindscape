@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { shuffleQuiz } from '@/lib/quiz-shuffler';
+import { jsonSafe } from '@/lib/api-wrapper';
 
-export async function POST(request: NextRequest) {
-    try {
+export const POST = jsonSafe(async (request: NextRequest) => {
         const { topic, difficulty, apiKey } = await request.json();
 
         if (!apiKey) {
@@ -101,8 +101,4 @@ Generate 5–10 questions. Return ONLY valid JSON.`;
         }
 
         return NextResponse.json({ success: true, data: shuffleQuiz(quiz) });
-    } catch (error: any) {
-        console.error('❌ Quiz generation error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-    }
-}
+});

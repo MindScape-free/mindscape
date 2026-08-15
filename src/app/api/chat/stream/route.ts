@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { orchestrateStream } from '@/ai/providers/orchestrator';
 import { rateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { getEnv } from '@/lib/env';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 const ChatStreamInputSchema = z.object({
   question: z.string(),
@@ -28,11 +29,9 @@ const ChatStreamInputSchema = z.object({
   mindMapData: z.any().optional(),
 });
 
-export async function POST(req: NextRequest) {
+export const POST = jsonSafe(async (req: NextRequest) => {
   console.log('🚀 [ChatStream] POST request received');
   const startTime = Date.now();
-  
-  try {
     const body = await req.json();
     console.log('📦 [ChatStream] Request body parsed');
     const input = ChatStreamInputSchema.parse(body);
@@ -329,11 +328,4 @@ Provide your response as plain text (no JSON wrapper). Stream the response word 
       },
     });
 
-  } catch (error: any) {
-    console.error('Chat stream error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Stream initialization failed' },
-      { status: 500 }
-    );
-  }
-}
+});

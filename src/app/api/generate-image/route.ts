@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 export const maxDuration = 60; // 60s timeout for serverless environments
 
@@ -244,7 +245,7 @@ export async function OPTIONS() {
   return NextResponse.json({}, { headers: corsHeaders });
 }
 
-export async function POST(req: NextRequest) {
+export const POST = jsonSafe(async (req: NextRequest) => {
   // ── Rate Limiting ────────────────────────────────────────────────────
   const clientId = getClientIdentifier(req);
   const rateLimitResult = rateLimit(clientId, 'ai');
@@ -255,7 +256,6 @@ export async function POST(req: NextRequest) {
       headers: Object.fromEntries(rateLimitResponse.headers.entries()),
     }));
   }
-
   try {
     // Safety check: ensure body is present to avoid "Unexpected end of JSON input"
     if (!req.body) {
@@ -471,7 +471,7 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     ));
   }
-}
+});
 
 /**
  * GET /api/generate-image/models

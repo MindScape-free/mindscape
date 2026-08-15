@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 import { safeFetch, isSafeOutboundUrl } from '@/lib/ssrf-guard';
 import { extractArticleFromHtml } from '@/lib/article-extractor';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 const PRIVATE_IP_PATTERNS = [
   /^127\./,
@@ -65,7 +66,7 @@ function validateUrl(urlString: string): { valid: boolean; url: string; error?: 
   }
 }
 
-export async function POST(req: NextRequest) {
+export const POST = jsonSafe(async (req: NextRequest) => {
   const clientId = getClientIdentifier(req);
   const rateLimitResult = rateLimit(clientId, 'scrape');
   
@@ -73,9 +74,7 @@ export async function POST(req: NextRequest) {
   if (rateLimitResponse) {
     return rateLimitResponse;
   }
-
-  try {
-    const { url: rawUrl } = await req.json();
+  const { url: rawUrl } = await req.json();
     
     if (!rawUrl) {
       return NextResponse.json({ error: 'URL is required' }, { status: 400 });
@@ -175,8 +174,4 @@ export async function POST(req: NextRequest) {
       content: data.data?.content || "No content extracted." 
     });
 
-  } catch (error: any) {
-    console.error('Scraping error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
+});

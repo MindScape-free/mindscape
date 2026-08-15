@@ -23,7 +23,7 @@ async function fetchYouTubeMetadata(videoId: string): Promise<Partial<VideoMetad
     const response = await fetch(url);
     if (!response.ok) return null;
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     const item = data.items?.[0];
     if (!item) return null;
 

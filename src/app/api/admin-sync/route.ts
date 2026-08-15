@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
   try {
@@ -33,7 +34,7 @@ async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid
 let lastSyncTime = 0;
 const MIN_SYNC_INTERVAL_MS = 60 * 1000; // 1 minute minimum between syncs
 
-export async function POST(request: Request) {
+export const POST = jsonSafe(async (request: Request) => {
   const authCheck = await verifyAdmin(request);
   if (!authCheck.authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
@@ -48,22 +49,16 @@ export async function POST(request: Request) {
   const timestamp = new Date().toISOString();
   const supabase = getSupabaseAdmin();
 
-  try {
-    console.log('📊 [AdminSync] Recomputing platform_stats...');
+  console.log('📊 [AdminSync] Recomputing platform_stats...');
 
-    // ── admin_stats is deprecated; only platform_stats is the source of truth ──
-    // Trigger recompute to refresh platform_stats from user_profiles/events.
-    const { error: recomputeError } = await supabase.rpc('recompute_platform_stats');
-    if (recomputeError) {
-      throw recomputeError;
-    }
-
-    lastSyncTime = nowMs;
-    console.log('✅ [AdminSync] Sync completed');
-    return NextResponse.json({ success: true, timestamp });
-
-  } catch (error: any) {
-    console.error('❌ [AdminSync] Error:', error);
-    return NextResponse.json({ success: false, error: error.message || 'Unknown error' }, { status: 500 });
+  // ── admin_stats is deprecated; only platform_stats is the source of truth ──
+  // Trigger recompute to refresh platform_stats from user_profiles/events.
+  const { error: recomputeError } = await supabase.rpc('recompute_platform_stats');
+  if (recomputeError) {
+    throw recomputeError;
   }
-}
+
+  lastSyncTime = nowMs;
+  console.log('✅ [AdminSync] Sync completed');
+  return NextResponse.json({ success: true, timestamp });
+});

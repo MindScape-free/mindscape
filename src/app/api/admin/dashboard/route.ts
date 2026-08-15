@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
 import { DEFAULT_MAP_ANALYTICS } from '@/types/admin';
 import { mapUserRow } from '@/lib/map-mappers';
+import { jsonSafe } from '@/lib/api-wrapper';
 
 async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
   try {
@@ -32,8 +33,7 @@ async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid
   }
 }
 
-export async function GET(request: Request) {
-  try {
+export const GET = jsonSafe(async (request: Request) => {
     const authCheck = await verifyAdmin(request);
     if (!authCheck.authorized) {
       console.warn(`🚫 [DashboardAPI] Unauthorized access attempt from UID: ${authCheck.uid || 'unknown'}`);
@@ -185,8 +185,4 @@ export async function GET(request: Request) {
       headers: { 'Cache-Control': 'no-store' },
     });
 
-  } catch (error: any) {
-    console.error('❌ [DashboardAPI] Error:', error);
-    return NextResponse.json({ error: error.message || 'Failed to fetch admin data' }, { status: 500 });
-  }
-}
+});
