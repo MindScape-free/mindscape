@@ -1,10 +1,10 @@
 
 interface StructuredDataProps {
-  type: 'Organization' | 'WebSite' | 'SoftwareApplication';
-  data: any;
+  type: 'Organization' | 'WebSite' | 'SoftwareApplication' | 'FAQPage' | 'AboutPage' | 'HowTo' | 'Article' | 'BreadcrumbList';
+  data?: any;
 }
 
-export function StructuredData({ type, data }: StructuredDataProps) {
+export function StructuredData({ type, data = {} }: StructuredDataProps) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
 
   let schema: any = {
@@ -23,6 +23,7 @@ export function StructuredData({ type, data }: StructuredDataProps) {
         'https://twitter.com/mindscape',
         'https://github.com/mindscape',
       ],
+      description: 'MindScape transforms unstructured thoughts and documents into interactive, explorable AI-powered mind maps and knowledge graphs.',
     };
   }
 
@@ -45,6 +46,7 @@ export function StructuredData({ type, data }: StructuredDataProps) {
   if (type === 'SoftwareApplication') {
     schema = {
       ...schema,
+      name: schema.name || 'MindScape AI Mind Map Generator',
       applicationCategory: 'EducationalApplication',
       operatingSystem: 'Any',
       offers: {

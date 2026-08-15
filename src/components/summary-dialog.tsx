@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogTitle,
   DialogClose,
 } from '@/components/ui/dialog';
@@ -24,8 +25,9 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useTextToSpeech } from '@/hooks/use-text-to-speech';
+import { useTextToSpeech, speakWhenVoicesReady } from '@/hooks/use-text-to-speech';
 import { useXP } from '@/contexts/xp-context';
+import { useAIConfig } from '@/contexts/ai-config-context';
 import {
   Select,
   SelectContent,
@@ -91,6 +93,8 @@ export function SummaryDialog({
 }: SummaryDialogProps) {
   const { toast } = useToast();
   const { awardXP } = useXP();
+  const { pollenBalance } = useAIConfig();
+  const balanceExhausted = pollenBalance !== null && pollenBalance <= 0;
   const [viewMode, setViewMode] = useState<'paragraph' | 'bullets'>('bullets');
   const [speechRate, setSpeechRate] = useState(1);
   const [selectedVoice, setSelectedVoice] = useState('alloy');
@@ -99,51 +103,92 @@ export function SummaryDialog({
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const currentCharIndex = useRef(0);
   const isInternalCancel = useRef(false);
+  const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedNativeVoice, setSelectedNativeVoice] = useState<string>('male');
+  const [isNativePlaying, setIsNativePlaying] = useState(false);
+
+  // Cancels any pending (deferred) native-speech utterance.
+  const clearPendingNativeSpeak = useCallback(() => {
+    if (speakTimerRef.current) {
+      clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = null;
+    }
+  }, []);
 
   const { generateAndPlay, stop, downloadAudio, isGenerating, isPlaying } = useTextToSpeech({
-    onError: (error) => {
+    onError: (error: string, isFallback?: boolean, isQuota?: boolean) => {
+      if (isFallback) {
+        setUseAdvancedTTS(false);
+      }
+      setIsNativePlaying(false);
       toast({
-        variant: "destructive",
-        title: "Audio Generation Failed",
+        variant: isQuota || isFallback ? "default" : "destructive",
+        title: isQuota
+          ? "Voice Credits Exhausted"
+          : isFallback
+            ? "Using Browser Voice"
+            : "Audio Generation Failed",
         description: error,
       });
     },
-    onEnd: () => setUseAdvancedTTS(true),
+    onEnd: () => {
+      setIsNativePlaying(false);
+      if (!balanceExhausted) setUseAdvancedTTS(true);
+    },
     onGenerated: () => awardXP('AUDIO_GENERATED').catch((err) => console.error("[XP] Failed:", err)),
   });
+
+  const effectiveIsPlaying = isPlaying || isNativePlaying;
 
   useEffect(() => {
     const loadVoices = () => {
       const allVoices = window.speechSynthesis?.getVoices() || [];
       const filteredVoices = allVoices.filter(v => v.lang.includes('en')).sort((a, b) => a.name.localeCompare(b.name));
       setVoices(filteredVoices);
+      if (filteredVoices.length > 0 && selectedNativeVoice === 'male') {
+        setSelectedNativeVoice(filteredVoices[0].name);
+      }
     };
 
     loadVoices();
     if (typeof window !== 'undefined' && window.speechSynthesis) {
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
-  }, []);
+  }, [selectedNativeVoice]);
 
   useEffect(() => {
     return () => {
+      clearPendingNativeSpeak();
       if (typeof window !== 'undefined' && window.speechSynthesis) {
         window.speechSynthesis.cancel();
       }
       stop();
+      setIsNativePlaying(false);
     };
-  }, [stop]);
+  }, [stop, clearPendingNativeSpeak]);
 
   useEffect(() => {
     if (!isOpen) {
+      clearPendingNativeSpeak();
       if (typeof window !== 'undefined' && window.speechSynthesis) {
         window.speechSynthesis.cancel();
       }
       stop();
+      // Deferred to avoid the set-state-in-effect cascade warning
+      const id = setTimeout(() => setIsNativePlaying(false), 0);
+      return () => clearTimeout(id);
     }
-  }, [isOpen, stop]);
+  }, [isOpen, stop, clearPendingNativeSpeak]);
+
+  // Force the free Browser Voice when the Pollinations balance is exhausted
+  // (setState deferred to avoid cascading renders)
+  useEffect(() => {
+    if (balanceExhausted && useAdvancedTTS) {
+      const id = setTimeout(() => setUseAdvancedTTS(false), 0);
+      return () => clearTimeout(id);
+    }
+  }, [balanceExhausted, useAdvancedTTS]);
 
   const bulletPoints = summary
     .split(/\n/)
@@ -167,7 +212,8 @@ export function SummaryDialog({
     const remainingText = cleanSummary.substring(startIndex);
     if (!remainingText.trim()) return;
 
-    window.speechSynthesis.cancel();
+    const synth = window.speechSynthesis;
+    synth.cancel();
 
     const utterance = new SpeechSynthesisUtterance(remainingText);
     const selectedVoiceObj = voices.find(v => v.name === selectedNativeVoice);
@@ -183,42 +229,71 @@ export function SummaryDialog({
     };
 
     utterance.onend = () => {
-      if (!isInternalCancel.current) {
-        setUseAdvancedTTS(true);
-      }
+      setIsNativePlaying(false);
     };
 
     utterance.onerror = () => {
-      if (!isInternalCancel.current) {
-        setUseAdvancedTTS(true);
-      }
+      // A preempted older utterance erroring is noise — the newer one owns
+      // the playback state.
+      if (utteranceRef.current !== utterance) return;
+      setIsNativePlaying(false);
     };
 
     utteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
+    setIsNativePlaying(true);
+
+    const applyVoice = () => {
+      // Re-match in case the voice list finished loading while we waited.
+      const latest = synth.getVoices?.() || [];
+      const latestVoice = latest.find(v => v.name === selectedNativeVoice);
+      const voice = latestVoice || selectedVoiceObj;
+      if (voice) {
+        utterance.voice = voice;
+      }
+    };
+
+    const speakNow = () => {
+      applyVoice();
+      // Defer speak() by a tick — Chrome (notably on Windows) can silently
+      // swallow an utterance queued synchronously in the same frame as
+      // cancel(), leaving the UI stuck at "playing" with no audio.
+      if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = setTimeout(() => {
+        speakTimerRef.current = null;
+        synth.speak(utterance);
+      }, 50);
+    };
+
+    speakWhenVoicesReady(
+      synth,
+      () => isInternalCancel.current || utteranceRef.current !== utterance,
+      speakNow
+    );
   }, [cleanSummary, voices, selectedNativeVoice, speechRate]);
 
   const handleToggleSpeech = useCallback(() => {
-    if (useAdvancedTTS && !isGenerating) {
-      generateAndPlay(cleanSummary, selectedVoice);
-      return;
-    }
-
-    if (isPlaying || useAdvancedTTS === false) {
-      if (useAdvancedTTS) {
-        stop();
-      } else {
-        isInternalCancel.current = true;
-        window.speechSynthesis?.cancel();
+    if (effectiveIsPlaying) {
+      isInternalCancel.current = true;
+      clearPendingNativeSpeak();
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
       }
-      setUseAdvancedTTS(true);
+      stop();
+      setIsNativePlaying(false);
       return;
     }
 
-    currentCharIndex.current = 0;
-    setUseAdvancedTTS(false);
-    startSpeech(0);
-  }, [useAdvancedTTS, isGenerating, isPlaying, generateAndPlay, stop, cleanSummary, selectedVoice, startSpeech]);
+    if (isGenerating) return;
+
+    // Credits exhausted → premium AI voice is unavailable; always use browser speech
+    const canUsePremium = useAdvancedTTS && !balanceExhausted;
+    if (canUsePremium) {
+      generateAndPlay(cleanSummary, selectedVoice);
+    } else {
+      isInternalCancel.current = false;
+      startSpeech(0);
+    }
+  }, [effectiveIsPlaying, isGenerating, useAdvancedTTS, balanceExhausted, generateAndPlay, cleanSummary, selectedVoice, startSpeech, stop, clearPendingNativeSpeak]);
 
   const handleDownloadMp3 = async () => {
     if (!summary) return;
@@ -277,6 +352,9 @@ export function SummaryDialog({
           <DialogTitle className="text-3xl font-black bg-clip-text text-transparent bg-gradient-to-r from-white via-purple-200 to-white tracking-tight leading-none uppercase italic">
             {title}
           </DialogTitle>
+          <DialogDescription className="sr-only">
+            AI-generated summary of {title}
+          </DialogDescription>
         </div>
 
         <div className="px-6 pb-8 space-y-6">
@@ -343,8 +421,12 @@ export function SummaryDialog({
                     <Sparkles className="w-3 h-3" /> AI Audio
                   </span>
                   <div className="flex items-center gap-2 text-[9px]">
-                    <span className={cn("text-zinc-500", useAdvancedTTS && !isPlaying && !isGenerating ? "text-purple-400" : "")}>AI Voice</span>
-                    <div className="w-8 h-4 bg-black/40 rounded-full p-0.5 cursor-pointer" onClick={() => setUseAdvancedTTS(!useAdvancedTTS)}>
+                    <span className={cn("text-zinc-500", useAdvancedTTS && !isPlaying && !isGenerating ? "text-purple-400" : "", balanceExhausted && "opacity-40")}>AI Voice</span>
+                    <div
+                      className={cn("w-8 h-4 bg-black/40 rounded-full p-0.5 transition-opacity", balanceExhausted ? "opacity-40 cursor-not-allowed" : "cursor-pointer")}
+                      onClick={() => { if (!balanceExhausted) setUseAdvancedTTS(!useAdvancedTTS); }}
+                      title={balanceExhausted ? "Voice credits exhausted — add credits to unlock AI Voice" : undefined}
+                    >
                       <div className={cn(
                         "w-3 h-3 rounded-full bg-purple-500 transition-all shadow-lg",
                         useAdvancedTTS ? "translate-x-4" : "translate-x-0"
@@ -352,6 +434,11 @@ export function SummaryDialog({
                     </div>
                     <span className={cn("text-zinc-500", !useAdvancedTTS ? "text-purple-400" : "")}>Browser</span>
                   </div>
+                  {balanceExhausted && (
+                    <p className="text-[9px] text-amber-500/90 mt-1 text-center">
+                      Voice credits exhausted — using Browser Voice. Add credits in Profile → Lab to unlock AI Voice &amp; MP3.
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
@@ -410,7 +497,7 @@ export function SummaryDialog({
                   <Button
                     className={cn(
                       "flex-1 h-16 rounded-[1.5rem] text-[16px] font-black uppercase tracking-[0.2em] transition-all active:scale-[0.98] shadow-2xl border-none group relative overflow-hidden",
-                      isPlaying || isGenerating
+                      effectiveIsPlaying || isGenerating
                         ? "bg-zinc-900 border border-white/5 text-purple-400 shadow-[0_0_20px_rgba(168,85,247,0.1)]"
                         : "bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-[#EC4899] text-white hover:brightness-110 shadow-[0_0_30px_rgba(168,85,247,0.4)]"
                     )}
@@ -420,13 +507,13 @@ export function SummaryDialog({
                     <div className="relative z-10 flex items-center justify-center gap-3">
                       {isGenerating ? (
                         <Loader2 className="h-6 w-6 animate-spin" />
-                      ) : isPlaying ? (
+                      ) : effectiveIsPlaying ? (
                         <Pause className="h-6 w-6 fill-current" />
                       ) : (
                         <Play className="h-6 w-6 fill-current" />
                       )}
-                      <span>{isGenerating ? 'Generating...' : isPlaying ? 'Stop' : 'Listen'}</span>
-                      {(isPlaying || isGenerating) && <VoiceWaveform isPlaying={isPlaying || isGenerating} />}
+                      <span>{isGenerating ? 'Generating...' : effectiveIsPlaying ? 'Stop' : 'Listen'}</span>
+                      {(effectiveIsPlaying || isGenerating) && <VoiceWaveform isPlaying={effectiveIsPlaying || isGenerating} />}
                     </div>
                     <div className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/10 to-transparent skew-x-[45deg] -translate-x-full group-hover:animate-[shine_1.5s_infinite]" />
                   </Button>
@@ -437,7 +524,8 @@ export function SummaryDialog({
                       size="icon"
                       className="w-16 h-16 rounded-[1.5rem] border-white/5 bg-black/40 hover:bg-black/60 transition-all hover:scale-105 active:scale-95 group shrink-0 shadow-xl ring-1 ring-white/10"
                       onClick={handleDownloadMp3}
-                      disabled={isDownloading || isGenerating}
+                      disabled={isDownloading || isGenerating || balanceExhausted}
+                      title={balanceExhausted ? "MP3 download requires voice credits" : undefined}
                     >
                       {isDownloading ? (
                         <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />

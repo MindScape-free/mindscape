@@ -22,7 +22,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'Is MindScape free to use?',
-        answer: 'Yes! MindScape is completely free. You just need a free API key from Pollinations.ai (BYOP — Bring Your Own Pollen) to generate mind maps and images. This gives you access to high-quality AI models at no platform cost.'
+        answer: 'Yes! MindScape is completely free. It runs on your own AI keys (BYOP — Bring Your Own Provider). The default OpenRouter provider uses a free model chain with no key needed, and you can optionally connect a free Pollinations or NVIDIA NIM API key in Profile > AI Lab.'
       },
       {
         question: 'Do I need an account?',
@@ -30,7 +30,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'What AI provider does MindScape use?',
-        answer: 'MindScape uses Pollinations.ai as its AI provider, which gives you access to a wide range of models including OpenAI, Claude, Gemini, Groq, and more through a single unified API. You can configure your Pollinations API key in Profile > AI Lab and select your preferred reasoning and image models there.'
+        answer: 'MindScape supports three AI providers: OpenRouter (default — free model chain, no key needed), Pollinations (unified API access to models like GPT-5 Mini, Claude Sonnet 4.5, Gemini 2.5 Flash, Grok 3 Mini, Llama 4, DeepSeek, and more), and NVIDIA NIM (Llama 3.1 & Nemotron). You can choose your active provider and connect API keys in Profile > AI Lab, and select your reasoning and image models in Profile > Preferences.'
       },
       {
         question: 'How is MindScape different from ChatGPT?',
@@ -60,7 +60,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'What does the depth setting do?',
-        answer: 'Depth controls map detail: Quick gives a high-level overview, Balanced provides moderate sub-topics, Detailed creates an extensive richly-layered map. Auto lets the AI decide the best depth based on your topic complexity and source type.'
+        answer: 'Depth controls map detail: Quick gives a high-level overview, Balanced provides moderate sub-topics, Detailed creates an extensive richly-layered map. Auto lets the AI decide the best depth based on your topic complexity.'
       },
       {
         question: 'What can I upload as a source?',
@@ -102,11 +102,11 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'How does Compare mode work?',
-        answer: 'Compare mode generates a side-by-side comparison of two topics with a Unity Nexus (shared concepts), Comparison Dimensions (bento grid), Synthesis Horizon (expert verdict + future evolution), and individual Deep Dives for each topic. Special features include Clash Arena debates, Synthetic Hybrid generation, Contrast Quiz, and Evolution Timeline.'
+        answer: 'Compare mode generates a side-by-side comparison of two topics with Shared Core Concepts (Unity Nexus), Comparison Dimensions, Synthesis Horizon, and individual Deep Dives for each topic. Special features include Clash Arena debates, Synthetic Hybrid generation, Contrast Quiz, and Evolution Timeline.'
       },
       {
         question: 'How do I generate images for nodes?',
-        answer: 'Click any node and open the Visual Insight Lab. You can set the AI model, aspect ratio (Square, Landscape, Portrait), choose from 16+ style presets, composition, mood, color palette, and lighting. Prompt enhancement is available to refine your image.'
+        answer: 'Click any node and open the Visual Insight Lab. You can set the AI model, aspect ratio (Square, Landscape, Portrait), choose from 11 style presets (Cinematic, 3D Render, Anime, Cyberpunk, Oil Painting, Pixel Art, etc.), composition, mood, color palette, and lighting. Prompt enhancement is available to refine your image.'
       },
       {
         question: 'What are nested maps?',
@@ -128,7 +128,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'What export formats are supported?',
-        answer: 'You can export your mind map as a detailed PDF (Knowledge Pack) or a summary PDF (Mind Map overview). Chat conversations can also be exported as PDFs. Individual images can be downloaded from the gallery.'
+        answer: 'You can export your mind map as a detailed PDF (Knowledge Pack). Chat conversations can also be exported as PDFs. Individual images can be downloaded from the gallery.'
       },
       {
         question: 'Can I publish my map to the community?',
@@ -146,7 +146,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
     items: [
       {
         question: 'How do I earn XP?',
-        answer: 'Earn XP by creating mind maps (+20 XP), completing quizzes (+15 XP), scoring 80%+ bonus (+10 XP), perfect score (+20 XP), daily login (+5 XP), maintaining streaks (3-day +15, 7-day +30, 30-day +100), study time on canvas (+3 XP per 10 min), chat messages, generating images, publishing maps, fusing knowledge via Alchemy, and unlocking achievements (up to +500 XP).'
+        answer: 'Earn XP by creating mind maps (+20 XP), completing quizzes (+15 XP), scoring 80%+ bonus (+10 XP), perfect score (+20 XP), daily login (+5 XP), maintaining streaks (3-day +15, 7-day +30, 30-day +100), study time on canvas (+3 XP per 10 min), chat messages, generating images, publishing maps, fusing knowledge via Alchemy, completing the daily challenge (+500 XP), and unlocking achievements (up to +500 XP).'
       },
       {
         question: 'What are XP ranks?',
@@ -176,7 +176,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
     items: [
       {
         question: 'Map generation failed. What should I do?',
-        answer: 'Check your Pollen balance in Profile > AI Lab. If low, connect your Pollinations account. Ensure your topic is clear and specific. Try switching to a different AI model or using a simpler depth setting. If it persists, submit feedback.'
+        answer: 'Check your AI provider setup in Profile > AI Lab — verify your API keys, and if you\'re on Pollinations, check your Pollen balance. Ensure your topic is clear and specific. Try switching to a different provider or model, or using a simpler depth setting. If it persists, submit feedback.'
       },
       {
         question: 'Why is AI response taking too long?',
@@ -188,7 +188,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'How do I change or reset my API key?',
-        answer: 'Go to Profile > AI Lab. You can connect/disconnect your Pollinations account, update your API key, or select different AI models (OpenAI, Claude, Gemini, Groq, etc.) through Pollinations. Changes take effect immediately.'
+        answer: 'Go to Profile > AI Lab. You can connect or disconnect your Pollinations account, OpenRouter key, or NVIDIA NIM key, and switch your active provider. Reasoning and image models are selected in Profile > Preferences. Changes take effect immediately.'
       },
       {
         question: 'How do I report a bug or suggest a feature?',
@@ -213,7 +213,7 @@ export const HOME_FAQS: FAQItem[] = [
   },
   {
     question: 'What do the depth options mean?',
-    answer: 'Quick = concise high-level overview. Balanced = moderate detail with sub-topics. Detailed = extensive, richly layered map. Auto = AI picks the best depth based on your topic and source type (PDFs auto-select Detailed, YouTube auto-select Balanced, etc.).'
+    answer: 'Quick = concise high-level overview. Balanced = moderate detail with sub-topics. Detailed = extensive, richly layered map. Auto = AI picks the best depth based on your topic complexity.'
   },
   {
     question: 'How does file upload work?',
@@ -252,7 +252,7 @@ export const CANVAS_FAQS: FAQItem[] = [
   },
   {
     question: 'How do I generate images?',
-    answer: 'Open the Visual Insight Lab from any node. Configure the model, aspect ratio (Square/Landscape/Portrait), style preset (16+ options like Cinematic, Anime, Oil Painting, Cyberpunk), composition, mood, color palette, and lighting. Use prompt enhancement for better results.'
+    answer: 'Open the Visual Insight Lab from any node. Configure the model, aspect ratio (Square/Landscape/Portrait), style preset (11 options like Cinematic, 3D Render, Anime, Cyberpunk, Oil Painting, and Pixel Art), composition, mood, color palette, and lighting. Use prompt enhancement for better results.'
   },
   {
     question: 'What are nested maps?',
@@ -287,7 +287,7 @@ export const LIBRARY_FAQS: FAQItem[] = [
   },
   {
     question: 'Can I download maps from my library?',
-    answer: 'Yes! The preview sheet offers two PDF options: "Knowledge Pack" (detailed full export) and "Mind Map overview" (summary export). Files are saved as `{topic}_Knowledge_Pack.pdf` and `{topic}_MindMap.pdf`.'
+    answer: 'Yes! The preview sheet offers a detailed "Knowledge Pack" PDF export, saved as `{topic}_Knowledge_Pack.pdf`.'
   },
   {
     question: 'What is the Neural Expansion Paths section?',
@@ -325,7 +325,7 @@ export const PROFILE_FAQS: FAQItem[] = [
   },
   {
     question: 'What stats are shown on the Dashboard?',
-    answer: 'Eight stat cards: Current maps, All Time maps, Expansions, Nodes, Avg Nodes, Images, Streak (days), and Study time. A 12-week activity heatmap shows daily breakdowns. There\'s also a Mindmap Index table and Achievements grid.'
+    answer: 'Eight stat cards: Current maps, All Time maps, Expansions, Nodes, Avg Nodes, Images, Streak (days), and Study time. An activity heatmap shows daily breakdowns with month navigation to browse your history. There\'s also a Mindmap Index table and Achievements grid.'
   },
   {
     question: 'How do I connect my Pollinations account?',
@@ -341,7 +341,7 @@ export const PROFILE_FAQS: FAQItem[] = [
   },
   {
     question: 'How do I view my activity history?',
-    answer: 'The Dashboard tab shows recent activity with a timeline of actions. The 84-day heatmap visualizes daily activity including maps, sub-maps, images, nodes, and study minutes.'
+    answer: 'The Dashboard tab shows recent activity with a timeline of actions. The activity heatmap visualizes daily activity including maps, sub-maps, images, nodes, and study minutes, one month at a time with navigation.'
   },
   {
     question: 'How do I sync my profile data?',
@@ -364,7 +364,7 @@ export const POINTS_FAQS: FAQItem[] = [
   },
   {
     question: 'Can I see my full history?',
-    answer: 'Your profile Dashboard shows an 84-day (12-week) activity heatmap with daily breakdowns of maps, images, expansions, and study time. The Points dialog shows a 14-day XP sparkline with daily point totals and category-level daily cap progress.'
+    answer: 'Your profile Dashboard shows an activity heatmap with daily breakdowns of maps, images, expansions, and study time, browseable month by month. The Points dialog shows a 14-day XP sparkline with daily point totals and category-level daily cap progress.'
   },
   {
     question: 'When do streak bonuses apply?',
@@ -379,19 +379,19 @@ export const POINTS_FAQS: FAQItem[] = [
 export const FEEDBACK_FAQS: FAQItem[] = [
   {
     question: 'How do I submit feedback?',
-    answer: 'Fill out the form on the Feedback page. Select the type (Bug Report, Suggestion, Improvement, or Feature Request), provide a title and detailed description, and submit. Your feedback is logged with a tracking ID.'
+    answer: 'Fill out the form on the Feedback page. Select the type (Report Bug, Suggestion, or New Feature Request), provide a title and detailed description, and submit. Your feedback is logged with a tracking ID.'
   },
   {
     question: 'Can I track my feedback status?',
-    answer: 'Yes! The Community Insights board shows all submissions with their status: Open, In Progress, Resolved, or Closed. You can see what\'s being worked on.'
+    answer: 'Yes! The Community Insights board shows all submissions with their status: Open, Review, Resolved, or Rejected. You can see what\'s being worked on.'
   },
   {
     question: 'How do I report a bug?',
-    answer: 'Select "Bug Report" as the type, provide a clear title, and include steps to reproduce. Screenshots or error messages help us resolve it faster.'
+    answer: 'Select "Report Bug" as the type, provide a clear title, and include steps to reproduce. Screenshots or error messages help us resolve it faster.'
   },
   {
     question: 'How do I suggest a new feature?',
-    answer: 'Select "Feature Request" as the type, give it a descriptive title, and explain what it does and why it would be valuable. Check existing suggestions first to avoid duplicates.'
+    answer: 'Select "New Feature Request" as the type, give it a descriptive title, and explain what it does and why it would be valuable. Check existing suggestions first to avoid duplicates.'
   },
 ];
 
@@ -410,6 +410,6 @@ export const ADMIN_FAQS: FAQItem[] = [
   },
   {
     question: 'How do I sync or recompute platform stats?',
-    answer: 'Click "Full refresh: recompute + sync source tables" on the Overview tab. Or use the dropdown for "Rebuild stats from raw events" only. Stats also auto-recompute via cron every 5 minutes.'
+    answer: 'Click "Full refresh: recompute + sync source tables" on the Overview tab. Or use the dropdown for "Recompute Only" (rebuild stats from raw events). Stats are also recomputed by a scheduled cron job daily at 00:00 UTC.'
   },
 ];

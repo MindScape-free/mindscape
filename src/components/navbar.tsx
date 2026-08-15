@@ -57,6 +57,7 @@ export function Navbar() {
     { href: '/', label: 'Home' },
     { href: '/library', label: 'Library' },
     { href: '/community', label: 'Community' },
+    { href: '/about', label: 'About' },
     { href: '/faq', label: 'FAQ' },
     ...(isAdmin ? [{ href: '/admin', label: 'Admin' }] : []),
   ];

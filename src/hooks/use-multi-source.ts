@@ -127,10 +127,19 @@ export function useMultiSource(options?: MultiSourceOptions) {
         }
 
         const reader = new FileReader();
-        const dataUri = await new Promise<string>((resolve) => {
+        const rawDataUri = await new Promise<string>((resolve) => {
           reader.onloadend = () => resolve(reader.result as string);
           reader.readAsDataURL(file);
         });
+
+        // Resize image to 1024px / 0.65 quality to minimize payload size and drastically speed up Vision AI processing
+        let dataUri = rawDataUri;
+        try {
+          const { resizeImage } = await import('@/lib/image-processor');
+          dataUri = await resizeImage(rawDataUri, 1024, 0.65);
+        } catch (resizeErr) {
+          console.warn('Image resize failed in useMultiSource, falling back to original:', resizeErr);
+        }
         
         // Analyze image content using AI flow
         const result = await analyzeImageContentAction(

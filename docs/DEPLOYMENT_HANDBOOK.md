@@ -55,7 +55,7 @@ npx supabase link --project-ref <your-production-ref>
 npx supabase db push
 ```
 
-This applies all 17 migrations from `supabase/migrations/`.
+This applies all 27 migrations from `supabase/migrations/`.
 
 ### Configure Authentication
 

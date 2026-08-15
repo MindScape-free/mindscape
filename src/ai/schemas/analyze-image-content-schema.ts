@@ -13,7 +13,7 @@ export const AnalyzeImageContentOutputSchema = z.object({
   field_value_pairs: z.any().optional().describe("Key-value pairs if the image is a form or ID"),
   summary: z.string().optional().describe("A cohesive textual summary of the image"),
   insight: z.string().optional().describe("Deeper interpretation or context"),
-  content: z.string().describe("A single consolidated string of all extracted information"),
+  content: z.string().optional().describe("A single consolidated string of all extracted information"),
 });
 
 export type AnalyzeImageContentOutput = z.infer<typeof AnalyzeImageContentOutputSchema>;

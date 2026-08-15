@@ -7,7 +7,7 @@ This registry tracks architectural, structural, and implementation debt in the M
 ## 📋 Debt Register
 
 ### 1. Monolithic Server Actions File (`src/app/actions.ts`)
-- **Description**: A single 1,443-line file contains 30+ server actions handling everything from AI map generation to translate commands and admin functions.
+- **Description**: A single 1,681-line file contains 30+ server actions handling everything from AI map generation to translate commands and admin functions.
 - **Impact**: Poor code readability, high risk of merge conflicts, hard to test, violates Single Responsibility Principle.
 - **Remediation**: Split the file into domain-focused server action files (e.g. `src/app/actions/generation.ts`, `src/app/actions/nodes.ts`, `src/app/actions/admin.ts`).
 - **Priority**: 🔴 **CRITICAL** | **Effort**: Medium (2 days)
@@ -35,7 +35,7 @@ This registry tracks architectural, structural, and implementation debt in the M
 - **Priority**: 🟠 **HIGH** | **Effort**: Medium (2 days)
 
 ### 5. Stale / Dead Files
-- **Description**: The codebase contains unused utility scripts and configuration files in the root folder (e.g., `test-db.js`, `pmodels.json`, `pollinations_models.json`, `cors.json`), as well as an empty `src/constants/` folder.
+- **Description**: The codebase contains an unused configuration file in the root folder (`cors.json`), as well as an empty `src/constants/` folder. (Other stale root files — `test-db.js`, `pmodels.json`, `pollinations_models.json` — have already been removed.)
 - **Impact**: Noise in the repository, confuses new developers, increases disk storage footprint.
 - **Remediation**: Delete all unused configuration files and empty directories.
 - **Priority**: 🟢 **LOW** | **Effort**: Low (2 hours)

@@ -264,7 +264,6 @@ function MindMapPageContent() {
   // Sync to Global Activity Context
   useEffect(() => {
     setGlobalStatus(hookStatus);
-    return () => setGlobalStatus('idle');
   }, [hookStatus, setGlobalStatus]);
 
   useEffect(() => {
@@ -273,7 +272,6 @@ function MindMapPageContent() {
     } else {
       setActiveTaskName(null);
     }
-    return () => setActiveTaskName(null);
   }, [generatingTopic, setActiveTaskName]);
 
   // No manual persona change needed here - handled by hook
@@ -1438,8 +1436,9 @@ function MindMapPageContent() {
   if (isLoading) return <NeuralLoader sourceType={sourceFileType || undefined} />;
 
   if (error) {
-    const isAuthError = error.toLowerCase().includes('api key') || error.toLowerCase().includes('unauthorized') || error.toLowerCase().includes('401');
+    const isAuthError = error.toLowerCase().includes('api key') || error.toLowerCase().includes('unauthorized') || error.toLowerCase().includes('401') || error.toLowerCase().includes('authentication required') || error.toLowerCase().includes('sign in');
     const isRateLimit = error.toLowerCase().includes('rate limit') || error.toLowerCase().includes('429');
+    const isNetworkTimeout = error.toLowerCase().includes('timeout') || error.toLowerCase().includes('fetch failed') || error.toLowerCase().includes('connection');
 
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-zinc-400 p-8 max-w-2xl mx-auto text-center animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -1447,21 +1446,31 @@ function MindMapPageContent() {
           <ZapOff className="h-10 w-10 text-red-500" />
         </div>
         <div className="space-y-4">
-          <h2 className="text-3xl font-black text-white tracking-tight">Something went wrong</h2>
+          <h2 className="text-3xl font-black text-white tracking-tight">
+            {isNetworkTimeout ? 'Connection Timed Out' : isAuthError ? 'Authentication Required' : 'Something went wrong'}
+          </h2>
           <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-sm font-mono text-zinc-300 break-words max-w-md mx-auto">
             {error.includes('StructuredOutputError') ? 'AI Coordination Error: Structure Mismatch' : error}
           </div>
           <p className="text-zinc-400 leading-relaxed max-w-lg mx-auto">
-            {error.includes('StructuredOutputError') ? "The AI generated a response, but it didn't fit the structure." : isAuthError ? "Verify your API key in settings." : isRateLimit ? "AI is busy, please wait." : "Unexpected error during generation."}
+            {error.includes('StructuredOutputError')
+              ? "The AI generated a response, but it didn't fit the expected structure."
+              : isNetworkTimeout
+                ? "The network connection to the server timed out. Click Try Again to retry."
+                : isAuthError
+                  ? "Your session or API key could not be verified. Sign in or check your settings."
+                  : isRateLimit
+                    ? "The AI service is currently busy. Please wait a moment and try again."
+                    : "Unexpected error during generation."}
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-3 pt-4">
-          <Button onClick={() => window.location.reload()} size="lg" className="rounded-2xl bg-white text-black hover:bg-zinc-200 gap-2 font-bold px-8">
+          <Button onClick={() => window.location.reload()} size="lg" className="rounded-2xl bg-white text-black hover:bg-zinc-200 gap-2 font-bold px-8 shadow-lg">
             <RefreshCw className="h-4 w-4" /> Try Again
           </Button>
-          {(isAuthError || error.toLowerCase().includes('pollen') || error.toLowerCase().includes('balance')) && (
-            <Button onClick={() => router.push('/profile?tab=lab')} size="lg" className="rounded-2xl bg-violet-600 hover:bg-violet-700 text-white gap-2 font-bold px-8 shadow-[0_0_20px_rgba(139,92,246,0.3)]">
-              <Key className="h-4 w-4" /> Manage API Key
+          {isAuthError && (
+            <Button onClick={() => window.dispatchEvent(new CustomEvent('mindscape:trigger-login'))} size="lg" className="rounded-2xl bg-violet-600 hover:bg-violet-700 text-white gap-2 font-bold px-8 shadow-[0_0_20px_rgba(139,92,246,0.3)]">
+              <Key className="h-4 w-4" /> Sign In / Configure Key
             </Button>
           )}
           <Button variant="ghost" onClick={() => router.push('/')} size="lg" className="rounded-2xl bg-white/5 border border-white/10 text-zinc-300 hover:text-white hover:bg-white/10 gap-2 font-bold px-8">
@@ -1473,10 +1482,27 @@ function MindMapPageContent() {
   }
 
   if (!mindMap) {
+    if (isLoading) {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-[400px] gap-4 text-zinc-400 animate-in fade-in zoom-in duration-700">
+          <Loader2 className="h-10 w-10 animate-spin text-purple-500" />
+          <p className="text-xl font-semibold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">Preparing your knowledge universe...</p>
+        </div>
+      );
+    }
+
     return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] gap-4 text-zinc-400 animate-in fade-in zoom-in duration-700">
-        <Loader2 className="h-10 w-10 animate-spin text-purple-500" />
-        <p className="text-xl font-semibold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">Preparing your knowledge universe...</p>
+      <div className="flex flex-col items-center justify-center min-h-[500px] gap-6 text-center px-4 animate-in fade-in duration-500">
+        <div className="p-4 rounded-3xl bg-purple-500/10 border border-purple-500/20 text-purple-400 shadow-xl">
+          <Sparkles className="h-10 w-10 animate-pulse" />
+        </div>
+        <div className="space-y-2 max-w-md">
+          <h2 className="text-2xl font-black text-white font-orbitron tracking-tight">No Active Workspace</h2>
+          <p className="text-zinc-400 text-sm">You haven't selected or generated a mind map yet. Enter a topic or upload a file to start learning.</p>
+        </div>
+        <Button onClick={() => router.push('/')} size="lg" className="rounded-2xl bg-primary hover:bg-primary/90 text-white font-extrabold font-orbitron uppercase tracking-wider px-8 h-12 shadow-lg">
+          Create a Mind Map
+        </Button>
       </div>
     );
   }

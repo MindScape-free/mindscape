@@ -127,19 +127,28 @@ jest.mock('@/components/mind-map/MultiSourceInput', () => ({
 // SourcePillList is NOT mocked — we assert the real component renders the sources.
 jest.mock('@/components/ui/select', () => {
   const ActualReact = require('react');
-  // Thread each Select's onValueChange through context so SelectItem clicks
-  // exercise the real wiring (selecting an option updates parent state).
-  const SelectCtx = ActualReact.createContext({ onValueChange: () => {} });
+  // Thread the Select's value + onValueChange through context so SelectItem
+  // clicks exercise the real wiring (selecting an option updates parent
+  // state) and options announce their selected state via aria-selected
+  // (mirrors real Radix SelectItem behaviour).
+  const SelectCtx = ActualReact.createContext<{ value?: string; onValueChange: (v: string) => void }>({
+    value: undefined,
+    onValueChange: () => {},
+  });
   return {
-    Select: ({ onValueChange, children }: any) => (
-      <SelectCtx.Provider value={{ onValueChange }}>{children}</SelectCtx.Provider>
+    Select: ({ value, onValueChange, children }: any) => (
+      <SelectCtx.Provider value={{ value, onValueChange }}>{children}</SelectCtx.Provider>
     ),
     SelectTrigger: ({ children }: any) => <button type="button">{children}</button>,
     SelectContent: ({ children }: any) => <div>{children}</div>,
     SelectItem: ({ value, children }: any) => {
       const ctx = ActualReact.useContext(SelectCtx);
       return (
-        <div role="option" onClick={() => ctx.onValueChange(value)}>
+        <div
+          role="option"
+          aria-selected={ctx.value === value}
+          onClick={() => ctx.onValueChange(value)}
+        >
           {children}
         </div>
       );
@@ -319,7 +328,7 @@ describe('HomeClient hero — fixed behaviors', () => {
     render(<HomeClient />);
 
     // Switch to multi-source mode
-    fireEvent.click(screen.getByText('Multi-Source'));
+    fireEvent.click(screen.getByText('Combine Sources'));
 
     // Real SourcePillList renders the source count + label pill
     expect(screen.getByText('Sources : 1')).toBeInTheDocument();
@@ -340,8 +349,8 @@ describe('HomeClient hero — fixed behaviors', () => {
   it('compare mode renders two topic inputs and navigates via onCompare', () => {
     render(<HomeClient />);
 
-    // Switch to compare mode (mode toggle button labelled 'compare')
-    fireEvent.click(screen.getByText('compare'));
+    // Switch to compare mode (mode toggle button labelled 'Compare Topics')
+    fireEvent.click(screen.getByText('Compare Topics'));
 
     // Both topic inputs render with their distinct placeholders
     const topic1Input = screen.getByPlaceholderText('First topic...');
@@ -365,7 +374,7 @@ describe('HomeClient hero — fixed behaviors', () => {
   it('compare mode shows a toast and does not navigate when both topics are empty', () => {
     render(<HomeClient />);
 
-    fireEvent.click(screen.getByText('compare'));
+    fireEvent.click(screen.getByText('Compare Topics'));
     fireEvent.keyDown(screen.getByPlaceholderText('First topic...'), { key: 'Enter' });
 
     expect(mockToast).toHaveBeenCalledTimes(1);
@@ -389,7 +398,7 @@ describe('HomeClient hero — fixed behaviors', () => {
     render(<HomeClient />);
 
     // Switch to multi-source mode, then trigger the Generate action
-    fireEvent.click(screen.getByText('Multi-Source'));
+    fireEvent.click(screen.getByText('Combine Sources'));
     fireEvent.click(screen.getByText('Generate'));
 
     // onGenerate is async (awaits buildPayload) — wait for the navigation
@@ -415,7 +424,7 @@ describe('HomeClient hero — fixed behaviors', () => {
     mockBuildPayload.mockReturnValue('');
 
     render(<HomeClient />);
-    fireEvent.click(screen.getByText('Multi-Source'));
+    fireEvent.click(screen.getByText('Combine Sources'));
     fireEvent.click(screen.getByText('Generate'));
 
     // Let the async onGenerate closure run its `if (p)` guard

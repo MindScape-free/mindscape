@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -123,6 +123,9 @@ export function PinnedMessageChatDialog({ pin, onClose, onMindMapGenerated }: Pi
     <Dialog open={!!pin} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col glassmorphism border-white/10 rounded-3xl p-0 shadow-2xl">
         <DialogHeader className="px-6 py-4 border-b border-white/10 shrink-0">
+          <DialogDescription className="sr-only">
+            Chat about the pinned message: {pinnedQuestion}
+          </DialogDescription>
           <DialogTitle className="flex items-center gap-3 text-base font-bold font-orbitron">
             <div className="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center">
               <Pin className="h-4 w-4 text-amber-400 fill-amber-400" />

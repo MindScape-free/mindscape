@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { X, Globe, Video, FileText, Image as ImageIcon, ArrowRight } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { BlobPdfViewer } from './BlobPdfViewer';
 import { parseSourceContent } from './SourceParser';
 import { cn, extractYoutubeId, formatText } from '@/lib/utils';
@@ -45,6 +45,9 @@ export function SourceFileModal({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent showCloseButton={false} className="glassmorphism border-white/10 w-[95vw] sm:max-w-7xl h-[92vh] flex flex-col gap-0 rounded-[2rem] p-0 overflow-hidden outline-none shadow-[0_0_50px_rgba(0,0,0,0.5)]">
         <DialogHeader className="px-6 py-2 border-b border-white/10 shrink-0 bg-black/60 flex flex-row items-center justify-between space-y-0">
+          <DialogDescription className="sr-only">
+            Source preview for {currentTopic}
+          </DialogDescription>
           <DialogTitle className="text-xl font-bold text-white flex items-center gap-2 font-orbitron tracking-wide whitespace-nowrap">
             {currentType === 'website' && mindMap?.sourceUrl ? (
               <>

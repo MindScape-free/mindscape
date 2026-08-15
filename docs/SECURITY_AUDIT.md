@@ -23,7 +23,7 @@ This report documents the security posture of the MindScape codebase, identifies
 ### 3. Missing Server-Side Admin Checks on API Endpoints (Severity: 🟠 HIGH)
 - **Vulnerability**: Several `/api/admin/*` routes may verify administrative permissions only client-side via React context components, without validating on the server inside the route handler.
 - **Impact**: An authenticated non-admin user could execute state-modifying actions by mimicking `/api/admin` requests directly.
-- **Remediation**: Use `isUserAdminServer()` inside every admin route handler before serving requests. The middleware.ts already protects admin API routes from unauthenticated access, but does not check admin role.
+- **Remediation**: Use `isUserAdminServer()` inside every admin route handler before serving requests. The `src/proxy.ts` already protects admin API routes from unauthenticated access, but does not check admin role.
 
 ### 4. Lack of Rate Limiting on Server Actions (Severity: 🟠 HIGH)
 - **Vulnerability**: Mind map generation server actions (`generateMindMapAction`, etc.) call external AI APIs but have no rate-limiting middleware.
@@ -55,8 +55,8 @@ Supabase tables enforce Row Level Security at the database level:
 - **`user_daily_challenges`**: Users can view and insert their own.
 - **`public_mindmaps`**: Read operations are allowed for anonymous users, but updates require owner session verification.
 
-### Auth Middleware
-A fully functional `src/middleware.ts` protects the application:
+### Auth Proxy
+A fully functional `src/proxy.ts` (Next.js 16 proxy, formerly `middleware.ts`) protects the application:
 - **Public routes** (no auth required): `/`, `/auth/callback`, `/signup`, `/login`, `/api/stats/public`, `/api/models`, `/robots.txt`, `/sitemap.xml`
 - **Protected API routes** (401 if unauthenticated): `/api/chat/*`, `/api/scrape-url`, `/api/extract`, `/api/generate-image`, `/api/generate-audio`, `/api/generate-quiz-direct`, `/api/youtube-transcript`, `/api/analytics/*`, `/api/admin/*`, `/api/admin-sync`
 - **Admin page** (`/admin`): Redirects to `/login` if not authenticated
@@ -67,7 +67,7 @@ A fully functional `src/middleware.ts` protects the application:
 ## 🔒 Action Plan & Guidelines
 
 1. **Rotate Keys**: Immediately rotate all database service keys and Pollinations API keys. They were previously exposed in `.env` files.
-2. **Admin Endpoint Validation**: Audit all API routes in `src/app/api/admin/` and ensure they call `isUserAdminServer()` explicitly. The middleware only checks authentication, not admin role.
+2. **Admin Endpoint Validation**: Audit all API routes in `src/app/api/admin/` and ensure they call `isUserAdminServer()` explicitly. The proxy only checks authentication, not admin role.
 3. **Rate Limit Server Actions**: Extend the existing rate limiter from `/api/generate-image` to cover all AI generation server actions.
 4. **Encrypt User API Keys**: User API keys stored in `user_settings.pollinations_api_key` are plaintext. Consider encryption at rest using Supabase Vault or `pgcrypto`.
 5. **Input Sanitization**: Maintain the sanitization pattern in `mapToMindMapData()` which strips out arbitrary attributes to block prompt injection payload attacks.
@@ -81,7 +81,7 @@ A fully functional `src/middleware.ts` protects the application:
 
 | Area | Score (0-100) | Key Issues |
 |---|---|---|
-| **Authentication** | 85 | Supabase Auth is robust; middleware protects routes; password and OAuth options |
+| **Authentication** | 85 | Supabase Auth is robust; proxy protects routes; password and OAuth options |
 | **Authorization (RBAC)** | 60 | Admin check is partially functional but some API endpoints lack server-side admin validation |
 | **Data Protection (RLS)** | 80 | Strong RLS on user data; some telemetry tables rely on service role only |
 | **Input Sanitization** | 90 | `mapToMindMapData()` is exemplary — no raw spreads from AI output |

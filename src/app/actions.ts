@@ -762,9 +762,9 @@ export async function analyzeImageContentAction(
     const effectiveApiKey = await resolveApiKey(options);
     const result = await analyzeImageContent({ ...input, ...options, apiKey: effectiveApiKey });
     return { data: result, error: null };
-  } catch (error) {
+  } catch (error: any) {
     console.error('Error in analyzeImageContentAction:', error);
-    return { data: null, error: 'Failed to analyze image content.' };
+    return { data: null, error: error?.message || 'Failed to analyze image content.' };
   }
 }
 

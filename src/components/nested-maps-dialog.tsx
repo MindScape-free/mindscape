@@ -21,6 +21,7 @@ import {
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
@@ -447,6 +448,9 @@ export function NestedMapsDialog({
             <DialogContent className="max-w-[95vw] w-[1400px] h-[85vh] flex flex-col p-0 gap-0 border-white/[0.08] bg-[#0A0A0A] shadow-2xl overflow-hidden rounded-2xl">
                 {/* ── Header ── */}
                 <DialogHeader className="relative p-5 border-b border-white/[0.06] bg-zinc-950/80 backdrop-blur-xl">
+                    <DialogDescription className="sr-only">
+                        Explore the hierarchy of nested maps for {mainTopic}
+                    </DialogDescription>
                     <div className="absolute inset-0 bg-gradient-to-b from-indigo-500/[0.02] to-transparent pointer-events-none" />
 
                     <div className="relative flex items-center justify-between">

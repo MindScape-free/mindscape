@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -140,6 +141,9 @@ export function GlobalPinnedMessagesDialog({
 
           {/* Header */}
           <DialogHeader className="px-6 pt-5 pb-3 shrink-0">
+            <DialogDescription className="sr-only">
+              Manage pinned messages across your maps
+            </DialogDescription>
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-3">
                 {/* Tabs */}
@@ -409,6 +413,9 @@ export function GlobalPinnedMessagesDialog({
         <Dialog open={!!selectedPin} onOpenChange={() => setSelectedPin(null)}>
           <DialogContent className="sm:max-w-2xl glassmorphism border-white/10 rounded-[2rem] p-0 shadow-2xl overflow-hidden">
             <DialogHeader className="px-6 pt-5 pb-4 shrink-0">
+              <DialogDescription className="sr-only">
+                View and chat about this pinned message
+              </DialogDescription>
               <div className="flex items-center justify-between">
                 <DialogTitle className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center">

@@ -82,7 +82,7 @@ npx supabase start    # Starts PostgreSQL + other services
 npx supabase db reset # Applies all migrations
 ```
 
-> Running `npx supabase db reset` applies all 17 migrations in `supabase/migrations/` in order.
+> Running `npx supabase db reset` applies all 27 migrations in `supabase/migrations/` in order.
 
 ### Step 4: Start Development
 
@@ -111,19 +111,19 @@ The app starts at `http://localhost:3000` with Turbopack HMR.
 | What You Need | Where to Look |
 |---|---|
 | **Pages** | `src/app/` — each folder = a route (`/`, `/canvas`, `/admin`, `/library`, etc.) |
-| **API Routes** | `src/app/api/` — 14 handlers (chat, images, scraping, telemetry) |
-| **Server Actions** | `src/app/actions.ts` (~1,443 lines) + `src/app/actions/` (domain-specific) |
-| **React Components** | `src/components/` — 70+ components organized by feature |
+| **API Routes** | `src/app/api/` — 17 handlers (chat, images, scraping, telemetry) |
+| **Server Actions** | `src/app/actions.ts` (~1,681 lines) + `src/app/actions/` (domain-specific) |
+| **React Components** | `src/components/` — 110+ components organized by feature |
 | **UI Primitives** | `src/components/ui/` — 25 Radix + Tailwind wrappers |
-| **Custom Hooks** | `src/hooks/` — 19 hooks for data, state, streaming |
-| **React Contexts** | `src/contexts/` — 5 providers (Auth, AIConfig, Notifications, Activity, XP) |
+| **Custom Hooks** | `src/hooks/` — 21 hooks for data, state, streaming |
+| **React Contexts** | `src/contexts/` — 4 providers (AIConfig, Notifications, Activity, XP; Auth lives in `src/lib/`) |
 | **AI Layer** | `src/ai/` — flows, providers, schemas, prompts, dispatcher |
 | **Knowledge Engine** | `src/knowledge-engine/` — SKEE: heading/section/keyword extraction |
-| **Types** | `src/types/` — mind-map.ts, points.ts, chat.ts, admin.ts, multi-source.ts |
+| **Types** | `src/types/` — mind-map.ts, points.ts, chat.ts, admin.ts, multi-source.ts, pdfjs.d.ts |
 | **Database** | `src/lib/supabase-db.ts` (client), `src/lib/supabase-server.ts` (admin) |
-| **DB Migrations** | `supabase/migrations/` — 17 SQL files |
+| **DB Migrations** | `supabase/migrations/` — 27 SQL files |
 | **Tests** | `src/__tests__/` — unit + integration tests |
-| **Documentation** | `docs/` — 15+ markdown files |
+| **Documentation** | `docs/` — 24 markdown files (19 handbooks + 5 ADRs) |
 
 ### Architecture at a Glance
 

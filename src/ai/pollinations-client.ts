@@ -22,17 +22,14 @@ export type ModelCapability = 'reasoning' | 'coding' | 'fast' | 'creative';
  * Checks the current pollen balance for a given API key.
  */
 export async function checkPollinationsBalance(apiKey: string): Promise<number> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10000);
-
         const response = await fetch('https://gen.pollinations.ai/account/balance', {
             headers: { 'Authorization': `Bearer ${apiKey}` },
             cache: 'no-store',
             signal: controller.signal
         });
-
-        clearTimeout(timeout);
 
         if (response.ok) {
             const data = await response.json();
@@ -40,7 +37,9 @@ export async function checkPollinationsBalance(apiKey: string): Promise<number> 
         }
         return 0;
     } catch (e) {
-        console.error('⚠️ Failed to check Pollinations balance:', e);
+        console.warn('⚠️ Failed to check Pollinations balance:', e);
         return 0;
+    } finally {
+        clearTimeout(timeout);
     }
 }

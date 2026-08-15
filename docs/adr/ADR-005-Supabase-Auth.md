@@ -22,7 +22,7 @@ MindScape requires authentication and authorization for:
 5. **Gamification** — Track streaks, XP, and achievements per user
 6. **Data Isolation** — Users should only access their own data (maps, chats, settings)
 
-The auth system must work within a Next.js 16 App Router architecture with Server Actions, API routes, middleware, and React Server Components — each with different auth requirements.
+The auth system must work within a Next.js 16 App Router architecture with Server Actions, API routes, a proxy (formerly middleware), and React Server Components — each with different auth requirements.
 
 ---
 
@@ -103,8 +103,8 @@ The auth system must work within a Next.js 16 App Router architecture with Serve
   │    └─ Key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (anon key)
   │    └─ Session: Managed by Supabase (httpOnly cookies)
   │
-  ├─ createServerClient()         ← src/middleware.ts
-  │    └─ Used by: Next.js Middleware
+  ├─ createServerClient()         ← src/proxy.ts
+  │    └─ Used by: Next.js Proxy
   │    └─ Key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (anon key)
   │    └─ Session: Reads/writes cookies via request/response
   │
@@ -205,9 +205,9 @@ useEffect (mount):
 
 ---
 
-## Layer 2: Middleware (`src/middleware.ts`)
+## Layer 2: Proxy (`src/proxy.ts`)
 
-The Next.js middleware runs on every request to:
+The Next.js proxy (formerly middleware in Next.js <16) runs on every request to:
 
 1. **Protect API routes** — Return 401 for unauthenticated requests to `/api/chat`, `/api/admin`, etc.
 2. **Protect admin pages** — Redirect `/admin/*` to `/login` if not authenticated
@@ -229,7 +229,7 @@ The Next.js middleware runs on every request to:
 | `/api/generate-image` | ✅ | Cookie + Bearer fallback | 401 JSON |
 | Static files | ❌ | — | — |
 
-### Middleware Session Refresh Pattern
+### Proxy Session Refresh Pattern
 
 ```typescript
 const supabase = createServerClient(supabaseUrl, supabaseKey, {
@@ -256,7 +256,7 @@ const { data: { user } } = await supabase.auth.getUser()
 
 ### Bearer Token Fallback for Streaming APIs
 
-The middleware has an additional fallback for API routes that use Bearer tokens (like `/api/chat/stream`):
+The proxy has an additional fallback for API routes that use Bearer tokens (like `/api/chat/stream`):
 
 ```typescript
 const authHeader = request.headers.get('Authorization')
@@ -399,8 +399,8 @@ The decision to minimize RLS is based on the project's architecture:
 
 | Variable | Purpose | Used By |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | `client.ts`, `middleware.ts`, `supabase-server.ts` |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Anon key (public, safe for client) | `client.ts`, `middleware.ts` |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | `client.ts`, `proxy.ts`, `supabase-server.ts` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Anon key (public, safe for client) | `client.ts`, `proxy.ts` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role key (secret, server-only) | `supabase-server.ts` |
 | `NEXT_PUBLIC_ADMIN_USER_IDS` | Comma-separated admin user IDs (master override) | `auth-context.tsx`, `supabase-server.ts` |
 | `NEXT_PUBLIC_APP_URL` | Application URL (for OAuth redirects) | `auth-context.tsx` |
@@ -436,12 +436,12 @@ token_refresh = 150              # Per 5 minutes per IP
 
 | Scenario | Behavior | Rationale |
 |---|---|---|
-| **Session expires during AI generation** (10–30s) | Middleware refreshes session via `@supabase/ssr` cookie rotation. If refresh fails, generation still completes (it uses service role which doesn't depend on user session). | AI generation is long-lived; session expiry is handled separately. |
+| **Session expires during AI generation** (10–30s) | Proxy refreshes session via `@supabase/ssr` cookie rotation. If refresh fails, generation still completes (it uses service role which doesn't depend on user session). | AI generation is long-lived; session expiry is handled separately. |
 | **User logs out while on canvas page** | Auth state resets to null. Components check `isUserLoading` and `user` to conditionally render. The mind map remains in-memory but cannot be saved. | Auth is orthogonal to in-memory state. |
 | **Service role key is not set** | `getSupabaseAdmin()` falls back to anon key (`supabaseServiceRoleKey || supabaseAnonKey`). Admin operations will fail with permission errors. | Graceful degradation for local development. |
 | **OAuth callback race condition** | Auth callback page at `/auth/callback` redirects to home. The `onAuthStateChange` listener in `AuthProvider` picks up the new session. | No client-side token handling needed — Supabase handles it via cookies. |
 | **Multiple browser tabs** | Each tab has independent auth state via React Context. Realtime subscriptions keep data in sync (AI config, chat sessions). | Cookies are shared across tabs; Supabase session is the same. |
-| **Middleware cold start** | First request after deployment creates a fresh `createServerClient`. Cookie refresh may fail if refresh token is stale. User sees 401 and retries. | Serverless cold starts are a known limitation; retry is safe. |
+| **Proxy cold start** | First request after deployment creates a fresh `createServerClient`. Cookie refresh may fail if refresh token is stale. User sees 401 and retries. | Serverless cold starts are a known limitation; retry is safe. |
 | **Admin token expires** | Admin API routes verify Bearer token via `supabase.auth.getUser(token)`. If expired, returns 403. Client is expected to refresh the access token and retry. | Standard JWT expiry handling. |
 | **Anonymous user saves a map** | Not possible — save operations require `user.id`. Anonymous users are prompted to sign in. | Core constraint: persistence requires auth. |
 | **Concurrent admin token verification** | Every `/api/admin/*` request independently verifies the token with `supabase.auth.getUser()`. No caching of token validity (5–15ms overhead per request). | Acceptable overhead for admin operations (not user-facing). |
@@ -490,7 +490,7 @@ Redirect to Google consent screen
   ↓
 User authorizes → Redirect to /auth/callback?code=...
   ↓
-Next.js middleware passes through (public route)
+Next.js proxy passes through (public route)
   ↓
 /auth/callback page mounts
   ↓
@@ -520,7 +520,7 @@ Returns response to client
 Client sends GET /api/admin/unified
   Headers: { Authorization: Bearer <access_token> }
   ↓
-Next.js Middleware:
+Next.js Proxy:
   ├─ Checks cookie session (supabase.auth.getUser())
   ├─ Falls back to Bearer token verification
   └─ Returns 401 if both fail
@@ -556,7 +556,7 @@ API Route handler:
 |---|---|
 | `src/lib/auth-context.tsx` | AuthProvider React context — session management, admin check, auth methods |
 | `src/lib/client.ts` | Browser client creation via `@supabase/ssr` |
-| `src/middleware.ts` | Next.js middleware — route protection, session refresh, Bearer fallback |
+| `src/proxy.ts` | Next.js proxy — route protection, session refresh, Bearer fallback |
 | `src/lib/supabase-server.ts` | Service role client — `getSupabaseAdmin()`, `isUserAdminServer()`, `getUserImageSettingsAdmin()` |
 | `src/lib/env.ts` | Environment variable validation for auth-related vars |
 | `src/components/auth-form.tsx` | Login/signup form component |
@@ -578,4 +578,4 @@ API Route handler:
 | Date | Change |
 |---|---|
 | 2026-06-01 | Initial ADR created |
-| 2026-07-12 | Expanded with detailed middleware flow, admin route protection pattern, RLS strategy analysis, service role usage catalog, and auth flow diagrams |
+| 2026-07-12 | Expanded with detailed proxy flow, admin route protection pattern, RLS strategy analysis, service role usage catalog, and auth flow diagrams |

@@ -16,6 +16,7 @@ import { cleanCitations } from '@/lib/utils';
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
@@ -64,6 +65,9 @@ export function PracticeQuestionsDialog({
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="sm:max-w-2xl glassmorphism border-white/10 bg-black/40 backdrop-blur-xl p-0 overflow-hidden gap-0">
                 <DialogHeader className="p-6 pb-2 space-y-4">
+                    <DialogDescription className="sr-only">
+                        Practice questions for {topic}
+                    </DialogDescription>
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                             <div className="p-2 bg-amber-500/10 rounded-xl border border-amber-500/20 shadow-[0_0_15px_rgba(245,158,11,0.2)]">

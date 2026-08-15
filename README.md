@@ -23,7 +23,7 @@ Convert PDFs, YouTube videos, websites, images, and text into structured knowled
 | **Visual Insight Lab** | Generate AI images for any concept in the mind map |
 | **Knowledge Alchemy** | Select any 2 nodes and AI fuses them into a hybrid concept |
 | **Compare Mode** | Side-by-side analysis with shared nexus, dimensional comparison, and synthesis horizon |
-| **Gamification (XP)** | 31 event types, 10 ranks (Spark → MindMaster), streak bonuses (1x/1.2x/1.5x/2x), daily caps per event |
+| **Gamification (XP)** | 30 event types, 10 ranks (Spark → MindMaster), streak bonuses (1x/1.2x/1.5x/2x), daily caps per event |
 | **Community** | Publish maps publicly, browse and explore others' knowledge graphs |
 | **Multi-Language** | 50+ language support for map generation and translation |
 | **4 AI Personas** | Teacher, Concise, Creative, Cognitive Sage — each shapes the AI's output style |
@@ -40,7 +40,7 @@ User Input → Knowledge Engine (SKEE) → AI Synthesis (Pollinations.ai) → Sc
 ┌─────────────────────────────────────────────────────────────┐
 │                    Next.js 16 (App Router)                  │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │ 16 Pages │  │ 14 API   │  │ Server   │  │ Layout   │   │
+│  │ 17 Pages │  │ 17 API   │  │ Server   │  │ Layout   │   │
 │  │          │  │ Routes   │  │ Actions  │  │ Providers│   │
 │  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
 ├─────────────────────────────────────────────────────────────┤
@@ -110,7 +110,7 @@ npx supabase start
 npx supabase db reset
 ```
 
-This will run all 17 migrations in `supabase/migrations/` to create the full schema including:
+This will run all 27 migrations in `supabase/migrations/` to create the full schema including:
 - Core tables: `users`, `mindmaps`, `chat_sessions`, `shared_mindmaps`, `public_mindmaps`
 - Analytics: `user_events`, `user_profiles`, `platform_stats`
 - Gamification: `user_points`, `point_transactions`
@@ -134,7 +134,7 @@ The app runs at `http://localhost:3000` with Turbopack for fast HMR.
 
 ```
 MindScape/
-├── docs/                     # Documentation (18 files)
+├── docs/                     # Documentation (19 handbooks + 5 ADRs)
 │   ├── ARCHITECTURE.md       # Full system architecture with Mermaid diagrams
 │   ├── blueprint.md          # Feature blueprint, user flows, data schemas
 │   ├── PAGE_WISE_WALKTHROUGH.md  # Page-by-page user experience guide
@@ -153,7 +153,7 @@ MindScape/
 ├── scripts/                  # Data migration & backfill scripts
 ├── supabase/
 │   ├── config.toml           # Supabase local development config
-│   └── migrations/           # 17 SQL migration files (schema, triggers, cron, fixes)
+│   └── migrations/           # 27 SQL migration files (schema, triggers, cron, fixes)
 ├── src/
 │   ├── ai/                   # AI layer
 │   │   ├── flows/            # 23 AI generation flows (generate, chat, quiz, translate, etc.)
@@ -169,8 +169,8 @@ MindScape/
 │   │   ├── page.tsx + HomeClient.tsx  # Home page with hero, modes, generation
 │   │   ├── canvas/           # Core mind map workspace (CanvasClient.tsx) + loading + metadata
 │   │   ├── admin/            # Admin dashboard + API routes (unified, debug, stats, recompute)
-│   │   ├── api/              # 14 API route handlers (chat/stream, generate-image, scrape, etc.)
-│   │   ├── actions.ts        # Monolithic Server Actions file (~1443 lines)
+│   │   ├── api/              # 17 API route handlers (chat/stream, generate-image, scrape, etc.)
+│   │   ├── actions.ts        # Monolithic Server Actions file (~1681 lines)
 │   │   ├── actions/          # Domain-specific Server Actions (community, feedback, enrich-node, etc.)
 │   │   ├── community/        # Community dashboard page
 │   │   ├── library/          # User library page
@@ -185,12 +185,12 @@ MindScape/
 │   │   ├── robots.ts + sitemap.ts  # SEO configurations
 │   │   ├── error.tsx         # Global error boundary
 │   │   └── globals.css       # Tailwind + custom CSS + print styles + animations
-│   ├── components/           # 70+ React components
+│   ├── components/           # 110+ React components
 │   │   ├── ui/               # 25 Radix + Tailwind primitives (button, dialog, card, etc.)
 │   │   ├── mind-map/         # 17 mind map components (tree, accordion, compare, dialogs)
-│   │   ├── chat/             # 9 chat components (markdown, quiz, pinned messages, etc.)
+│   │   ├── chat/             # 13 chat components (markdown, quiz, pinned messages, etc.)
 │   │   ├── home/             # 10 home page sections (hero, features, stats, FAQ)
-│   │   ├── admin/            # 7 admin dashboard components
+│   │   ├── admin/            # 8 admin dashboard components
 │   │   ├── canvas/           # Canvas-specific (BlobPdfViewer, SearchReferences, SourceParser)
 │   │   ├── points/           # Gamification (LevelUpOverlay, xp-toast, rank-badge)
 │   │   ├── community/        # Community card component
@@ -199,13 +199,12 @@ MindScape/
 │   │   ├── feedback/         # Feedback form & display components
 │   │   ├── seo/              # Structured data components
 │   │   └── ...               # Standalone: mind-map, chat-panel, navbar, etc.
-│   ├── contexts/             # 5 React context providers
-│   │   ├── auth-context.tsx  # User session, login/logout, admin check
+│   ├── contexts/             # 4 React context providers (auth-context lives in src/lib/)
 │   │   ├── ai-config-context.tsx # Provider config, API keys, model selection
 │   │   ├── notification-context.tsx  # Toast notification management
 │   │   ├── activity-context.tsx  # Global loading/activity state
 │   │   └── xp-context.tsx    # Points engine, ranks, streaks, toasts
-│   ├── hooks/                # 19 custom hooks
+│   ├── hooks/                # 21 custom hooks
 │   │   ├── use-mind-map-persistence.ts  # DB save/load + auto-save
 │   │   ├── use-chat-persistence.ts      # Chat session persistence
 │   │   ├── use-streaming-chat.ts        # SSE streaming for AI chat
@@ -225,7 +224,7 @@ MindScape/
 │   │   ├── heading-detector, section-splitter, concept-extractor
 │   │   ├── keyword-extractor, relationship-detector, graph-builder
 │   │   └── graph-to-mindmap, index.ts
-│   ├── lib/                  # 25+ utility files
+│   ├── lib/                  # 40+ utility files
 │   │   ├── supabase-db.ts    # Client-side DB operations
 │   │   ├── supabase-server.ts # Server-side admin DB operations
 │   │   ├── auth-context.tsx, client.ts, server.ts  # Auth & Supabase clients
@@ -239,10 +238,10 @@ MindScape/
 │   │   ├── daily-challenges.ts  # 50 deterministic daily challenge topics
 │   │   ├── utils.ts          # cn(), formatText(), toPascalCase(), etc.
 │   │   └── ...               # pdf-processor, image-processor, text-chunker, etc.
-│   ├── types/                # TypeScript type definitions (5 files)
+│   ├── types/                # TypeScript type definitions (7 files)
 │   │   ├── mind-map.ts       # MindMapData, SubCategory, CompareData, etc.
 │   │   ├── points.ts         # PointEventType, ranks, daily caps
-│   │   ├── chat.ts, feedback.ts, admin.ts, multi-source.ts
+│   │   ├── chat.ts, feedback.ts, admin.ts, multi-source.ts, pdfjs.d.ts
 │   ├── server/               # Server-only services
 │   │   ├── admin/            # Admin activity service + admin service
 │   │   └── cache/            # Admin cache
@@ -257,7 +256,7 @@ MindScape/
 ├── postcss.config.mjs
 ├── tailwind.config.ts        # Tailwind config (fonts, colors, animations)
 ├── tsconfig.json
-└── package.json              # Dependencies & 14 scripts
+└── package.json              # Dependencies & 19 scripts
 ```
 
 ---
@@ -319,7 +318,7 @@ MindScape/
 - **Rate Limiting** — Image generation endpoint is rate-limited (in-memory, best-effort)
 - **Supabase Auth** — JWT sessions with refresh token rotation
 
-> **Status Update**: The hardcoded admin UUID vulnerability has been **resolved** (see [Security Audit](docs/SECURITY_AUDIT.md) for details). The `middleware.ts` is fully functional. `.env.example` exists. These items are no longer missing.
+> **Status Update**: The hardcoded admin UUID vulnerability has been **resolved** (see [Security Audit](docs/SECURITY_AUDIT.md) for details). The `src/proxy.ts` (Next.js 16 proxy, formerly `middleware.ts`) is fully functional. `.env.example` exists. These items are no longer missing.
 
 ### ❌ Still Needs Improvement
 
@@ -338,7 +337,7 @@ MindScape/
 | [PAGE_WISE_WALKTHROUGH.md](docs/PAGE_WISE_WALKTHROUGH.md) | Page-by-page user experience guide |
 | [ONBOARDING_FLOW.md](docs/ONBOARDING_FLOW.md) | User onboarding paths for 3 personas |
 | [ADMIN_DATA_FLOW.md](docs/ADMIN_DATA_FLOW.md) | Admin dashboard data pipeline |
-| [COMPONENT_INVENTORY.md](docs/COMPONENT_INVENTORY.md) | Full inventory of 60+ components with sizes and refactor targets |
+| [COMPONENT_INVENTORY.md](docs/COMPONENT_INVENTORY.md) | Full inventory of 110+ components with sizes and refactor targets |
 | [API_REFERENCE.md](docs/API_REFERENCE.md) | Specifications for all API routes and server actions |
 | [SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) | Security audit: RLS, CSP, and vulnerabilities |
 | [PERFORMANCE_AUDIT.md](docs/PERFORMANCE_AUDIT.md) | Performance audit: bundle sizes, server caching, SVG bottlenecks |
@@ -346,6 +345,8 @@ MindScape/
 | [DEVELOPER_ONBOARDING.md](docs/DEVELOPER_ONBOARDING.md) | Step-by-step developer setup and codebase navigation guide |
 | [DEPLOYMENT_HANDBOOK.md](docs/DEPLOYMENT_HANDBOOK.md) | Production deployment, Vercel, Supabase configuration |
 | [TESTING_GUIDE.md](docs/TESTING_GUIDE.md) | Test strategy, writing tests, CI integration |
+| [DATABASE_DICTIONARY.md](docs/DATABASE_DICTIONARY.md) | Complete DB schema, tables, columns, and RLS policies |
+| [CODING_STANDARDS.md](docs/CODING_STANDARDS.md) | Code conventions, naming, TypeScript rules |
 | [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Color tokens, typography, animations, component patterns |
 | [IMPROVEMENT_ROADMAP.md](docs/IMPROVEMENT_ROADMAP.md) | Strategic 3/6/12-month development timeline |
 | [DOCUMENTATION_COVERAGE_REPORT.md](docs/DOCUMENTATION_COVERAGE_REPORT.md) | Document coverage audit & operational gap analysis |

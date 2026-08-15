@@ -175,7 +175,6 @@ USER ACTION (client)
         UsersTab      ← profiles list
         UserDetailDialog ← selectedUser + /api/admin/unified?userId=X + mindmaps
         LogsTab       ← events mapped to logs
-        AITelemetryTab ← ai_calls
 ```
 
 ---
@@ -252,7 +251,6 @@ Rate-limited trigger for `recompute_platform_stats()` (once per 60s).
 | `UsersTab` | `src/components/admin/UsersTab.tsx` | `profiles` (legacy format) | Searchable/sortable user directory with avatar, name, email, maps count, last active |
 | `UserDetailDialog` | `src/components/admin/UserDetailDialog.tsx` | Selected user + `/api/admin/unified?userId=X` + direct `mindmaps` query | Stats grid (10 cards), neural heatmap, achievements, map library table, per-user map analytics |
 | `LogsTab` | `src/components/admin/LogsTab.tsx` | `events` mapped to logs | Activity log with category filters |
-| `AITelemetryTab` | `src/components/admin/AITelemetryTab.tsx` | `bundles.aiCalls` | AI call history, success/failure rates |
 
 ---
 
@@ -270,7 +268,6 @@ Rate-limited trigger for `recompute_platform_stats()` (once per 60s).
 | Users tab | `src/components/admin/UsersTab.tsx` |
 | User detail dialog | `src/components/admin/UserDetailDialog.tsx` |
 | Activity log tab | `src/components/admin/LogsTab.tsx` |
-| AI telemetry tab | `src/components/admin/AITelemetryTab.tsx` |
 | Type definitions | `src/types/admin.ts` |
 | Migration: core tables + functions | `supabase/migrations/20260621000001_user_events_tables.sql` |
 | Migration: cron jobs | `supabase/migrations/20260621000002_recompute_cron.sql` |

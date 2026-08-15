@@ -33,13 +33,41 @@ export async function requireAuth(): Promise<string> {
     },
   });
 
-  const { data: { user }, error } = await supabase.auth.getUser();
+  try {
+    const { data: { user }, error } = await supabase.auth.getUser();
 
-  if (error || !user) {
-    throw new Error('Authentication required. Please sign in.');
+    if (error) {
+      const msg = error.message || String(error);
+      if (
+        msg.includes('fetch failed') ||
+        msg.includes('timeout') ||
+        msg.includes('ConnectTimeoutError') ||
+        msg.includes('UND_ERR_CONNECT_TIMEOUT')
+      ) {
+        throw new Error('Database connection timed out. Please click Try Again.');
+      }
+      throw new Error('Authentication required. Please sign in.');
+    }
+
+    if (!user) {
+      throw new Error('Authentication required. Please sign in.');
+    }
+
+    return user.id;
+  } catch (err: any) {
+    const msg = err?.message || String(err);
+    const causeCode = err?.cause?.code || err?.code;
+    if (
+      msg.includes('fetch failed') ||
+      msg.includes('timeout') ||
+      msg.includes('ConnectTimeoutError') ||
+      causeCode === 'UND_ERR_CONNECT_TIMEOUT' ||
+      err?.name === 'AbortError'
+    ) {
+      throw new Error('Network connection to server timed out. Please click Try Again.');
+    }
+    throw err;
   }
-
-  return user.id;
 }
 
 /**

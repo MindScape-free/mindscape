@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -201,6 +201,9 @@ export function CreateMindmapDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[520px] max-h-[90vh] flex flex-col glassmorphism border-white/10 rounded-3xl p-0 shadow-2xl">
+        <DialogDescription className="sr-only">
+          Create a mind map from this conversation
+        </DialogDescription>
         {status === 'success' ? (
           <div className="flex flex-col items-center text-center p-12 space-y-8 min-h-[400px] justify-center">
             <motion.div

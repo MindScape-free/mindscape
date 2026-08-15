@@ -140,7 +140,7 @@ describe('MindMap component', () => {
 | **Chat streaming** | Integration | 2 days | SSE endpoint is untested |
 | **Quiz engine** | Unit | 1 day | Adaptive deepening logic |
 | **Points engine** | Unit | 0.5 days | Already has basic tests, expand |
-| **Hooks** | Unit | 2 days | 19 hooks with no tests |
+| **Hooks** | Unit | 2 days | 21 hooks with no tests |
 | **XP system (context)** | Integration | 1 day | Award/tracking pipeline |
 
 ### Priority 3: Quality Assurance
@@ -150,7 +150,7 @@ describe('MindMap component', () => {
 | **E2E (Playwright)** | E2E | 5 days | No end-to-end test coverage at all |
 | **Accessibility** | Automated | 2 days | aXe / Lighthouse CI integration |
 | **Performance** | Benchmark | 1 day | Lighthouse budgets |
-| **API route handlers** | Integration | 2 days | 14 API routes with minimal tests |
+| **API route handlers** | Integration | 2 days | 17 API routes with minimal tests |
 
 ---
 

@@ -7,8 +7,8 @@
 │                    Next.js 16 (App Router)                  │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
 │  │  Pages   │  │  API     │  │ Actions   │  │ Layout   │   │
-│  │  (10+)   │  │  Routes  │  │ (Server)  │  │ Providers│   │
-│  └──────────┘  │  (15+)   │  └──────────┘  └──────────┘   │
+│  │  (17)    │  │  Routes  │  │ (Server)  │  │ Providers│   │
+│  └──────────┘  │  (17)    │  └──────────┘  └──────────┘   │
 │                └──────────┘                                │
 ├─────────────────────────────────────────────────────────────┤
 │  Contexts: Auth → AIConfig → Notifications → Activity → XP │
@@ -19,7 +19,7 @@
 ```
 
 - **Stack**: Next.js 16 + TypeScript + Tailwind CSS 3.4 + shadcn/ui + Framer Motion 11
-- **State**: Context providers (5 nested: Auth → AIConfig → Notifications → Activity → XP) + Custom hooks (19) + localStorage/sessionStorage
+- **State**: Context providers (5 nested: Auth → AIConfig → Notifications → Activity → XP) + Custom hooks (21) + localStorage/sessionStorage
 - **Database**: Supabase PostgreSQL with 10+ tables
 - **AI**: Pollinations.ai for text & image generation
 
@@ -193,7 +193,7 @@ Server Action (e.g. generateMindMapAction)
     └── 7. Track analytics (trackGenerationComplete)
 ```
 
-**Files**: `src/app/actions.ts` (1388 lines), `src/ai/` (AI engine), `src/lib/depth-analysis.ts`
+**Files**: `src/app/actions.ts` (~1,681 lines), `src/ai/` (AI engine), `src/lib/depth-analysis.ts`
 
 ---
 
@@ -202,7 +202,7 @@ Server Action (e.g. generateMindMapAction)
 ```
 XPProvider (wraps entire app)
     │
-    ├── 28 event types (src/types/points.ts)
+    ├── 30 event types (src/types/points.ts)
     │   ├── MAP_CREATED (+20), MAP_SAVED (+5)
     │   ├── CHAT_MESSAGE (+2), QUIZ_ANSWERED (+3)
     │   ├── FEEDBACK_SUBMITTED (+5), DAILY_LOGIN (+10)
@@ -291,7 +291,7 @@ XPProvider (wraps entire app)
 | Page | Purpose |
 |---|---|
 | `/feedback` | Submit feedback (stored in `feedback` table) |
-| `/changelog` | Version history (MDX from `docs/changelog/`) |
+| `/changelog` | Version history (from `src/lib/changelog-data.ts`) |
 | `/points` | Explains XP system, ranks, earning rules |
 | `/use-cases/visual-learning-tool` | SEO landing page |
 | `/use-cases/ai-mind-map-generator` | SEO landing page |
@@ -372,7 +372,7 @@ admin_activity_log
   Admin audit trail
 ```
 
-**Migrations**: `supabase/migrations/` (12 migration files)
+**Migrations**: `supabase/migrations/` (27 migration files)
 
 ---
 

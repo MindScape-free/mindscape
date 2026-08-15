@@ -108,7 +108,6 @@ Note: `chat-message.tsx` was previously listed as ~25KB but has been decomposed 
 | `UsersTab.tsx` | 13,260 | 12.9 KB | User ledger with search and export | SWR | Clean |
 | `UserDetailDialog.tsx` | 84,734 | 82.7 KB | Interactive drill-down of specific user's activity | Recharts | 🚨 **Severe** |
 | `LogsTab.tsx` | 6,751 | 6.6 KB | Real-time audit logs feed | Supabase Realtime | Clean |
-| `AITelemetryTab.tsx` | 16,180 | 15.8 KB | Performance / AI error logs tracking | Recharts | Moderate |
 | `ActivityLogCard.tsx` | 10,984 | 10.7 KB | Individual activity log entry display | Copy, Check icons | Clean |
 | `AdminCommon.tsx` | 4,004 | 3.9 KB | Shared admin UI utilities (loading, stats cards) | Loader2 icon | Clean |
 | `AdminSkeletons.tsx` | 9,852 | 9.6 KB | Loading skeleton placeholders for admin panels | Skeleton | Clean |
@@ -249,5 +248,6 @@ These components are priority refactoring targets due to high coupling and bundl
 | Component | Size | Status | Reason |
 |---|---|---|---|
 | `chat-message.tsx` | — | ❌ No longer exists | Decomposed into `markdown-renderer.tsx`, `entity-action-menu.tsx`, and other chat sub-components |
+| `AITelemetryTab.tsx` | — | ❌ No longer exists | Removed during the admin refactor — `bundles.aiCalls` is still returned by `/api/admin/unified` but not rendered in the UI |
 | `remark-entity-link.ts` | 1,307 bytes (1.3 KB) | ✅ Still exists at `src/components/chat/remark-entity-link.ts` | Custom remark plugin for entity link mapping |
 | `community-card.tsx` | 18,888 bytes (18.4 KB) | ✅ Added | Now listed under the Community section |

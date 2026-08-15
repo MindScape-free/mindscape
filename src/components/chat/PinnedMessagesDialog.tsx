@@ -4,6 +4,7 @@ import { useState, useMemo } from 'react';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -105,6 +106,9 @@ export function PinnedMessagesDialog({
         
         {/* Header */}
         <DialogHeader className="px-6 pt-5 pb-4 shrink-0">
+          <DialogDescription className="sr-only">
+            Manage your pinned messages ({pinnedMessages.length} total)
+          </DialogDescription>
           <div className="flex items-center justify-between mb-4">
             <DialogTitle className="flex items-center gap-3">
               {/* Pin icon with glow */}

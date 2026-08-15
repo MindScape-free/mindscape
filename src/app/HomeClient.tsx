@@ -393,18 +393,22 @@ function Hero({
           <div className="flex flex-col gap-2">
             <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-3 pt-2 pb-1">
               <div className="flex items-center gap-1 p-1 bg-black/40 rounded-full border border-white/5">
-                {['single', 'compare', 'multi'].map((m) => (
+                {[
+                  { id: 'single', label: 'Create Map' },
+                  { id: 'compare', label: 'Compare Topics' },
+                  { id: 'multi', label: 'Combine Sources' }
+                ].map((m) => (
                   <Button
-                    key={m}
+                    key={m.id}
                     variant="ghost"
                     size="sm"
                     className={cn(
-                      "rounded-full text-[10px] font-extrabold tracking-widest uppercase px-5 h-8 transition-all duration-500",
-                      activeMode === m ? "bg-primary/10 border-primary/50 text-white shadow-lg" : "text-zinc-500 hover:text-zinc-300"
+                      "rounded-full text-[10px] font-extrabold tracking-widest uppercase px-4 h-8 transition-all duration-500",
+                      activeMode === m.id ? "bg-primary/10 border-primary/50 text-white shadow-lg" : "text-zinc-500 hover:text-zinc-300"
                     )}
-                    onClick={() => handleModeChange(m as any)}
+                    onClick={() => handleModeChange(m.id as any)}
                   >
-                    {m === 'multi' ? 'Multi-Source' : m}
+                    {m.label}
                   </Button>
                 ))}
               </div>
@@ -594,10 +598,22 @@ function Hero({
                   </div>
                   <Button
                     onClick={handleInternalSubmit}
-                    disabled={isGenerating || (!topic && !uploadedFile && !uploadedUrl)}
-                    className="h-16 w-16 rounded-3xl bg-primary text-white shadow-lg flex items-center justify-center p-0 shrink-0"
+                    disabled={isGenerating || (isCompareMode ? (!topic && !uploadedFile && !topic2 && !uploadedFile2) : (!topic && !uploadedFile && !uploadedUrl))}
+                    className="h-16 px-8 rounded-3xl bg-primary hover:bg-primary/90 text-white font-black text-sm uppercase tracking-wider shadow-lg flex items-center gap-2.5 shrink-0 transition-all hover:scale-[1.02] active:scale-95"
+                    aria-label="Generate Mind Map"
                   >
-                    {isGenerating ? <Loader2 className="w-6 h-6 animate-spin" /> : <ArrowUp className="w-7 h-7" />}
+                    {isGenerating ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                        <span>Generating...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-5 h-5 text-white" />
+                        <span className="hidden sm:inline">{isCompareMode ? 'Compare Topics' : 'Generate Mind Map'}</span>
+                        <span className="sm:hidden">{isCompareMode ? 'Compare' : 'Generate'}</span>
+                      </>
+                    )}
                   </Button>
                 </div>
               )}
