@@ -19,6 +19,11 @@ export const ComparisonDimensionSchema = z.object({
     topicAInsight: z.string().describe('Sharp, informative sentence about Topic A in this dimension.'),
     topicBInsight: z.string().describe('Sharp, informative sentence about Topic B in this dimension.'),
     neutralSynthesis: z.string().describe('A neutral bridge or technical synthesis for this dimension.'),
+    sources: z.array(z.object({
+        claim: z.string().describe('The specific claim or finding.'),
+        url: z.string().url().describe('Source URL supporting this claim.'),
+        confidence: z.enum(['high', 'medium', 'low']).describe('Confidence level in this source.'),
+    })).optional().describe('Optional sources backing claims in this dimension.'),
 });
 
 /**
@@ -43,14 +48,31 @@ export const CompareMindMapSchema = z.object({
         synthesisHorizon: z.object({
             expertVerdict: z.string().describe('Expert stand or professional judgment.'),
             futureEvolution: z.string().describe('Potential convergence or evolution.'),
+            nearTerm: z.string().optional().describe('Near-term outlook (1-2 years).'),
+            midTerm: z.string().optional().describe('Mid-term outlook (3-5 years).'),
+            longTerm: z.string().optional().describe('Long-term outlook (5-10 years).'),
+            convergenceProbability: z.number().min(0).max(1).optional().describe('Probability of convergence (0-1).'),
+            triggerEvent: z.string().optional().describe('Key event that could trigger convergence or divergence.'),
         }),
         relevantLinks: z.array(
             z.object({
                 title: z.string(),
                 url: z.string().url(),
-                description: z.string(),
+                description: z.string().optional().describe('Description of the link.'),
             })
         ).min(3),
+        radarScores: z.array(z.object({
+            name: z.string().describe('Name of the dimension being rated (e.g., "Performance").'),
+            topicAScore: z.number().min(1).max(10).describe('Score for Topic A (1-10).'),
+            topicBScore: z.number().min(1).max(10).describe('Score for Topic B (1-10).'),
+            rationale: z.string().describe('Brief rationale for the scores.'),
+        })).optional().describe('Optional radar chart scores rating each dimension 1-10.'),
+        timeline: z.array(z.object({
+            year: z.string().describe('The year or time period.'),
+            topicAMilestone: z.string().describe('Key milestone for Topic A.'),
+            topicBMilestone: z.string().describe('Key milestone for Topic B.'),
+            convergencePoint: z.string().optional().describe('Optional convergence point between the two topics.'),
+        })).optional().describe('Optional historical timeline of key milestones for both topics.'),
     })
 });
 

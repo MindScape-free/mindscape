@@ -757,10 +757,13 @@ export default function Home() {
     setIsGenerating(true);
     const genId = `comp-${Date.now()}`;
     
+    // Resolve depth: if 'auto', use 'medium' as default for compare mode
+    const resolvedDepth = depth === 'auto' ? 'medium' : depth;
+    
     trackGenerationStart(genId, {
       sourceType: (f1 || f2) ? 'image' : 'text', // simplified for tracking
       mode: 'compare',
-      depth: 'medium',
+      depth: getTrackerDepth(resolvedDepth),
       persona,
       userId: user?.id
     });
@@ -776,9 +779,9 @@ export default function Home() {
         file1Type: f1?.type,
         file2Type: f2?.type
       });
-      router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=balanced&persona=${persona}`);
+      router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
     } else {
-      router.push(`/canvas?topic1=${encodeURIComponent(t1)}&topic2=${encodeURIComponent(t2)}&lang=${lang}&depth=balanced&persona=${persona}`);
+      router.push(`/canvas?topic1=${encodeURIComponent(t1)}&topic2=${encodeURIComponent(t2)}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
     }
   };
 
