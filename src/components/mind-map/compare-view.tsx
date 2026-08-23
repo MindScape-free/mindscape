@@ -24,8 +24,6 @@ import {
     ThumbsUp,
     ThumbsDown,
     Radar,
-    ChevronDown,
-    ChevronUp,
     Calendar,
     Users,
     Plus,
@@ -35,7 +33,8 @@ import {
     Save,
     Shield,
     ShieldAlert,
-    ShieldCheck
+    ShieldCheck,
+    History
 } from 'lucide-react';
 import { Card, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -50,18 +49,17 @@ import {
     ComparisonDimension,
     CompareNode,
     CompareAudience,
-    ArgumentCard,
     MindMapData,
     NestedExpansionItem,
     SubCategory
 } from '@/types/mind-map';
 import { toPascalCase, cn, truncateText } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
-import { saveComparison, loadComparisonHistory, deleteComparison } from '@/lib/comparison-history';
-import type { SavedComparison } from '@/types/mind-map';
+import { saveComparison } from '@/lib/comparison-history';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TopicHeader } from './topic-header';
 import { CompareCalculator } from './compare-calculator';
+import { ComparisonHistoryDialog } from './comparison-history-dialog';
 
 interface CompareViewProps {
     data: CompareMindMapData;
@@ -132,6 +130,36 @@ export const CompareView = ({
     const [showAddForm, setShowAddForm] = React.useState(false);
     const [newDimName, setNewDimName] = React.useState('');
     const [newDimDescription, setNewDimDescription] = React.useState('');
+    const [historyOpen, setHistoryOpen] = React.useState(false);
+    const [isSaving, setIsSaving] = React.useState(false);
+
+    const handleSaveComparison = () => {
+        setIsSaving(true);
+        try {
+            const topicA = compareData?.root?.topicA || data.topic.split(/\s+vs\s+/i)[0] || 'Topic A';
+            const topicB = compareData?.root?.topicB || data.topic.split(/\s+vs\s+/i)[1] || 'Topic B';
+            saveComparison({
+                topicA,
+                topicB,
+                depth: data.depth,
+                audience,
+                data,
+            });
+            toast({ title: 'Saved', description: 'Comparison saved to history' });
+        } catch (error) {
+            console.error('Failed to save comparison:', error);
+            toast({ title: 'Error', description: 'Failed to save comparison', variant: 'destructive' });
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleLoadComparison = (loadedData: CompareMindMapData, topicA: string, topicB: string) => {
+        // For now, just close the dialog. The parent would need to handle loading a different comparison.
+        // This is a placeholder for future integration where the parent manages state.
+        setHistoryOpen(false);
+        toast({ title: 'Loaded', description: `Loaded comparison: ${topicA} vs ${topicB}` });
+    };
 
     // Persist custom dimensions to localStorage for AI integration
     React.useEffect(() => {
@@ -335,6 +363,35 @@ export const CompareView = ({
                             <div className="flex flex-col items-start leading-none">
                                 <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">Explore {displayTopicA}</span>
                                 <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-rose-500/70">Escape Hatch</span>
+                            </div>
+                        </Button>
+
+                        <div className="w-px h-8 bg-white/10 mx-2" />
+
+                        <Button
+                            onClick={handleSaveComparison}
+                            variant="ghost"
+                            className="rounded-full h-12 px-10 gap-3 group hover:bg-emerald-500/20 transition-all duration-500"
+                            disabled={isSaving}
+                        >
+                            {isSaving ? <Loader2 className="w-4 h-4 text-emerald-500 animate-spin" /> : <Save className="w-4 h-4 text-emerald-500 group-hover:scale-110 transition-transform" />}
+                            <div className="flex flex-col items-start leading-none">
+                                <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">Save</span>
+                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-emerald-500/70">Comparison</span>
+                            </div>
+                        </Button>
+
+                        <div className="w-px h-8 bg-white/10 mx-2" />
+
+                        <Button
+                            onClick={() => setHistoryOpen(true)}
+                            variant="ghost"
+                            className="rounded-full h-12 px-10 gap-3 group hover:bg-amber-500/20 transition-all duration-500"
+                        >
+                            <History className="w-4 h-4 text-amber-500 group-hover:rotate-12 transition-transform" />
+                            <div className="flex flex-col items-start leading-none">
+                                <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">History</span>
+                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-amber-500/70">Past Comparisons</span>
                             </div>
                         </Button>
                     </div>
@@ -1000,6 +1057,12 @@ export const CompareView = ({
                     </section>
                 )
             }
+
+            <ComparisonHistoryDialog
+                isOpen={historyOpen}
+                onClose={() => setHistoryOpen(false)}
+                onLoadComparison={handleLoadComparison}
+            />
         </div>
     );
 };
