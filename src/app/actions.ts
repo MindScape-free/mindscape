@@ -103,7 +103,7 @@ export async function mapToMindMapData(raw: any, depth: 'low' | 'medium' | 'deep
   // to prevent unexpected properties from leaking through.
 
   if (raw.mode === 'compare' || raw.compareData) {
-    const unityNexusLength = raw.compareData?.unityNexus?.length || raw.similarities?.length || 0;
+    const unityNexusLength = raw.compareData?.unityNexus?.length || 0;
     const dimensionsLength = raw.compareData?.dimensions?.length || 0;
     const nodeCount = 1 + unityNexusLength + dimensionsLength;
 
@@ -128,23 +128,7 @@ export async function mapToMindMapData(raw: any, depth: 'low' | 'medium' | 'deep
       } as CompareMindMapData;
     }
 
-    return {
-      mode: 'compare' as const,
-      depth,
-      nodeCount,
-      topic: raw.topic || 'Comparison',
-      icon: raw.icon || 'git-compare',
-      createdAt: raw.createdAt || raw.created_at || Date.now(),
-      updatedAt: raw.updatedAt || raw.updated_at || Date.now(),
-      shortTitle: raw.short_title || raw.shortTitle || raw.content?.shortTitle,
-      compareData: {
-        root: raw.root || { title: raw.topic || 'Comparison' },
-        unityNexus: (raw.similarities || []).map((n: any) => ({ ...n, id: stableId(n.id, 'nexus', n.title || n.name || '') })),
-        dimensions: [],
-        synthesisHorizon: { expertVerdict: '', futureEvolution: '' },
-        relevantLinks: raw.relevantLinks || []
-      }
-    } as CompareMindMapData;
+
   }
 
   // Handle single mode — compute node count during mapping to avoid a second iteration
@@ -398,6 +382,21 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
     }
   }
 
+  // Strip plain enumerable API keys to prevent log exposure in Next.js action serializations
+  if ('apiKey' in options) delete (options as any).apiKey;
+  if ('pollinationsApiKey' in options) delete (options as any).pollinationsApiKey;
+  if ('openrouterApiKey' in options) delete (options as any).openrouterApiKey;
+  if ('nvidiaApiKey' in options) delete (options as any).nvidiaApiKey;
+
+  if (effectiveApiKey) {
+    Object.defineProperty(options, 'apiKey', {
+      value: effectiveApiKey,
+      enumerable: false,
+      writable: true,
+      configurable: true,
+    });
+  }
+
   console.log(`🔑 resolveApiKey -> [${source}] ${effectiveApiKey ? 'Success' : 'Missing'}`);
 
   return effectiveApiKey;
@@ -438,35 +437,35 @@ export async function generateMindMapAction(
     // ⚡ Persistent DB Cache Check (48 hours TTL)
     const dbQueryKey = crypto.createHash('sha256').update(JSON.stringify({
       topic,
-      rawDepth,
+      depth: rawDepth,
       persona: input.persona || 'teacher',
-      useSearch: !!input.useSearch,
-      contextHash: input.context ? crypto.createHash('sha256').update(input.context).digest('hex') : null
+      lang: input.targetLang || 'en'
     })).digest('hex');
 
-    const { getSupabaseAdmin } = await import('@/lib/supabase-server');
-    const supabase = getSupabaseAdmin();
-
     try {
-      const { data: cacheRow } = await supabase
+      const { getSupabaseAdmin } = await import('@/lib/supabase-server');
+      const supabase = getSupabaseAdmin();
+      const { data: cachedDbMap } = await supabase
         .from('map_cache')
         .select('content, created_at')
         .eq('query_key', dbQueryKey)
-        .gt('created_at', new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString())
         .maybeSingle();
 
-      if (cacheRow?.content) {
-        console.log(`⚡ [DB Cache Hit] Found persistent mind map for topic: "${topic}"`);
-        // Backfill the memory cache as well
-        apiCache.set(cacheKey, cacheRow.content);
-        return { data: cacheRow.content as unknown as MindMapData, error: null };
+      if (cachedDbMap?.content) {
+        const createdAt = new Date(cachedDbMap.created_at).getTime();
+        const isFresh = (Date.now() - createdAt) < (48 * 60 * 60 * 1000);
+        if (isFresh) {
+          console.log(`⚡ [DB Cache Hit] Found persistent mind map for topic: "${topic}"`);
+          apiCache.set(cacheKey, cachedDbMap.content as MindMapData);
+          return { data: cachedDbMap.content as MindMapData, error: null };
+        }
       }
-    } catch (cacheErr) {
-      console.warn('⚠️ Failed to check database cache:', cacheErr);
+    } catch (dbCacheErr) {
+      console.warn('⚠️ DB Map Cache check failed, proceeding to generation:', dbCacheErr);
     }
 
     let normalizedDepth: 'low' | 'medium' | 'deep';
-    if (rawDepth === ('auto' as any)) {
+    if ((rawDepth as string) === 'auto') {
       normalizedDepth = await resolveDepthFast(topic);
     } else {
       normalizedDepth = normalizeDepth(String(rawDepth));
@@ -507,7 +506,7 @@ export async function generateMindMapAction(
       searchContext, 
       ...options,
       apiKey: effectiveApiKey,
-      capability: normalizedDepth === 'deep' ? 'reasoning' : (normalizedDepth === 'medium' ? 'creative' : 'fast') 
+      capability: normalizedDepth === 'deep' ? 'reasoning' : 'fast'
     });
 
     if (!generationResult) return { data: null, error: 'AI failed to generate content.' };
@@ -525,6 +524,8 @@ export async function generateMindMapAction(
 
     // Save to database cache (stale limit: 48 hours)
     try {
+      const { getSupabaseAdmin } = await import('@/lib/supabase-server');
+      const supabase = getSupabaseAdmin();
       await supabase
         .from('map_cache')
         .upsert({
