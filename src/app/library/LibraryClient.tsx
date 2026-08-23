@@ -227,7 +227,6 @@ export function LibraryClient() {
             summary: selectedMapForPreview.summary
           }, {
             provider: config.provider,
-            apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
             userId: user?.id
           });
           if (isMounted && res.topics) setSuggestedTopics(res.topics);
@@ -250,7 +249,6 @@ export function LibraryClient() {
             pdfContext: selectedMapForPreview.summary
           }, {
             provider: config.provider,
-            apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
             userId: user?.id
           });
           if (isMounted && res.data?.questions) setSuggestedQuestions(res.data.questions.slice(0, 3));
@@ -319,15 +317,12 @@ export function LibraryClient() {
       const cd = (selectedMapFullData as any).compareData;
       if (cd) {
         totalNodes = 1;
-        const simCount = cd.similarities?.length || 0;
-        const diffACount = cd.differences?.topicA?.length || 0;
-        const diffBCount = cd.differences?.topicB?.length || 0;
+        const unityCount = cd.unityNexus?.length || 0;
+        const dimCount = cd.dimensions?.length || 0;
 
-        concepts = simCount + diffACount + diffBCount;
+        concepts = unityCount + dimCount;
         totalNodes += concepts;
         totalNodes += (cd.relevantLinks?.length || 0);
-        totalNodes += (cd.topicADeepDive?.length || 0);
-        totalNodes += (cd.topicBDeepDive?.length || 0);
       }
     }
 
@@ -499,7 +494,6 @@ export function LibraryClient() {
           depth: (selectedMapForPreview as any).depth || 'quick'
         }, {
           provider: config.provider,
-          apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
           userId: user?.id,
         });
 
@@ -567,7 +561,6 @@ export function LibraryClient() {
         summary: map.summary,
       }, {
         provider: config.provider,
-        apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
         userId: user?.id
       });
 
@@ -814,7 +807,6 @@ export function LibraryClient() {
         width: 512,
         height: 288,
       }, {
-        apiKey: config.pollinationsApiKey,
         userId: user.id,
       });
 
@@ -993,7 +985,6 @@ export function LibraryClient() {
         lighting
       }, {
         provider: config.provider,
-        apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
         model: config.textModel || config.pollinationsModel
       });
 
