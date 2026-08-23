@@ -113,13 +113,43 @@ export const CompareView = ({
     const [audience, setAudience] = React.useState<CompareAudience>(
         compareData?.root?.audience || 'general'
     );
-    const [customDimensions, setCustomDimensions] = React.useState<ComparisonDimension[]>([]);
+    const [customDimensions, setCustomDimensions] = React.useState<ComparisonDimension[]>(() => {
+        if (typeof window === 'undefined') return [];
+        try {
+            // Use topicA-topicB as key to match CanvasClient.tsx localStorage key
+            const topicA = data.compareData?.root?.topicA || '';
+            const topicB = data.compareData?.root?.topicB || '';
+            const mapKey = topicA && topicB ? `${topicA}-${topicB}` : data.topic;
+            const stored = localStorage.getItem(`compare-custom-dims-${mapKey}`);
+            return stored ? JSON.parse(stored) : [];
+        } catch {
+            return [];
+        }
+    });
     const [editingDimension, setEditingDimension] = React.useState<number | null>(null);
     const [editName, setEditName] = React.useState('');
     const [editDescription, setEditDescription] = React.useState('');
     const [showAddForm, setShowAddForm] = React.useState(false);
     const [newDimName, setNewDimName] = React.useState('');
     const [newDimDescription, setNewDimDescription] = React.useState('');
+
+    // Persist custom dimensions to localStorage for AI integration
+    React.useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            // Use topicA-topicB as key to match CanvasClient.tsx localStorage key
+            const topicA = data.compareData?.root?.topicA || '';
+            const topicB = data.compareData?.root?.topicB || '';
+            const mapKey = topicA && topicB ? `${topicA}-${topicB}` : data.topic;
+            if (customDimensions.length > 0) {
+                localStorage.setItem(`compare-custom-dims-${mapKey}`, JSON.stringify(customDimensions));
+            } else {
+                localStorage.removeItem(`compare-custom-dims-${mapKey}`);
+            }
+        } catch {
+            // Silently ignore localStorage errors
+        }
+    }, [customDimensions, data.compareData?.root?.topicA, data.compareData?.root?.topicB, data.topic]);
 
     // Safety fallback: If compareData is missing, it's likely a legacy format or a generation error.
     if (!compareData || (!compareData.unityNexus && !compareData.dimensions)) {
