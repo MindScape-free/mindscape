@@ -270,6 +270,31 @@ function Hero({
         toast({ variant: 'destructive', title: 'Topics Required', description: 'Please enter topics or attach files.' });
         return;
       }
+
+      // Input validation for text topics
+      const TOPIC_MIN_LEN = 2;
+      const TOPIC_MAX_LEN = 200;
+      const SPECIAL_CHAR_RE = /[!@#$%^&*()_+=\[\]{};':"\\|,.<>\/?`~]/;
+
+      const validateTopic = (t: string, label: string): boolean => {
+        if (!t.trim()) return true; // empty is OK if file attached
+        const trimmed = t.trim();
+        if (trimmed.length < TOPIC_MIN_LEN) {
+          toast({ variant: 'destructive', title: `${label} Too Short`, description: `Must be at least ${TOPIC_MIN_LEN} characters.` });
+          return false;
+        }
+        if (trimmed.length > TOPIC_MAX_LEN) {
+          toast({ variant: 'destructive', title: `${label} Too Long`, description: `Must be under ${TOPIC_MAX_LEN} characters.` });
+          return false;
+        }
+        if (SPECIAL_CHAR_RE.test(trimmed)) {
+          toast({ variant: 'destructive', title: `Invalid ${label}`, description: 'Avoid special characters like !@#$%^&*().' });
+          return false;
+        }
+        return true;
+      };
+
+      if (!validateTopic(topic, 'Topic A') || !validateTopic(topic2, 'Topic B')) return;
       
       const cleanName = (t: string, f?: any) => {
         if (t.trim()) return t.trim();

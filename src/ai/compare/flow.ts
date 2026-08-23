@@ -34,7 +34,7 @@ export async function generateComparisonMapV2(
     const system = systemPrompt;
     const user = userPromptTemplate(topic1, topic2, depth, searchContextA, searchContextB, audience, additionalTopics);
 
-    const maxAttempts = 2;
+    const maxAttempts = 3;
     let lastError = null;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -61,7 +61,9 @@ export async function generateComparisonMapV2(
             console.error(`❌ Comparison map V2 generation attempt ${attempt} failed:`, e.message);
             if (attempt === maxAttempts) throw e;
 
-            await new Promise(res => setTimeout(res, 1000));
+            // Exponential backoff: 1s, 2s, 4s...
+            const delayMs = Math.pow(2, attempt - 1) * 1000;
+            await new Promise(res => setTimeout(res, delayMs));
         }
     }
 

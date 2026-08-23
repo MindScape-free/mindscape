@@ -45,6 +45,7 @@ export function NeuralLoader({ message, sourceType }: { message?: string, source
     if (sourceType === 'pdf') generationSteps.unshift('Parsing Document Structure...');
     if (sourceType === 'website') generationSteps.unshift('Scraping Web Content...');
     if (sourceType === 'multi') generationSteps.unshift('Merging Multiple Sources...');
+    if (sourceType === 'compare') generationSteps.unshift('Analyzing Topic Dimensions...', 'Building Comparison Matrix...');
     if (message) generationSteps.unshift(message);
 
     useEffect(() => {
