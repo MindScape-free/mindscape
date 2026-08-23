@@ -18,6 +18,10 @@ export const ComparisonDimensionSchema = z.object({
     icon: z.string().describe('Icon name for the dimension (kebab-case).'),
     topicAInsight: z.string().describe('Sharp, informative sentence about Topic A in this dimension.'),
     topicBInsight: z.string().describe('Sharp, informative sentence about Topic B in this dimension.'),
+    topicInsights: z.array(z.object({
+        topic: z.string().describe('Topic name.'),
+        insight: z.string().describe('Insight for this topic in this dimension.'),
+    })).optional().describe('Insights for 3+ topics (used when more than 2 topics are compared).'),
     neutralSynthesis: z.string().describe('A neutral bridge or technical synthesis for this dimension.'),
     sources: z.array(z.object({
         claim: z.string().describe('The specific claim or finding.'),
@@ -42,6 +46,7 @@ export const CompareMindMapSchema = z.object({
             icon: z.string().optional().default('scale'),
             topicA: z.string().optional().describe('First topic name for comparison.'),
             topicB: z.string().optional().describe('Second topic name for comparison.'),
+            topics: z.array(z.string()).optional().describe('All topics being compared (3+ for multi-party). Falls back to [topicA, topicB] if not provided.'),
             audience: z.enum(['executive', 'technical', 'general']).optional().describe('Target audience for tone/depth adjustment: executive (concise, strategic), technical (detailed, precise), general (accessible, balanced).'),
         }),
         unityNexus: z.array(CompareNodeSchema).min(4).describe('Shared core principles.'),
@@ -66,6 +71,10 @@ export const CompareMindMapSchema = z.object({
             name: z.string().describe('Name of the dimension being rated (e.g., "Performance").'),
             topicAScore: z.number().min(1).max(10).describe('Score for Topic A (1-10).'),
             topicBScore: z.number().min(1).max(10).describe('Score for Topic B (1-10).'),
+            topicScores: z.array(z.object({
+                topic: z.string().describe('Topic name.'),
+                score: z.number().min(1).max(10).describe('Score for this topic (1-10).'),
+            })).optional().describe('Scores for 3+ topics (used when more than 2 topics are compared).'),
             rationale: z.string().describe('Brief rationale for the scores.'),
         })).optional().describe('Optional radar chart scores rating each dimension 1-10.'),
         timeline: z.array(z.object({
@@ -89,6 +98,7 @@ export type CompareNode = z.infer<typeof CompareNodeSchema>;
 export const GenerateComparisonMapInputSchema = z.object({
     topic1: z.string().describe('The first topic for comparison.'),
     topic2: z.string().describe('The second topic for comparison.'),
+    additionalTopics: z.array(z.string()).optional().describe('Additional topics for multi-party comparison (3+ total).'),
     audience: z.enum(['executive', 'technical', 'general']).optional().describe('Target audience for tone/depth adjustment.'),
     targetLang: z
         .string()

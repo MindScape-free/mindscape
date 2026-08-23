@@ -16,6 +16,7 @@ export async function generateComparisonMapV2(
     input: {
         topic1: string;
         topic2: string;
+        additionalTopics?: string[];
         targetLang?: string;
         persona?: string;
         depth?: 'low' | 'medium' | 'deep';
@@ -28,10 +29,10 @@ export async function generateComparisonMapV2(
         model?: string;
     }
 ): Promise<GenerateComparisonMapOutputV2> {
-    const { topic1, topic2, depth = 'low', audience, searchContextA, searchContextB, images, provider, apiKey, model } = input;
+    const { topic1, topic2, additionalTopics, depth = 'low', audience, searchContextA, searchContextB, images, provider, apiKey, model } = input;
 
     const system = systemPrompt;
-    const user = userPromptTemplate(topic1, topic2, depth, searchContextA, searchContextB, audience);
+    const user = userPromptTemplate(topic1, topic2, depth, searchContextA, searchContextB, audience, additionalTopics);
 
     const maxAttempts = 2;
     let lastError = null;

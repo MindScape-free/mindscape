@@ -67,8 +67,11 @@ export const userPromptTemplate = (
   depth: 'low' | 'medium' | 'deep' = 'low',
   searchContextA?: any,
   searchContextB?: any,
-  audience?: 'executive' | 'technical' | 'general'
+  audience?: 'executive' | 'technical' | 'general',
+  additionalTopics?: string[]
 ) => {
+  const allTopics = [topicA, topicB, ...(additionalTopics || [])];
+  const isMultiParty = allTopics.length > 2;
   const countMap = {
     low:    { nexus: '3–4', dims: '4–5', insights: '3–4 per topic' },
     medium: { nexus: '4',   dims: '5',   insights: '4–6 per topic' },
@@ -77,6 +80,14 @@ export const userPromptTemplate = (
   const counts = countMap[depth] || countMap.low;
 
   const audienceDirective = audience ? AUDIENCE_DIRECTIVES[audience] : '';
+
+  const multiPartyDirective = isMultiParty ? `
+MULTI-PARTY COMPARISON MODE (${allTopics.length} topics):
+You are comparing ${allTopics.length} topics: ${allTopics.join(', ')}.
+- For each dimension, provide a separate insight for EVERY topic in the "topicInsights" array.
+- Still include topicAInsight and topicBInsight for backward compatibility (use first two topics).
+- radarScores must include a "topicScores" array with scores for every topic.
+- Ensure the comparison highlights unique differentiators across ALL ${allTopics.length} topics, not just pairs.` : '';
 
   let searchSection = '';
   if (searchContextA || searchContextB) {
@@ -96,10 +107,13 @@ ${searchContextB
 Ground your comparison in these recent facts. Incorporate up-to-date information into the analysis.`;
   }
 
+  const topicList = isMultiParty
+    ? allTopics.map((t, i) => `Topic ${String.fromCharCode(65 + i)}: ${t}`).join('\n')
+    : `Topic A: ${topicA}\nTopic B: ${topicB}`;
+
   return `Generate a structured, high-fidelity comparison between:
-Topic A: ${topicA}
-Topic B: ${topicB}
-${audienceDirective ? `\n${audienceDirective}\n` : ''}
+${topicList}
+${audienceDirective ? `\n${audienceDirective}\n` : ''}${multiPartyDirective}
 LIMITS:
 - Unity Nexus: exactly ${counts.nexus} items (MAX 4 total)
 - Dimensions: exactly ${counts.dims} items (MAX 5 total — each must be clearly distinct, no overlap)
@@ -111,12 +125,13 @@ DIMENSION RULES:
 - topicAInsight and topicBInsight must be sharp, technical, and analytically rigorous.
 - neutralSynthesis must offer a "third-way" perspective or definitive structural bridge.
 - Each dimension may include up to 2 source-backed claims with URLs and confidence levels.
+${isMultiParty ? '- topicInsights array MUST contain an entry for every topic with a sharp insight.' : ''}
 ${searchSection}
 
 INSTRUCTIONS:
-1. Unity Nexus: ${counts.nexus} shared fundamental principles where Topic A and B overlap in core DNA.
-2. Dimensions: ${counts.dims} major axes of contrast with sharp insights for both topics.
-3. Radar Scores: Rate each dimension 1-10 for both topics with a brief rationale.
+1. Unity Nexus: ${counts.nexus} shared fundamental principles where all topics overlap in core DNA.
+2. Dimensions: ${counts.dims} major axes of contrast with sharp insights for all topics.
+3. Radar Scores: Rate each dimension 1-10 for all topics with a brief rationale.
 4. Synthesis Horizon: expert verdict on current relationship + visionary 10-year outlook.
 5. Fusion Forecast: near-term (1-2yr), mid-term (3-5yr), long-term (5-10yr) outlooks, convergence probability (0-1), and key trigger event.
 6. Historical Timeline: Key milestones for each topic by year, with optional convergence points.
@@ -125,14 +140,15 @@ INSTRUCTIONS:
 OUTPUT FORMAT (RAW JSON only):
 {
     "mode": "compare",
-    "topic": "Concise, professional title for the comparison (e.g., 'Marksheet Comparison' or 'Strategic Analysis')",
+    "topic": "Concise, professional title for the comparison",
     "shortTitle": "Short 2-3 word title",
     "compareData": {
       "root": {
         "title": "Concise Comparison Title",
-        "description": "Cross-dimensional intelligence synthesis between Topic A and Topic B.",
+        "description": "Cross-dimensional intelligence synthesis between ${allTopics.join(' and ')}.",
         "topicA": "${topicA}",
         "topicB": "${topicB}",
+        "topics": ${JSON.stringify(allTopics)},
         "audience": "${audience || 'general'}"
       },
     "unityNexus": [
@@ -143,7 +159,10 @@ OUTPUT FORMAT (RAW JSON only):
         "name": "Dimension Name",
         "icon": "lucide-kebab",
         "topicAInsight": "Sharp, technical sentence about ${topicA}.",
-        "topicBInsight": "Sharp, technical sentence about ${topicB}.",
+        "topicBInsight": "Sharp, technical sentence about ${topicB}.",${isMultiParty ? `
+        "topicInsights": [
+          { "topic": "Topic Name", "insight": "Sharp insight for this topic." }
+        ],` : ''}
         "neutralSynthesis": "Sophisticated third-way perspective or structural bridge.",
         "sources": [
           { "claim": "Specific claim", "url": "https://...", "confidence": "high" }
@@ -151,7 +170,7 @@ OUTPUT FORMAT (RAW JSON only):
       }
     ],
     "radarScores": [
-      { "name": "Dimension Name", "topicAScore": 8, "topicBScore": 6, "rationale": "Brief explanation." }
+      { "name": "Dimension Name", "topicAScore": 8, "topicBScore": 6${isMultiParty ? `, "topicScores": [{ "topic": "Topic Name", "score": 7 }]` : ''}, "rationale": "Brief explanation." }
     ],
     "synthesisHorizon": {
       "expertVerdict": "Elite consultant's final strategic judgment.",
@@ -180,7 +199,7 @@ CRITICAL RULES:
 - expertVerdict: sounds like an elite consultant's final judgment.
 - futureEvolution: identifies a specific convergence trajectory.
 - radarScores: one entry per dimension, scores 1-10.
-- timeline: 4-6 key milestones spanning the history of both topics.
-- All new fields (radarScores, timeline, fusion forecast sub-fields, sources) are OPTIONAL — include them only if they add value.
+- timeline: 4-6 key milestones spanning the history of all topics.
+- All new fields (radarScores, timeline, fusion forecast sub-fields, sources, topicInsights, topicScores) are OPTIONAL — include them only if they add value.
 - Return RAW JSON only.`;
 };

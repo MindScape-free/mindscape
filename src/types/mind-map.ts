@@ -59,14 +59,17 @@ export interface ComparisonDimension {
   icon: string;
   topicAInsight: string;
   topicBInsight: string;
+  topicInsights?: Array<{ topic: string; insight: string }>;
   neutralSynthesis: string;
   sources?: DimensionSource[];
+  isCustom?: boolean;
 }
 
 export interface RadarScore {
   name: string;
   topicAScore: number;
   topicBScore: number;
+  topicScores?: Array<{ topic: string; score: number }>;
   rationale: string;
 }
 
@@ -85,6 +88,7 @@ export interface CompareData {
     icon?: string;
     topicA?: string;
     topicB?: string;
+    topics?: string[];
     audience?: CompareAudience;
   };
   unityNexus: CompareNode[]; // Shared core concepts
@@ -323,3 +327,19 @@ export interface NodeEnrichment {
 }
 
 export type ConfidenceLevel = 1 | 2 | 3 | 4;
+
+export interface SavedComparison {
+  id: string;
+  topicA: string;
+  topicB: string;
+  depth?: 'low' | 'medium' | 'deep';
+  audience?: CompareAudience;
+  savedAt: number;
+  data: CompareMindMapData;
+}
+
+export interface ComparisonHistoryState {
+  entries: SavedComparison[];
+  isOpen: boolean;
+  selectedId: string | null;
+}
