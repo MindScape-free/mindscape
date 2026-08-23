@@ -12,6 +12,27 @@ PRIORITY ORDER:
 
 CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style`;
 
+const AUDIENCE_DIRECTIVES: Record<string, string> = {
+    executive: `EXECUTIVE AUDIENCE MODE:
+- Prioritize strategic implications, ROI, and competitive positioning.
+- Use concise, punchy language — no filler. Every sentence must earn its place.
+- Lead with the "so what" — why does this matter for decision-making?
+- Favor bullet-point density over narrative prose.
+- Score rationale: focus on business impact and risk.`,
+    technical: `TECHNICAL AUDIENCE MODE:
+- Deep-dive into implementation details, architecture, and trade-offs.
+- Use precise terminology — assume the reader is a domain expert.
+- Include specific metrics, benchmarks, and technical constraints.
+- Favor data-driven comparisons over qualitative assessments.
+- Score rationale: focus on performance characteristics and design trade-offs.`,
+    general: `GENERAL AUDIENCE MODE:
+- Use accessible language — avoid jargon without explanation.
+- Balance depth with readability; explain "why" not just "what".
+- Include real-world analogies and relatable examples.
+- Maintain a neutral, educational tone throughout.
+- Score rationale: focus on everyday relevance and practical impact.`,
+};
+
 export const systemPrompt = `${SYSTEM_GUARANTEES}
 
 You are an elite Intelligence Architect and Lead Strategic Consultant.
@@ -45,7 +66,8 @@ export const userPromptTemplate = (
   topicB: string,
   depth: 'low' | 'medium' | 'deep' = 'low',
   searchContextA?: any,
-  searchContextB?: any
+  searchContextB?: any,
+  audience?: 'executive' | 'technical' | 'general'
 ) => {
   const countMap = {
     low:    { nexus: '3–4', dims: '4–5', insights: '3–4 per topic' },
@@ -53,6 +75,8 @@ export const userPromptTemplate = (
     deep:   { nexus: '4',   dims: '5–6', insights: '6–8 per topic' },
   };
   const counts = countMap[depth] || countMap.low;
+
+  const audienceDirective = audience ? AUDIENCE_DIRECTIVES[audience] : '';
 
   let searchSection = '';
   if (searchContextA || searchContextB) {
@@ -75,7 +99,7 @@ Ground your comparison in these recent facts. Incorporate up-to-date information
   return `Generate a structured, high-fidelity comparison between:
 Topic A: ${topicA}
 Topic B: ${topicB}
-
+${audienceDirective ? `\n${audienceDirective}\n` : ''}
 LIMITS:
 - Unity Nexus: exactly ${counts.nexus} items (MAX 4 total)
 - Dimensions: exactly ${counts.dims} items (MAX 5 total — each must be clearly distinct, no overlap)
@@ -86,13 +110,17 @@ DIMENSION RULES:
 - No two dimensions should overlap in meaning.
 - topicAInsight and topicBInsight must be sharp, technical, and analytically rigorous.
 - neutralSynthesis must offer a "third-way" perspective or definitive structural bridge.
+- Each dimension may include up to 2 source-backed claims with URLs and confidence levels.
 ${searchSection}
 
 INSTRUCTIONS:
 1. Unity Nexus: ${counts.nexus} shared fundamental principles where Topic A and B overlap in core DNA.
 2. Dimensions: ${counts.dims} major axes of contrast with sharp insights for both topics.
-3. Synthesis Horizon: expert verdict on current relationship + visionary 10-year outlook.
-4. Relevant Links: 3–4 authoritative resources.
+3. Radar Scores: Rate each dimension 1-10 for both topics with a brief rationale.
+4. Synthesis Horizon: expert verdict on current relationship + visionary 10-year outlook.
+5. Fusion Forecast: near-term (1-2yr), mid-term (3-5yr), long-term (5-10yr) outlooks, convergence probability (0-1), and key trigger event.
+6. Historical Timeline: Key milestones for each topic by year, with optional convergence points.
+7. Relevant Links: 3–4 authoritative resources.
 
 OUTPUT FORMAT (RAW JSON only):
 {
@@ -104,7 +132,8 @@ OUTPUT FORMAT (RAW JSON only):
         "title": "Concise Comparison Title",
         "description": "Cross-dimensional intelligence synthesis between Topic A and Topic B.",
         "topicA": "${topicA}",
-        "topicB": "${topicB}"
+        "topicB": "${topicB}",
+        "audience": "${audience || 'general'}"
       },
     "unityNexus": [
       { "id": "nexus-1", "title": "...", "description": "One high-impact sentence on the shared principle.", "icon": "lucide-kebab" }
@@ -115,15 +144,32 @@ OUTPUT FORMAT (RAW JSON only):
         "icon": "lucide-kebab",
         "topicAInsight": "Sharp, technical sentence about ${topicA}.",
         "topicBInsight": "Sharp, technical sentence about ${topicB}.",
-        "neutralSynthesis": "Sophisticated third-way perspective or structural bridge."
+        "neutralSynthesis": "Sophisticated third-way perspective or structural bridge.",
+        "sources": [
+          { "claim": "Specific claim", "url": "https://...", "confidence": "high" }
+        ]
       }
+    ],
+    "radarScores": [
+      { "name": "Dimension Name", "topicAScore": 8, "topicBScore": 6, "rationale": "Brief explanation." }
     ],
     "synthesisHorizon": {
       "expertVerdict": "Elite consultant's final strategic judgment.",
-      "futureEvolution": "Specific trajectory or emerging paradigm shift."
+      "futureEvolution": "Specific trajectory or emerging paradigm shift.",
+      "nearTerm": "1-2 year outlook.",
+      "midTerm": "3-5 year outlook.",
+      "longTerm": "5-10 year outlook.",
+      "convergenceProbability": 0.7,
+      "triggerEvent": "Key event that could shift the balance."
     },
+    "timeline": [
+      { "year": "2020", "topicAMilestone": "Key event for ${topicA}.", "topicBMilestone": "Key event for ${topicB}.", "convergencePoint": "Optional convergence." }
+    ],
     "relevantLinks": [
       { "title": "...", "url": "...", "description": "..." }
+    ],
+    "whatIfScenarios": [
+      { "question": "What if...?", "outcome": "Predicted outcome.", "probability": 0.7, "impactDimension": "Dimension Name" }
     ]
   }
 }
@@ -133,5 +179,8 @@ CRITICAL RULES:
 - Nexus descriptions: exactly 1 powerful, conceptually dense sentence.
 - expertVerdict: sounds like an elite consultant's final judgment.
 - futureEvolution: identifies a specific convergence trajectory.
+- radarScores: one entry per dimension, scores 1-10.
+- timeline: 4-6 key milestones spanning the history of both topics.
+- All new fields (radarScores, timeline, fusion forecast sub-fields, sources) are OPTIONAL — include them only if they add value.
 - Return RAW JSON only.`;
 };

@@ -42,6 +42,7 @@ export const CompareMindMapSchema = z.object({
             icon: z.string().optional().default('scale'),
             topicA: z.string().optional().describe('First topic name for comparison.'),
             topicB: z.string().optional().describe('Second topic name for comparison.'),
+            audience: z.enum(['executive', 'technical', 'general']).optional().describe('Target audience for tone/depth adjustment: executive (concise, strategic), technical (detailed, precise), general (accessible, balanced).'),
         }),
         unityNexus: z.array(CompareNodeSchema).min(4).describe('Shared core principles.'),
         dimensions: z.array(ComparisonDimensionSchema).min(5).describe('Bento grid dimensions.'),
@@ -73,6 +74,12 @@ export const CompareMindMapSchema = z.object({
             topicBMilestone: z.string().describe('Key milestone for Topic B.'),
             convergencePoint: z.string().optional().describe('Optional convergence point between the two topics.'),
         })).optional().describe('Optional historical timeline of key milestones for both topics.'),
+        whatIfScenarios: z.array(z.object({
+            question: z.string().describe('The what-if question.'),
+            outcome: z.string().describe('The predicted outcome.'),
+            probability: z.number().min(0).max(1).describe('Probability of this scenario (0-1).'),
+            impactDimension: z.string().describe('Which dimension this scenario impacts most.'),
+        })).optional().describe('Optional what-if scenarios exploring alternative futures.'),
     })
 });
 
@@ -82,6 +89,7 @@ export type CompareNode = z.infer<typeof CompareNodeSchema>;
 export const GenerateComparisonMapInputSchema = z.object({
     topic1: z.string().describe('The first topic for comparison.'),
     topic2: z.string().describe('The second topic for comparison.'),
+    audience: z.enum(['executive', 'technical', 'general']).optional().describe('Target audience for tone/depth adjustment.'),
     targetLang: z
         .string()
         .optional()

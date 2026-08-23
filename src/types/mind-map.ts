@@ -60,7 +60,23 @@ export interface ComparisonDimension {
   topicAInsight: string;
   topicBInsight: string;
   neutralSynthesis: string;
+  sources?: DimensionSource[];
 }
+
+export interface RadarScore {
+  name: string;
+  topicAScore: number;
+  topicBScore: number;
+  rationale: string;
+}
+
+export interface DimensionSource {
+  claim: string;
+  url: string;
+  confidence: 'high' | 'medium' | 'low';
+}
+
+export type CompareAudience = 'executive' | 'technical' | 'general';
 
 export interface CompareData {
   root: {
@@ -69,17 +85,36 @@ export interface CompareData {
     icon?: string;
     topicA?: string;
     topicB?: string;
+    audience?: CompareAudience;
   };
   unityNexus: CompareNode[]; // Shared core concepts
   dimensions: ComparisonDimension[]; // The Bento Grid items
   synthesisHorizon: {
     expertVerdict: string;
     futureEvolution: string;
+    nearTerm?: string;
+    midTerm?: string;
+    longTerm?: string;
+    convergenceProbability?: number;
+    triggerEvent?: string;
   };
   relevantLinks: Array<{
     title: string;
     url: string;
     description?: string;
+  }>;
+  radarScores?: RadarScore[];
+  timeline?: Array<{
+    year: string;
+    topicAMilestone: string;
+    topicBMilestone: string;
+    convergencePoint?: string;
+  }>;
+  whatIfScenarios?: Array<{
+    question: string;
+    outcome: string;
+    probability: number;
+    impactDimension: string;
   }>;
 }
 
