@@ -102,7 +102,9 @@ OUTPUT FORMAT (RAW JSON only):
     "compareData": {
       "root": {
         "title": "Concise Comparison Title",
-        "description": "Cross-dimensional intelligence synthesis between Topic A and Topic B."
+        "description": "Cross-dimensional intelligence synthesis between Topic A and Topic B.",
+        "topicA": "${topicA}",
+        "topicB": "${topicB}"
       },
     "unityNexus": [
       { "id": "nexus-1", "title": "...", "description": "One high-impact sentence on the shared principle.", "icon": "lucide-kebab" }

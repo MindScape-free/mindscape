@@ -35,6 +35,8 @@ export const CompareMindMapSchema = z.object({
             title: z.string(),
             description: z.string().optional(),
             icon: z.string().optional().default('scale'),
+            topicA: z.string().optional().describe('First topic name for comparison.'),
+            topicB: z.string().optional().describe('Second topic name for comparison.'),
         }),
         unityNexus: z.array(CompareNodeSchema).min(4).describe('Shared core principles.'),
         dimensions: z.array(ComparisonDimensionSchema).min(5).describe('Bento grid dimensions.'),

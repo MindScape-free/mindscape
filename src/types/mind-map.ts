@@ -67,6 +67,8 @@ export interface CompareData {
     title: string;
     description?: string;
     icon?: string;
+    topicA?: string;
+    topicB?: string;
   };
   unityNexus: CompareNode[]; // Shared core concepts
   dimensions: ComparisonDimension[]; // The Bento Grid items

@@ -112,9 +112,8 @@ export const CompareView = ({
     }
 
     // Extract names for Topic A and B
-    const topicParts = data.topic.split(/\s+vs\s+/i);
-    const topicA = truncateText(topicParts[0] || 'Topic A', 25);
-    const topicB = truncateText(topicParts[1] || 'Topic B', 25);
+    const topicA = compareData?.root?.topicA || truncateText(data.topic.split(/\s+vs\s+/i)[0] || 'Topic A', 25);
+    const topicB = compareData?.root?.topicB || truncateText(data.topic.split(/\s+vs\s+/i)[1] || 'Topic B', 25);
 
     return (
         <div className="relative min-h-screen py-10 px-4 sm:px-6 lg:px-8 space-y-16 max-w-[1600px] mx-auto overflow-hidden">
