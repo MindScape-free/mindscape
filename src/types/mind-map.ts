@@ -62,6 +62,7 @@ export interface ComparisonDimension {
   topicInsights?: Array<{ topic: string; insight: string }>;
   neutralSynthesis: string;
   sources?: DimensionSource[];
+  arguments?: DimensionArguments;
   isCustom?: boolean;
 }
 
@@ -77,6 +78,20 @@ export interface DimensionSource {
   claim: string;
   url: string;
   confidence: 'high' | 'medium' | 'low';
+}
+
+export interface ArgumentCard {
+  id: string;
+  side: 'pro' | 'con' | 'counter';
+  claim: string;
+  rebuttal?: string;
+  strength: 'strong' | 'moderate' | 'weak';
+}
+
+export interface DimensionArguments {
+  pro: ArgumentCard[];
+  con: ArgumentCard[];
+  counters?: ArgumentCard[];
 }
 
 export type CompareAudience = 'executive' | 'technical' | 'general';

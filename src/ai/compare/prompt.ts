@@ -136,6 +136,7 @@ INSTRUCTIONS:
 5. Fusion Forecast: near-term (1-2yr), mid-term (3-5yr), long-term (5-10yr) outlooks, convergence probability (0-1), and key trigger event.
 6. Historical Timeline: Key milestones for each topic by year, with optional convergence points.
 7. Relevant Links: 3–4 authoritative resources.
+8. Argument Map: For each dimension, generate structured pro/con/counter arguments with strength ratings.
 
 OUTPUT FORMAT (RAW JSON only):
 {
@@ -166,7 +167,12 @@ OUTPUT FORMAT (RAW JSON only):
         "neutralSynthesis": "Sophisticated third-way perspective or structural bridge.",
         "sources": [
           { "claim": "Specific claim", "url": "https://...", "confidence": "high" }
-        ]
+        ],
+        "arguments": {
+          "pro": [{ "id": "pro-1", "side": "pro", "claim": "Argument in favor.", "strength": "strong" }],
+          "con": [{ "id": "con-1", "side": "con", "claim": "Argument against.", "strength": "moderate" }],
+          "counters": [{ "id": "cnt-1", "side": "counter", "claim": "Counter-argument.", "rebuttal": "Rebuttal to the counter.", "strength": "weak" }]
+        }
       }
     ],
     "radarScores": [
@@ -200,6 +206,7 @@ CRITICAL RULES:
 - futureEvolution: identifies a specific convergence trajectory.
 - radarScores: one entry per dimension, scores 1-10.
 - timeline: 4-6 key milestones spanning the history of all topics.
-- All new fields (radarScores, timeline, fusion forecast sub-fields, sources, topicInsights, topicScores) are OPTIONAL — include them only if they add value.
+- arguments: each dimension should have 2-3 pro and 2-3 con arguments with strength ratings. Counters are optional rebuttals.
+- All new fields (radarScores, timeline, fusion forecast sub-fields, sources, topicInsights, topicScores, arguments) are OPTIONAL — include them only if they add value.
 - Return RAW JSON only.`;
 };

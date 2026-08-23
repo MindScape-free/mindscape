@@ -13,6 +13,20 @@ export const CompareNodeSchema: z.ZodType<any> = z.lazy(() =>
     })
 );
 
+export const ArgumentCardSchema = z.object({
+    id: z.string().describe('Unique ID for the argument.'),
+    side: z.enum(['pro', 'con', 'counter']).describe('Argument side: pro, con, or counter.'),
+    claim: z.string().describe('The argument claim statement.'),
+    rebuttal: z.string().optional().describe('Optional rebuttal to this argument.'),
+    strength: z.enum(['strong', 'moderate', 'weak']).describe('Argument strength assessment.'),
+});
+
+export const DimensionArgumentsSchema = z.object({
+    pro: z.array(ArgumentCardSchema).min(1).describe('Arguments in favor.'),
+    con: z.array(ArgumentCardSchema).min(1).describe('Arguments against.'),
+    counters: z.array(ArgumentCardSchema).optional().describe('Counter-arguments.'),
+});
+
 export const ComparisonDimensionSchema = z.object({
     name: z.string().describe('The dimension of comparison (e.g., "Performance").'),
     icon: z.string().describe('Icon name for the dimension (kebab-case).'),
@@ -28,6 +42,7 @@ export const ComparisonDimensionSchema = z.object({
         url: z.string().url().describe('Source URL supporting this claim.'),
         confidence: z.enum(['high', 'medium', 'low']).describe('Confidence level in this source.'),
     })).optional().describe('Optional sources backing claims in this dimension.'),
+    arguments: DimensionArgumentsSchema.optional().describe('Structured argument map with pro/con/counter positions for debate-style analysis.'),
 });
 
 /**
