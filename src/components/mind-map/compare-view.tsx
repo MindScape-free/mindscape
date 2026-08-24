@@ -104,6 +104,7 @@ export const CompareView = ({
     onAudienceChange,
 }: CompareViewProps) => {
     const { compareData } = data;
+    const { toast } = useToast();
 
     // ── State must be declared before any early returns (Rules of Hooks) ──
     const [copiedNodeId, setCopiedNodeId] = React.useState<string | null>(null);
