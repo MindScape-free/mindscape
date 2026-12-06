@@ -4,15 +4,17 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { AIProvider } from '@/ai/client-dispatcher';
 import { useUser } from '@/lib/auth-context';
-import { getSupabaseClient, saveUserProvider } from '@/lib/supabase-db';
+import { getSupabaseClient, getUserImageSettings, saveUserProvider } from '@/lib/supabase-db';
 import { checkPollenBalanceAction } from '@/app/actions';
 
-interface AIConfig {
+export interface AIConfig {
     provider: AIProvider;
     apiKey: string;
     pollinationsApiKey: string;
     openrouterApiKey: string;
     nvidiaApiKey: string;
+    freellmapiApiKey: string;
+    freellmapiBaseUrl: string;
     temperature: number;
     topP: number;
     textModel?: string;
@@ -20,6 +22,19 @@ interface AIConfig {
     pollinationsModel?: string; // Legacy
     pollenBalance?: number | null;
     manualProvider?: AIProvider; // Set when user explicitly chooses a provider via the UI
+}
+
+export function getProviderApiKey(config: Partial<AIConfig>): string {
+    if (config.provider === 'pollinations') {
+        return config.pollinationsApiKey || '';
+    }
+    if (config.provider === 'nvidia') {
+        return config.nvidiaApiKey || config.apiKey || '';
+    }
+    if (config.provider === 'freellmapi') {
+        return config.freellmapiApiKey || config.apiKey || '';
+    }
+    return config.openrouterApiKey || config.apiKey || '';
 }
 
 interface AIConfigContextType {
@@ -32,11 +47,13 @@ interface AIConfigContextType {
 }
 
 const DEFAULT_CONFIG: AIConfig = {
-    provider: 'openrouter',
+    provider: 'freellmapi',
     apiKey: '',
     pollinationsApiKey: '',
     openrouterApiKey: '',
     nvidiaApiKey: '',
+    freellmapiApiKey: '',
+    freellmapiBaseUrl: 'http://127.0.0.1:31415/v1',
     temperature: 0.7,
     topP: 0.9,
 };
@@ -91,7 +108,9 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
                     newConfig.provider = newConfig.manualProvider;
                 } else {
                     // No manual choice: auto-switch based on available keys
-                    if (newConfig.nvidiaApiKey) {
+                    if (newConfig.freellmapiApiKey) {
+                        newConfig.provider = 'freellmapi';
+                    } else if (newConfig.nvidiaApiKey) {
                         newConfig.provider = 'nvidia';
                     } else if (newConfig.openrouterApiKey) {
                         newConfig.provider = 'openrouter';
@@ -236,7 +255,9 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
                     merged.provider = manualProv;
                 } else {
                     // No manual choice: auto-switch based on available keys
-                    if (merged.nvidiaApiKey) {
+                    if (merged.freellmapiApiKey) {
+                        merged.provider = 'freellmapi';
+                    } else if (merged.nvidiaApiKey) {
                         merged.provider = 'nvidia';
                     } else if (merged.openrouterApiKey) {
                         merged.provider = 'openrouter';
@@ -260,26 +281,37 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
             }
         };
 
-        // 1. Initial fetch
+        // 1. Initial fetch (uses safe helper with fallback for unmigrated freellmapi columns)
         const fetchSettings = async () => {
-            const { data, error } = await supabase
-                .from('user_settings')
-                .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, image_model, text_model, provider')
-                .eq('user_id', user.id)
-                .single();
+            const [settings, providerRes] = await Promise.all([
+                getUserImageSettings(supabase, user.id),
+                supabase
+                    .from('user_settings')
+                    .select('provider')
+                    .eq('user_id', user.id)
+                    .single(),
+            ]);
 
-            if (!error && data) {
+            if (settings) {
                 const remoteUpdates: Partial<AIConfig> = {
-                    pollinationsApiKey: data.pollinations_api_key || '',
-                    openrouterApiKey: data.openrouter_api_key || '',
-                    nvidiaApiKey: data.nvidia_api_key || '',
-                    imageModel: data.image_model || '',
-                    textModel: data.text_model || '',
+                    pollinationsApiKey: settings.pollinationsApiKey || '',
+                    openrouterApiKey: settings.openrouterApiKey || '',
+                    nvidiaApiKey: settings.nvidiaApiKey || '',
+                    imageModel: settings.imageModel || '',
+                    textModel: settings.textModel || '',
                 };
-                if (data.provider) {
-                    remoteUpdates.provider = data.provider as AIProvider;
+                if (settings.freellmapiApiKey !== undefined) {
+                    remoteUpdates.freellmapiApiKey = settings.freellmapiApiKey || '';
+                }
+                if (settings.freellmapiBaseUrl) {
+                    remoteUpdates.freellmapiBaseUrl = settings.freellmapiBaseUrl;
+                }
+                if (providerRes.data?.provider) {
+                    remoteUpdates.provider = providerRes.data.provider as AIProvider;
                 }
                 applyRemoteConfig(remoteUpdates);
+            } else if (providerRes.data?.provider) {
+                applyRemoteConfig({ provider: providerRes.data.provider as AIProvider });
             }
             setHydrated(true);
         };
@@ -305,6 +337,12 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
                         imageModel: data.image_model || '',
                         textModel: data.text_model || '',
                     };
+                    if ('freellmapi_api_key' in data) {
+                        remoteUpdates.freellmapiApiKey = data.freellmapi_api_key || '';
+                    }
+                    if (data.freellmapi_base_url) {
+                        remoteUpdates.freellmapiBaseUrl = data.freellmapi_base_url;
+                    }
                     if (data.provider) {
                         remoteUpdates.provider = data.provider as AIProvider;
                     }

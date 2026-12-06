@@ -43,7 +43,7 @@ export function SourceFileModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent showCloseButton={false} className="glassmorphism border-white/10 w-[95vw] sm:max-w-7xl h-[92vh] flex flex-col gap-0 rounded-[2rem] p-0 overflow-hidden outline-none shadow-[0_0_50px_rgba(0,0,0,0.5)]">
+      <DialogContent showCloseButton={false} className="w-[95vw] sm:max-w-7xl h-[92vh] flex flex-col gap-0 rounded-[2rem] p-0 overflow-hidden outline-none shadow-[0_0_50px_rgba(0,0,0,0.5)]">
         <DialogHeader className="px-6 py-2 border-b border-white/10 shrink-0 bg-black/60 flex flex-row items-center justify-between space-y-0">
           <DialogDescription className="sr-only">
             Source preview for {currentTopic}
@@ -117,8 +117,7 @@ export function SourceFileModal({
                   className="max-w-full max-h-full object-contain shadow-2xl"
                 />
               </div>
-            ) : currentType === 'pdf' && currentPdf ? (
-              <div className="flex-1 w-full rounded-xl overflow-hidden border border-white/10 shadow-inner bg-white/5">
+            ) : currentType === 'pdf' && currentPdf ? (               <div className="flex-1 w-full rounded-xl overflow-hidden shadow-inner clay-inset">
                 <BlobPdfViewer
                   dataUri={currentPdf}
                   className="border-none w-full h-full block bg-white"

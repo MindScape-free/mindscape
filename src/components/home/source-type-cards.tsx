@@ -1,101 +1,137 @@
 'use client';
 
+import React from 'react';
 import { motion } from 'framer-motion';
 import {
   FileText,
   Video,
   Globe,
-  Image,
+  Image as ImageIcon,
   PenLine,
   Layers,
   Sparkles,
   Upload,
   Link2,
   Type,
-  Combine,
   ArrowRight,
   ShieldCheck,
+  Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface SourceTypeCard {
   id: string;
-  icon: any;
-  actionIcon: any;
+  icon: React.ComponentType<{ className?: string }>;
   title: string;
+  tag: string;
   subtitle: string;
+  features: string;
   action: string;
-  color: string;
-  gradient: string;
-  iconBg: string;
+  actionIcon: React.ComponentType<{ className?: string }>;
+  accentColor: string;
+  clayClass: string;
+  bubbleBg: string;
+  bubbleColor: string;
+  glowColor: string;
+  floatClass: string;
 }
 
 const SOURCE_TYPES: SourceTypeCard[] = [
   {
     id: 'pdf',
     icon: FileText,
-    actionIcon: Upload,
-    title: 'PDF',
-    subtitle: 'Upload a research paper, ebook, or report',
+    title: 'PDF Document',
+    tag: '.PDF',
+    subtitle: 'Upload research papers, academic textbooks, or reports.',
+    features: 'Auto-extracts chapters & formulas',
     action: 'Upload PDF',
-    color: 'text-emerald-400',
-    gradient: 'from-emerald-500/20 via-emerald-500/5 to-transparent',
-    iconBg: 'bg-emerald-500/10 border-emerald-500/20',
+    actionIcon: Upload,
+    accentColor: 'text-emerald-400',
+    clayClass: 'clay-card-emerald',
+    bubbleBg: 'bg-emerald-500/20 border-emerald-400/30 text-emerald-300',
+    bubbleColor: 'shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]',
+    glowColor: 'bg-emerald-500/20',
+    floatClass: 'animate-clay-float-1',
   },
   {
     id: 'youtube',
     icon: Video,
+    title: 'YouTube Video',
+    tag: 'VIDEO',
+    subtitle: 'Paste any lecture or podcast link to summarize.',
+    features: 'Auto-captures video transcripts',
+    action: 'Paste Link',
     actionIcon: Link2,
-    title: 'YouTube',
-    subtitle: 'Paste a video link — transcript auto-extracted',
-    action: 'Paste URL',
-    color: 'text-red-400',
-    gradient: 'from-red-500/20 via-red-500/5 to-transparent',
-    iconBg: 'bg-red-500/10 border-red-500/20',
+    accentColor: 'text-rose-400',
+    clayClass: 'clay-card-ruby',
+    bubbleBg: 'bg-rose-500/20 border-rose-400/30 text-rose-300',
+    bubbleColor: 'shadow-[0_8px_20px_-4px_rgba(244,63,94,0.5)]',
+    glowColor: 'bg-rose-500/20',
+    floatClass: 'animate-clay-float-2',
   },
   {
     id: 'website',
     icon: Globe,
-    actionIcon: Link2,
-    title: 'Website',
-    subtitle: 'Enter any URL — content auto-scraped',
+    title: 'Web Article',
+    tag: 'URL',
+    subtitle: 'Enter any documentation page, blog, or news link.',
+    features: 'Clean reader-mode scraping',
     action: 'Enter URL',
-    color: 'text-sky-400',
-    gradient: 'from-sky-500/20 via-sky-500/5 to-transparent',
-    iconBg: 'bg-sky-500/10 border-sky-500/20',
+    actionIcon: Link2,
+    accentColor: 'text-sky-400',
+    clayClass: 'clay-card-cyan',
+    bubbleBg: 'bg-sky-500/20 border-sky-400/30 text-sky-300',
+    bubbleColor: 'shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)]',
+    glowColor: 'bg-sky-500/20',
+    floatClass: 'animate-clay-float-3',
   },
   {
     id: 'image',
-    icon: Image,
-    actionIcon: Upload,
-    title: 'Image',
-    subtitle: 'Upload a diagram, screenshot, or infographic',
+    icon: ImageIcon,
+    title: 'Diagram & Image',
+    tag: 'OCR',
+    subtitle: 'Upload flowcharts, whiteboard snapshots, or slides.',
+    features: 'Vision AI reads diagrams & text',
     action: 'Upload Image',
-    color: 'text-pink-400',
-    gradient: 'from-pink-500/20 via-pink-500/5 to-transparent',
-    iconBg: 'bg-pink-500/10 border-pink-500/20',
+    actionIcon: Upload,
+    accentColor: 'text-pink-400',
+    clayClass: 'clay-card-pink',
+    bubbleBg: 'bg-pink-500/20 border-pink-400/30 text-pink-300',
+    bubbleColor: 'shadow-[0_8px_20px_-4px_rgba(236,72,153,0.5)]',
+    glowColor: 'bg-pink-500/20',
+    floatClass: 'animate-clay-float-1',
   },
   {
     id: 'text',
     icon: PenLine,
+    title: 'Raw Notes & Text',
+    tag: 'NOTES',
+    subtitle: 'Type or paste quick brainstorm notes & thoughts.',
+    features: 'Structures freeform ideas instantly',
+    action: 'Type Notes',
     actionIcon: Type,
-    title: 'Text',
-    subtitle: 'Paste or type any content directly',
-    action: 'Type text',
-    color: 'text-violet-400',
-    gradient: 'from-violet-500/20 via-violet-500/5 to-transparent',
-    iconBg: 'bg-violet-500/10 border-violet-500/20',
+    accentColor: 'text-violet-400',
+    clayClass: 'clay-card-violet',
+    bubbleBg: 'bg-violet-500/20 border-violet-400/30 text-violet-300',
+    bubbleColor: 'shadow-[0_8px_20px_-4px_rgba(139,92,246,0.5)]',
+    glowColor: 'bg-violet-500/20',
+    floatClass: 'animate-clay-float-2',
   },
   {
     id: 'multi',
     icon: Layers,
-    actionIcon: Combine,
     title: 'Multi-Source',
-    subtitle: 'Combine PDFs, URLs, and text in one map',
-    action: 'Combine sources',
-    color: 'text-amber-400',
-    gradient: 'from-amber-500/20 via-amber-500/5 to-transparent',
-    iconBg: 'bg-amber-500/10 border-amber-500/20',
+    tag: 'BUNDLE',
+    subtitle: 'Combine PDFs, URLs, and notes into one synthesis.',
+    features: 'Cross-document concept bridging',
+    action: 'Combine All',
+    actionIcon: Zap,
+    accentColor: 'text-amber-400',
+    clayClass: 'clay-card-amber',
+    bubbleBg: 'bg-amber-500/20 border-amber-400/30 text-amber-300',
+    bubbleColor: 'shadow-[0_8px_20px_-4px_rgba(245,158,11,0.5)]',
+    glowColor: 'bg-amber-500/20',
+    floatClass: 'animate-clay-float-3',
   },
 ];
 
@@ -111,27 +147,25 @@ export function SourceTypeCards({ onSourceSelect, onScrollToInput }: SourceTypeC
   };
 
   return (
-    <section className="relative py-20 md:py-24 overflow-hidden">
-      {/* Background decoration */}
-      <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute top-1/2 left-1/4 w-72 h-72 bg-violet-500/5 rounded-full blur-[120px]" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-emerald-500/5 rounded-full blur-[150px]" />
+    <section className="relative py-20 md:py-28 overflow-hidden select-none">
+      {/* Background ambient lighting */}
+      <div className="absolute inset-0 pointer-events-none -z-10">
+        <div className="absolute top-1/3 left-1/4 w-[28rem] h-[28rem] bg-violet-600/10 rounded-full blur-[140px]" />
+        <div className="absolute bottom-1/4 right-1/4 w-[30rem] h-[30rem] bg-cyan-600/10 rounded-full blur-[150px]" />
       </div>
 
-      <div className="relative mx-auto max-w-7xl px-6">
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
         {/* Section Header */}
-        <div className="text-center mb-12 md:mb-14">
+        <div className="text-center mb-12 md:mb-16">
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 10 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            transition={{ duration: 0.5 }}
+            transition={{ duration: 0.4 }}
           >
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-white/10 mb-6">
-              <Sparkles className="w-3.5 h-3.5 text-violet-400" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">
-                6 source types supported
-              </span>
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full clay-pill text-zinc-300 text-xs font-mono tracking-wider uppercase mb-5 backdrop-blur-md shadow-sm">
+              <Sparkles className="w-3.5 h-3.5 text-violet-400 animate-pulse" />
+              <span>6 Interactive Source Formats</span>
             </div>
           </motion.div>
 
@@ -139,95 +173,135 @@ export function SourceTypeCards({ onSourceSelect, onScrollToInput }: SourceTypeC
             initial={{ opacity: 0, y: 12 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            transition={{ duration: 0.5, delay: 0.1 }}
-            className="text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight text-white"
+            transition={{ duration: 0.45, delay: 0.08 }}
+            className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-white font-sans"
           >
-            Start from <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 to-emerald-400">any source</span>
+            Start from{' '}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-violet-400 via-fuchsia-400 to-cyan-400">
+              any source
+            </span>
           </motion.h2>
 
           <motion.p
             initial={{ opacity: 0, y: 12 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            transition={{ duration: 0.5, delay: 0.15 }}
-            className="text-zinc-500 text-sm md:text-base mt-3 max-w-xl mx-auto"
+            transition={{ duration: 0.45, delay: 0.14 }}
+            className="text-zinc-400 text-sm md:text-base mt-3.5 max-w-xl mx-auto leading-relaxed font-sans"
           >
-            MindScape accepts all common formats. Pick your starting point below.
+            MindScape synthesizes research papers, lecture videos, websites, diagrams, and notes into unified, navigable knowledge.
           </motion.p>
         </div>
 
-        {/* Source Cards Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4 max-w-6xl mx-auto">
-          {SOURCE_TYPES.map((type, index) => (
-            <motion.button
-              key={type.id}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.4, delay: index * 0.06 }}
-              onClick={() => handleClick(type.id)}
-              className={cn(
-                "group relative flex flex-col items-start text-left p-5 md:p-6 rounded-2xl",
-                "border border-white/10 bg-white/[0.03]",
-                "hover:border-white/20 hover:bg-white/[0.06]",
-                "transition-all duration-300 ease-out",
-                "cursor-pointer overflow-hidden",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
-              )}
-            >
-              {/* Gradient overlay on hover */}
-              <div className={cn(
-                "absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-gradient-to-br pointer-events-none",
-                type.gradient
-              )} />
+        {/* 3D Floating Claymation Cards Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-4.5 max-w-7xl mx-auto items-stretch [perspective:1000px]">
+          {SOURCE_TYPES.map((type, index) => {
+            const Icon = type.icon;
+            const ActionIcon = type.actionIcon;
 
-              {/* Icon */}
-              <div className={cn(
-                "relative z-10 w-11 h-11 md:w-12 md:h-12 rounded-xl flex items-center justify-center mb-4",
-                "border shadow-sm transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3",
-                type.iconBg,
-                type.color
-              )}>
-                <type.icon className="w-5 h-5 md:w-5.5 md:h-5.5" />
+            return (
+              <div key={type.id} className={cn("relative group h-full flex", type.floatClass)}>
+                {/* Soft ambient colored glow shadow under the floating clay card */}
+                <div
+                  className={cn(
+                    "absolute -inset-1 rounded-[2.2rem] opacity-35 group-hover:opacity-85 blur-xl transition-all duration-500 pointer-events-none -z-10",
+                    type.glowColor
+                  )}
+                />
+
+                {/* Tactile 3D Clay Body */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleClick(type.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleClick(type.id);
+                    }
+                  }}
+                  className={cn(
+                    "clay-card relative w-full h-full flex flex-col justify-between text-left p-5 rounded-[2rem]",
+                    "cursor-pointer overflow-hidden select-none",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2 focus-visible:ring-offset-black",
+                    "normal-case tracking-normal [font-family:var(--font-space-grotesk),sans-serif]",
+                    type.clayClass
+                  )}
+                >
+                  {/* Top Block: 3D Molded Clay Icon & Clay Pill Tag */}
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                      {/* 3D Molded Clay Icon Bubble */}
+                      <div
+                        className={cn(
+                          "clay-icon-bubble w-13 h-13 md:w-14 md:h-14 flex items-center justify-center shrink-0",
+                          "border transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3",
+                          type.bubbleBg,
+                          type.bubbleColor
+                        )}
+                      >
+                        <Icon className="w-6 h-6 drop-shadow-sm" />
+                      </div>
+
+                      {/* Tactile 3D Clay Pill Tag */}
+                      <span
+                        className={cn(
+                          "clay-pill text-[10px] font-mono font-bold tracking-wider px-2.5 py-1 text-zinc-300 shadow-sm",
+                          type.accentColor
+                        )}
+                      >
+                        {type.tag}
+                      </span>
+                    </div>
+
+                    {/* Card Title */}
+                    <div className="text-base md:text-lg font-extrabold text-white tracking-tight [font-family:var(--font-space-grotesk),sans-serif] group-hover:text-zinc-100 transition-colors mb-1.5 normal-case">
+                      {type.title}
+                    </div>
+
+                    {/* Card Description */}
+                    <p className="text-xs text-zinc-300 [font-family:var(--font-space-grotesk),sans-serif] leading-relaxed mb-3 normal-case font-normal">
+                      {type.subtitle}
+                    </p>
+
+                    {/* Feature Highlight */}
+                    <p className="text-[11px] text-zinc-400 [font-family:var(--font-space-grotesk),sans-serif] leading-snug line-clamp-2 normal-case font-normal">
+                      {type.features}
+                    </p>
+                  </div>
+
+                  {/* Bottom Action CTA Pill (Full width, Tactile 3D Clay Button, No truncation) */}
+                  <div className="mt-5 pt-3 border-t border-white/5 w-full">
+                    <div
+                      className={cn(
+                        "clay-btn w-full flex items-center justify-between py-2.5 px-3.5 rounded-2xl",
+                        "text-xs font-bold text-zinc-200 group-hover:text-white [font-family:var(--font-space-grotesk),sans-serif] normal-case tracking-normal transition-all duration-200"
+                      )}
+                    >
+                      <div className="flex items-center gap-2">
+                        <ActionIcon className={cn("w-3.5 h-3.5", type.accentColor)} />
+                        <span>{type.action}</span>
+                      </div>
+                      <ArrowRight className="w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 group-hover:translate-x-1 group-hover:text-white" />
+                    </div>
+                  </div>
+                </div>
               </div>
-
-              {/* Title */}
-              <h3 className="relative z-10 text-base md:text-lg font-bold text-white mb-1.5">
-                {type.title}
-              </h3>
-
-              {/* Subtitle */}
-              <p className="relative z-10 text-xs md:text-sm text-zinc-500 leading-relaxed mb-5 flex-1">
-                {type.subtitle}
-              </p>
-
-              {/* Action CTA — always visible, not just on hover */}
-              <div className={cn(
-                "relative z-10 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg",
-                "text-[11px] md:text-xs font-bold uppercase tracking-wider transition-all duration-300",
-                type.color,
-                "bg-white/5 border border-white/10",
-                "group-hover:bg-white/10 group-hover:border-white/20 group-hover:shadow-lg"
-              )}>
-                <type.actionIcon className="w-3.5 h-3.5" />
-                <span>{type.action}</span>
-                <ArrowRight className="w-3 h-3 transition-transform duration-300 group-hover:translate-x-0.5" />
-              </div>
-            </motion.button>
-          ))}
+            );
+          })}
         </div>
 
-        {/* Bottom note */}
-        <motion.p
+        {/* Bottom privacy & guarantee badge */}
+        <motion.div
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}
           viewport={{ once: true }}
-          transition={{ duration: 0.5, delay: 0.4 }}
-          className="text-center text-zinc-600 text-xs mt-10 flex items-center justify-center gap-2"
+          transition={{ duration: 0.45, delay: 0.25 }}
+          className="text-center text-zinc-500 text-xs mt-12 flex items-center justify-center gap-2 font-sans"
         >
-          <ShieldCheck className="w-3 h-3" />
-          All sources are processed client-side — your data stays private
-        </motion.p>
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>Deterministic client-side processing &bull; Zero model training on your private files</span>
+        </motion.div>
       </div>
     </section>
   );

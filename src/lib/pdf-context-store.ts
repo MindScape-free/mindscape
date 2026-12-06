@@ -11,21 +11,30 @@ export interface PdfContext {
 const pdfContextStore = new Map<string, PdfContext>();
 
 /**
- * Saves PDF context for a session.
+ * Saves PDF context for a session scoped by authenticated user ID.
+ * RULE-11: Cross-user context leakage is strictly prohibited.
  */
-export function setPdfContext(sessionId: string, context: PdfContext) {
-    console.log(`🧠 PDF Store: Saving context for session ${sessionId}`);
-    pdfContextStore.set(sessionId, {
+export function setPdfContext(sessionId: string, context: PdfContext, userId?: string) {
+    if (!sessionId) return;
+    const scopedKey = userId ? `user:${userId}:${sessionId}` : `session:${sessionId}`;
+    console.log(`🧠 PDF Store: Saving context for key ${scopedKey}`);
+    pdfContextStore.set(scopedKey, {
         ...context,
         timestamp: Date.now()
     });
 }
 
 /**
- * Retrieves PDF context for a session.
+ * Retrieves PDF context for a session scoped by authenticated user ID.
+ * RULE-11: Must verify user ownership or session isolation.
  */
-export function getPdfContext(sessionId: string): PdfContext | undefined {
-    return pdfContextStore.get(sessionId);
+export function getPdfContext(sessionId: string, userId?: string): PdfContext | undefined {
+    if (!sessionId) return undefined;
+    if (userId) {
+        const userScoped = pdfContextStore.get(`user:${userId}:${sessionId}`);
+        if (userScoped) return userScoped;
+    }
+    return pdfContextStore.get(`session:${sessionId}`);
 }
 
 /**

@@ -22,6 +22,8 @@ export interface UserImageSettings {
   pollinationsApiKey?: string;
   openrouterApiKey?: string;
   nvidiaApiKey?: string;
+  freellmapiApiKey?: string;
+  freellmapiBaseUrl?: string;
   preferredModel?: string;
   apiKeyCreatedAt?: number;
   apiKeyLastUsed?: number;
@@ -32,15 +34,37 @@ export async function getUserImageSettingsAdmin(userId: string): Promise<UserIma
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
       .from('user_settings')
-      .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, image_model, api_key_created_at, api_key_last_used')
+      .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, freellmapi_api_key, freellmapi_base_url, image_model, api_key_created_at, api_key_last_used')
       .eq('user_id', userId)
       .single();
 
-    if (error || !data) return null;
+    if (error) {
+      if (error.message?.includes('freellmapi_')) {
+        const fallback = await supabase
+          .from('user_settings')
+          .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, image_model, api_key_created_at, api_key_last_used')
+          .eq('user_id', userId)
+          .single();
+        if (fallback.error || !fallback.data) return null;
+        return {
+          pollinationsApiKey: fallback.data.pollinations_api_key,
+          openrouterApiKey: fallback.data.openrouter_api_key,
+          nvidiaApiKey: fallback.data.nvidia_api_key,
+          preferredModel: fallback.data.image_model,
+          apiKeyCreatedAt: fallback.data.api_key_created_at,
+          apiKeyLastUsed: fallback.data.api_key_last_used,
+        };
+      }
+      return null;
+    }
+
+    if (!data) return null;
     return {
       pollinationsApiKey: data.pollinations_api_key,
       openrouterApiKey: data.openrouter_api_key,
       nvidiaApiKey: data.nvidia_api_key,
+      freellmapiApiKey: data.freellmapi_api_key,
+      freellmapiBaseUrl: data.freellmapi_base_url,
       preferredModel: data.image_model,
       apiKeyCreatedAt: data.api_key_created_at,
       apiKeyLastUsed: data.api_key_last_used,
@@ -66,8 +90,9 @@ export async function getMindMapAdmin(mapId: string): Promise<any | null> {
 export async function isUserAdminServer(userId: string): Promise<boolean> {
   if (!userId) return false;
   
-  // 1. Check Env Variable (Master override)
-  const adminIds = (process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+  // 1. Check Env Variable (Master override - prefers server-only ADMIN_USER_IDS)
+  const rawAdminIds = process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '';
+  const adminIds = rawAdminIds.split(',').map(s => s.trim()).filter(Boolean);
   if (adminIds.includes(userId)) return true;
 
   // 2. Check Database column

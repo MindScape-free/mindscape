@@ -102,7 +102,7 @@ export function PinnedMessagesDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-2xl max-h-[80vh] flex flex-col glassmorphism border-white/10 rounded-[2rem] p-0 shadow-2xl overflow-hidden">
+      <DialogContent className="sm:max-w-2xl max-h-[80vh] flex flex-col rounded-[2rem] p-0 shadow-2xl overflow-hidden">
         
         {/* Header */}
         <DialogHeader className="px-6 pt-5 pb-4 shrink-0">

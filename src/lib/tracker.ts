@@ -260,6 +260,51 @@ class AnalyticsTracker {
     });
   }
 
+  // ── Ghost Mode Funnel Events ──────────────────────────────────────
+  trackLandingPageViewed(isAuthenticated: boolean): void {
+    this.track('landing_page_viewed', 'page', { isAuthenticated });
+  }
+
+  trackGenerationAttempted(sourceType: string, isGhost: boolean): void {
+    this.track('generation_attempted', 'engagement', { sourceType, isGhost });
+  }
+
+  trackOnboardingShown(step: number, trigger: 'auto' | 'manual' | 'generate_click'): void {
+    this.track('onboarding_shown', 'engagement', { step, trigger });
+  }
+
+  trackOnboardingDismissed(step: number, completedSteps: number): void {
+    this.track('onboarding_dismissed', 'engagement', { step, completedSteps });
+  }
+
+  trackOnboardingCompleted(totalTimeMs: number): void {
+    this.track('onboarding_completed', 'engagement', { totalTimeMs });
+  }
+
+  trackGhostMapGenerated(sourceType: string, duration: number, nodeCount: number): void {
+    this.track('ghost_map_generated', 'ai', { sourceType, duration, nodeCount });
+  }
+
+  trackGhostMapViewed(duration: number): void {
+    this.track('ghost_map_viewed', 'engagement', { duration });
+  }
+
+  trackSignupPromptShown(trigger: 'save' | 'expand' | 'quiz' | 'share' | 'limit' | 'auto'): void {
+    this.track('signup_prompt_shown', 'engagement', { trigger });
+  }
+
+  trackSignupPromptClicked(trigger: string): void {
+    this.track('signup_prompt_clicked', 'engagement', { trigger });
+  }
+
+  trackSignupCompletedFromGhost(ghostMapsGenerated: number): void {
+    this.track('signup_completed_from_ghost', 'engagement', { ghostMapsGenerated });
+  }
+
+  trackGhostRateLimited(): void {
+    this.track('ghost_rate_limited', 'engagement', {});
+  }
+
   setUserId(userId: string): void {
     if (typeof window === 'undefined') return;
     sessionStorage.setItem('analytics_user_id', userId);

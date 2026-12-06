@@ -184,14 +184,14 @@ describe('Bug #2 fix -- stats-removal verification', () => {
     const content = fs.readFileSync('./src/lib/points-engine.ts', 'utf-8');
     expect(content.includes('// --- Achievement & Statistics Integration ---')).toBe(false);
   });
-  it('point_transactions logging is still present', () => {
+  it('point_transactions logging is decoupled and retired', () => {
     const fs = require('fs');
     const content = fs.readFileSync('./src/lib/points-engine.ts', 'utf-8');
-    expect(content).toContain('point_transactions');
+    expect(content.includes('point_transactions')).toBe(false);
   });
-  it('streak bonus auto-fire is still present', () => {
+  it('user_points persistence is decoupled and retired', () => {
     const fs = require('fs');
     const content = fs.readFileSync('./src/lib/points-engine.ts', 'utf-8');
-    expect(content).toContain('STREAK_3');
+    expect(content.includes('user_points')).toBe(false);
   });
 });

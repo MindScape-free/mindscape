@@ -38,6 +38,7 @@ export function useMindMapRouter() {
             useSearch: searchParams.get('useSearch') || 'false',
             mode: searchParams.get('mode'),
             ownerId: searchParams.get('ownerId'),
+            isGhost: searchParams.get('ghost') === 'true',
         };
     }, [searchParams]);
 

@@ -200,7 +200,7 @@ export function CreateMindmapDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px] max-h-[90vh] flex flex-col glassmorphism border-white/10 rounded-3xl p-0 shadow-2xl">
+      <DialogContent className="sm:max-w-[520px] max-h-[90vh] flex flex-col rounded-3xl p-0 shadow-2xl">
         <DialogDescription className="sr-only">
           Create a mind map from this conversation
         </DialogDescription>

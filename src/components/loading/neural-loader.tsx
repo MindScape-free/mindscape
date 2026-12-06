@@ -91,8 +91,7 @@ export function NeuralLoader({ message, sourceType }: { message?: string, source
 
             <div className="relative flex flex-col items-center gap-12 max-w-md w-full px-6">
                 {/* Logo Section */}
-                <div className="relative flex flex-col items-center">
-                    <div className="relative w-32 h-32 rounded-[2.5rem] glassmorphism flex items-center justify-center p-6 mb-8 border border-white/10 shadow-2xl shadow-purple-900/20 animate-logo-pulse overflow-hidden group">
+                <div className="relative flex flex-col items-center">                     <div className="relative w-32 h-32 rounded-[2.5rem] flex items-center justify-center p-6 mb-8 shadow-2xl shadow-purple-900/20 animate-logo-pulse overflow-hidden group clay-card" style={{ transform: 'none' }}>
                         <div className="absolute inset-0 bg-gradient-to-tr from-purple-600/10 to-transparent opacity-50" />
                         <Icons.logo className="w-full h-full object-contain relative z-10 drop-shadow-[0_0_20px_rgba(168,85,247,0.4)]" />
                     </div>

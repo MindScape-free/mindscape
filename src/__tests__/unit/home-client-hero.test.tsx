@@ -51,6 +51,7 @@ jest.mock('@/hooks/use-toast', () => ({
 
 jest.mock('@/lib/auth-context', () => ({
   useUser: () => ({ user: { id: 'user-1' }, isUserLoading: false }),
+  useAuth: () => ({ user: { id: 'user-1' }, supabase: {}, isUserLoading: false }),
 }));
 
 jest.mock('@/contexts/ai-config-context', () => ({
@@ -78,6 +79,9 @@ jest.mock('@/lib/supabase-db', () => ({
 
 jest.mock('@/lib/tracker', () => ({
   trackGenerationStart: jest.fn(),
+  analytics: {
+    trackLandingPageViewed: jest.fn(),
+  },
 }));
 
 jest.mock('@/lib/storage', () => ({
@@ -126,12 +130,8 @@ jest.mock('@/components/mind-map/MultiSourceInput', () => ({
 
 // SourcePillList is NOT mocked — we assert the real component renders the sources.
 jest.mock('@/components/ui/select', () => {
-  const ActualReact = require('react');
-  // Thread the Select's value + onValueChange through context so SelectItem
-  // clicks exercise the real wiring (selecting an option updates parent
-  // state) and options announce their selected state via aria-selected
-  // (mirrors real Radix SelectItem behaviour).
-  const SelectCtx = ActualReact.createContext<{ value?: string; onValueChange: (v: string) => void }>({
+  const React = require('react');
+  const SelectCtx = (React.createContext as any)({
     value: undefined,
     onValueChange: () => {},
   });
@@ -142,7 +142,7 @@ jest.mock('@/components/ui/select', () => {
     SelectTrigger: ({ children }: any) => <button type="button">{children}</button>,
     SelectContent: ({ children }: any) => <div>{children}</div>,
     SelectItem: ({ value, children }: any) => {
-      const ctx = ActualReact.useContext(SelectCtx);
+      const ctx = React.useContext(SelectCtx);
       return (
         <div
           role="option"
@@ -197,10 +197,6 @@ jest.mock('@/components/home/process-step', () => ({
 
 jest.mock('@/components/home/quick-start-grid', () => ({
   QuickStartGrid: () => <div data-testid="quick-start" />,
-}));
-
-jest.mock('@/components/home/daily-challenge-widget', () => ({
-  DailyChallengeWidget: () => <div data-testid="daily-challenge" />,
 }));
 
 jest.mock('@/components/home/recent-maps', () => ({

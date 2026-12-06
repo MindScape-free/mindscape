@@ -170,10 +170,10 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
             <Card
                 onClick={() => onClick(map.id!)}
                 className={cn(
-                    "group relative cursor-pointer rounded-2xl backdrop-blur-xl flex flex-col h-full overflow-hidden border transition-all duration-500 hover:-translate-y-1",
+                    "group relative cursor-pointer rounded-2xl clay-card flex flex-col h-full overflow-hidden transition-all duration-500",
                     isBgVariant 
-                        ? "bg-zinc-950/60 p-6 border-white/5 hover:border-purple-500/30 hover:shadow-[0_0_30px_rgba(168,85,247,0.1)] min-h-[220px]"
-                        : "bg-white/5 p-4 border-white/10 hover:border-purple-600/50 hover:shadow-[0_0_30px_rgba(168,85,247,0.15)]"
+                        ? "p-6 min-h-[220px] hover:border-purple-500/40"
+                        : "p-4 hover:border-purple-600/50"
                 )}
             >
                 {/* Dropdown Menu for Removal - Only visible to authorized users */}
@@ -181,11 +181,11 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
                     <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button className="p-1.5 rounded-lg bg-black/40 backdrop-blur-md border border-white/10 hover:bg-black/60 hover:border-white/20 transition-all">
+                                <button className="clay-btn p-1.5 rounded-lg text-white transition-all">
                                     <MoreVertical className="h-4 w-4 text-white" />
                                 </button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="bg-zinc-900 border-zinc-800">
+                            <DropdownMenuContent align="end">
                                 <DropdownMenuItem
                                     onClick={(e) => {
                                         e.stopPropagation();
@@ -282,7 +282,7 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
                                 </div>
                             </div>
                             <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover/image:opacity-100 group-hover/image:bg-black/40 transition-all duration-300">
-                                <div className="rounded-full bg-white/10 backdrop-blur-xl border border-white/20 hover:bg-white/20 text-white text-[10px] h-9 px-6 font-black uppercase tracking-widest shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-2">
+                                <div className="clay-btn rounded-full text-white text-[10px] h-9 px-6 font-black uppercase tracking-widest transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-2">
                                     <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                     </svg>
@@ -321,7 +321,7 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
 
             {/* Confirmation Dialog */}
             <AlertDialog open={isRemoveDialogOpen} onOpenChange={setIsRemoveDialogOpen}>
-                <AlertDialogContent className="bg-zinc-900 border-zinc-800">
+                <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle className="text-white">Remove from Community?</AlertDialogTitle>
                         <AlertDialogDescription className="text-zinc-400">
@@ -332,14 +332,14 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
                     <AlertDialogFooter>
                         <AlertDialogCancel
                             disabled={isRemoving}
-                            className="bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-white"
+                            className="text-white"
                         >
                             Cancel
                         </AlertDialogCancel>
                         <AlertDialogAction
                             onClick={handleRemoveFromCommunity}
                             disabled={isRemoving}
-                            className="bg-red-600 hover:bg-red-700 text-white"
+                            className="bg-gradient-to-br from-red-500 to-red-800 text-white border border-red-400/30 shadow-[inset_2px_2px_4px_rgba(255,255,255,0.35),inset_-3px_-3px_8px_rgba(0,0,0,0.5),0_10px_24px_-6px_rgba(239,68,68,0.5)] hover:from-red-400 hover:to-red-700"
                         >
                             {isRemoving ? 'Removing...' : 'Remove'}
                         </AlertDialogAction>

@@ -297,7 +297,7 @@ export function AiContentDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-6xl h-[90vh] flex flex-col glassmorphism" showCloseButton={false}>
+      <DialogContent className="sm:max-w-6xl h-[90vh] flex flex-col" showCloseButton={false}>
         <DialogHeader className="flex flex-row items-center justify-between border-b pb-4">
           <div>
             <DialogTitle className="text-2xl">Knowledge Package</DialogTitle>

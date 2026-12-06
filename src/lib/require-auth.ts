@@ -77,7 +77,8 @@ export async function requireAuth(): Promise<string> {
 export async function requireAdmin(): Promise<string> {
   const userId = await requireAuth();
 
-  const adminIds = (process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '')
+  const rawAdminIds = process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '';
+  const adminIds = rawAdminIds
     .split(',')
     .map(id => id.trim())
     .filter(Boolean);

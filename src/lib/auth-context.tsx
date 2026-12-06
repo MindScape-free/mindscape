@@ -63,8 +63,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
     let cancelled = false;
 
     const checkAdminStatus = async (userId: string) => {
-      const adminIds = (process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '').split(',').map(id => id.trim()).filter(Boolean);
-      if (adminIds.includes(userId)) return true;
       try {
         const { data } = await supabase.from('users').select('is_admin').eq('id', userId).single();
         return data?.is_admin === true;

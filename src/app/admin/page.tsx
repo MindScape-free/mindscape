@@ -429,7 +429,7 @@ export default function AdminDashboard() {
               animate={{ opacity: 1, y: 0 }}
               className="flex items-center gap-4 mb-3"
             >
-              <div className="h-12 w-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center backdrop-blur-xl shadow-2xl">
+              <div className="clay-icon-bubble h-12 w-12 rounded-2xl flex items-center justify-center shadow-2xl">
                 <ShieldAlert className="h-6 w-6 text-violet-400" />
               </div>
               <div>
@@ -440,7 +440,7 @@ export default function AdminDashboard() {
           </div>
 
           <div className="flex items-center gap-6">
-            <div className="flex items-center gap-4 bg-white/5 px-5 py-2.5 rounded-2xl border border-white/10 backdrop-blur-3xl shadow-xl">
+            <div className="clay-card flex items-center gap-4 px-5 py-2.5 rounded-2xl">
               <div className="flex flex-col items-end">
                 <span className="text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1">Central Sync</span>
                 <div className="flex items-center gap-2">
@@ -472,7 +472,7 @@ export default function AdminDashboard() {
                           onClick={handleForceRefresh}
                           disabled={isSyncing || isDashboardLoading}
                           className={cn(
-                            "p-2.5 rounded-l-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-400 hover:text-white transition-all group focus:outline-none",
+                            "clay-btn p-2.5 rounded-l-xl text-zinc-400 hover:text-white transition-all group focus:outline-none",
                             (isSyncing || isDashboardLoading) && "opacity-50 cursor-not-allowed"
                           )}
                         >
@@ -489,7 +489,7 @@ export default function AdminDashboard() {
                     <button
                       disabled={isSyncing || isDashboardLoading}
                       className={cn(
-                        "p-2.5 rounded-r-xl border border-l-0 border-white/10 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-all focus:outline-none",
+                        "clay-btn p-2.5 rounded-r-xl text-zinc-400 hover:text-white transition-all focus:outline-none",
                         (isSyncing || isDashboardLoading) && "opacity-50 cursor-not-allowed"
                       )}
                     >
@@ -583,7 +583,7 @@ export default function AdminDashboard() {
           initial={{ y: 100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ type: "spring", damping: 20, stiffness: 100 }}
-          className="flex items-center gap-2 p-2 rounded-[2.5rem] bg-zinc-900/40 backdrop-blur-3xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.5)]"
+          className="clay-navbar flex items-center gap-2 p-2 rounded-[2.5rem]"
         >
           {navItems.map((item) => {
             const Icon = item.icon;

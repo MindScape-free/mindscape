@@ -422,17 +422,17 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
           <div 
             ref={scrollRef}
             onScroll={checkScroll}
-            className="flex overflow-x-auto gap-2 pb-4 justify-start w-full px-4 max-w-5xl mx-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+            className="flex overflow-x-auto gap-2.5 pb-4 justify-start w-full px-4 max-w-5xl mx-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
             {CATEGORIES.map(category => (
               <button
                 key={category}
                 onClick={() => setSelectedCategory(category)}
                 className={cn(
-                  "px-4 py-1.5 rounded-full text-xs font-semibold tracking-tight transition-all whitespace-nowrap shrink-0 border",
+                  "clay-pill px-4 py-2 rounded-full text-xs font-bold tracking-tight transition-all whitespace-nowrap shrink-0 cursor-pointer select-none",
                   selectedCategory === category 
-                    ? "bg-primary text-primary-foreground border-primary shadow-[0_0_15px_rgba(139,92,246,0.3)]" 
-                    : "bg-zinc-900/50 text-zinc-400 hover:text-white hover:bg-zinc-800 border-white/5 hover:border-white/10"
+                    ? "clay-pill-active text-white" 
+                    : "text-zinc-400 hover:text-zinc-100 hover:border-white/15"
                 )}
               >
                 {category}
@@ -450,20 +450,21 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
               transition={{ duration: 0.3, delay: (index % 8) * 0.04 }}
               onClick={() => onSelectTopic(topic.label)}
               className={cn(
-                "group relative flex items-center gap-4 p-4 rounded-2xl border transition-all duration-300",
-                "bg-zinc-900/40 hover:bg-zinc-800/80 border-white/5 hover:border-white/10",
-                "hover:-translate-y-1 hover:shadow-2xl active:scale-[0.98] cursor-pointer text-left backdrop-blur-sm"
+                "clay-card group relative flex items-center gap-3.5 p-4 rounded-[1.5rem]",
+                "cursor-pointer text-left select-none",
+                "active:scale-[0.97] active:translate-y-1"
               )}
             >
               <div className={cn(
-                "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300",
-                "bg-zinc-950 border border-white/5 shadow-inner group-hover:scale-110",
+                "clay-icon-bubble w-11 h-11 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3",
+                topic.bgColor || "bg-zinc-800/80",
+                topic.borderColor || "border-white/10",
                 topic.color
               )}>
-                <topic.icon className="w-5 h-5" />
+                <topic.icon className="w-5 h-5 drop-shadow-sm" />
               </div>
               <div className="min-w-0 flex-1">
-                <span className="text-xs sm:text-sm font-semibold tracking-tight text-zinc-300 group-hover:text-white transition-colors leading-tight block line-clamp-2">
+                <span className="text-xs sm:text-sm font-bold tracking-tight text-zinc-200 group-hover:text-white transition-colors leading-snug block line-clamp-2">
                   {topic.label}
                 </span>
               </div>
@@ -472,10 +473,10 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
         </div>
         
         {visibleCount < shuffled.length && (
-          <div className="mt-8 flex justify-center">
+          <div className="mt-10 flex justify-center">
             <button 
               onClick={() => setVisibleCount(prev => prev + 8)} 
-              className="px-6 py-2.5 rounded-full border border-white/10 bg-zinc-900/30 hover:bg-zinc-800/80 text-sm font-medium text-zinc-300 hover:text-white transition-all duration-300 shadow-sm backdrop-blur-sm"
+              className="clay-btn px-7 py-3 rounded-full text-xs font-bold uppercase tracking-wider text-zinc-300 hover:text-white transition-all cursor-pointer select-none"
             >
               View More Topics
             </button>

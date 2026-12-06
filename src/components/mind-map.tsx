@@ -30,6 +30,7 @@ import { categorizeMindMapAction, publishMindMapAction } from '@/app/actions/com
 import { MindMapStatus } from '@/hooks/use-mind-map-stack';
 import { useRenderTiming } from '@/hooks/use-render-timing';
 import { useAIConfig } from '@/contexts/ai-config-context';
+import { resolveActiveProviderApiKey } from '@/lib/ai-provider-helpers';
 import { ExplanationDialog } from './mind-map/explanation-dialog';
 import { SummaryDialog } from './summary-dialog';
 import { MindMapToolbar } from './mind-map/mind-map-toolbar';
@@ -105,6 +106,10 @@ interface MindMapProps {
   zoomToNodeRef?: React.MutableRefObject<((nodeName: string) => void) | null>;
   resonanceNodes?: string[];
   onSynthesize?: (nodeLabels: string[]) => void;
+  dueReviewCount?: number;
+  hasNoSchedules?: boolean;
+  totalSchedulesCount?: number;
+  onOpenReviewDrawer?: () => void;
 }
 
 /**
@@ -153,6 +158,10 @@ export const MindMap = React.memo(({
   zoomToNodeRef,
   resonanceNodes = [],
   onSynthesize,
+  dueReviewCount = 0,
+  hasNoSchedules = false,
+  totalSchedulesCount = 0,
+  onOpenReviewDrawer,
 }: MindMapProps) => {
   const [focusedNodeName, setFocusedNodeName] = useState<string | null>(null);
   const [isSynthesisMode, setIsSynthesisMode] = useState(false);
@@ -222,10 +231,17 @@ export const MindMap = React.memo(({
 
   const providerOptions = useMemo(() => ({
     provider: config.provider,
-    apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+    apiKey: resolveActiveProviderApiKey({
+      provider: config.provider,
+      apiKey: config.apiKey,
+      pollinationsApiKey: config.pollinationsApiKey,
+      openrouterApiKey: config.openrouterApiKey,
+      nvidiaApiKey: config.nvidiaApiKey,
+      freellmapiApiKey: config.freellmapiApiKey,
+    }),
     model: useSearch ? 'pollinations/gemini-search' : (config.textModel || config.pollinationsModel),
     userId: user?.id,
-  }), [config.provider, config.apiKey, config.pollinationsApiKey, config.textModel, config.pollinationsModel, user?.id, useSearch]);
+  }), [config.provider, config.apiKey, config.pollinationsApiKey, config.openrouterApiKey, config.nvidiaApiKey, config.freellmapiApiKey, config.textModel, config.pollinationsModel, user?.id, useSearch]);
 
 
 
@@ -1521,6 +1537,10 @@ export const MindMap = React.memo(({
         pinnedMessagesCount={pinnedMessagesCount}
         isSynthesisMode={isSynthesisMode}
         onToggleSynthesis={handleToggleSynthesis}
+        dueReviewCount={dueReviewCount}
+        hasNoSchedules={hasNoSchedules}
+        totalSchedulesCount={totalSchedulesCount}
+        onOpenReviewDrawer={onOpenReviewDrawer}
       />
 
       <div className={cn(

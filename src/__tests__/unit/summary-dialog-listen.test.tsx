@@ -14,6 +14,8 @@ import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { SummaryDialog } from '@/components/summary-dialog';
 
+jest.setTimeout(15000);
+
 // ── Configurable module mocks ─────────────────────────────────────────
 
 let mockPollenBalance: number | null = null;

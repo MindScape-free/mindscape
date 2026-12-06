@@ -11,6 +11,7 @@ import { NeuralLoader } from '@/components/loading/neural-loader';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { safeGetItem } from '@/lib/storage';
 import { useXP } from '@/contexts/xp-context';
+import { resolveActiveProviderApiKey } from '@/lib/ai-provider-helpers';
 import dynamic from 'next/dynamic';
 
 const ChatPanel = dynamic(() => import('@/components/chat-panel').then(mod => mod.ChatPanel), {
@@ -63,6 +64,7 @@ import {
   mapToMindMapData,
   generateTopicFAQsAction,
 } from '@/app/actions';
+import { normalizeMindMapNodeIds } from '@/lib/node-identity';
 // shareMindMapAction removed - using client-side sharing
 import { cn, depthFromServer } from '@/lib/utils';
 import { toPlainObject } from '@/lib/serialize';
@@ -80,6 +82,20 @@ import { useActivity } from '@/contexts/activity-context';
 import { resolveDepthWithConfidence, analyzeTopicComplexity } from '@/lib/depth-analysis';
 import { trackGenerationStart, trackGenerationComplete, trackGenerationFailed, type AIGenerationMeta } from '@/lib/tracker';
 import { useMapTracking } from '@/hooks/use-tracking';
+import {
+  ghostGenerateMindMap,
+  ghostGenerateFromText,
+  ghostGenerateFromPdf,
+  ghostGenerateFromImage,
+  ghostGenerateFromYouTube,
+  ghostGenerateFromWebsite,
+  type GhostGenerationResult,
+} from '@/app/ghost-actions';
+import { ghostSaveMap } from '@/lib/ghost-storage';
+import { analytics } from '@/lib/tracker';
+import { GhostSignupBanner } from '@/components/ghost-signup-banner';
+import { useReviewQueue } from '@/hooks/learning/useReviewQueue';
+import { CanvasReviewDrawer } from '@/components/canvas/CanvasReviewDrawer';
 
 const EMPTY_ARRAY: any[] = [];
 
@@ -94,6 +110,10 @@ function MindMapPageContent() {
   const [mode, setMode] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [pinnedMessagesCount, setPinnedMessagesCount] = useState(0);
+
+  // Spaced Retrieval Review Queue State
+  const reviewQueue = useReviewQueue({ autoFetch: !!user });
+  const [isReviewDrawerOpen, setIsReviewDrawerOpen] = useState(false);
 
   // Dynamic Topic-specific FAQs
   const [dynamicFAQs, setDynamicFAQs] = useState<Array<{ question: string; answer: string }> | null>(null);
@@ -134,7 +154,7 @@ function MindMapPageContent() {
     generate: async (topic: string, parentTopic?: string, branchDepth?: 'low' | 'medium' | 'deep') => {
       const aiOptions = {
         provider: config.provider,
-        apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+        apiKey: resolveActiveProviderApiKey(config),
         model: config.textModel || config.pollinationsModel,
         userId: user?.id,
       };
@@ -227,7 +247,7 @@ function MindMapPageContent() {
     isSourceFileModalOpen, sourceContextRefs,
     setSourceFileContent, setSourceFileType, setOriginalPdfFileContent,
     setSourceFile2Content, setSourceFile2Type, setOriginalPdf2FileContent,
-    setIsSourceFileModalOpen,
+    setIsSourceFileModalOpen, loadMapSources,
   } = useCanvasSourceFiles();
 
   // Chat state
@@ -294,7 +314,8 @@ function MindMapPageContent() {
 
   useEffect(() => {
     const fetchMindMapData = async () => {
-      if (isUserLoading) return;
+      // Ghost mode: don't wait for user loading since there is no user
+      if (!params.isGhost && isUserLoading) return;
       if (isGeneratingRef.current) return;
 
       const currentParamsKey = getParamKey();
@@ -392,7 +413,7 @@ function MindMapPageContent() {
               useSearch: params.useSearch === 'true',
             }, {
               provider: config.provider,
-              apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+              apiKey: resolveActiveProviderApiKey(config),
               model: config.textModel || config.pollinationsModel,
               userId: user?.id,
             });
@@ -424,14 +445,20 @@ function MindMapPageContent() {
               const targetUid = params.ownerId || user?.id;
               if (targetUid) {
                 const { data: row } = await supabase.from('mindmaps').select('*').eq('id', params.mapId).eq('user_id', targetUid).single();
-                if (row) result.data = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+                if (row) {
+                  const rawData = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+                  const { data: normalized } = normalizeMindMapNodeIds(rawData);
+                  result.data = normalized;
+                }
               }
             }
             // Fallback: try public_mindmaps (e.g. a bare mapId link to a published map).
             if (!result.data && params.mapId) {
               const { data: row } = await supabase.from('public_mindmaps').select('*').eq('id', params.mapId).single();
               if (row) {
-                result.data = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+                const rawData = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+                const { data: normalized } = normalizeMindMapNodeIds(rawData);
+                result.data = normalized;
                 // Non-author viewers can't UPDATE the row directly under RLS — bump
                 // the counter through the SECURITY DEFINER RPC here too. Mark counted
                 // only on success so the effect can retry after a transient failure.
@@ -461,11 +488,25 @@ function MindMapPageContent() {
               useSearch: params.useSearch === 'true',
             }, {
               provider: config.provider,
-              apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+              apiKey: resolveActiveProviderApiKey(config),
               model: config.textModel || config.pollinationsModel,
               userId: user?.id,
             });
           } else if (params.topic) {
+            // ── Ghost Mode: Topic-based generation ──────────────────
+            if (params.isGhost) {
+              currentMode = 'ghost';
+              const startTime = Date.now();
+              const ghostResult = await ghostGenerateMindMap({ topic: params.topic! });
+              if (ghostResult.error || !ghostResult.data) {
+                result = { data: null, error: ghostResult.error || 'Ghost generation failed.' };
+              } else {
+                result = { data: ghostResult.data, error: null };
+                // Save to localStorage for persistence across page navigations
+                ghostSaveMap(ghostResult.data, 'text');
+                analytics.trackGhostMapGenerated('text', Date.now() - startTime, ghostResult.data.nodeCount || 0);
+              }
+            } else {
             currentMode = 'standard';
             trackGenerationStart(trackingId, {
               sourceType: 'text',
@@ -483,10 +524,11 @@ function MindMapPageContent() {
               useSearch: params.useSearch === 'true',
             }, {
               provider: config.provider,
-              apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+              apiKey: resolveActiveProviderApiKey(config),
               model: config.textModel || config.pollinationsModel,
               userId: user?.id,
             });
+            }
           }
  else if (params.sessionId) {
             const sessionType = safeGetItem<string>(`session-type-${params.sessionId}`);
@@ -525,6 +567,17 @@ function MindMapPageContent() {
 
               if (sessionType === 'image') {
                 currentMode = 'vision-image';
+                if (params.isGhost) {
+                  const startTime = Date.now();
+                  const ghostResult = await ghostGenerateFromImage({ imageDataUri: fileContent!, topic: additionalText });
+                  if (ghostResult.error || !ghostResult.data) {
+                    result = { data: null, error: ghostResult.error || 'Ghost image generation failed.' };
+                  } else {
+                    result = { data: ghostResult.data, error: null };
+                    ghostSaveMap(ghostResult.data, 'image');
+                    analytics.trackGhostMapGenerated('image', Date.now() - startTime, ghostResult.data.nodeCount || 0);
+                  }
+                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'image',
                   mode: 'single',
@@ -541,12 +594,24 @@ function MindMapPageContent() {
                   sessionId: params.sessionId || undefined,
                 }, {
                   provider: config.provider,
-                  apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+                  apiKey: resolveActiveProviderApiKey(config),
                   model: config.textModel || config.pollinationsModel,
                   userId: user?.id,
                 });
+                }
               } else if (sessionType === 'youtube') {
                 currentMode = 'youtube';
+                if (params.isGhost) {
+                  const startTime = Date.now();
+                  const ghostResult = await ghostGenerateFromYouTube({ url: fileContent!, topic: additionalText });
+                  if (ghostResult.error || !ghostResult.data) {
+                    result = { data: null, error: ghostResult.error || 'Ghost YouTube generation failed.' };
+                  } else {
+                    result = { data: ghostResult.data, error: null };
+                    ghostSaveMap(ghostResult.data, 'youtube');
+                    analytics.trackGhostMapGenerated('youtube', Date.now() - startTime, ghostResult.data.nodeCount || 0);
+                  }
+                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'youtube',
                   mode: 'single',
@@ -563,12 +628,24 @@ function MindMapPageContent() {
                   sessionId: params.sessionId || undefined,
                 }, {
                   provider: config.provider,
-                  apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+                  apiKey: resolveActiveProviderApiKey(config),
                   model: config.textModel || config.pollinationsModel,
                   userId: user?.id,
                 });
+                }
               } else if (sessionType === 'pdf') {
                 currentMode = 'vision-pdf';
+                if (params.isGhost) {
+                  const startTime = Date.now();
+                  const ghostResult = await ghostGenerateFromPdf({ text: fileContent!, topic: additionalText });
+                  if (ghostResult.error || !ghostResult.data) {
+                    result = { data: null, error: ghostResult.error || 'Ghost PDF generation failed.' };
+                  } else {
+                    result = { data: ghostResult.data, error: null };
+                    ghostSaveMap(ghostResult.data, 'pdf');
+                    analytics.trackGhostMapGenerated('pdf', Date.now() - startTime, ghostResult.data.nodeCount || 0);
+                  }
+                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'pdf',
                   mode: 'single',
@@ -585,12 +662,24 @@ function MindMapPageContent() {
                   sessionId: params.sessionId || undefined,
                 }, {
                   provider: config.provider,
-                  apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+                  apiKey: resolveActiveProviderApiKey(config),
                   model: config.textModel || config.pollinationsModel,
                   userId: user?.id,
                 });
+                }
               } else if (sessionType === 'text') {
                 currentMode = 'vision-text';
+                if (params.isGhost) {
+                  const startTime = Date.now();
+                  const ghostResult = await ghostGenerateFromText({ text: fileContent!, topic: additionalText });
+                  if (ghostResult.error || !ghostResult.data) {
+                    result = { data: null, error: ghostResult.error || 'Ghost text generation failed.' };
+                  } else {
+                    result = { data: ghostResult.data, error: null };
+                    ghostSaveMap(ghostResult.data, 'text');
+                    analytics.trackGhostMapGenerated('text', Date.now() - startTime, ghostResult.data.nodeCount || 0);
+                  }
+                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'text',
                   mode: 'single',
@@ -607,12 +696,24 @@ function MindMapPageContent() {
                   sessionId: params.sessionId || undefined,
                 }, {
                   provider: config.provider,
-                  apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+                  apiKey: resolveActiveProviderApiKey(config),
                   model: config.textModel || config.pollinationsModel,
                   userId: user?.id,
                 });
+                }
               } else if (sessionType === 'website') {
                 currentMode = 'website';
+                if (params.isGhost) {
+                  const startTime = Date.now();
+                  const ghostResult = await ghostGenerateFromWebsite({ url: fileContent!, topic: additionalText });
+                  if (ghostResult.error || !ghostResult.data) {
+                    result = { data: null, error: ghostResult.error || 'Ghost website generation failed.' };
+                  } else {
+                    result = { data: ghostResult.data, error: null };
+                    ghostSaveMap(ghostResult.data, 'website');
+                    analytics.trackGhostMapGenerated('website', Date.now() - startTime, ghostResult.data.nodeCount || 0);
+                  }
+                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'website',
                   mode: 'single',
@@ -629,10 +730,11 @@ function MindMapPageContent() {
                   sessionId: params.sessionId || undefined,
                 }, {
                   provider: config.provider,
-                  apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+                  apiKey: resolveActiveProviderApiKey(config),
                   model: config.textModel || config.pollinationsModel,
                   userId: user?.id,
                 });
+                }
               } else if (sessionType === 'compare') {
                 currentMode = 'compare';
                 const compContent = sessionContent as { file1?: string; file2?: string; file1Type?: string; file2Type?: string; topic1?: string; topic2?: string };
@@ -669,7 +771,7 @@ function MindMapPageContent() {
                   images: images.length > 0 ? images : undefined
                 }, {
                   provider: config.provider,
-                  apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+                  apiKey: resolveActiveProviderApiKey(config),
                   model: config.textModel || config.pollinationsModel,
                   userId: user?.id,
                 });
@@ -691,7 +793,7 @@ function MindMapPageContent() {
                   sessionId: params.sessionId || undefined,
                 }, {
                   provider: config.provider,
-                  apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+                  apiKey: resolveActiveProviderApiKey(config),
                   model: config.textModel || config.pollinationsModel,
                   userId: user?.id,
                 });
@@ -738,22 +840,6 @@ function MindMapPageContent() {
         // track completion for all modes that result in a new map
         trackCompletion(result.data.id || params.mapId || 'pending', result.data.nodeCount || 0, pendingSourceFileType || 'text', currentMode);
 
-        // Daily Challenge tracking
-        if (params.challenge === 'true' && user) {
-          const dateString = new Date().toISOString().split('T')[0];
-          awardXP('DAILY_CHALLENGE', { topic: result.data.topic });
-          
-          supabase.from('user_daily_challenges').upsert({
-             user_id: user.id,
-             date_string: dateString,
-             map_id: result.data.id || params.mapId || null,
-             xp_awarded: 500
-          }, { onConflict: 'user_id, date_string' })
-          .then(({ error }) => {
-             if (error) console.error('Failed to log daily challenge completion:', error);
-             else console.log('Daily challenge marked complete!');
-          });
-        }
 
         if (result.data) {
           // Refresh balance after any successful AI generation
@@ -792,6 +878,11 @@ function MindMapPageContent() {
           if (result.data.sourceFile2Content) setSourceFile2Content(result.data.sourceFile2Content);
           if (result.data.sourceFile2Type) setSourceFile2Type(result.data.sourceFile2Type);
           if (result.data.originalPdf2FileContent) setOriginalPdf2FileContent(result.data.originalPdf2FileContent);
+
+          // Phase 2: If map was loaded without embedded sources, fetch from map_sources table
+          if (result.data.id && user && !result.data.sourceFileContent && !result.data.originalPdfFileContent) {
+            loadMapSources(supabase, user.id, result.data.id, result.data);
+          }
 
           const isNewlyGenerated = !['saved', 'self-reference', 'studio'].includes(currentMode);
           if (isNewlyGenerated && user && result.data) {
@@ -1303,7 +1394,11 @@ function MindMapPageContent() {
     if (mapIdToFetch && user) {
       try {
         const { data: row } = await supabase.from('mindmaps').select('*').eq('id', mapIdToFetch).eq('user_id', user.id).single();
-        if (row) finalMapData = { ...row, ...(row.content || {}), id: row.id };
+        if (row) {
+          const rawData = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+          const { data: normalized } = normalizeMindMapNodeIds(rawData);
+          finalMapData = normalized;
+        }
         else if (!mapData) { toast({ variant: "destructive", title: "Cannot Open Map", description: "This map could not be found." }); return; }
       } catch (e) {
         if (!mapData) { toast({ variant: "destructive", title: "Cannot Open Map", description: "Failed to load map data." }); return; }
@@ -1382,25 +1477,28 @@ function MindMapPageContent() {
 
       if (error || !data) throw new Error(error || 'Synthesis failed');
 
-      // Add the synthesis result to the current map as a 'Nexus' node
-      const nexusId = `nexus-${Date.now()}`;
+      // Add the synthesis result to the current map with verified RFC 4122 UUIDv4 identities
+      const nexusId = crypto.randomUUID();
       const newNode = {
         id: nexusId,
         name: data.nexusTitle,
         description: data.explanation,
         icon: 'Zap',
-        categories: data.subConcepts.map((s: any, i: number) => ({
-          id: `${nexusId}-cat-${i}`,
-          name: s.title,
-          thought: s.description,
-          icon: 'Sparkles',
-          subCategories: s.leafNodes.map((l: any, j: number) => ({
-            id: `${nexusId}-cat-${i}-leaf-${j}`,
-            name: l.title,
-            description: l.description,
-            icon: 'FileText'
-          }))
-        }))
+        categories: data.subConcepts.map((s: any) => {
+          const catId = crypto.randomUUID();
+          return {
+            id: catId,
+            name: s.title,
+            thought: s.description,
+            icon: 'Sparkles',
+            subCategories: s.leafNodes.map((l: any) => ({
+              id: crypto.randomUUID(),
+              name: l.title,
+              description: l.description,
+              icon: 'FileText'
+            }))
+          };
+        })
       };
 
       // Replace dummy node with actual result using functional update
@@ -1449,7 +1547,7 @@ function MindMapPageContent() {
           <h2 className="text-3xl font-black text-white tracking-tight">
             {isNetworkTimeout ? 'Connection Timed Out' : isAuthError ? 'Authentication Required' : 'Something went wrong'}
           </h2>
-          <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-sm font-mono text-zinc-300 break-words max-w-md mx-auto">
+          <div className="clay-inset p-4 rounded-2xl text-sm font-mono text-zinc-300 break-words max-w-md mx-auto">
             {error.includes('StructuredOutputError') ? 'AI Coordination Error: Structure Mismatch' : error}
           </div>
           <p className="text-zinc-400 leading-relaxed max-w-lg mx-auto">
@@ -1473,7 +1571,7 @@ function MindMapPageContent() {
               <Key className="h-4 w-4" /> Sign In / Configure Key
             </Button>
           )}
-          <Button variant="ghost" onClick={() => router.push('/')} size="lg" className="rounded-2xl bg-white/5 border border-white/10 text-zinc-300 hover:text-white hover:bg-white/10 gap-2 font-bold px-8">
+          <Button variant="outline" onClick={() => router.push('/')} size="lg" className="rounded-2xl text-zinc-300 hover:text-white gap-2 font-bold px-8">
             Go Home
           </Button>
         </div>
@@ -1544,7 +1642,12 @@ function MindMapPageContent() {
             onPracticeQuestionClick={handleExplainInChat}
             useFileAware={useFileAwareContext}
             onToggleFileAware={handleToggleFileAware}
-            onViewSource={() => setIsSourceFileModalOpen(true)}
+            onViewSource={() => {
+              if (!originalPdfFileContent && !sourceFileContent && mindMap?.id && user) {
+                loadMapSources(supabase, user.id, mindMap.id, mindMap);
+              }
+              setIsSourceFileModalOpen(true);
+            }}
             rootMap={mapHierarchy.rootMap}
             allSubMaps={mapHierarchy.allSubMaps}
             hierarchyLoading={hierarchyLoading}
@@ -1556,6 +1659,10 @@ function MindMapPageContent() {
             zoomToNodeRef={zoomToNodeRef}
             resonanceNodes={resonanceNodes}
             onSynthesize={handleSynthesize}
+            dueReviewCount={reviewQueue.dueNow.length}
+            hasNoSchedules={reviewQueue.hasNoSchedules}
+            totalSchedulesCount={reviewQueue.totalSchedulesCount}
+            onOpenReviewDrawer={() => setIsReviewDrawerOpen(true)}
           />
           </Profiler>              {/* Dynamic Topic-Specific FAQs */}
               <div className="mx-auto w-full max-w-4xl px-4 py-8 mb-16">
@@ -1574,7 +1681,7 @@ function MindMapPageContent() {
                         },
                         {
                           provider: config.provider,
-                          apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+                          apiKey: resolveActiveProviderApiKey(config),
                           userId: user?.id,
                         }
                       ).then(({ data }) => {
@@ -1640,7 +1747,7 @@ function MindMapPageContent() {
 
       {/* Regeneration Configuration Dialog */}
       <Dialog open={isRegenDialogOpen} onOpenChange={setIsRegenDialogOpen}>
-        <DialogContent className="glassmorphism border-white/10 sm:max-w-[425px] rounded-[2rem]">
+        <DialogContent className="sm:max-w-[425px] rounded-[2rem]">
           <DialogHeader>
             <DialogTitle className="text-2xl font-black text-white flex items-center gap-3 font-orbitron uppercase tracking-tighter">
               <RefreshCw className="h-6 w-6 text-purple-400" />
@@ -1648,6 +1755,9 @@ function MindMapPageContent() {
             </DialogTitle>
             <DialogDescription className="text-zinc-400 font-medium tracking-tight">
               Customize how you want the AI to rethink this topic.
+              <span className="block mt-2 text-xs font-semibold text-amber-400/90 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5">
+                ⚠️ Notice: Regenerating will replace existing node layouts and custom edits on this canvas.
+              </span>
             </DialogDescription>
           </DialogHeader>
 
@@ -1657,8 +1767,7 @@ function MindMapPageContent() {
               <Select value={tempPersona} onValueChange={setTempPersona}>
                 <SelectTrigger className="w-full h-12 border border-white/10 bg-black/60 text-[11px] font-bold uppercase tracking-widest text-zinc-100 rounded-2xl hover:bg-black/80 transition px-4 font-orbitron shadow-inner flex items-center justify-between group">
                   <SelectValue placeholder="Select Persona" />
-                </SelectTrigger>
-                <SelectContent className="glassmorphism border-white/10 z-[1000] !pointer-events-auto">
+                </SelectTrigger>                 <SelectContent className="z-[1000] !pointer-events-auto">
                   <SelectItem value="Teacher" className="text-[11px] font-bold uppercase font-orbitron py-3 focus:bg-white/10 cursor-pointer">
                     <div className="flex items-center gap-2">
                       <UserRound className="w-4 h-4 text-blue-400" />
@@ -1703,8 +1812,7 @@ function MindMapPageContent() {
               }}>
                 <SelectTrigger className="w-full h-12 border border-white/10 bg-black/60 text-[11px] font-bold uppercase tracking-widest text-zinc-100 rounded-2xl hover:bg-black/80 transition px-4 font-orbitron shadow-inner flex items-center justify-between group">
                   <SelectValue placeholder="Select Depth" />
-                </SelectTrigger>
-                <SelectContent className="glassmorphism border-white/10 z-[1000] !pointer-events-auto">
+                </SelectTrigger>                 <SelectContent className="z-[1000] !pointer-events-auto">
                   <SelectItem value="low" className="text-[11px] font-bold uppercase font-orbitron py-3 focus:bg-white/10 cursor-pointer">
                     <div className="flex items-center gap-2">
                       <RefreshCw className="w-4 h-4 opacity-40 shrink-0" />
@@ -1775,7 +1883,7 @@ function MindMapPageContent() {
       {(sourceFileContent || sourceFile2Content) && (sourceFileType || sourceFile2Type) && (
         <button
           onClick={() => setIsSourceFileModalOpen(true)}
-          className="fixed bottom-24 right-6 rounded-full bg-zinc-800/80 backdrop-blur-md border border-white/10 p-4 text-zinc-300 shadow-lg transition-all hover:scale-110 hover:text-white hover:bg-zinc-700/80 z-50 group flex items-center justify-center"
+          className="clay-btn fixed bottom-24 right-6 rounded-full p-4 text-zinc-300 transition-all hover:scale-110 hover:text-white z-50 group flex items-center justify-center"
           aria-label="View Source File"
           title="View Source File"
         >
@@ -1868,6 +1976,29 @@ function MindMapPageContent() {
           }}
         />
       </ErrorBoundary>
+
+      {/* Ghost mode: show signup banner after map generation */}
+      {params.isGhost && <GhostSignupBanner trigger="auto" delay={5000} />}
+
+      {/* Phase 1: Study Review Drawer */}
+      <CanvasReviewDrawer
+        isOpen={isReviewDrawerOpen}
+        onClose={() => setIsReviewDrawerOpen(false)}
+        queueState={reviewQueue}
+        activeMapTopic={mindMap?.topic}
+        activeMapData={mindMap}
+        onFocusNode={(nodeName) => {
+          if (zoomToNodeRef.current) {
+            zoomToNodeRef.current(nodeName);
+          }
+        }}
+        onStartQuiz={() => {
+          setIsReviewDrawerOpen(false);
+          if (mindMap?.topic) {
+            handleStartQuizForTopic(mindMap.topic);
+          }
+        }}
+      />
 
     </>
   );

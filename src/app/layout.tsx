@@ -121,6 +121,8 @@ export const metadata: Metadata = {
 function BackgroundGlow() {
   return (
     <>
+      {/* Ambient claymorphism backdrop: matches homepage gradient pools */}
+      <div className="pointer-events-none fixed inset-0 -z-20 bg-[radial-gradient(circle_at_50%_0%,rgba(139,92,246,0.08),transparent_45%),radial-gradient(circle_at_100%_100%,rgba(168,85,247,0.05),transparent_35%)]" />
       <div className="pointer-events-none fixed inset-0 -z-20 bg-[linear-gradient(to_bottom,rgba(255,255,255,0.04),transparent_15%)]" />
     </>
   );
@@ -140,7 +142,7 @@ export default function RootLayout({
         <StructuredData type="Organization" data={{}} />
         <StructuredData type="WebSite" data={{}} />
       </head>
-      <body className={cn('min-h-screen w-full overflow-x-hidden', 'bg-[#0D0D0D] text-[#EAEAEA]')} suppressHydrationWarning>
+      <body className={cn('min-h-screen w-full overflow-x-hidden', 'bg-[#0A0A0A] text-[#EAEAEA]')} suppressHydrationWarning>
           <AuthProvider>
             <AIConfigProvider>
               <PollinationsAuthHandler />
@@ -149,13 +151,23 @@ export default function RootLayout({
                 <ActivityProvider>
                   <XPProvider>
                   <TooltipProvider delayDuration={400}>
-                    <PerformanceMonitor>
-                      <BackgroundGlow />
-                      <Navbar />
-                      <main className="h-full">{children}</main>
-                      <Toaster />
-                      <ChangelogDialog />
-                    </PerformanceMonitor>
+                    {process.env.NODE_ENV === 'development' ? (
+                      <PerformanceMonitor>
+                        <BackgroundGlow />
+                        <Navbar />
+                        <main className="h-full">{children}</main>
+                        <Toaster />
+                        <ChangelogDialog />
+                      </PerformanceMonitor>
+                    ) : (
+                      <>
+                        <BackgroundGlow />
+                        <Navbar />
+                        <main className="h-full">{children}</main>
+                        <Toaster />
+                        <ChangelogDialog />
+                      </>
+                    )}
                   </TooltipProvider>
                   </XPProvider>
                 </ActivityProvider>

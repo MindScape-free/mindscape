@@ -136,8 +136,7 @@ export function GlobalPinnedMessagesDialog({
 
   return (
     <>
-      <Dialog open={isOpen} onOpenChange={onClose}>
-        <DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col glassmorphism border-white/10 rounded-[2rem] p-0 shadow-2xl overflow-hidden">
+      <Dialog open={isOpen} onOpenChange={onClose}>         <DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col rounded-[2rem] p-0 shadow-2xl overflow-hidden">
 
           {/* Header */}
           <DialogHeader className="px-6 pt-5 pb-3 shrink-0">
@@ -410,8 +409,7 @@ export function GlobalPinnedMessagesDialog({
 
       {/* Detail view dialog */}
       {selectedPin && (
-        <Dialog open={!!selectedPin} onOpenChange={() => setSelectedPin(null)}>
-          <DialogContent className="sm:max-w-2xl glassmorphism border-white/10 rounded-[2rem] p-0 shadow-2xl overflow-hidden">
+        <Dialog open={!!selectedPin} onOpenChange={() => setSelectedPin(null)}>           <DialogContent className="sm:max-w-2xl rounded-[2rem] p-0 shadow-2xl overflow-hidden">
             <DialogHeader className="px-6 pt-5 pb-4 shrink-0">
               <DialogDescription className="sr-only">
                 View and chat about this pinned message

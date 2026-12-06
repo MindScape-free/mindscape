@@ -31,8 +31,6 @@ import {
   GraduationCap,
   Zap,
   Palette,
-  Mic,
-  MicOff,
   Download,
   Eraser,
   ChevronRight,
@@ -45,12 +43,13 @@ import {
   PinOff,
   Brain
 } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
-
-// Configure PDF.js worker
-if (typeof window !== 'undefined') {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
-}
+import { parsePdfContent } from '@/lib/pdf-processor';
+import { processQuizSubmission } from '@/lib/quiz-engine';
+import { PinCard } from './chat/pin-card';
+import { ChatHistoryView } from './chat/ChatHistoryView';
+import { ChatPinsView } from './chat/ChatPinsView';
+import { PinChatView } from './chat/PinChatView';
+import { ChatComposer } from './chat/ChatComposer';
 import { chatAction, summarizeChatAction, generateRelatedQuestionsAction, generateQuizAction } from '@/app/actions';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn, cleanCitations } from '@/lib/utils';
@@ -65,6 +64,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
 import { getSupabaseClient } from '@/lib/supabase-db';
+import { logQuizAttemptEvents } from '@/lib/learning-events';
 
 import { MindMapData } from '@/types/mind-map';
 import { Quiz, QuizResult } from '@/ai/schemas/quiz-schema';
@@ -86,147 +86,6 @@ import { useAIConfig } from '@/contexts/ai-config-context';
 
 import { useXP } from '@/contexts/xp-context';
 
-const PinCard = ({ pin, onUnpinFn, unpinConfirmId, setUnpinConfirmId, onOpenPinChat, onCreateMindmap }: {
-  pin: PinnedMessage;
-  onUnpinFn?: (id: string) => void;
-  unpinConfirmId?: string | null;
-  setUnpinConfirmId?: (id: string | null) => void;
-  onOpenPinChat?: (pin: PinnedMessage) => void;
-  onCreateMindmap?: (userContent: string, aiContent: string) => void;
-}) => {
-  const { toast } = useToast();
-  const aiContent = pin.response?.content || pin.soloMessage?.content || '';
-  const userContent = pin.question?.content || '';
-  const isConfirming = unpinConfirmId === pin.id;
-  const [copied, setCopied] = useState(false);
-
-  const openPinChat = () => onOpenPinChat?.(pin);
-
-  const handleCopy = () => {
-    const textToCopy = aiContent
-      ? `Q: ${userContent}\n\nA: ${aiContent}`
-      : userContent;
-    navigator.clipboard.writeText(textToCopy);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-    toast({ title: 'Copied!', description: 'Copied to clipboard.' });
-  };
-
-  return (
-    <motion.div
-      layout
-      className="relative rounded-2xl overflow-hidden border border-white/8 bg-white/[0.03] hover:border-amber-500/20 hover:bg-white/[0.05] transition-all duration-200 group"
-    >
-      <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-amber-500/60 via-amber-400/40 to-transparent" />
-
-      <AnimatePresence>
-        {isConfirming && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="absolute inset-0 z-10 bg-zinc-950/92 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center gap-3 px-5"
-          >
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center">
-              <PinOff className="h-4 w-4 text-amber-400" />
-            </div>
-            <div className="text-center">
-              <p className="text-sm font-semibold text-white">Remove this pin?</p>
-              <p className="text-xs text-zinc-500 mt-0.5">This can't be undone.</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost" size="sm"
-                onClick={() => setUnpinConfirmId?.(null)}
-                className="h-8 px-4 text-xs text-zinc-400 hover:text-zinc-200 hover:bg-white/8 rounded-xl"
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="ghost" size="sm"
-                onClick={() => { setUnpinConfirmId?.(null); onUnpinFn?.(pin.id); }}
-                className="h-8 px-4 text-xs font-bold text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 rounded-xl"
-              >
-                Unpin
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="px-4 pt-3.5 pb-1 flex items-start gap-2">
-        <div className="w-4 h-4 rounded-md bg-blue-500/20 flex items-center justify-center shrink-0 mt-0.5">
-          <User className="h-2.5 w-2.5 text-blue-400" />
-        </div>
-        <p className="text-[11px] font-medium text-zinc-500 leading-snug line-clamp-2 flex-1">
-          {userContent || 'Pinned message'}
-        </p>
-      </div>
-
-      <div className="mx-4 h-px bg-white/5 my-2" />
-
-      <div className="px-4 pb-3">
-        <div className="flex items-start gap-2 mb-2.5">
-          <div className="w-4 h-4 rounded-md bg-violet-500/20 flex items-center justify-center shrink-0 mt-0.5">
-            <Bot className="h-2.5 w-2.5 text-violet-400" />
-          </div>
-          <p className="text-sm text-zinc-200 leading-relaxed line-clamp-3 flex-1">
-            {aiContent || userContent}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-1.5 pt-1">
-          <button
-            onClick={openPinChat}
-            className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-white/5 hover:bg-primary/15 border border-white/8 hover:border-primary/30 text-zinc-500 hover:text-primary transition-all text-[10px] font-bold uppercase tracking-wide"
-          >
-            <MessageSquare className="h-3 w-3" />
-            Chat
-          </button>
-
-          {aiContent && onCreateMindmap && (
-            <button
-              onClick={() => onCreateMindmap(userContent, aiContent)}
-              className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-white/5 hover:bg-violet-500/15 border border-white/8 hover:border-violet-500/30 text-zinc-500 hover:text-violet-400 transition-all text-[10px] font-bold uppercase tracking-wide"
-            >
-              <Brain className="h-3 w-3" />
-              Map
-            </button>
-          )}
-
-          <button
-            onClick={handleCopy}
-            className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/8 text-zinc-500 hover:text-zinc-200 transition-all text-[10px] font-bold uppercase tracking-wide"
-          >
-            {copied
-              ? <Check className="h-3 w-3 text-emerald-400" />
-              : <Copy className="h-3 w-3" />
-            }
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-
-          <div className="flex-1" />
-
-          {onUnpinFn && (
-            <button
-              onClick={() => setUnpinConfirmId?.(pin.id)}
-              className="flex items-center gap-1 h-7 px-2 rounded-lg text-zinc-700 hover:text-amber-400 hover:bg-amber-500/10 transition-all text-[10px] font-bold"
-            >
-              <PinOff className="h-3 w-3" />
-            </button>
-          )}
-        </div>
-      </div>
-    </motion.div>
-  );
-};
-declare global {
-  interface Window {
-    SpeechRecognition: any;
-    webkitSpeechRecognition: any;
-  }
-}
 
 
 import { useLocalStorage } from '@/hooks/use-local-storage';
@@ -312,10 +171,15 @@ export function ChatPanel({
       ? providerOptionsConfig.pollinationsApiKey
       : providerOptionsConfig.provider === 'nvidia'
         ? providerOptionsConfig.nvidiaApiKey
-        : providerOptionsConfig.openrouterApiKey || providerOptionsConfig.apiKey,
+        : providerOptionsConfig.provider === 'freellmapi'
+          ? providerOptionsConfig.freellmapiApiKey || providerOptionsConfig.apiKey
+          : providerOptionsConfig.openrouterApiKey || providerOptionsConfig.apiKey,
+    baseUrl: providerOptionsConfig.provider === 'freellmapi'
+      ? providerOptionsConfig.freellmapiBaseUrl
+      : undefined,
     model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel,
     userId: user?.id,
-  }), [providerOptionsConfig.provider, providerOptionsConfig.apiKey, providerOptionsConfig.openrouterApiKey, providerOptionsConfig.pollinationsApiKey, providerOptionsConfig.nvidiaApiKey, providerOptionsConfig.textModel, providerOptionsConfig.pollinationsModel, user?.id]);
+  }), [providerOptionsConfig.provider, providerOptionsConfig.apiKey, providerOptionsConfig.openrouterApiKey, providerOptionsConfig.pollinationsApiKey, providerOptionsConfig.nvidiaApiKey, providerOptionsConfig.freellmapiApiKey, providerOptionsConfig.freellmapiBaseUrl, providerOptionsConfig.textModel, providerOptionsConfig.pollinationsModel, user?.id]);
 
   // 1. MIGRATION & PERSISTENCE
   const { 
@@ -379,7 +243,6 @@ export function ChatPanel({
 
 
 
-  const [isListening, setIsListening] = useState(false);
   const [relatedQuestions, setRelatedQuestions] = useState<string[]>([]);
   const [isGeneratingRelated, setIsGeneratingRelated] = useState(false);
 
@@ -792,6 +655,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
       sessionId: sessionId || activeSessionId,
       attachments: combinedAttachments as any,
       apiKey: providerOptions.apiKey,
+      baseUrl: providerOptions.baseUrl,
       provider: providerOptionsConfig.provider,
       token: session?.access_token,
       model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || 'openai',
@@ -829,13 +693,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
           newAttachments.push({ type: 'image', name: file.name, content });
         } else if (file.type === 'application/pdf') {
           const arrayBuffer = await file.arrayBuffer();
-          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-          let text = '';
-          for (let i = 1; i <= pdf.numPages; i++) {
-            const page = await pdf.getPage(i);
-            const content = await page.getTextContent();
-            text += content.items.map((item: any) => item.str).join(' ') + '\n';
-          }
+          const { content: text } = await parsePdfContent(arrayBuffer);
           newAttachments.push({ type: 'pdf', name: file.name, content: text });
         } else if (file.type === 'text/plain') {
           const text = await file.text();
@@ -914,31 +772,18 @@ Please **sign out and sign back in** to continue using the AI assistant.
     const message = activeSession.messages[messageIndex];
     if (!message.quiz) return;
 
-    const results: QuizResult = {
-      score: 0,
-      totalQuestions: message.quiz.questions.length,
-      correctAnswers: [],
-      wrongAnswers: [],
-      weakAreas: {},
-      strongAreas: []
-    };
-
-    const strongAreaTags = new Set<string>();
-    const sessionWeakTags = new Set<string>(activeSession.weakTags || []);
-
-    message.quiz.questions.forEach(q => {
-      if (answers[q.id] === q.correctOptionId) {
-        results.score++;
-        results.correctAnswers.push(q.id);
-        strongAreaTags.add(q.conceptTag);
-      } else {
-        results.wrongAnswers.push(q.id);
-        results.weakAreas[q.conceptTag] = (results.weakAreas[q.conceptTag] || 0) + 1;
-        sessionWeakTags.add(q.conceptTag);
-      }
+    const supabase = user?.id ? getSupabaseClient() : undefined;
+    const { results, sessionWeakTags } = await processQuizSubmission({
+      quiz: message.quiz,
+      answers,
+      userId: user?.id,
+      mapId: activeSession?.mapId || null,
+      topic,
+      existingWeakTags: activeSession.weakTags || [],
+      supabase,
+      onQuizDeepen,
+      awardXP: (type, payload) => awardXP(type as any, payload).catch((err) => console.error("[XP] Failed:", err)),
     });
-
-    results.strongAreas = Array.from(strongAreaTags).filter(tag => !results.weakAreas[tag]);
 
     const resultMessage: ChatMessage = {
       id: `msg-${Date.now()}-result`,
@@ -953,66 +798,25 @@ Please **sign out and sign back in** to continue using the AI assistant.
     updateSession(activeSessionId, { 
       messages: [...activeSession.messages, resultMessage],
       quizHistory: [...(activeSession.quizHistory || []), results],
-      weakTags: Array.from(sessionWeakTags)
+      weakTags: sessionWeakTags
     });
-
-    // Award quiz XP
-    const scorePct = Math.round((results.score / results.totalQuestions) * 100);
-    awardXP('QUIZ_COMPLETED', { score: results.score, total: results.totalQuestions }).catch((err) => console.error("[XP] Failed:", err));
-    if (scorePct === 100) awardXP('QUIZ_PERFECT').catch((err) => console.error("[XP] Failed:", err));
-    else if (scorePct >= 80) awardXP('QUIZ_BONUS_80').catch((err) => console.error("[XP] Failed:", err));
-
-    // #10 — Quiz-adaptive deepening
-    // Correct denominator: questions per tag, not total questions
-    if (onQuizDeepen && message.quiz) {
-      const tagQuestionCounts = message.quiz.questions.reduce((acc: Record<string, number>, q) => {
-        acc[q.conceptTag] = (acc[q.conceptTag] || 0) + 1;
-        return acc;
-      }, {});
-
-      // Filter first (score < 60%), then take bottom 2 — avoids missing weak sections
-      const weakSections = Object.entries(results.weakAreas)
-        .map(([tag, mistakeCount]) => ({
-          tag,
-          score: Math.round(((tagQuestionCounts[tag] - mistakeCount) / tagQuestionCounts[tag]) * 100)
-        }))
-        .filter(s => s.score < 60)
-        .sort((a, b) => a.score - b.score);
-
-      if (weakSections.length > 0) {
-        setTimeout(() => onQuizDeepen(weakSections, topic), 800);
-      }
-    }
-  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, topic]);
+  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, topic, user?.id, awardXP]);
   
   const handleInlineQuizSubmit = useCallback(async (quiz: Quiz, answers: Record<string, string>) => {
     if (!activeSession || !activeSessionId) return;
 
-    const results: QuizResult = {
-      score: 0,
-      totalQuestions: quiz.questions.length,
-      correctAnswers: [],
-      wrongAnswers: [],
-      weakAreas: {},
-      strongAreas: []
-    };
-
-    const strongAreaTags = new Set<string>();
-    const sessionWeakTags = new Set<string>(activeSession.weakTags || []);
-
-    quiz.questions.forEach(q => {
-      if (answers[q.id] === q.correctOptionId) {
-        results.score++;
-        results.correctAnswers.push(q.id);
-        strongAreaTags.add(q.conceptTag);
-      } else {
-        results.wrongAnswers.push(q.id);
-        results.weakAreas[q.conceptTag] = (results.weakAreas[q.conceptTag] || 0) + 1;
-        sessionWeakTags.add(q.conceptTag);
-      }
+    const supabase = user?.id ? getSupabaseClient() : undefined;
+    const { results, sessionWeakTags } = await processQuizSubmission({
+      quiz,
+      answers,
+      userId: user?.id,
+      mapId: activeSession?.mapId || null,
+      topic,
+      existingWeakTags: activeSession.weakTags || [],
+      supabase,
+      onQuizDeepen,
+      awardXP: (type, payload) => awardXP(type as any, payload).catch((err) => console.error("[XP] Failed:", err)),
     });
-
-    results.strongAreas = Array.from(strongAreaTags).filter(tag => !results.weakAreas[tag]);
 
     const resultMessage: ChatMessage = {
       id: `msg-${Date.now()}-result`,
@@ -1027,32 +831,9 @@ Please **sign out and sign back in** to continue using the AI assistant.
     updateSession(activeSessionId, { 
       messages: [...activeSession.messages, resultMessage],
       quizHistory: [...(activeSession.quizHistory || []), results],
-      weakTags: Array.from(sessionWeakTags)
+      weakTags: sessionWeakTags
     });
-
-    // Award XP
-    awardXP('QUIZ_COMPLETED', { score: results.score, total: results.totalQuestions }).catch((err) => console.error("[XP] Failed:", err));
-    
-    // Adaptive deepening
-    if (onQuizDeepen) {
-      const tagQuestionCounts = quiz.questions.reduce((acc: Record<string, number>, q) => {
-        acc[q.conceptTag] = (acc[q.conceptTag] || 0) + 1;
-        return acc;
-      }, {});
-
-      const weakSections = Object.entries(results.weakAreas)
-        .map(([tag, mistakeCount]) => ({
-          tag,
-          score: Math.round(((tagQuestionCounts[tag] - mistakeCount) / tagQuestionCounts[tag]) * 100)
-        }))
-        .filter(s => s.score < 60)
-        .sort((a, b) => a.score - b.score);
-
-      if (weakSections.length > 0) {
-        setTimeout(() => onQuizDeepen(weakSections, topic), 800);
-      }
-    }
-  }, [activeSession, activeSessionId, updateSession, awardXP, onQuizDeepen, topic]);
+  }, [activeSession, activeSessionId, updateSession, awardXP, onQuizDeepen, topic, user?.id]);
 
   /**
    * Handles adaptive quiz regeneration
@@ -1753,6 +1534,9 @@ Please **sign out and sign back in** to continue using the AI assistant.
       sessionId: sessionId || activeSessionId,
       attachments: combinedAttachments as any,
       apiKey: providerOptions.apiKey,
+      baseUrl: providerOptions.baseUrl,
+      provider: providerOptionsConfig.provider,
+      token: session?.access_token,
       model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || 'openai',
       mindMapData: mindMapData ? toPlainObject(mindMapData) : undefined,
     });
@@ -1856,56 +1640,6 @@ Please **sign out and sign back in** to continue using the AI assistant.
     document.body.style.userSelect = 'none';
   };
 
-  /**
-   * Handles voice input using Web Speech API.
-   */
-  const handleVoiceInput = () => {
-    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-      toast({
-        variant: 'destructive',
-        title: 'Not supported',
-        description: 'Voice input is not supported in this browser.',
-      });
-      return;
-    }
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const recognition = new SpeechRecognition();
-
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.lang = 'en-US';
-
-    recognition.onstart = () => {
-      setIsListening(true);
-      toast({
-        title: 'Listening...',
-        description: 'Speak now.',
-      });
-    };
-
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-      setInput(prev => (prev ? `${prev} ${transcript}` : transcript));
-      setIsListening(false);
-    };
-
-    recognition.onerror = (event: any) => {
-      console.error('Speech recognition error', event.error);
-      setIsListening(false);
-      toast({
-        variant: 'destructive',
-        title: 'Error',
-        description: 'Could not recognize speech.',
-      });
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-    };
-
-    recognition.start();
-  };
 
 
   const renderChatView = () => {
@@ -2499,266 +2233,24 @@ Please **sign out and sign back in** to continue using the AI assistant.
             </div>
           </div>
         </ScrollArea>
-        <div className="px-4 pb-4 flex-shrink-0">
-          {/* Attachment Previews */}
-          {attachments.length > 0 && (
-            <div className="flex flex-wrap gap-2 mb-3">
-              <AnimatePresence>
-                {attachments.map((file, idx) => (
-                  <motion.div
-                    key={idx}
-                    initial={{ opacity: 0, scale: 0.8, y: 10 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.8, x: -10 }}
-                    className="group relative flex items-center gap-2 p-1.5 pr-3 bg-white/5 backdrop-blur-md border border-white/10 rounded-xl shadow-lg"
-                  >
-                    <div className="w-7 h-7 rounded-lg bg-zinc-500/20 flex items-center justify-center text-zinc-400 shadow-inner overflow-hidden">
-                      {file.type === 'image' && file.content ? (
-                        <img src={file.content} alt={file.name} className="w-full h-full object-cover" />
-                      ) : file.type === 'image' ? (
-                        <ImageIcon className="w-3.5 h-3.5" />
-                      ) : file.type === 'pdf' ? (
-                        <FileDigit className="w-3.5 h-3.5" />
-                      ) : (
-                        <FileText className="w-3.5 h-3.5" />
-                      )}
-                    </div>
-                    <span className="text-[10px] font-bold text-zinc-300 max-w-[80px] truncate leading-none">{file.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeAttachment(idx)}
-                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500/90 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:scale-110 shadow-md"
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
-                  </motion.div>
-                ))}
-                
-                {isScrapingUrl && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="flex items-center gap-2 p-1.5 pr-3 bg-zinc-500/10 border border-zinc-500/20 rounded-xl animate-pulse shadow-inner"
-                  >
-                    <div className="w-7 h-7 rounded-lg bg-zinc-500/20 flex items-center justify-center text-zinc-400">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    </div>
-                    <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Scraping Link...</span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend();
-            }}
-            className="flex items-end gap-2"
-          >
-            <div className="relative flex-grow group">
-              {/* Premium Container with single border look */}
-              <div className="relative rounded-2xl bg-zinc-900/60 backdrop-blur-3xl shadow-2xl overflow-hidden transition-all duration-300">
-                {/* Subtle top highlight */}
-                <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
-
-                <div className="relative">
-                  {/* Provider Selector on the Left */}
-                  <div className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 flex items-center">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className={cn(
-                            "h-7 px-2 rounded-lg text-xs font-bold gap-1.5 transition-all border border-white/5 shadow-none select-none",
-                            providerOptionsConfig.provider === 'openrouter'
-                              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20"
-                              : providerOptionsConfig.provider === 'nvidia'
-                                ? "bg-lime-500/10 text-lime-400 border-lime-500/20 hover:bg-lime-500/20"
-                                : "bg-violet-500/10 text-violet-400 border-violet-500/20 hover:bg-violet-500/20"
-                          )}
-                          title={`Active Provider: ${providerOptionsConfig.provider === 'openrouter' ? 'OpenRouter' : providerOptionsConfig.provider === 'nvidia' ? 'NVIDIA' : 'Pollinations'}. Click to switch.`}
-                        >
-                          <div className={cn(
-                            "w-1.5 h-1.5 rounded-full animate-pulse",
-                            providerOptionsConfig.provider === 'openrouter'
-                              ? "bg-emerald-400"
-                              : providerOptionsConfig.provider === 'nvidia'
-                                ? "bg-lime-400"
-                                : "bg-violet-400"
-                          )} />
-                          <span>
-                            {providerOptionsConfig.provider === 'openrouter'
-                              ? 'OR'
-                              : providerOptionsConfig.provider === 'nvidia'
-                                ? 'NV'
-                                : 'PL'}
-                          </span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-36 glassmorphism border-white/10 z-[110]">
-                        <DropdownMenuItem
-                          onClick={() => updateConfig({ provider: 'nvidia' })}
-                          className={cn(
-                            "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                            providerOptionsConfig.provider === 'nvidia' ? "text-lime-400 bg-lime-500/10 focus:bg-lime-500/20" : "text-zinc-400"
-                          )}
-                        >
-                          <div className="w-1.5 h-1.5 rounded-full bg-lime-400" />
-                          NVIDIA
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => updateConfig({ provider: 'openrouter' })}
-                          className={cn(
-                            "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                            providerOptionsConfig.provider === 'openrouter' ? "text-emerald-400 bg-emerald-500/10 focus:bg-emerald-500/20" : "text-zinc-400"
-                          )}
-                        >
-                          <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                          OpenRouter
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => updateConfig({ provider: 'pollinations' })}
-                          className={cn(
-                            "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                            providerOptionsConfig.provider === 'pollinations' ? "text-violet-400 bg-violet-500/10 focus:bg-violet-500/20" : "text-zinc-400"
-                          )}
-                        >
-                          <div className="w-1.5 h-1.5 rounded-full bg-violet-400" />
-                          Pollinations
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleFileSelect}
-                    multiple
-                    className="hidden"
-                    accept=".pdf,.txt,image/*"
-                  />
-                  <textarea
-                    autoFocus
-                    value={input}
-                    onChange={(e) => {
-                      setInput(e.target.value);
-                      e.target.style.height = '48px';
-                      e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        if (!isLoading && (input.trim() !== '' || attachments.length > 0)) {
-                          handleSend();
-                          e.currentTarget.style.height = '48px';
-                        }
-                      }
-                    }}
-                    placeholder={isListening ? "Listening..." : "Ask a question..."}
-                    disabled={isLoading}
-                    rows={1}
-                    className={cn(
-                      "flex w-full resize-none bg-transparent border border-white/10 focus:border-primary/50 min-h-[48px] max-h-[120px] rounded-2xl pl-16 pr-[140px] py-3 text-sm transition-all placeholder:text-zinc-600 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 overflow-y-auto block disabled:cursor-not-allowed disabled:opacity-50",
-                      isListening && "border-primary"
-                    )}
-                    style={{ lineHeight: '1.5' }}
-                  />
-                  <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
-                    {/* Source File Toggle inside Input Bar */}
-                    {(sourceFileType === 'pdf' || sourceFileType === 'image') && mindMapData && (
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              type="button"
-                              onClick={() => setUsePdfContext(!usePdfContext)}
-                              variant="ghost"
-                              size="sm"
-                              className={cn(
-                                "h-8 px-2.5 rounded-full transition-all text-xs font-bold gap-1.5 shadow-none mr-1 font-sans",
-                                usePdfContext
-                                  ? "bg-zinc-500/20 text-zinc-200 hover:bg-zinc-500/30"
-                                  : "text-muted-foreground hover:text-foreground hover:bg-white/10"
-                              )}
-                            >
-                              {sourceFileType === 'pdf' ? (
-                                <FileDigit className="w-4 h-4" />
-                              ) : (
-                                <ImageIcon className="w-4 h-4" />
-                              )}
-                              <span className="hidden sm:inline">
-                                {usePdfContext ? 'Aware' : 'Standard'}
-                              </span>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="top">
-                            Toggle {sourceFileType === 'pdf' ? 'PDF' : 'Image'} Context
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    )}
-
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className={cn(
-                              "h-8 w-8 rounded-full transition-all text-muted-foreground hover:text-foreground hover:bg-white/10 shadow-none",
-                              isProcessingFiles && "animate-pulse"
-                            )}
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={isLoading || isProcessingFiles}
-                          >
-                            {isProcessingFiles ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Paperclip className="h-4 w-4" />
-                            )}
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top">Attach File</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className={cn(
-                        "h-8 w-8 rounded-full transition-all shadow-none",
-                        isListening ? "text-red-500 animate-pulse bg-red-500/10" : "text-muted-foreground hover:text-foreground hover:bg-white/10"
-                      )}
-                      onClick={handleVoiceInput}
-                      disabled={isLoading}
-                    >
-                      {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <Button
-              type="submit"
-              disabled={isLoading || (input.trim() === '' && attachments.length === 0)}
-              className="h-11 w-11 rounded-2xl shadow-lg transition-all hover:scale-105 active:scale-95 bg-primary text-white flex-shrink-0"
-            >
-              {isLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="h-4 w-4" />
-              )}
-            </Button>
-          </form>
-        </div >
+        <ChatComposer
+          input={input}
+          setInput={setInput}
+          isLoading={isLoading}
+          attachments={attachments}
+          removeAttachment={removeAttachment}
+          isProcessingFiles={isProcessingFiles}
+          isScrapingUrl={isScrapingUrl}
+          fileInputRef={fileInputRef}
+          handleFileSelect={handleFileSelect}
+          handleSend={handleSend}
+          provider={providerOptionsConfig.provider}
+          onUpdateProvider={updateConfig}
+          sourceFileType={sourceFileType}
+          hasMindMapData={!!mindMapData}
+          usePdfContext={usePdfContext}
+          setUsePdfContext={setUsePdfContext}
+        />
       </>
     );
   };
@@ -2802,137 +2294,19 @@ Please **sign out and sign back in** to continue using the AI assistant.
   const renderPinChatView = () => {
     if (!activeChatPin) return null;
     return (
-      <>
-        <ScrollArea className="flex-grow px-4">
-          <div className="flex flex-col gap-4 py-4">
-            <div ref={pinChatTopRef} />
-            {/* Pinned origin label */}
-            <div className="flex items-center gap-2 px-1">
-              <Pin className="h-3 w-3 text-amber-400 fill-amber-400 shrink-0" />
-              <span className="text-[10px] font-black uppercase tracking-widest text-amber-400">Pinned Conversation</span>
-              <div className="flex-1 h-[1px] bg-amber-500/20" />
-            </div>
-
-            {/* All messages (pinned Q&A + follow-ups) using identical markup to renderChatView */}
-            <div className="flex flex-col gap-6">
-              <AnimatePresence initial={false} mode="popLayout">
-                {pinChatMessages.map((msg, i) => (
-                  <motion.div
-                    key={i}
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{ duration: 0.3, ease: 'easeOut' }}
-                    className="flex flex-col gap-3"
-                  >
-                    <div className={cn('flex items-start', msg.role === 'user' ? 'justify-end' : 'justify-start')}>
-                      <div className={cn(
-                        'rounded-3xl max-w-[92%] min-w-0 transition-all duration-300 break-words overflow-wrap-anywhere',
-                        msg.role === 'user'
-                          ? 'bg-primary text-primary-foreground rounded-br-none'
-                          : 'bg-secondary/40 backdrop-blur-sm border border-white/5 rounded-bl-none'
-                      )}>
-                        <div className="p-4">
-                          {msg.role === 'ai' ? (
-                            <div className="markdown-container min-w-0 w-full">
-                              <MarkdownRenderer 
-                                content={msg.content} 
-                                onEntityClick={onTopicClick}
-                                onEntityAction={handleEntityAction}
-                                onQuizSubmit={handleInlineQuizSubmit}
-                              />
-                            </div>
-                          ) : (
-                            <p className="text-sm leading-relaxed">{msg.content}</p>
-                          )}
-                        </div>
-                        {msg.role === 'ai' && (
-                          <div className="flex items-center gap-1 px-3 pb-2 pt-0">
-                            <TooltipProvider>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-6 w-6 text-muted-foreground hover:text-primary"
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(msg.content);
-                                      toast({ title: 'Copied!', description: 'Response copied to clipboard.' });
-                                    }}
-                                  >
-                                    <Copy className="h-3 w-3" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Copy</TooltipContent>
-                              </Tooltip>
-                            </TooltipProvider>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-
-            {isPinChatLoading && (
-              <div className="flex items-start">
-                <div className="flex items-center gap-3 px-4 py-3 bg-secondary/40 border border-white/5 rounded-3xl rounded-bl-none">
-                  <div className="relative w-7 h-7 flex-shrink-0">
-                    <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary/40 via-violet-500/30 to-cyan-400/20 animate-spin" style={{ animationDuration: '3s' }} />
-                    <div className="absolute inset-[2px] rounded-full bg-zinc-950 flex items-center justify-center">
-                      <BrainCircuit className="w-3 h-3 text-primary/80 animate-pulse" />
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-semibold text-zinc-400">Thinking</span>
-                  <div className="flex items-center gap-1">
-                    <span className="w-1 h-1 bg-primary/60 rounded-full animate-pulse" />
-                    <span className="w-1 h-1 bg-primary/40 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
-                    <span className="w-1 h-1 bg-primary/20 rounded-full animate-pulse" style={{ animationDelay: '600ms' }} />
-                  </div>
-                </div>
-              </div>
-            )}
-            <div ref={pinChatEndRef} />
-          </div>
-        </ScrollArea>
-        <div className="px-4 pb-4 pt-2 border-t border-white/10">
-          <form onSubmit={(e) => { e.preventDefault(); handlePinChatSend(); }} className="flex items-end gap-2">
-            <div className="relative flex-grow rounded-2xl bg-zinc-900/60 backdrop-blur-3xl shadow-2xl overflow-hidden">
-              <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
-              <textarea
-                autoFocus
-                value={pinChatInput}
-                onChange={(e) => {
-                  setPinChatInput(e.target.value);
-                  e.target.style.height = '48px';
-                  e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    if (!isPinChatLoading && pinChatInput.trim() !== '') {
-                      handlePinChatSend();
-                      e.currentTarget.style.height = '48px';
-                    }
-                  }
-                }}
-                placeholder="Ask a follow-up question..."
-                disabled={isPinChatLoading}
-                rows={1}
-                className="flex w-full resize-none bg-transparent border border-white/10 focus:border-primary/50 min-h-[48px] max-h-[120px] rounded-2xl px-3 py-3 text-sm transition-all placeholder:text-zinc-600 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 overflow-y-auto block disabled:cursor-not-allowed disabled:opacity-50"
-                style={{ lineHeight: '1.5' }}
-              />
-            </div>
-            <Button
-              type="submit"
-              disabled={isPinChatLoading || !pinChatInput.trim()}
-              className="h-11 w-11 rounded-2xl shadow-lg bg-primary text-white flex-shrink-0"
-            >
-              {isPinChatLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            </Button>
-          </form>
-        </div>
-      </>
+      <PinChatView
+        activeChatPin={activeChatPin}
+        pinChatMessages={pinChatMessages}
+        isPinChatLoading={isPinChatLoading}
+        pinChatInput={pinChatInput}
+        setPinChatInput={setPinChatInput}
+        onSendPinChat={handlePinChatSend}
+        pinChatTopRef={pinChatTopRef}
+        pinChatEndRef={pinChatEndRef}
+        onTopicClick={onTopicClick}
+        onEntityAction={handleEntityAction}
+        onQuizSubmit={handleInlineQuizSubmit}
+      />
     );
   };
 
@@ -2956,26 +2330,15 @@ Please **sign out and sign back in** to continue using the AI assistant.
   }, [setCreateMindmapUserMessage, setCreateMindmapContent, setCreateMindmapOpen]);
 
   const renderCanvasPinsView = () => (
-    <ScrollArea className="flex-grow p-4">
-      {canvasPinnedMessages.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 gap-3">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/8 border border-amber-500/15 flex items-center justify-center">
-            <Pin className="h-6 w-6 text-amber-500/40" />
-          </div>
-          <p className="text-sm font-semibold text-zinc-400">No pins yet</p>
-          <p className="text-xs text-zinc-600 text-center max-w-xs leading-relaxed">Pin any AI response from this map's chat — it'll appear here for quick reference.</p>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2.5">
-          <p className="text-[10px] font-black uppercase tracking-widest text-zinc-600 px-1 mb-1">
-            {canvasPinnedMessages.length} pinned {canvasPinnedMessages.length === 1 ? 'message' : 'messages'}
-          </p>
-          {canvasPinnedMessages.map(pin => (
-            <PinCard key={pin.id} pin={pin} onUnpinFn={onCanvasUnpin} unpinConfirmId={unpinConfirmId} setUnpinConfirmId={setUnpinConfirmId} onOpenPinChat={handleOpenPinChat} onCreateMindmap={handleOpenCreateMindmap} />
-          ))}
-        </div>
-      )}
-    </ScrollArea>
+    <ChatPinsView
+      mode="canvas"
+      pins={canvasPinnedMessages}
+      unpinConfirmId={unpinConfirmId}
+      setUnpinConfirmId={setUnpinConfirmId}
+      onUnpin={onCanvasUnpin || (() => {})}
+      onOpenPinChat={handleOpenPinChat}
+      onCreateMindmap={handleOpenCreateMindmap}
+    />
   );
 
   const renderPinsView = () => {
@@ -3011,76 +2374,26 @@ Please **sign out and sign back in** to continue using the AI assistant.
     };
 
     return (
-      <ScrollArea className="flex-grow p-4">
-        {isLoadingPins ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-zinc-400" />
-          </div>
-        ) : allUserPins.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-white/5 border border-white/8 flex items-center justify-center">
-              <Pin className="h-6 w-6 text-zinc-600" />
-            </div>
-            <p className="text-sm font-semibold text-zinc-400">No Pinned Messages</p>
-            <p className="text-xs text-zinc-600 text-center max-w-xs">Pin messages from any mind map chat to see them here.</p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            <p className="text-[10px] font-black uppercase tracking-widest text-zinc-600 px-1 mb-1">
-              {allUserPins.length} pinned {allUserPins.length === 1 ? 'message' : 'messages'} across all maps
-            </p>
-            {allUserPins.map(pin => (
-              <PinCard key={pin.id} pin={pin} onUnpinFn={handleUnpinFromAll} unpinConfirmId={unpinConfirmId} setUnpinConfirmId={setUnpinConfirmId} onOpenPinChat={handleOpenPinChat} onCreateMindmap={handleOpenCreateMindmap} />
-            ))}
-          </div>
-        )}
-      </ScrollArea>
+      <ChatPinsView
+        mode="all"
+        pins={allUserPins}
+        isLoading={isLoadingPins}
+        unpinConfirmId={unpinConfirmId}
+        setUnpinConfirmId={setUnpinConfirmId}
+        onUnpin={handleUnpinFromAll}
+        onOpenPinChat={handleOpenPinChat}
+        onCreateMindmap={handleOpenCreateMindmap}
+      />
     );
   };
 
-  const renderHistoryView = () => {
-    const filteredSessions = sessions.filter((s: ChatSession) => s.title !== 'General Conversation');
-
-    return (
-      <ScrollArea className="flex-grow p-4">
-        <div className="flex flex-col gap-3">
-          {filteredSessions.length > 0 ? (
-            filteredSessions.map(session => (
-              <div
-                key={session.id}
-                onClick={() => selectSession(session.id)}
-                className="relative group p-4 rounded-lg bg-white/5 border border-white/10 backdrop-blur-lg hover:border-purple-400/30 hover:shadow-[0_0_20px_rgba(168,85,247,0.2)] transition-all duration-300 cursor-pointer"
-              >
-                <div className="flex items-start gap-3">
-                  <MessageSquare className="h-5 w-5 text-purple-400 mt-0.5 flex-shrink-0" />
-                  <div className="flex-grow overflow-hidden">
-                    <p className="font-semibold text-white truncate">
-                      {session.title || 'Untitled Session'}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {session.createdAt ? formatDistanceToNow(toDate(session.createdAt), { addSuffix: true }) : 'Just now'}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100"
-                  onClick={(e) => handleDeleteSession(e, session.id)}
-                >
-                  <Trash2 className="h-4 w-4 text-destructive" />
-                </Button>
-              </div>
-            ))
-          ) : (
-            <div className="text-center text-muted-foreground p-8">
-              <p>No chat history yet.</p>
-            </div>
-          )}
-        </div>
-      </ScrollArea>
-    );
-  };
+  const renderHistoryView = () => (
+    <ChatHistoryView
+      sessions={sessions}
+      onSelectSession={selectSession}
+      onDeleteSession={handleDeleteSession}
+    />
+  );
 
 
   return (
@@ -3092,8 +2405,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
         onClose();
       }
     }}>
-      <SheetContent
-        className="flex flex-col p-0 glassmorphism [&>button]:hidden transition-none chat-panel-sheet-content"
+      <SheetContent         className="flex flex-col p-0 [&>button]:hidden transition-none chat-panel-sheet-content"
         style={{ width: `${panelWidth}px`, maxWidth: 'none', minWidth: 'auto' }}
         aria-describedby={undefined}
         onPointerDownOutside={(e) => {
@@ -3254,8 +2566,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
                           <FileText className={cn("h-4 w-4", usePdfContext && "animate-pulse")} />
                         )}
                       </Button>
-                    </TooltipTrigger>
-                    <TooltipContent className="glassmorphism">
+                    </TooltipTrigger>                     <TooltipContent>
                       <p>{usePdfContext ? 'File Aware: ON' : 'File Aware: OFF'}</p>
                     </TooltipContent>
                   </Tooltip>
@@ -3276,8 +2587,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
                         return <Icon className="h-5 w-5" />;
                       })()}
                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-[300px] p-2 glassmorphism border-white/10 z-[200]">
+                  </DropdownMenuTrigger>                   <DropdownMenuContent align="end" className="w-[300px] p-2 z-[200]">
                     <div className="px-2 py-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1">AI Persona</div>
                     {personas.map((p) => (
                       <DropdownMenuItem

@@ -82,7 +82,7 @@ export function ExampleDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-xl rounded-2xl glassmorphism p-8 shadow-2xl shadow-purple-900/20" showCloseButton={false}>
+      <DialogContent className="sm:max-w-xl rounded-2xl p-8 shadow-2xl shadow-purple-900/20" showCloseButton={false}>
         <DialogClose asChild>
           <Button variant="ghost" size="icon" className="rounded-full absolute top-4 right-4">
             <X className="h-4 w-4" />
@@ -103,8 +103,7 @@ export function ExampleDialog({
                   {explanationMode}
                   <ChevronDown className="h-4 w-4 ml-2" />
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="center" className="glassmorphism">
+              </DropdownMenuTrigger>               <DropdownMenuContent align="center">
                 <DropdownMenuItem onSelect={() => handleModeSelect('Beginner')}>
                   Beginner
                 </DropdownMenuItem>

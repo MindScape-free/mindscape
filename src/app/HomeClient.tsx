@@ -19,9 +19,12 @@ import {
   Scale,
   BookOpen,
   Network,
-  ArrowUp
+  ArrowUp,
+  ArrowRight,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ghostGetMapCount } from '@/lib/ghost-storage';
 import { cn } from '@/lib/utils';
 import { parsePdfContent } from '@/lib/pdf-processor';
 import { safeSetItem } from '@/lib/storage';
@@ -36,8 +39,9 @@ import { languages } from '@/lib/languages';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { useUser } from '@/lib/auth-context';
+import { useAuth, useUser } from '@/lib/auth-context';
 import { useAIConfig } from '@/contexts/ai-config-context';
+import { AI_PROVIDER_META, AI_PROVIDER_ORDER, getProviderMeta } from '@/lib/ai-provider-helpers';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,6 +50,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { OnboardingWizard, TRIGGER_ONBOARDING_EVENT } from '@/components/onboarding-wizard';
 import { trackGenerationStart } from '@/lib/tracker';
+import { analytics } from '@/lib/tracker';
 import { ErrorBoundary } from '@/components/error-boundary';
 
 import dynamic from 'next/dynamic';
@@ -74,7 +79,6 @@ const getTrackerDepth = (d: string): 'low' | 'medium' | 'deep' => {
 
 // Home page section components
 import { QuickStartGrid } from '@/components/home/quick-start-grid';
-import { DailyChallengeWidget } from '@/components/home/daily-challenge-widget';
 import { RecentMaps } from '@/components/home/recent-maps';
 import { StatsCounter } from '@/components/home/stats-counter';
 import { SourceTypeCards } from '@/components/home/source-type-cards';
@@ -177,13 +181,23 @@ function Hero({
   const [uploadedFile2, setUploadedFile2] = useState<any>(null);
   const [uploadTarget, setUploadTarget] = useState<'file1' | 'file2'>('file1');
   const [, setPdfProgress] = useState<any>(null);
-  const { user } = useUser();
+  const { user, supabase } = useAuth();
+  const [ghostCount, setGhostCount] = useState<number>(0);
+  const [ghostDismissed, setGhostDismissed] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!user) {
+      setGhostCount(ghostGetMapCount());
+    }
+  }, [user]);
   const { toast } = useToast();
   const { config, updateConfig } = useAIConfig();
-  const isSetupComplete = !!user && !!(config?.pollinationsApiKey || config?.openrouterApiKey || config?.nvidiaApiKey);
+  const isSetupComplete = !!user && !!(config?.pollinationsApiKey || config?.openrouterApiKey || config?.nvidiaApiKey || config?.freellmapiApiKey || config?.provider === 'freellmapi');
+  // Ghost mode: unauthenticated users can still generate via ghost-actions
+  const isGhostUser = !user;
 
   const { sources, addSource, addFile, removeSource, buildPayload, contextUsage, canGenerate, clearSources } = useMultiSource({
-    apiKey: config.pollinationsApiKey || config.openrouterApiKey || config.nvidiaApiKey,
+    apiKey: config.pollinationsApiKey || config.openrouterApiKey || config.nvidiaApiKey || config.freellmapiApiKey,
     userId: user?.id
   });
 
@@ -261,9 +275,17 @@ function Hero({
   };
 
   const handleInternalSubmit = () => {
-    if (!isSetupComplete) {
+    // Ghost mode: let unauthenticated users generate maps
+    if (!isSetupComplete && !isGhostUser) {
       window.dispatchEvent(new CustomEvent(TRIGGER_ONBOARDING_EVENT));
       return;
+    }
+    // Track ghost generation attempt
+    if (isGhostUser) {
+      analytics.trackGenerationAttempted(
+        uploadedFile?.type || (uploadedUrl?.type) || 'text',
+        true
+      );
     }
     if (isCompareMode) {
       if (!topic.trim() && !uploadedFile && !topic2.trim() && !uploadedFile2) {
@@ -414,10 +436,42 @@ function Hero({
           </AnimatePresence>
         </div>
 
-        <div className="w-full max-w-4xl mx-auto relative group rounded-[2.5rem] border border-white/10 bg-zinc-900/60 backdrop-blur-3xl p-2 shadow-2xl">
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-3 pt-2 pb-1">
-              <div className="flex items-center gap-1 p-1 bg-black/40 rounded-full border border-white/5">
+        {/* Unauthenticated Ghost Map Recovery Prompt */}
+        {mounted && !user && ghostCount > 0 && !ghostDismissed && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="w-full max-w-4xl mx-auto mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 backdrop-blur-xl flex flex-col sm:flex-row items-center justify-between gap-4 text-amber-200"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <p className="text-sm font-semibold text-white">You have {ghostCount} unsaved mind map{ghostCount > 1 ? 's' : ''} in this browser</p>
+                <p className="text-xs text-amber-300/80">Resume working on your map or create a free account to save permanently.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link href="/canvas" className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-all">
+                Resume Canvas
+              </Link>
+              <Link href="/login?redirect=/canvas" className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/10 transition-all">
+                Sign Up to Save
+              </Link>
+              <button onClick={() => setGhostDismissed(true)} className="p-1.5 text-zinc-400 hover:text-white" title="Dismiss">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+
+
+
+        <div className="w-full max-w-4xl mx-auto relative rounded-[2.75rem] clay-card-hero-permanent p-3.5 md:p-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-2 pt-1 pb-1">
+              <div className="flex items-center gap-1.5 p-1.5 clay-inset rounded-full">
                 {[
                   { id: 'single', label: 'Create Map' },
                   { id: 'compare', label: 'Compare Topics' },
@@ -428,8 +482,8 @@ function Hero({
                     variant="ghost"
                     size="sm"
                     className={cn(
-                      "rounded-full text-[10px] font-extrabold tracking-widest uppercase px-4 h-8 transition-all duration-500",
-                      activeMode === m.id ? "bg-primary/10 border-primary/50 text-white shadow-lg" : "text-zinc-500 hover:text-zinc-300"
+                      "rounded-full text-[10px] font-orbitron font-extrabold tracking-wider uppercase px-4 h-8 transition-all duration-300",
+                      activeMode === m.id ? "clay-pill-active text-white shadow-md" : "text-zinc-400 hover:text-zinc-200"
                     )}
                     onClick={() => handleModeChange(m.id as any)}
                   >
@@ -438,13 +492,15 @@ function Hero({
                 ))}
               </div>
 
+              {/* Advanced options — hidden for ghost users to reduce cognitive load */}
+              {user && (
               <div className="flex items-center gap-2">
                 <Select value={depth} onValueChange={setDepth}>
-                  <SelectTrigger className="w-auto h-9 border border-white/5 bg-black/40 text-[10px] font-black uppercase tracking-widest text-zinc-400 rounded-full hover:bg-black/60 px-4">
+                  <SelectTrigger className="w-auto h-9 border border-white/10 bg-black/40 text-[10px] font-orbitron font-extrabold uppercase tracking-widest text-zinc-300 rounded-full hover:bg-black/60 px-4">
                     <List className="w-3.5 h-3.5 mr-2" />
                     <span>{DEPTHS.find(d => d.id === depth)?.label || 'Depth'}</span>
                   </SelectTrigger>
-                  <SelectContent className="glassmorphism border-white/10">
+                  <SelectContent>
                     {DEPTHS.map(d => (
                       <SelectItem key={d.id} value={d.id} className="text-[11px] font-bold uppercase py-3">{d.label}</SelectItem>
                     ))}
@@ -452,11 +508,11 @@ function Hero({
                 </Select>
 
                 <Select value={persona} onValueChange={setPersona}>
-                  <SelectTrigger className="w-auto h-9 border border-white/5 bg-black/40 text-[10px] font-black uppercase tracking-widest text-zinc-400 rounded-full hover:bg-black/60 px-4">
+                  <SelectTrigger className="w-auto h-9 border border-white/10 bg-black/40 text-[10px] font-orbitron font-extrabold uppercase tracking-widest text-zinc-300 rounded-full hover:bg-black/60 px-4">
                     <Bot className="w-3.5 h-3.5 mr-2" />
                     <span>{PERSONAS.find(p => p.id === persona)?.label || 'Persona'}</span>
                   </SelectTrigger>
-                  <SelectContent className="glassmorphism border-white/10">
+                  <SelectContent>
                     {PERSONAS.map(p => (
                       <SelectItem key={p.id} value={p.id} className="text-[11px] font-bold uppercase py-3">{p.label}</SelectItem>
                     ))}
@@ -464,17 +520,18 @@ function Hero({
                 </Select>
 
                 <Select value={lang} onValueChange={setLang}>
-                  <SelectTrigger className="w-auto h-9 border border-white/5 bg-black/40 text-[10px] font-black uppercase tracking-widest text-zinc-400 rounded-full hover:bg-black/60 px-4">
+                  <SelectTrigger className="w-auto h-9 border border-white/10 bg-black/40 text-[10px] font-orbitron font-extrabold uppercase tracking-widest text-zinc-300 rounded-full hover:bg-black/60 px-4">
                     <Globe className="w-3.5 h-3.5 mr-2" />
                     <span>{languages.find(l => l.code === lang)?.name || 'Language'}</span>
                   </SelectTrigger>
-                  <SelectContent className="glassmorphism border-white/10">
+                  <SelectContent>
                     {languages.map(l => (
                       <SelectItem key={l.code} value={l.code} className="text-[10px] font-bold uppercase">{l.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
+              )}
             </div>
 
             <div className="p-2 relative">
@@ -500,99 +557,81 @@ function Hero({
                 </>
               ) : (
                 <div className="relative flex items-center gap-2">
-                  <div className={cn("relative flex-1 flex transition-all duration-500", isCompareMode ? "flex-col sm:flex-row gap-3" : "flex-row")}>
+                  <div className={cn("relative flex-1 flex", isCompareMode ? "flex-col sm:flex-row gap-3" : "flex-row")}>
                     <div className="relative flex-1">
-                      {/* Provider Selector on the Left */}
+                      {/* Provider Selector on the Left — hidden for ghost users */}
+                      {user && (
                       <div className="absolute left-3 top-1/2 -translate-y-1/2 z-10 flex items-center">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className={cn(
-                                "h-9 px-2.5 rounded-full text-xs font-bold gap-1.5 transition-all border border-white/5 shadow-none select-none",
-                                config.provider === 'openrouter'
-                                  ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20"
-                                  : config.provider === 'nvidia'
-                                    ? "bg-lime-500/10 text-lime-400 border-lime-500/20 hover:bg-lime-500/20"
-                                    : "bg-violet-500/10 text-violet-400 border-violet-500/20 hover:bg-violet-500/20"
-                              )}
-                              title={`Active Provider: ${config.provider === 'openrouter' ? 'OpenRouter' : config.provider === 'nvidia' ? 'NVIDIA' : 'Pollinations'}. Click to switch.`}
-                            >
-                              <div className={cn(
-                                "w-1.5 h-1.5 rounded-full animate-pulse",
-                                config.provider === 'openrouter'
-                                  ? "bg-emerald-400"
-                                  : config.provider === 'nvidia'
-                                    ? "bg-lime-400"
-                                    : "bg-violet-400"
-                              )} />
-                              <span>
-                                {config.provider === 'openrouter'
-                                  ? 'OR'
-                                  : config.provider === 'nvidia'
-                                    ? 'NV'
-                                    : 'PL'}
-                              </span>
-                            </Button>
+                            {(() => {
+                              const meta = getProviderMeta(config.provider);
+                              return (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className={cn(
+                                    "h-9 px-3 rounded-full text-xs font-orbitron font-extrabold gap-1.5 transition-all border select-none",
+                                    meta.badgeClass
+                                  )}
+                                  title={`Active Provider: ${meta.label}. Click to switch.`}
+                                >
+                                  <div className={cn("w-2 h-2 rounded-full", meta.dotGlowClass)} />
+                                  <span className="font-orbitron tracking-wider">
+                                    {meta.shortCode}
+                                  </span>
+                                </Button>
+                              );
+                            })()}
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="start" className="w-36 glassmorphism border-white/10 z-[110]">
-                            <DropdownMenuItem
-                              onClick={() => updateConfig({ provider: 'nvidia' })}
-                              className={cn(
-                                "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                                config.provider === 'nvidia' ? "text-lime-400 bg-lime-500/10 focus:bg-lime-500/20" : "text-zinc-400"
-                              )}
-                            >
-                              <div className="w-1.5 h-1.5 rounded-full bg-lime-400" />
-                              NVIDIA
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => updateConfig({ provider: 'openrouter' })}
-                              className={cn(
-                                "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                                config.provider === 'openrouter' ? "text-emerald-400 bg-emerald-500/10 focus:bg-emerald-500/20" : "text-zinc-400"
-                              )}
-                            >
-                              <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                              OpenRouter
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => updateConfig({ provider: 'pollinations' })}
-                              className={cn(
-                                "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                                config.provider === 'pollinations' ? "text-violet-400 bg-violet-500/10 focus:bg-violet-500/20" : "text-zinc-400"
-                              )}
-                            >
-                              <div className="w-1.5 h-1.5 rounded-full bg-violet-400" />
-                              Pollinations
-                            </DropdownMenuItem>
+                          <DropdownMenuContent align="start" className="w-40 z-[110]">
+                            {AI_PROVIDER_ORDER.map((providerId) => {
+                              const meta = AI_PROVIDER_META[providerId];
+                              const isActive = config.provider === providerId;
+                              return (
+                                <DropdownMenuItem
+                                  key={providerId}
+                                  onClick={() => updateConfig({ provider: providerId })}
+                                  className={cn(
+                                    "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
+                                    isActive ? meta.menuActiveClass : "text-zinc-400"
+                                  )}
+                                >
+                                  <div className={cn("w-1.5 h-1.5 rounded-full", meta.dotClass)} />
+                                  {meta.label}
+                                </DropdownMenuItem>
+                              );
+                            })}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
+                      )}
                       <input
                         ref={topicInputRef}
                         placeholder={isCompareMode ? 'First topic...' : 'Enter topic or URL...'}
                         value={topic}
                         onChange={(e) => setTopic(e.target.value)}
-                        className="w-full h-16 rounded-3xl bg-black/40 pl-20 pr-8 text-zinc-100 outline-none placeholder:text-zinc-600 border border-white/5 focus:border-primary/50 text-lg font-medium"
+                        className={cn(
+                          "w-full h-16 rounded-full clay-inset pr-14 text-zinc-100 outline-none placeholder:text-zinc-500 text-base md:text-lg font-medium transition-all",
+                          user ? "pl-20" : "pl-6"
+                        )}
                         onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
                       />
                       <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
                         {uploadedFile && (
-                          <Badge variant="secondary" className="bg-primary/20 text-primary-foreground border-primary/30 h-9 px-3 rounded-xl backdrop-blur-sm">
+                          <Badge variant="secondary" className="clay-btn bg-primary/20 text-primary-foreground border-primary/30 h-9 px-3 rounded-xl">
                             <span className="max-w-[80px] truncate text-[10px] font-bold uppercase">{uploadedFile.name}</span>
                             <X className="h-3 w-3 ml-2 cursor-pointer" onClick={(e) => { e.stopPropagation(); setUploadedFile(null); }} />
                           </Badge>
                         )}
                         {uploadedUrl && (
-                          <Badge variant="secondary" className="bg-primary/20 text-primary-foreground border-primary/30 h-9 px-3 rounded-xl backdrop-blur-sm">
+                          <Badge variant="secondary" className="clay-btn bg-primary/20 text-primary-foreground border-primary/30 h-9 px-3 rounded-xl">
                             <span className="max-w-[120px] truncate text-[10px] font-bold uppercase">{uploadedUrl.name}</span>
                             <X className="h-3 w-3 ml-2 cursor-pointer" onClick={(e) => { e.stopPropagation(); setUploadedUrl(null); }} />
                           </Badge>
                         )}
-                        <Button variant="ghost" size="icon" onClick={() => handleFileIconClick('file1')} className="rounded-xl text-zinc-500 hover:text-white h-10 w-10">
+                        <Button variant="ghost" size="icon" onClick={() => handleFileIconClick('file1')} className="clay-btn rounded-xl text-zinc-400 hover:text-white h-10 w-10 border border-white/10 bg-white/5 flex items-center justify-center">
                           <Paperclip className="h-5 w-5" />
                         </Button>
                       </div>
@@ -604,17 +643,17 @@ function Hero({
                           placeholder="Second topic..."
                           value={topic2}
                           onChange={(e) => setTopic2(e.target.value)}
-                          className="w-full h-16 rounded-3xl bg-black/40 px-8 text-zinc-100 outline-none placeholder:text-zinc-600 border border-white/5 focus:border-primary/50 text-lg font-medium"
+                          className="w-full h-16 rounded-full clay-inset px-8 text-zinc-100 outline-none placeholder:text-zinc-500 text-base md:text-lg font-medium transition-all"
                           onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
                         />
                          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
                             {uploadedFile2 && (
-                              <Badge variant="secondary" className="bg-primary/20 text-primary-foreground border-primary/30 h-9 px-3 rounded-xl backdrop-blur-sm">
+                              <Badge variant="secondary" className="clay-btn bg-primary/20 text-primary-foreground border-primary/30 h-9 px-3 rounded-xl">
                                 <span className="max-w-[80px] truncate text-[10px] font-bold uppercase">{uploadedFile2.name}</span>
                                 <X className="h-3 w-3 ml-2 cursor-pointer" onClick={(e) => { e.stopPropagation(); setUploadedFile2(null); }} />
                               </Badge>
                             )}
-                            <Button variant="ghost" size="icon" onClick={() => handleFileIconClick('file2')} className="rounded-xl text-zinc-500 hover:text-white h-10 w-10">
+                            <Button variant="ghost" size="icon" onClick={() => handleFileIconClick('file2')} className="clay-btn rounded-xl text-zinc-400 hover:text-white h-10 w-10 border border-white/10 bg-white/5 flex items-center justify-center">
                               <Paperclip className="h-5 w-5" />
                             </Button>
                           </div>
@@ -624,7 +663,7 @@ function Hero({
                   <Button
                     onClick={handleInternalSubmit}
                     disabled={isGenerating || (isCompareMode ? (!topic && !uploadedFile && !topic2 && !uploadedFile2) : (!topic && !uploadedFile && !uploadedUrl))}
-                    className="h-16 px-8 rounded-3xl bg-primary hover:bg-primary/90 text-white font-black text-sm uppercase tracking-wider shadow-lg flex items-center gap-2.5 shrink-0 transition-all hover:scale-[1.02] active:scale-95"
+                    className="clay-btn-primary h-16 px-8 rounded-full md:rounded-[2rem] text-white font-orbitron font-extrabold text-xs md:text-sm uppercase tracking-wider flex items-center gap-2.5 shrink-0 select-none cursor-pointer"
                     aria-label="Generate Mind Map"
                   >
                     {isGenerating ? (
@@ -668,6 +707,11 @@ export default function Home() {
 
   const [showScrollTop, setShowScrollTop] = useState(false);
 
+  // Track landing page view
+  useEffect(() => {
+    analytics.trackLandingPageViewed(!!user);
+  }, [user]);
+
   useEffect(() => {
     const container = scrollRef.current;
     if (!container) return;
@@ -678,9 +722,13 @@ export default function Home() {
 
   const handleGenerate = async (topic: string, fileInfo?: any, urlInfo?: any) => {
     setIsGenerating(true);
-    let resolvedDepth = depth === 'auto' ? resolveDepthWithConfidence(topic).depth : depth;
-    if (fileInfo?.type && SOURCE_DEPTH_PRESETS[fileInfo.type]) resolvedDepth = SOURCE_DEPTH_PRESETS[fileInfo.type];
-    if (urlInfo?.type && SOURCE_DEPTH_PRESETS[urlInfo.type]) resolvedDepth = SOURCE_DEPTH_PRESETS[urlInfo.type];
+    // Ghost mode: force quick depth, concise persona
+    const isGhost = !user;
+    let resolvedDepth = isGhost ? 'quick' : (depth === 'auto' ? resolveDepthWithConfidence(topic).depth : depth);
+    if (!isGhost && fileInfo?.type && SOURCE_DEPTH_PRESETS[fileInfo.type]) resolvedDepth = SOURCE_DEPTH_PRESETS[fileInfo.type];
+    if (!isGhost && urlInfo?.type && SOURCE_DEPTH_PRESETS[urlInfo.type]) resolvedDepth = SOURCE_DEPTH_PRESETS[urlInfo.type];
+    const effectivePersona = isGhost ? 'concise' : persona;
+    const ghostParam = isGhost ? '&ghost=true' : '';
 
     const websiteRegex = /^(https?:\/\/)?(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)$/;
     const youtubeRegex = /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\/.+$/;
@@ -693,12 +741,12 @@ export default function Home() {
           sourceType: 'youtube',
           mode: 'single',
           depth: getTrackerDepth(SOURCE_DEPTH_PRESETS.youtube),
-          persona,
+          persona: effectivePersona,
           userId: user?.id
         });
         safeSetItem(`session-type-${sessionId}`, 'youtube');
         safeSetItem(`session-content-${sessionId}`, { file: urlInfo.url, text: topic });
-        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${SOURCE_DEPTH_PRESETS.youtube}&persona=${persona}`);
+        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${isGhost ? 'quick' : SOURCE_DEPTH_PRESETS.youtube}&persona=${effectivePersona}${ghostParam}`);
         return;
       }
       if (urlInfo.type === 'website') {
@@ -707,12 +755,12 @@ export default function Home() {
           sourceType: 'website',
           mode: 'single',
           depth: getTrackerDepth(SOURCE_DEPTH_PRESETS.website),
-          persona,
+          persona: effectivePersona,
           userId: user?.id
         });
         safeSetItem(`session-type-${sessionId}`, 'website');
         safeSetItem(`session-content-${sessionId}`, { file: urlInfo.url, text: topic });
-        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${SOURCE_DEPTH_PRESETS.website}&persona=${persona}`);
+        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${isGhost ? 'quick' : SOURCE_DEPTH_PRESETS.website}&persona=${effectivePersona}${ghostParam}`);
         return;
       }
     }
@@ -724,12 +772,12 @@ export default function Home() {
         sourceType: 'youtube',
         mode: 'single',
         depth: getTrackerDepth(SOURCE_DEPTH_PRESETS.youtube),
-        persona,
+        persona: effectivePersona,
         userId: user?.id
       });
       safeSetItem(`session-type-${sessionId}`, 'youtube');
       safeSetItem(`session-content-${sessionId}`, { file: normalizedYt, text: '' });
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${SOURCE_DEPTH_PRESETS.youtube}&persona=${persona}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${isGhost ? 'quick' : SOURCE_DEPTH_PRESETS.youtube}&persona=${effectivePersona}${ghostParam}`);
       return;
     }
 
@@ -740,12 +788,12 @@ export default function Home() {
         sourceType: 'website',
         mode: 'single',
         depth: getTrackerDepth(SOURCE_DEPTH_PRESETS.website),
-        persona,
+        persona: effectivePersona,
         userId: user?.id
       });
       safeSetItem(`session-type-${sessionId}`, 'website');
       safeSetItem(`session-content-${sessionId}`, { file: normalizedWeb, text: '' });
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${SOURCE_DEPTH_PRESETS.website}&persona=${persona}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${isGhost ? 'quick' : SOURCE_DEPTH_PRESETS.website}&persona=${effectivePersona}${ghostParam}`);
       return;
     }
 
@@ -756,13 +804,13 @@ export default function Home() {
         sourceType: fileInfo.type as any,
         mode: 'single',
         depth: getTrackerDepth(resolvedDepth),
-        persona,
+        persona: effectivePersona,
         userId: user?.id
       });
 
       safeSetItem(`session-type-${sessionId}`, fileInfo.type);
       safeSetItem(`session-content-${sessionId}`, { file: fileInfo.content, text: topic, originalFile: fileInfo.originalContent });
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
       return;
     }
 
@@ -771,19 +819,19 @@ export default function Home() {
       sourceType: 'text',
       mode: 'single',
       depth: getTrackerDepth(resolvedDepth),
-      persona,
+      persona: effectivePersona,
       userId: user?.id
     });
 
-    router.push(`/canvas?topic=${encodeURIComponent(topic)}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
+    router.push(`/canvas?topic=${encodeURIComponent(topic)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
   };
 
   const handleCompare = (t1: string, t2: string, f1?: any, f2?: any) => {
     setIsGenerating(true);
     const genId = `comp-${Date.now()}`;
     
-    // Resolve depth: if 'auto', use 'medium' as default for compare mode
-    const resolvedDepth = depth === 'auto' ? 'medium' : depth;
+    // Resolve depth: if 'auto', use 'balanced' as default for compare mode
+    const resolvedDepth = depth === 'auto' ? 'balanced' : depth;
     
     trackGenerationStart(genId, {
       sourceType: (f1 || f2) ? 'image' : 'text', // simplified for tracking
@@ -840,14 +888,12 @@ export default function Home() {
       />
 
       <div className="relative z-10 pb-24">
-        {/* Daily Challenge Widget */}
-        <DailyChallengeWidget />
 
         {/* Quick Start Grid - Clickable topic suggestions */}
         <QuickStartGrid onSelectTopic={handleGenerate} />
 
         {/* Recent Maps - For logged-in returning users */}
-        <RecentMaps />
+        {user && <RecentMaps />}
 
 
         {/* Source Type Cards - Action-oriented entry points */}
@@ -856,43 +902,89 @@ export default function Home() {
           onScrollToInput={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })} 
         />
 
-        {/* How It Works - Keep existing pipeline illustration */}
-         <SectionContainer className="bg-white/[0.02] border-y border-white/5"
-            title="How It Works" 
-            subtitle="A deterministic pipeline designed for maximum accuracy."
-         >
-            <div className="grid md:grid-cols-4 gap-8">
-                <ProcessStep 
-                    stepNumber={1} 
-                    icon={Paperclip} 
-                    title="Input Processing" 
-                    explanation="Ingest and merge PDFs, images, websites, and text via useMultiSource." 
-                    microDetail="MULTI-SOURCE INGESTION"
-                />
-                <ProcessStep 
-                    stepNumber={2} 
-                    icon={Gauge} 
-                    title="Knowledge Engine" 
-                    explanation="Deterministic code extracts headings, sections, and keywords." 
-                    microDetail="DETERMINISTIC EXTRACTION"
-                />
-                <ProcessStep 
-                    stepNumber={3} 
-                    icon={Sparkles} 
-                    title="AI Synthesis" 
-                    explanation="OpenRouter Agent generates structured mind map schemas from context." 
-                    microDetail="STREAMING GENERATION"
-                />
-                <ProcessStep 
-                    stepNumber={4} 
-                    icon={Network} 
-                    title="Visual Rendering" 
-                    explanation="Explore the interactive knowledge graph with nested nodes and chat." 
-                    microDetail="REACTFLOW UI"
-                    isLast={true}
-                />
+        {/* How It Works - 4-Step Intelligence Pipeline */}
+        <SectionContainer
+          className="bg-white/[0.01] border-y border-white/5"
+          badge={
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full clay-pill text-zinc-300 text-xs font-mono tracking-wider uppercase backdrop-blur-md shadow-sm">
+              <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+              <span>4-Step Intelligence Pipeline</span>
             </div>
-         </SectionContainer>
+          }
+          title={
+            <span>
+              From raw media to{' '}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-violet-400 to-fuchsia-400">
+                explorable knowledge
+              </span>
+            </span>
+          }
+          subtitle="A deterministic cognitive engine that parses, synthesizes, and maps your media into interconnected mental landscapes."
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 items-stretch [perspective:1000px]">
+            <ProcessStep
+              stepNumber={1}
+              icon={Paperclip}
+              tag="INPUT"
+              title="Multi-Source Ingestion"
+              explanation="Ingest and merge research papers, lecture recordings, articles, diagrams, and text into a unified knowledge stream."
+              microDetail="PDFs · Videos · URLs · OCR"
+              clayClass="clay-card-cyan"
+              bubbleBg="bg-cyan-500/20 border-cyan-400/30 text-cyan-300"
+              bubbleColor="shadow-[0_8px_20px_-4px_rgba(6,182,212,0.5)]"
+              glowColor="bg-cyan-500/20"
+              beadBg="bg-gradient-to-br from-cyan-400 to-blue-600"
+              accentColor="text-cyan-400"
+              floatClass="animate-clay-float-1"
+            />
+            <ProcessStep
+              stepNumber={2}
+              icon={Gauge}
+              tag="PARSING"
+              title="Cognitive Parsing"
+              explanation="Deterministic algorithms extract foundational concepts, key definitions, core keywords, and hierarchical structures."
+              microDetail="Entity & Hierarchy Mapping"
+              clayClass="clay-card-violet"
+              bubbleBg="bg-violet-500/20 border-violet-400/30 text-violet-300"
+              bubbleColor="shadow-[0_8px_20px_-4px_rgba(139,92,246,0.5)]"
+              glowColor="bg-violet-500/20"
+              beadBg="bg-gradient-to-br from-violet-400 to-indigo-600"
+              accentColor="text-violet-400"
+              floatClass="animate-clay-float-2"
+            />
+            <ProcessStep
+              stepNumber={3}
+              icon={Sparkles}
+              tag="REASONING"
+              title="Neural Synthesis"
+              explanation="High-reasoning AI models construct multi-layered concept schemas, prerequisite dependencies, and deep explanations."
+              microDetail="Streaming Schema Engine"
+              clayClass="clay-card-pink"
+              bubbleBg="bg-pink-500/20 border-pink-400/30 text-pink-300"
+              bubbleColor="shadow-[0_8px_20px_-4px_rgba(236,72,153,0.5)]"
+              glowColor="bg-pink-500/20"
+              beadBg="bg-gradient-to-br from-pink-400 to-rose-600"
+              accentColor="text-pink-400"
+              floatClass="animate-clay-float-3"
+            />
+            <ProcessStep
+              stepNumber={4}
+              icon={Network}
+              tag="EXPLORATION"
+              title="Interactive Exploration"
+              explanation="Navigate your mental landscape in dynamic 2D canvas, metro roadmaps, deep-dive node inspectors, or 3D celestial cosmos."
+              microDetail="Infinite Canvas & Subgraphs"
+              clayClass="clay-card-amber"
+              bubbleBg="bg-amber-500/20 border-amber-400/30 text-amber-300"
+              bubbleColor="shadow-[0_8px_20px_-4px_rgba(245,158,11,0.5)]"
+              glowColor="bg-amber-500/20"
+              beadBg="bg-gradient-to-br from-amber-400 to-orange-600"
+              accentColor="text-amber-400"
+              floatClass="animate-clay-float-1"
+              isLast={true}
+            />
+          </div>
+        </SectionContainer>
 
         {/* FAQ Section - Common questions */}
         <FAQSection />

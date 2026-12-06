@@ -5,14 +5,18 @@ import { normalizeSearchResults, filterAuthoritativeSources } from '@/ai/search/
 import { SearchContext, SearchRequestSchema } from '@/ai/search/search-schema';
 import { AIProvider } from '@/ai/client-dispatcher';
 
+import { requireAuth } from '@/lib/require-auth';
+import { rateLimit } from '@/lib/rate-limit';
+
 /**
  * Server action to generate search context for a given query
  * 
  * This action:
- * 1. Validates input parameters
- * 2. Executes decentralized search via Pollinations
- * 3. Normalizes and filters results
- * 4. Returns structured search context or null on failure
+ * 1. Authenticates caller
+ * 2. Enforces per-user rate limiting
+ * 3. Validates input parameters & max length
+ * 4. Executes search via authoritative providers
+ * 5. Normalizes and filters results
  * 
  * @param params - Search parameters
  * @returns Object with search context data or error message
@@ -25,14 +29,34 @@ export async function generateSearchContext(params: {
     provider?: AIProvider;
 }): Promise<{ data: SearchContext | null; error: string | null }> {
 
-    console.log(`🔍 [generateSearchContext] Starting search for: "${params.query}"`);
+    console.log(`🔍 [generateSearchContext] Starting search for: "${params?.query?.slice?.(0, 50)}"`);
 
     try {
-        // Validate input
+        // P0 SECURITY: Require authenticated user session
+        const userId = await requireAuth();
+
+        // P0 SECURITY: Rate limit per authenticated user (shared Postgres state)
+        const rateCheck = await rateLimit(userId, 'ai');
+        if (!rateCheck.success) {
+            return {
+                data: null,
+                error: 'Too many search requests. Please wait a moment before searching again.',
+            };
+        }
+
+        // P0 SECURITY: Enforce maximum query length to prevent prompt exhaustion
+        if (!params?.query || typeof params.query !== 'string' || params.query.trim().length === 0) {
+            return { data: null, error: 'Search query is required' };
+        }
+        if (params.query.length > 500) {
+            return { data: null, error: 'Search query exceeds maximum length of 500 characters' };
+        }
+
+        // Validate input schema
         const validatedParams = SearchRequestSchema.parse({
-            query: params.query,
+            query: params.query.trim(),
             depth: params.depth || 'basic',
-            maxResults: params.maxResults || 5,
+            maxResults: Math.min(params.maxResults || 5, 10),
         });
 
         // Execute search

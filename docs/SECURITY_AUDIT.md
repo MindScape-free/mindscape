@@ -6,29 +6,25 @@ This report documents the security posture of the MindScape codebase, identifies
 
 ## 🔍 Vulnerability Register
 
-### 1. Administrator Overrides (Previously: Hardcoded Fallback — Severity: 🟢 RESOLVED)
-- **Status**: **✅ RESOLVED** — No hardcoded UUID exists in the current codebase.
-- **Verification**: Both `src/lib/supabase-server.ts` (`isUserAdminServer()`) and `src/lib/auth-context.tsx` use:
-  ```typescript
-  const adminIds = (process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '').split(',').filter(Boolean);
-  ```
-- **Remediation applied**: Previous hardcoded fallback UUID was removed. Admin access now strictly requires setting `NEXT_PUBLIC_ADMIN_USER_IDS` in environment variables or the `is_admin` column in the `users` table.
-- **Ongoing risk**: If `NEXT_PUBLIC_ADMIN_USER_IDS` is left empty, no users will have admin access via the env var path (the DB `is_admin` check still applies).
+### 1. Administrator Overrides & Client-Side UUID Exposure (Severity: 🟢 RESOLVED)
+- **Status**: **✅ RESOLVED** — Client-side bundle no longer exposes admin UUIDs.
+- **Verification**: `src/lib/auth-context.tsx` relies strictly on the database column `is_admin` in `users`. Server-side validation (`src/lib/supabase-server.ts` and `src/lib/require-auth.ts`) uses server-only `ADMIN_USER_IDS` (with backward-compatible fallback to `NEXT_PUBLIC_ADMIN_USER_IDS`).
+- **Remediation applied**: Browser client bundle does not include admin UUIDs.
 
-### 2. Plaintext Credentials in Workspace (Severity: 🔴 CRITICAL)
-- **Vulnerability**: Plaintext secrets (service role keys, API keys) were present in `.env` inside the workspace.
+### 2. Plaintext Credentials in Workspace (Severity: 🟡 IN PROGRESS)
+- **Vulnerability**: Plaintext secrets (service role keys, API keys) were historically present in `.env` inside the workspace.
 - **Impact**: Developers could accidentally leak credentials if they change git settings.
-- **Remediation**: Rotate all service keys. Move all parameters into a strictly ignored `.env.local` file and distribute configuration variables via a secure vault (Vercel Integration / Vault). `.env` and `.env.local` are already in `.gitignore`.
+- **Remediation**: Rotate all service keys. Move all parameters into a strictly ignored `.env.local` file and distribute configuration variables via a secure vault (Vercel Integration / Vault). `.env` and `.env.local` are in `.gitignore`.
 
-### 3. Missing Server-Side Admin Checks on API Endpoints (Severity: 🟠 HIGH)
-- **Vulnerability**: Several `/api/admin/*` routes may verify administrative permissions only client-side via React context components, without validating on the server inside the route handler.
-- **Impact**: An authenticated non-admin user could execute state-modifying actions by mimicking `/api/admin` requests directly.
-- **Remediation**: Use `isUserAdminServer()` inside every admin route handler before serving requests. The `src/proxy.ts` already protects admin API routes from unauthenticated access, but does not check admin role.
+### 3. Server-Side Admin Checks on API Endpoints (Severity: 🟢 RESOLVED)
+- **Status**: **✅ RESOLVED** — All admin routes (`/api/admin/unified`, `/api/admin/dashboard`, `/api/admin/stats`, `/api/admin/debug`, `/api/admin/recompute-stats`) invoke `isUserAdminServer()` before serving requests.
 
-### 4. Lack of Rate Limiting on Server Actions (Severity: 🟠 HIGH)
-- **Vulnerability**: Mind map generation server actions (`generateMindMapAction`, etc.) call external AI APIs but have no rate-limiting middleware.
-- **Impact**: A script can spam the action, creating thousands of maps and depleting the platform's Pollen balance.
-- **Remediation**: Implement a Redis or database-backed rate-limiter inside `actions.ts`. The existing in-memory rate limiter (`src/lib/rate-limit.ts`) currently only protects the image generation API endpoint.
+### 4. Rate Limiting on Server Actions & AI Generation (Severity: 🟢 RESOLVED)
+- **Status**: **✅ RESOLVED** — `resolveApiKey` in `src/app/actions.ts` enforces per-user sliding window rate limiting (`ai` tier) on all authenticated server actions.
+- **Impact**: Signed-in scripts and automated attacks can no longer spam server actions to exhaust provider quotas (Pollinations / OpenRouter / NVIDIA).
+
+### 5. Static HMAC Salt in Verification Telemetry (Severity: 🟢 RESOLVED)
+- **Status**: **✅ RESOLVED** — `src/lib/credential-telemetry.ts` fails closed in production (`NODE_ENV === 'production'`) if `AUDIT_HMAC_SALT` is missing, preventing static fallback hash leakage.
 
 ---
 
@@ -81,10 +77,10 @@ A fully functional `src/proxy.ts` (Next.js 16 proxy, formerly `middleware.ts`) p
 
 | Area | Score (0-100) | Key Issues |
 |---|---|---|
-| **Authentication** | 85 | Supabase Auth is robust; proxy protects routes; password and OAuth options |
-| **Authorization (RBAC)** | 60 | Admin check is partially functional but some API endpoints lack server-side admin validation |
-| **Data Protection (RLS)** | 80 | Strong RLS on user data; some telemetry tables rely on service role only |
+| **Authentication** | 90 | Supabase Auth is robust; proxy protects routes; password and OAuth options; open-redirect protected |
+| **Authorization (RBAC)** | 90 | Admin check enforced on all admin API routes via `isUserAdminServer()`; admin UUIDs kept server-only |
+| **Data Protection (RLS)** | 85 | Strong RLS on user data; Phase 12-19 learning and credential tables strictly guarded |
 | **Input Sanitization** | 90 | `mapToMindMapData()` is exemplary — no raw spreads from AI output |
-| **Secrets Management** | 50 | Keys were in plaintext `.env`; user API keys stored unencrypted in DB |
-| **Rate Limiting** | 40 | Only image generation endpoint is rate-limited; server actions are unprotected |
-| **CSP & Headers** | 80 | Strict CSP; X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy configured (no explicit HSTS) |
+| **Secrets Management** | 75 | Static HMAC audit fallback removed; admin IDs server-only; rotating legacy keys |
+| **Rate Limiting** | 85 | Unified in-memory rate limiting across API routes, public verification, and authenticated AI server actions |
+| **CSP & Headers** | 85 | Strict CSP; X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy configured |

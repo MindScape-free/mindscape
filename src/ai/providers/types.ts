@@ -22,6 +22,7 @@ export interface AIRequest {
   timeout?: number;                      // ms, default 30_000 (from AI_PROVIDER_TIMEOUT env var)
   attempt?: number;                      // For model rotation within adapter
   apiKey?: string;                       // Per-call key override
+  baseUrl?: string;                      // Per-call base URL override (e.g. local FreeLLMAPI)
   strict?: boolean;                      // Strict schema enforcement
   taskType?: string;                     // For telemetry (e.g. 'generate-mind-map')
   stream?: boolean;                      // Request streaming response
@@ -104,6 +105,7 @@ export interface OrchestratorOptions {
   maxCostPerCall?: number;               // USD guard
   shadowProvider?: string;               // Run secondary for comparison (no user impact)
   apiKeys?: Record<string, string>;      // Provider-specific API keys
+  baseUrls?: Record<string, string>;     // Provider-specific base URLs
 }
 
 // ── Telemetry ──────────────────────────────────────────────────────────

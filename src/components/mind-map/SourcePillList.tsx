@@ -70,8 +70,7 @@ export function SourcePillList({ sources, onRemove, onClearAll, contextUsage }: 
                 source.status === 'loading' 
                   ? "bg-primary/5 border-primary/10 text-primary-foreground/70"
                   : source.status === 'error'
-                  ? "bg-red-500/10 border-red-500/20 text-red-400"
-                  : "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
+                  ? "bg-red-500/10 border-red-500/20 text-red-400"                   : "clay-pill text-zinc-300"
               )}
             >
               {getTypeIcon(source.type)}

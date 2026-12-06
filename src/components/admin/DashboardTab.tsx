@@ -432,7 +432,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                   ] as const).map(({ key, label, value, color, icon: Icon }) => {
                     const percentage = Math.round((value / (safeMapAnalytics.totalAnalyzed || 1)) * 100);
                     return (
-                      <div key={key} className="rounded-xl bg-white/5 border border-white/10 p-3.5 group-hover:bg-white/10 transition-all">
+                      <div key={key} className="clay-inset rounded-xl p-3.5 group-hover:bg-transparent transition-all">
                         <div className="flex items-center gap-2 mb-3">
                           <Icon className={`h-4 w-4 text-${color}-400`} />
                           <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
@@ -469,7 +469,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                   ] as const).map(({ key, label, value, color, icon: Icon }) => {
                     const percentage = Math.round((value / (safeMapAnalytics.totalAnalyzed || 1)) * 100);
                     return (
-                      <div key={key} className="rounded-xl bg-white/5 border border-white/10 p-3.5 group-hover:bg-white/10 transition-all">
+                      <div key={key} className="clay-inset rounded-xl p-3.5 group-hover:bg-transparent transition-all">
                         <div className="flex items-center gap-2 mb-3">
                           <Icon className={`h-4 w-4 text-${color}-400`} />
                           <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
@@ -565,7 +565,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                       { label: 'Parent Maps', value: safeMapAnalytics.subMapStats?.parents ?? 0, color: 'indigo', icon: MapIcon, desc: 'Roots' },
                       { label: 'Avg / Parent', value: safeMapAnalytics.subMapStats?.avgPerParent ?? 0, color: 'emerald', icon: TrendingUp, desc: 'Ratio' },
                     ].map(({ label, value, color, icon: Icon, desc }) => (
-                      <div key={label} className="rounded-xl bg-white/5 border border-white/10 p-3.5 transition-all hover:bg-white/10">
+                      <div key={label} className="clay-inset rounded-xl p-3.5 transition-all">
                         <div className="flex items-center gap-2 mb-2">
                           <Icon className={`h-3.5 w-3.5 text-${color}-400`} />
                           <span className="text-[9px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
@@ -605,7 +605,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                       { label: 'Private', value: safeMapAnalytics.publicPrivate.private, color: 'amber', icon: Lock },
                       { label: 'Public Rate', value: safeMapAnalytics.totalAnalyzed > 0 ? Math.round((safeMapAnalytics.publicPrivate.public / safeMapAnalytics.totalAnalyzed) * 100) : 0, color: 'rose', icon: TrendingUp, isPercent: true },
                     ].map(({ label, value, color, icon: Icon, isPercent }) => (
-                      <div key={label} className="rounded-xl bg-white/5 border border-white/10 p-3.5 transition-all hover:bg-white/10">
+                      <div key={label} className="clay-inset rounded-xl p-3.5 transition-all">
                         <div className="flex items-center gap-2 mb-2">
                           <Icon className={`h-3.5 w-3.5 text-${color}-400`} />
                           <span className="text-[9px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
@@ -649,7 +649,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                       const percentage = (safeMapAnalytics.totalAnalyzed || 1) > 0 ? Math.round((count / (safeMapAnalytics.totalAnalyzed || 1)) * 100) : 0;
                       
                       return (
-                        <div key={key} className="rounded-xl bg-white/5 border border-white/10 p-3.5 transition-all hover:bg-white/10">
+                        <div key={key} className="clay-inset rounded-xl p-3.5 transition-all">
                           <div className="flex items-center gap-2 mb-3">
                             <Icon className={`h-4 w-4 text-${color}-400`} />
                             <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{label}</span>

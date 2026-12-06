@@ -336,7 +336,7 @@ export function SummaryDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg rounded-[2.5rem] glassmorphism p-0 shadow-2xl shadow-purple-900/40 border border-white/10 overflow-hidden outline-none ring-0" showCloseButton={false}>
+      <DialogContent className="sm:max-w-lg rounded-[2.5rem] p-0 shadow-2xl shadow-purple-900/40 overflow-hidden outline-none ring-0" showCloseButton={false}>
         <DialogClose asChild>
           <Button variant="ghost" size="icon" className="rounded-full absolute top-5 right-5 z-20 hover:bg-white/10 text-zinc-400">
             <X className="h-4 w-4" />
@@ -449,8 +449,7 @@ export function SummaryDialog({
                     <Select value={useAdvancedTTS ? selectedVoice : selectedNativeVoice} onValueChange={(v) => useAdvancedTTS ? setSelectedVoice(v) : setSelectedNativeVoice(v)}>
                       <SelectTrigger className="h-11 bg-black/40 border-white/5 rounded-2xl text-[11px] text-zinc-300 hover:bg-black/60 transition-all border-none ring-1 ring-white/10 shadow-2xl">
                         <SelectValue placeholder="Select Voice" />
-                      </SelectTrigger>
-                      <SelectContent className="glassmorphism rounded-2xl border-white/10 max-h-[250px] shadow-2xl">
+                      </SelectTrigger>                       <SelectContent className="rounded-2xl max-h-[250px] shadow-2xl">
                         {useAdvancedTTS ? (
                           VOICE_OPTIONS.map((voice) => (
                             <SelectItem key={voice.value} value={voice.value} className="text-[11px] text-zinc-300 py-2.5 focus:bg-purple-500/20">

@@ -174,7 +174,7 @@ export function UsersTabSkeleton() {
 
 export function AdminPageSkeleton() {
   return (
-    <div className="h-[calc(100vh-80px)] bg-zinc-950 flex overflow-hidden font-sans">
+    <div className="h-[calc(100dvh-var(--navbar-height))] bg-zinc-950 flex overflow-hidden font-sans">
       <main className="flex-1 overflow-y-auto relative z-10 custom-scrollbar">
         <div className="max-w-6xl mx-auto px-6 py-8 lg:px-10">
           <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-8">

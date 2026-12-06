@@ -12,6 +12,7 @@ import { chatAction } from '@/app/actions';
 import { MindMapData } from '@/types/mind-map';
 import { CreateMindmapDialog } from './CreateMindmapDialog';
 import { useAIConfig } from '@/contexts/ai-config-context';
+import { resolveActiveProviderApiKey } from '@/lib/ai-provider-helpers';
 import { useUser } from '@/lib/auth-context';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -76,7 +77,7 @@ export function PinnedMessageChatDialog({ pin, onClose, onMindMapGenerated }: Pi
 
     const providerOptions = {
       provider: config.provider,
-      apiKey: config.provider === 'pollinations' ? config.pollinationsApiKey : config.apiKey,
+      apiKey: resolveActiveProviderApiKey(config),
       model: config.textModel || config.pollinationsModel,
       userId: user?.id,
     };
@@ -121,7 +122,7 @@ export function PinnedMessageChatDialog({ pin, onClose, onMindMapGenerated }: Pi
 
   return (
     <Dialog open={!!pin} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col glassmorphism border-white/10 rounded-3xl p-0 shadow-2xl">
+      <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col rounded-3xl p-0 shadow-2xl">
         <DialogHeader className="px-6 py-4 border-b border-white/10 shrink-0">
           <DialogDescription className="sr-only">
             Chat about the pinned message: {pinnedQuestion}

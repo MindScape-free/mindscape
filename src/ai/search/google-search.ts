@@ -16,8 +16,13 @@ export async function executeGoogleSearch(params: SearchRequest & { apiKey?: str
     // Robust API Key selection
     let effectiveApiKey = (apiKey && apiKey.trim() !== "") ? apiKey : undefined;
     
-    // An OpenRouter key cannot be used with Pollinations Search
-    if (effectiveApiKey && effectiveApiKey.startsWith('sk-or-')) {
+    // Non-Pollinations keys cannot be used with Pollinations Search
+    if (
+      effectiveApiKey &&
+      (effectiveApiKey.startsWith('sk-or-') ||
+        effectiveApiKey.startsWith('nvapi-') ||
+        effectiveApiKey.startsWith('freellmapi-'))
+    ) {
         effectiveApiKey = undefined;
     }
 

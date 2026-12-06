@@ -20,6 +20,7 @@ import { MarkdownRenderer } from './markdown-renderer';
 import { EntityAction } from './entity-action-menu';
 import { Quiz, QuizResult } from '@/ai/schemas/quiz-schema';
 import { QuizResultCard } from './quiz-result';
+import { evaluateQuizAnswers } from '@/lib/quiz-engine';
 
 export interface ExplanationHistoryItem {
   topic: string;
@@ -180,31 +181,7 @@ export function QuickExplainDrawer({
    */
   const handleQuizSubmit = useCallback(async (quiz: Quiz, answers: Record<string, string>) => {
     if (!quiz || !quiz.questions) return;
-
-    const results: QuizResult = {
-      score: 0,
-      totalQuestions: quiz.questions.length,
-      correctAnswers: [],
-      wrongAnswers: [],
-      weakAreas: {},
-      strongAreas: []
-    };
-
-    const strongAreaTags = new Set<string>();
-
-    quiz.questions.forEach(q => {
-      if (answers[q.id] === q.correctOptionId) {
-        results.score++;
-        results.correctAnswers.push(q.id);
-        strongAreaTags.add(q.conceptTag);
-      } else {
-        results.wrongAnswers.push(q.id);
-        results.weakAreas[q.conceptTag] = (results.weakAreas[q.conceptTag] || 0) + 1;
-      }
-    });
-
-    results.strongAreas = Array.from(strongAreaTags).filter(tag => !results.weakAreas[tag]);
-
+    const { results } = evaluateQuizAnswers(quiz, answers);
     setQuizResults({ quiz, result: results });
   }, []);
 
@@ -235,7 +212,7 @@ export function QuickExplainDrawer({
             zIndex: 50,
           }}
           id="quick-explain-drawer"
-          className="glassmorphism flex flex-col h-full shadow-2xl"
+          className="flex flex-col h-full shadow-2xl"
         >
           <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-primary/30 via-violet-500/20 to-transparent z-20" />
 

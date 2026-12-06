@@ -21,7 +21,7 @@ export function FeatureBlock({
   className,
 }: FeatureBlockProps) {
   return (
-    <div className={cn("rounded-2xl border border-white/5 bg-zinc-900/40 p-6 sm:p-8 flex flex-col h-full", className)}>
+    <div className={cn("clay-card rounded-2xl p-6 sm:p-8 flex flex-col h-full", className)}>
       <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center mb-6", iconBgClass)}>
         <Icon className={cn("w-6 h-6", iconColorClass)} />
       </div>

@@ -18,6 +18,9 @@ const rateLimits: Record<string, RateLimitConfig> = {
   auth: { windowMs: 60 * 1000, maxRequests: 10 },
   upload: { windowMs: 60 * 1000, maxRequests: 5 },
   analytics: { windowMs: 60 * 1000, maxRequests: 120 },
+  ghost: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 2 },
+  health: { windowMs: 60 * 1000, maxRequests: 10 },
+  verify: { windowMs: 60 * 1000, maxRequests: 60 },
 };
 
 /**
@@ -85,12 +88,75 @@ class InMemoryRateLimiter {
 
 const inMemoryLimiter = new InMemoryRateLimiter();
 
+/**
+ * Check rate limit using PostgreSQL shared state (check_rate_limit RPC).
+ * Falls back safely to inMemoryLimiter if database client is not configured.
+ */
+export async function checkRateLimit(
+  identifier: string,
+  type: keyof typeof rateLimits = 'default'
+): Promise<RateLimitResult> {
+  const config = rateLimits[type] || rateLimits.default;
+  const windowSeconds = Math.ceil(config.windowMs / 1000);
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (supabaseUrl && supabaseKey) {
+    try {
+      // Dynamic import to avoid bundling supabase-js into pure client bundles if imported
+      const { createClient } = await import('@supabase/supabase-js');
+      const supabase = createClient(supabaseUrl, supabaseKey, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+      const { data, error } = await supabase.rpc('check_rate_limit', {
+        p_key: `${type}:${identifier}`,
+        p_max_requests: config.maxRequests,
+        p_window_seconds: windowSeconds,
+      });
+
+      if (!error && data && typeof data === 'object') {
+        const payload = data as { allowed: boolean; remaining: number; reset: number };
+        return {
+          success: Boolean(payload.allowed),
+          remaining: Number(payload.remaining),
+          reset: Number(payload.reset),
+        };
+      }
+    } catch (err) {
+      console.warn('[RateLimit] Database rate check failed, falling back to local memory:', err);
+    }
+  }
+
+  return inMemoryLimiter.check(identifier, config);
+}
+
+/**
+ * Hybrid rate limiter function:
+ * Can be awaited for shared PostgreSQL DB rate limiting (RULE-16),
+ * or evaluated synchronously for in-memory checks.
+ */
 export function rateLimit(
   identifier: string,
   type: keyof typeof rateLimits = 'default'
-): RateLimitResult {
-  const config = rateLimits[type];
-  return inMemoryLimiter.check(identifier, config);
+): RateLimitResult & Promise<RateLimitResult> {
+  const config = rateLimits[type] || rateLimits.default;
+  const memResult = inMemoryLimiter.check(identifier, config);
+  const dbPromise = checkRateLimit(identifier, type);
+
+  const hybrid: any = {
+    ...memResult,
+    then(onfulfilled?: any, onrejected?: any) {
+      return dbPromise.then(onfulfilled, onrejected);
+    },
+    catch(onrejected?: any) {
+      return dbPromise.catch(onrejected);
+    },
+    finally(onfinally?: any) {
+      return dbPromise.finally(onfinally);
+    }
+  };
+
+  return hybrid;
 }
 
 export function createRateLimitResponse(result: RateLimitResult): Response | null {

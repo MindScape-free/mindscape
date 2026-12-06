@@ -121,7 +121,7 @@ function DashboardLoadingSkeleton() {
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
         {[...Array(8)].map((_, i) => (
-          <Skeleton key={i} className="h-64 rounded-2xl glassmorphism" />
+          <Skeleton key={i} className="h-64 rounded-2xl" />
         ))}
       </div>
     </div>
@@ -149,8 +149,7 @@ function NotLoggedIn() {
     <div className="container mx-auto p-4 sm:p-8 flex items-center justify-center min-h-[60vh]">
       <motion.div 
         initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="max-w-md w-full text-center py-16 px-8 rounded-[2.5rem] border border-white/5 bg-black/40 backdrop-blur-2xl shadow-2xl relative overflow-hidden"
+        animate={{ opacity: 1, scale: 1 }}         className="max-w-md w-full text-center py-16 px-8 rounded-[2.5rem] clay-card relative overflow-hidden"
       >
         <div className="absolute inset-0 bg-primary/5 blur-[80px] -z-10" />
         <div className="h-16 w-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
@@ -1040,11 +1039,9 @@ export function LibraryClient() {
             </div>
 
             <div className="flex items-center gap-3 w-full md:w-auto overflow-x-auto pb-2 md:pb-0 scrollbar-hide">
-              <Select value={sortOption} onValueChange={(value) => setSortOption(value as SortOption)}>
-                <SelectTrigger className="w-[180px] h-11 rounded-full glassmorphism border-white/5 bg-black/40 hover:bg-black/60 focus:ring-0 focus:ring-offset-0 transition-all">
+              <Select value={sortOption} onValueChange={(value) => setSortOption(value as SortOption)}>                 <SelectTrigger className="w-[180px] h-11 rounded-full clay-btn focus:ring-0 focus:ring-offset-0 transition-all">
                   <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent className="glassmorphism border-white/10 rounded-xl">
+                </SelectTrigger>                 <SelectContent className="rounded-xl">
                   {[
                     { value: 'recent', label: 'Most Recent' },
                     { value: 'alphabetical', label: 'A-Z' },
@@ -1070,7 +1067,7 @@ export function LibraryClient() {
           {isMindMapsLoading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 auto-rows-[300px]">
               {[...Array(4)].map((_, i) => (
-                <Skeleton key={i} className="h-full rounded-2xl glassmorphism" />
+                <Skeleton key={i} className="h-full rounded-2xl" />
               ))}
             </div>
           ) : (
@@ -1084,7 +1081,7 @@ export function LibraryClient() {
                   className="h-full w-full"
                   onClick={() => router.push('/')}
                 >
-                  <div className="group relative cursor-pointer rounded-2xl bg-white/[0.03] hover:bg-white/[0.06] backdrop-blur-xl p-6 flex flex-col h-full w-full overflow-hidden border border-dashed border-white/20 transition-all duration-500 hover:border-primary/50 hover:shadow-[0_0_40px_rgba(139,92,246,0.15)] items-center justify-center text-center">
+                  <div className="group relative cursor-pointer rounded-2xl clay-card p-6 flex flex-col h-full w-full overflow-hidden border-dashed border-white/20 transition-all duration-500 hover:border-primary/50 items-center justify-center text-center">
                     <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-primary/20 transition-all duration-500">
                       <Plus className="w-8 h-8 text-primary animate-pulse" />
                     </div>
@@ -1121,7 +1118,7 @@ export function LibraryClient() {
                       transition={{ duration: 0.4, delay: idx * 0.05 }}
                       className="h-full w-full"
                     >
-                      <div className="group relative cursor-pointer rounded-2xl bg-white/5 backdrop-blur-xl p-4 flex flex-col h-full w-full overflow-hidden border border-white/10 transition-all duration-500 hover:border-purple-600/50 hover:shadow-[0_0_30px_rgba(168,85,247,0.15)] hover:-translate-y-1">
+                      <div className="group relative cursor-pointer rounded-2xl clay-card p-4 flex flex-col h-full w-full overflow-hidden transition-all duration-500 hover:border-purple-600/50">
                         <div className="w-full aspect-video relative mb-4 overflow-hidden rounded-xl bg-[#0A0A0A] group/image shrink-0" onClick={() => handleMindMapClick(mapId)}>
                           <img
                             src={map.thumbnailUrl || `https://gen.pollinations.ai/image/${encodeURIComponent(buildThumbnailPrompt(map.topic))}?width=512&height=288&nologo=true&private=true&model=flux&enhance=false`}
@@ -1188,7 +1185,7 @@ export function LibraryClient() {
 
                           <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover/image:opacity-100 group-hover/image:bg-black/40 transition-all duration-300 pointer-events-none">
                             <div className="flex items-center gap-3 pointer-events-auto" onClick={() => handleMindMapClick(map.id)}>
-                              <div className="rounded-full bg-white/10 backdrop-blur-xl border border-white/20 hover:bg-white/20 text-white text-[10px] h-9 px-6 font-black uppercase tracking-widest shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-2 cursor-pointer">
+                              <div className="clay-btn rounded-full text-white text-[10px] h-9 px-6 font-black uppercase tracking-widest transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-2 cursor-pointer">
                                 <ExternalLink className="w-3.5 h-3.5" />
                                 Open Full Map
                               </div>
@@ -1241,8 +1238,7 @@ export function LibraryClient() {
                                 >
                                   <MoreVertical className="h-4 w-4" />
                                 </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="glassmorphism border-white/10 w-48 p-1 z-50">
+                              </DropdownMenuTrigger>                               <DropdownMenuContent align="end" className="w-48 p-1 z-50">
                                 {!(map as any).isPublic && (
                                   <DropdownMenuItem
                                     onClick={() => handlePublish(map)}
@@ -1298,7 +1294,7 @@ export function LibraryClient() {
       </div>
 
       <AlertDialog open={!!mapToDelete} onOpenChange={(open) => !open && setMapToDelete(null)}>
-        <AlertDialogContent className="glassmorphism border-white/10 rounded-[2rem] p-8 shadow-2xl max-w-[400px]">
+        <AlertDialogContent className="rounded-[2rem] p-8 max-w-[400px]">
           <AlertDialogHeader className="space-y-3">
             <AlertDialogTitle className="text-xl font-bold tracking-tight text-white text-center">Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription className="text-zinc-400 text-sm text-center">
@@ -1321,8 +1317,7 @@ export function LibraryClient() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Sheet open={!!selectedMapForPreview} onOpenChange={(open) => !open && setSelectedMapForPreview(null)}>
-        <SheetContent className="bg-zinc-950/40 backdrop-blur-3xl border-white/5 text-white w-full sm:max-w-md overflow-hidden flex flex-col p-0 shadow-2xl">
+      <Sheet open={!!selectedMapForPreview} onOpenChange={(open) => !open && setSelectedMapForPreview(null)}>         <SheetContent className="text-white w-full sm:max-w-md overflow-hidden flex flex-col p-0 shadow-2xl">
           {selectedMapForPreview && (
             <>
               <SheetHeader className="px-8 pt-8 pb-4 border-b border-white/5 shrink-0">
@@ -1416,7 +1411,7 @@ export function LibraryClient() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
-                    <div className="p-4 rounded-2xl bg-purple-500/5 border border-purple-500/10 backdrop-blur-sm flex items-center gap-4 group/stat transition-all hover:bg-purple-500/10 hover:border-purple-500/20 shadow-sm">
+                    <div className="clay-inset p-4 rounded-2xl flex items-center gap-4 group/stat transition-all">
                       <div className="p-2.5 bg-purple-500/10 rounded-xl border border-purple-500/20 group-hover/stat:scale-110 transition-transform">
                         <BarChart3 className="h-4 w-4 text-purple-400" />
                       </div>
@@ -1431,7 +1426,7 @@ export function LibraryClient() {
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-blue-500/5 border border-blue-500/10 backdrop-blur-sm flex items-center gap-4 group/stat transition-all hover:bg-blue-500/10 hover:border-blue-500/20 shadow-sm">
+                    <div className="clay-inset p-4 rounded-2xl flex items-center gap-4 group/stat transition-all">
                       <div className="p-2.5 bg-blue-500/10 rounded-xl border border-blue-500/20 group-hover/stat:scale-110 transition-transform">
                         <Zap className="h-4 w-4 text-blue-400" />
                       </div>
@@ -1443,7 +1438,7 @@ export function LibraryClient() {
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/10 backdrop-blur-sm flex items-center gap-4 group/stat transition-all hover:bg-emerald-500/10 hover:border-emerald-500/20 shadow-sm">
+                    <div className="clay-inset p-4 rounded-2xl flex items-center gap-4 group/stat transition-all">
                       <div className="p-2.5 bg-emerald-500/10 rounded-xl border border-emerald-500/20 group-hover/stat:scale-110 transition-transform">
                         <Binary className="h-4 w-4 text-emerald-400" />
                       </div>
@@ -1455,7 +1450,7 @@ export function LibraryClient() {
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/10 backdrop-blur-sm flex items-center gap-4 group/stat transition-all hover:bg-amber-500/10 hover:border-amber-500/20 shadow-sm">
+                    <div className="clay-inset p-4 rounded-2xl flex items-center gap-4 group/stat transition-all">
                       <div className="p-2.5 bg-amber-500/10 rounded-xl border border-amber-500/20 group-hover/stat:scale-110 transition-transform">
                         <Layers className="h-4 w-4 text-amber-400" />
                       </div>
@@ -1541,7 +1536,7 @@ export function LibraryClient() {
                               setSelectedIdeaForAction(idea);
                               setShowChoiceDialog(true);
                             }}
-                            className="flex items-center justify-between p-5 rounded-2xl bg-zinc-900/40 border border-white/5 hover:border-violet-500/30 hover:bg-violet-500/5 transition-all duration-300 text-left group/path shadow-sm"
+                            className="clay-btn flex items-center justify-between p-5 rounded-2xl text-left group/path"
                           >
                             <div className="flex-1 min-w-0">
                               <span className="text-xs font-black uppercase tracking-tight text-zinc-400 group-hover:text-violet-300 transition-colors leading-relaxed block">{idea}</span>
@@ -1560,7 +1555,7 @@ export function LibraryClient() {
       </Sheet>
 
       <AlertDialog open={showChoiceDialog} onOpenChange={setShowChoiceDialog}>
-        <AlertDialogContent className="z-[400] glassmorphism border-white/10 sm:max-w-[450px] p-0 overflow-hidden shadow-[0_0_50px_rgba(139,92,246,0.15)] animate-in zoom-in-95 duration-300">
+         <AlertDialogContent className="z-[400] sm:max-w-[450px] p-0 overflow-hidden shadow-[0_0_50px_rgba(139,92,246,0.15)] animate-in zoom-in-95 duration-300">
           <div className="absolute inset-0 bg-gradient-to-br from-purple-500/10 via-transparent to-emerald-500/5 pointer-events-none" />
 
           <div className="relative p-8 space-y-6">
@@ -1581,7 +1576,7 @@ export function LibraryClient() {
             <div className="grid grid-cols-1 gap-4">
               <button
                 onClick={() => handleRecommendationAction('background')}
-                className="group relative flex items-center gap-4 p-5 rounded-2xl border border-white/5 bg-white/5 hover:bg-purple-500/10 hover:border-purple-500/30 transition-all duration-300 text-left overflow-hidden h-24"
+                className="group relative clay-btn flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 text-left overflow-hidden h-24"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-purple-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                 <div className="relative h-12 w-12 rounded-xl bg-purple-500/20 flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-500">
@@ -1596,7 +1591,7 @@ export function LibraryClient() {
 
               <button
                 onClick={() => handleRecommendationAction('immediate')}
-                className="group relative flex items-center gap-4 p-5 rounded-2xl border border-white/5 bg-white/5 hover:bg-emerald-500/10 hover:border-emerald-500/30 transition-all duration-300 text-left overflow-hidden h-24"
+                className="group relative clay-btn flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 text-left overflow-hidden h-24"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                 <div className="relative h-12 w-12 rounded-xl bg-emerald-500/20 flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-500">

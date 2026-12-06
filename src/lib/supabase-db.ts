@@ -35,6 +35,8 @@ export interface UserImageSettings {
   pollinationsApiKey?: string;
   openrouterApiKey?: string;
   nvidiaApiKey?: string;
+  freellmapiApiKey?: string;
+  freellmapiBaseUrl?: string;
   preferredModel?: string;
   imageModel?: string;
   textModel?: string;
@@ -45,15 +47,39 @@ export interface UserImageSettings {
 export async function getUserImageSettings(supabase: SupabaseClient, userId: string): Promise<UserImageSettings | null> {
   const { data, error } = await supabase
     .from('user_settings')
-    .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, image_model, text_model, api_key_created_at, api_key_last_used')
+    .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, freellmapi_api_key, freellmapi_base_url, image_model, text_model, api_key_created_at, api_key_last_used')
     .eq('user_id', userId)
     .single();
 
-  if (error || !data) return null;
+  if (error) {
+    // Graceful fallback if freellmapi columns haven't been migrated yet
+    if (error.message?.includes('freellmapi_')) {
+      const fallback = await supabase
+        .from('user_settings')
+        .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, image_model, text_model, api_key_created_at, api_key_last_used')
+        .eq('user_id', userId)
+        .single();
+      if (fallback.error || !fallback.data) return null;
+      return {
+        pollinationsApiKey: fallback.data.pollinations_api_key,
+        openrouterApiKey: fallback.data.openrouter_api_key,
+        nvidiaApiKey: fallback.data.nvidia_api_key,
+        imageModel: fallback.data.image_model,
+        textModel: fallback.data.text_model,
+        apiKeyCreatedAt: fallback.data.api_key_created_at,
+        apiKeyLastUsed: fallback.data.api_key_last_used,
+      };
+    }
+    return null;
+  }
+
+  if (!data) return null;
   return {
     pollinationsApiKey: data.pollinations_api_key,
     openrouterApiKey: data.openrouter_api_key,
     nvidiaApiKey: data.nvidia_api_key,
+    freellmapiApiKey: data.freellmapi_api_key,
+    freellmapiBaseUrl: data.freellmapi_base_url,
     imageModel: data.image_model,
     textModel: data.text_model,
     apiKeyCreatedAt: data.api_key_created_at,
@@ -123,6 +149,37 @@ export async function deleteUserNvidiaKey(supabase: SupabaseClient, userId: stri
   }).eq('user_id', userId);
 }
 
+export async function saveUserFreeLlmApiConfig(
+  supabase: SupabaseClient,
+  userId: string,
+  apiKey: string,
+  baseUrl?: string
+): Promise<void> {
+  const { error } = await supabase.from('user_settings').upsert({
+    user_id: userId,
+    freellmapi_api_key: apiKey,
+    freellmapi_base_url: baseUrl || 'http://127.0.0.1:31415/v1',
+    api_key_created_at: Date.now(),
+    api_key_last_used: Date.now(),
+  }, { onConflict: 'user_id' });
+
+  // Ignore missing-column error when migration hasn't been pushed yet (client still persists to localStorage)
+  if (error && !error.message?.includes('freellmapi_')) {
+    throw error;
+  }
+}
+
+export async function deleteUserFreeLlmApiConfig(supabase: SupabaseClient, userId: string): Promise<void> {
+  const { error } = await supabase.from('user_settings').update({
+    freellmapi_api_key: null,
+    freellmapi_base_url: null,
+  }).eq('user_id', userId);
+
+  if (error && !error.message?.includes('freellmapi_')) {
+    throw error;
+  }
+}
+
 export async function saveUserProvider(
   supabase: SupabaseClient,
   userId: string,
@@ -154,7 +211,8 @@ export async function updateUserField(supabase: SupabaseClient, userId: string, 
 
 export async function saveMindMap(supabase: SupabaseClient, userId: string, mapId: string | null, metadata: any, content: any) {
   if (mapId) {
-    await supabase.from('mindmaps').update({ ...metadata, content, updated_at: new Date().toISOString() }).eq('id', mapId).eq('user_id', userId);
+    const { error } = await supabase.from('mindmaps').update({ ...metadata, content, updated_at: new Date().toISOString() }).eq('id', mapId).eq('user_id', userId);
+    if (error) throw error;
     return mapId;
   }
   const { data, error } = await supabase.from('mindmaps').insert({
@@ -182,6 +240,75 @@ export async function updateMindMapField(supabase: SupabaseClient, mapId: string
 export async function getUserMindMaps(supabase: SupabaseClient, userId: string) {
   const { data } = await supabase.from('mindmaps').select('*').eq('user_id', userId).order('created_at', { ascending: false });
   return data || [];
+}
+
+// ── Map Sources (Phase 2: Source Separation) ───────────────────────────────
+
+export interface MapSourceData {
+  id?: string;
+  userId: string;
+  mapId: string;
+  sourceType: string;
+  sourceTitle?: string | null;
+  sourceUrl?: string | null;
+  rawContent: string;
+  metadata?: Record<string, any>;
+  createdAt?: string;
+}
+
+export async function saveMapSource(
+  supabase: SupabaseClient,
+  source: MapSourceData
+): Promise<string> {
+  const { data, error } = await supabase
+    .from('map_sources')
+    .insert({
+      user_id: source.userId,
+      map_id: source.mapId,
+      source_type: source.sourceType,
+      source_title: source.sourceTitle || null,
+      source_url: source.sourceUrl || null,
+      raw_content: source.rawContent,
+      metadata: source.metadata || {},
+    })
+    .select('id')
+    .single();
+
+  if (error) throw error;
+  return data.id as string;
+}
+
+export async function getMapSources(
+  supabase: SupabaseClient,
+  userId: string,
+  mapId: string
+) {
+  const { data, error } = await supabase
+    .from('map_sources')
+    .select('*')
+    .eq('map_id', mapId)
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    console.error('Error fetching map sources:', error);
+    return [];
+  }
+  return data || [];
+}
+
+export async function deleteMapSourcesForMap(
+  supabase: SupabaseClient,
+  userId: string,
+  mapId: string
+) {
+  const { error } = await supabase
+    .from('map_sources')
+    .delete()
+    .eq('map_id', mapId)
+    .eq('user_id', userId);
+
+  if (error) throw error;
 }
 
 // ── Chat Sessions ──────────────────────────────────────────────────────────

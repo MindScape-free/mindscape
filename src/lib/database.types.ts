@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.1"
+    PostgrestVersion: "14.5"
   }
   graphql_public: {
     Tables: {
@@ -244,6 +244,143 @@ export type Database = {
           },
         ]
       }
+      concept_edges: {
+        Row: {
+          created_at: string
+          id: string
+          metadata: Json
+          relation_type: string
+          source_concept_id: string
+          target_concept_id: string
+          updated_at: string
+          user_id: string
+          weight: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          metadata?: Json
+          relation_type: string
+          source_concept_id: string
+          target_concept_id: string
+          updated_at?: string
+          user_id: string
+          weight?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          metadata?: Json
+          relation_type?: string
+          source_concept_id?: string
+          target_concept_id?: string
+          updated_at?: string
+          user_id?: string
+          weight?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_concept_edges_source"
+            columns: ["source_concept_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "concepts"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "fk_concept_edges_target"
+            columns: ["target_concept_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "concepts"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
+      concept_embeddings: {
+        Row: {
+          concept_id: string
+          content_hash: string
+          created_at: string
+          dimensions: number
+          embedding: string
+          model: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          concept_id: string
+          content_hash: string
+          created_at?: string
+          dimensions?: number
+          embedding: string
+          model?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          concept_id?: string
+          content_hash?: string
+          created_at?: string
+          dimensions?: number
+          embedding?: string
+          model?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "concept_embeddings_concept_id_fkey"
+            columns: ["concept_id"]
+            isOneToOne: true
+            referencedRelation: "concepts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      concepts: {
+        Row: {
+          aliases: string[]
+          canonical_key: string
+          created_at: string
+          deleted_at: string | null
+          description: string | null
+          domain: string
+          fts: unknown
+          id: string
+          name: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          aliases?: string[]
+          canonical_key: string
+          created_at?: string
+          deleted_at?: string | null
+          description?: string | null
+          domain?: string
+          fts?: unknown
+          id?: string
+          name: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          aliases?: string[]
+          canonical_key?: string
+          created_at?: string
+          deleted_at?: string | null
+          description?: string | null
+          domain?: string
+          fts?: unknown
+          id?: string
+          name?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       feedback: {
         Row: {
           admin_notes: string | null
@@ -301,6 +438,63 @@ export type Database = {
         }
         Relationships: []
       }
+      learning_events: {
+        Row: {
+          cognitive_tier: string | null
+          concept_id: string | null
+          created_at: string
+          event_type: string
+          id: string
+          map_id: string | null
+          metadata: Json
+          node_id: string | null
+          rating: number
+          response_time_ms: number | null
+          user_id: string
+        }
+        Insert: {
+          cognitive_tier?: string | null
+          concept_id?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          map_id?: string | null
+          metadata?: Json
+          node_id?: string | null
+          rating: number
+          response_time_ms?: number | null
+          user_id: string
+        }
+        Update: {
+          cognitive_tier?: string | null
+          concept_id?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          map_id?: string | null
+          metadata?: Json
+          node_id?: string | null
+          rating?: number
+          response_time_ms?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_events_concept_id_fkey"
+            columns: ["concept_id"]
+            isOneToOne: false
+            referencedRelation: "concepts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_events_map_id_fkey"
+            columns: ["map_id"]
+            isOneToOne: false
+            referencedRelation: "mindmaps"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       map_cache: {
         Row: {
           content: Json
@@ -321,6 +515,99 @@ export type Database = {
           query_key?: string
         }
         Relationships: []
+      }
+      map_concepts: {
+        Row: {
+          concept_id: string
+          created_at: string
+          id: string
+          map_id: string
+          node_id: string
+          user_id: string
+        }
+        Insert: {
+          concept_id: string
+          created_at?: string
+          id?: string
+          map_id: string
+          node_id: string
+          user_id: string
+        }
+        Update: {
+          concept_id?: string
+          created_at?: string
+          id?: string
+          map_id?: string
+          node_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "map_concepts_concept_id_fkey"
+            columns: ["concept_id"]
+            isOneToOne: false
+            referencedRelation: "concepts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "map_concepts_map_id_fkey"
+            columns: ["map_id"]
+            isOneToOne: false
+            referencedRelation: "mindmaps"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      map_sources: {
+        Row: {
+          created_at: string
+          id: string
+          map_id: string
+          metadata: Json
+          raw_content: string
+          source_title: string | null
+          source_type: string
+          source_url: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          map_id: string
+          metadata?: Json
+          raw_content: string
+          source_title?: string | null
+          source_type: string
+          source_url?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          map_id?: string
+          metadata?: Json
+          raw_content?: string
+          source_title?: string | null
+          source_type?: string
+          source_url?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "map_sources_map_id_fkey"
+            columns: ["map_id"]
+            isOneToOne: false
+            referencedRelation: "mindmaps"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "map_sources_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       mindmaps: {
         Row: {
@@ -594,6 +881,65 @@ export type Database = {
           },
         ]
       }
+      review_schedules: {
+        Row: {
+          algorithm_version: number
+          box_level: number
+          concept_id: string
+          consecutive_successes: number
+          created_at: string
+          difficulty: number | null
+          due_at: string
+          id: string
+          interval_days: number
+          last_reviewed_at: string
+          scheduled_at: string
+          stability: number | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          algorithm_version?: number
+          box_level?: number
+          concept_id: string
+          consecutive_successes?: number
+          created_at?: string
+          difficulty?: number | null
+          due_at: string
+          id?: string
+          interval_days?: number
+          last_reviewed_at: string
+          scheduled_at?: string
+          stability?: number | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          algorithm_version?: number
+          box_level?: number
+          concept_id?: string
+          consecutive_successes?: number
+          created_at?: string
+          difficulty?: number | null
+          due_at?: string
+          id?: string
+          interval_days?: number
+          last_reviewed_at?: string
+          scheduled_at?: string
+          stability?: number | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_schedules_concept_id_fkey"
+            columns: ["concept_id"]
+            isOneToOne: false
+            referencedRelation: "concepts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shared_mindmaps: {
         Row: {
           content: Json | null
@@ -707,6 +1053,56 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_mastery: {
+        Row: {
+          algorithm_version: number
+          attempts_count: number
+          concept_id: string
+          correct_count: number
+          created_at: string
+          id: string
+          last_attempt_at: string | null
+          last_rating: number | null
+          mastery_score: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          algorithm_version?: number
+          attempts_count?: number
+          concept_id: string
+          correct_count?: number
+          created_at?: string
+          id?: string
+          last_attempt_at?: string | null
+          last_rating?: number | null
+          mastery_score?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          algorithm_version?: number
+          attempts_count?: number
+          concept_id?: string
+          correct_count?: number
+          created_at?: string
+          id?: string
+          last_attempt_at?: string | null
+          last_rating?: number | null
+          mastery_score?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_mastery_concept_id_fkey"
+            columns: ["concept_id"]
+            isOneToOne: false
+            referencedRelation: "concepts"
             referencedColumns: ["id"]
           },
         ]
@@ -839,6 +1235,8 @@ export type Database = {
         Row: {
           api_key_created_at: number | null
           api_key_last_used: number | null
+          freellmapi_api_key: string | null
+          freellmapi_base_url: string | null
           image_model: string | null
           nvidia_api_key: string | null
           openrouter_api_key: string | null
@@ -851,6 +1249,8 @@ export type Database = {
         Insert: {
           api_key_created_at?: number | null
           api_key_last_used?: number | null
+          freellmapi_api_key?: string | null
+          freellmapi_base_url?: string | null
           image_model?: string | null
           nvidia_api_key?: string | null
           openrouter_api_key?: string | null
@@ -863,6 +1263,8 @@ export type Database = {
         Update: {
           api_key_created_at?: number | null
           api_key_last_used?: number | null
+          freellmapi_api_key?: string | null
+          freellmapi_base_url?: string | null
           image_model?: string | null
           nvidia_api_key?: string | null
           openrouter_api_key?: string | null
@@ -992,6 +1394,77 @@ export type Database = {
         Returns: Json
       }
       check_if_admin: { Args: { user_id: string }; Returns: boolean }
+      complete_card_review: {
+        Args: { p_concept_id: string; p_rating: number; p_user_id: string }
+        Returns: {
+          already_applied: boolean
+          event_created_at: string
+          event_id: string
+          new_box_level: number
+          resulting_mastery: number
+        }[]
+      }
+      get_concept_prerequisites: {
+        Args: {
+          p_max_depth?: number
+          p_target_concept_id: string
+          p_user_id: string
+        }
+        Returns: {
+          canonical_key: string
+          concept_id: string
+          concept_name: string
+          cycle_nodes: string[]
+          domain: string
+          is_cycle: boolean
+          prerequisite_depth: number
+          sort_order: number
+        }[]
+      }
+      get_concept_subgraph: {
+        Args: {
+          p_max_depth?: number
+          p_max_nodes?: number
+          p_root_concept_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      get_user_review_queue: {
+        Args: { p_as_of?: string; p_limit?: number; p_user_id: string }
+        Returns: {
+          box_level: number
+          canonical_key: string
+          concept_id: string
+          concept_name: string
+          domain: string
+          due_at: string
+          interval_days: number
+          is_overdue: boolean
+          last_reviewed_at: string
+          mastery_score: number
+        }[]
+      }
+      hybrid_search_user_concepts: {
+        Args: {
+          p_fts_weight?: number
+          p_limit?: number
+          p_query: string
+          p_query_embedding?: string
+          p_user_id: string
+          p_vector_weight?: number
+        }
+        Returns: {
+          canonical_key: string
+          combined_score: number
+          concept_id: string
+          concept_name: string
+          description: string
+          domain: string
+          fts_rank: number
+          similarity: number
+        }[]
+      }
       increment_fork_count: { Args: { map_id: string }; Returns: undefined }
       increment_public_map_views: {
         Args: { p_map_id: string }
@@ -1026,6 +1499,83 @@ export type Database = {
             Returns: Json
           }
       is_admin: { Args: never; Returns: boolean }
+      match_user_concepts: {
+        Args: {
+          p_match_count?: number
+          p_match_threshold?: number
+          p_query_embedding: string
+          p_user_id: string
+        }
+        Returns: {
+          canonical_key: string
+          concept_id: string
+          concept_name: string
+          description: string
+          domain: string
+          similarity: number
+        }[]
+      }
+      project_concept_mastery: {
+        Args: { p_as_of?: string; p_concept_id: string; p_user_id: string }
+        Returns: {
+          algorithm_version: number
+          attempts_count: number
+          concept_id: string
+          correct_count: number
+          created_at: string
+          id: string
+          last_attempt_at: string | null
+          last_rating: number | null
+          mastery_score: number
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "user_mastery"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      project_review_schedule: {
+        Args: { p_as_of?: string; p_concept_id: string; p_user_id: string }
+        Returns: {
+          algorithm_version: number
+          box_level: number
+          concept_id: string
+          consecutive_successes: number
+          created_at: string
+          difficulty: number | null
+          due_at: string
+          id: string
+          interval_days: number
+          last_reviewed_at: string
+          scheduled_at: string
+          stability: number | null
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "review_schedules"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      rebuild_all_review_schedules: {
+        Args: { p_as_of?: string; p_user_id: string }
+        Returns: {
+          deleted_stale_count: number
+          rebuilt_count: number
+        }[]
+      }
+      rebuild_all_user_mastery: {
+        Args: { p_as_of?: string; p_user_id: string }
+        Returns: {
+          deleted_stale_count: number
+          rebuilt_count: number
+        }[]
+      }
       recompute_active_user_profiles: { Args: never; Returns: string }
       recompute_all_user_profiles: { Args: never; Returns: string }
       recompute_platform_stats: { Args: never; Returns: Json }
@@ -1035,6 +1585,22 @@ export type Database = {
         Returns: Json
       }
       refresh_platform_analytics: { Args: never; Returns: Json }
+      search_user_concepts: {
+        Args: { p_limit?: number; p_query: string }
+        Returns: {
+          aliases: string[]
+          canonical_key: string
+          created_at: string
+          description: string
+          domain: string
+          id: string
+          name: string
+          rank: number
+          status: string
+          updated_at: string
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
@@ -1053,12 +1619,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1082,11 +1648,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1107,11 +1673,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1132,11 +1698,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1149,11 +1715,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

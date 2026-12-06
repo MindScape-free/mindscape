@@ -148,6 +148,15 @@ export function mapModel(provider: string, model: string | undefined): string | 
   // Pollinations uses the model name as-is
   if (provider === 'pollinations') return model;
 
+  // FreeLLMAPI passes through native FreeLLMAPI model IDs (e.g. 'auto', 'fusion',
+  // 'gemini-3.8-flash'), while translating legacy Pollinations model names to 'auto'.
+  if (provider === 'freellmapi') {
+    if (model.startsWith('pollinations/') || MODEL_MAP[model]) {
+      return 'auto';
+    }
+    return model;
+  }
+
   // Look up the model in the mapping table
   const mapping = MODEL_MAP[model];
   if (mapping) {

@@ -78,8 +78,7 @@ export function NotificationCenter() {
                         </span>
                     )}
                 </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-[320px] sm:w-[420px] glassmorphism p-0 overflow-hidden border-white/10 shadow-2xl" align="end" forceMount>
+            </DropdownMenuTrigger>             <DropdownMenuContent className="w-[320px] sm:w-[420px] p-0 overflow-hidden shadow-2xl" align="end" forceMount>
                 <Tabs defaultValue="activities" className="w-full">
                     <div className="px-4 pt-4 border-b border-white/5">
                         <TabsList className="grid w-full grid-cols-2 bg-white/5 p-1 rounded-xl h-9">

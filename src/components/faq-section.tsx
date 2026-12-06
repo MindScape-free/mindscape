@@ -114,14 +114,14 @@ export function FAQSection({
                     )}
                   </div>
                 </div>
-                <Accordion type="single" collapsible className="space-y-2">
+                <Accordion type="single" collapsible className="space-y-3">
                   {category.items.map((faq, index) => (
                     <AccordionItem
                       key={`${category.id}-${index}`}
                       value={`${category.id}-${index}`}
-                      className="rounded-xl border border-white/5 bg-zinc-900/30 px-5 data-[state=open]:border-primary/20 data-[state=open]:bg-zinc-900/50"
+                      className="clay-card rounded-2xl px-6 data-[state=open]:border-violet-500/30"
                     >
-                      <AccordionTrigger className="text-sm md:text-base font-semibold text-white hover:text-primary transition-colors py-4">
+                      <AccordionTrigger className="text-sm md:text-base font-semibold text-white hover:text-violet-300 transition-colors py-4">
                         {faq.question}
                       </AccordionTrigger>
                       <AccordionContent className="text-sm text-zinc-400 leading-relaxed pb-5">
@@ -135,14 +135,14 @@ export function FAQSection({
             ))}
           </div>
         ) : (
-          <Accordion type="single" collapsible className="space-y-2">
+          <Accordion type="single" collapsible className="space-y-3">
             {(filteredItems || items || []).map((faq, index) => (
               <AccordionItem
                 key={index}
                 value={`faq-${index}`}
-                className="rounded-xl border border-white/5 bg-zinc-900/30 px-5 data-[state=open]:border-primary/20 data-[state=open]:bg-zinc-900/50"
+                className="clay-card rounded-2xl px-6 data-[state=open]:border-violet-500/30"
               >
-                <AccordionTrigger className="text-sm md:text-base font-semibold text-white hover:text-primary transition-colors py-4">
+                <AccordionTrigger className="text-sm md:text-base font-semibold text-white hover:text-violet-300 transition-colors py-4">
                   {faq.question}
                 </AccordionTrigger>
                 <AccordionContent className="text-sm text-zinc-400 leading-relaxed pb-5">

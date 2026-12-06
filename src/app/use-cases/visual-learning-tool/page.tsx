@@ -48,7 +48,7 @@ export default function VisualLearningTool() {
             </Button>
           </Link>
           <Link href="/about">
-            <Button size="lg" variant="outline" className="rounded-full px-8 h-14 border-white/10 bg-white/5 hover:bg-white/10 font-bold text-lg">
+            <Button size="lg" variant="outline" className="rounded-full px-8 h-14 font-bold text-lg">
               How It Works
             </Button>
           </Link>

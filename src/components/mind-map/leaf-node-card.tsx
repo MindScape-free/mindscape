@@ -46,6 +46,15 @@ interface LeafNodeCardProps {
     isSynthesisMode?: boolean;
     isSelected?: boolean;
     onToggleSelection?: (label: string) => void;
+    masteryInfo?: {
+        masteryScore: number;
+        confidenceTier: string;
+        isDueForReview: boolean;
+        needsPractice: boolean;
+        conceptId?: string;
+        conceptName?: string;
+    };
+    onOpenConceptMastery?: (conceptId: string) => void;
 }
 
 export const LeafNodeCard = memo(function LeafNodeCard({
@@ -67,6 +76,8 @@ export const LeafNodeCard = memo(function LeafNodeCard({
     isSynthesisMode = false,
     isSelected = false,
     onToggleSelection,
+    masteryInfo,
+    onOpenConceptMastery,
 }: LeafNodeCardProps) {
     const Icon = (LucideIcons as any)[toPascalCase(node.icon || 'FileText')] || FileText;
 
@@ -169,6 +180,57 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                     </Badge>
                                 </a>
                             )}
+                            {masteryInfo && (
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    {masteryInfo.isDueForReview && (
+                                        <Badge
+                                            variant="outline"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (masteryInfo.conceptId && onOpenConceptMastery) {
+                                                    onOpenConceptMastery(masteryInfo.conceptId);
+                                                }
+                                            }}
+                                            className="text-[10px] h-4 py-0 px-1.5 border-amber-500/40 text-amber-300 font-medium bg-amber-500/10 cursor-pointer hover:bg-amber-500/20"
+                                        >
+                                            Review due
+                                        </Badge>
+                                    )}
+                                    {masteryInfo.needsPractice && (
+                                        <Badge
+                                            variant="outline"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (masteryInfo.conceptId && onOpenConceptMastery) {
+                                                    onOpenConceptMastery(masteryInfo.conceptId);
+                                                }
+                                            }}
+                                            className="text-[10px] h-4 py-0 px-1.5 border-rose-500/40 text-rose-300 font-medium bg-rose-500/10 cursor-pointer hover:bg-rose-500/20"
+                                        >
+                                            Needs practice
+                                        </Badge>
+                                    )}
+                                    {masteryInfo.masteryScore > 0 && (
+                                        <Badge
+                                            variant="outline"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (masteryInfo.conceptId && onOpenConceptMastery) {
+                                                    onOpenConceptMastery(masteryInfo.conceptId);
+                                                }
+                                            }}
+                                            className={cn(
+                                                "text-[10px] h-4 py-0 px-1.5 font-medium cursor-pointer transition-colors",
+                                                masteryInfo.masteryScore >= 0.85
+                                                    ? "border-emerald-500/40 text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20"
+                                                    : "border-blue-500/40 text-blue-300 bg-blue-500/10 hover:bg-blue-500/20"
+                                            )}
+                                        >
+                                            {Math.round(masteryInfo.masteryScore * 100)}%
+                                        </Badge>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -210,17 +272,20 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                             )}
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>{existingExpansion ? 'Open Sub-Map' : 'Generate Sub-Map'}</p></TooltipContent>
+                                    <TooltipContent><p>{existingExpansion ? 'Open Sub-Map' : 'Generate Sub-Map'}</p></TooltipContent>
                                 </Tooltip>
 
+                                {/* Visual Insight (Generate Image) UI entry point disabled in Phase 1 */}
+                                {false && (
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-zinc-500 hover:text-pink-400 hover:bg-pink-400/10 transition-all shrink-0" onClick={handleImageClick}>
                                             <ImageIcon className="h-4 w-4" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Visual Insight</p></TooltipContent>
+                                    <TooltipContent><p>Visual Insight</p></TooltipContent>
                                 </Tooltip>
+                                )}
 
                                 <Tooltip>
                                     <TooltipTrigger asChild>
@@ -228,7 +293,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                             <BrainCircuit className="h-4 w-4" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Start Concept Quiz</p></TooltipContent>
+                                    <TooltipContent><p>Start Concept Quiz</p></TooltipContent>
                                 </Tooltip>
 
                                 <Tooltip>
@@ -240,7 +305,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                             <LucideIcons.Swords className="h-4 w-4" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Practice Arena</p></TooltipContent>
+                                    <TooltipContent><p>Practice Arena</p></TooltipContent>
                                 </Tooltip>
 
                                 <Tooltip>
@@ -249,7 +314,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                             <MessageCircle className="h-4 w-4" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Ask AI Assistant</p></TooltipContent>
+                                    <TooltipContent><p>Ask AI Assistant</p></TooltipContent>
                                 </Tooltip>
 
                                 <Tooltip>
@@ -258,7 +323,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                             {isCopied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
+                                    <TooltipContent><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
                                 </Tooltip>
                             </TooltipProvider>
                         </div>

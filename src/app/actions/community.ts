@@ -5,7 +5,6 @@ import { AIProvider } from '@/ai/client-dispatcher';
 import { suggestRelatedTopics } from '@/ai/flows/suggest-related-topics';
 import { resolveApiKey } from '@/app/actions';
 import { requireAuth } from '@/lib/require-auth';
-import { awardPoints } from '@/lib/points-engine';
 import { getSupabaseAdmin, isUserAdminServer, logActivityAdmin } from '@/lib/supabase-server';
 
 export async function categorizeMindMapAction(
@@ -79,22 +78,49 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
     if (verifiedUserId !== userId) return { success: false, error: 'Unauthorized' };
 
     const supabase = getSupabaseAdmin();
-    const targetAuthorId = publicData.originalAuthorId || userId;
-    const isAuthor = targetAuthorId === userId;
-    const isAdmin = await isUserAdminServer(userId);
-    if (!isAuthor && !isAdmin) return { success: false, error: 'Unauthorized' };
+
+    // P0 SECURITY: Verify the source map exists and belongs to the authenticated user in 'mindmaps'
+    const { data: sourceMap, error: sourceMapErr } = await supabase
+      .from('mindmaps')
+      .select('id, user_id, title')
+      .eq('id', mapId)
+      .single();
+
+    if (sourceMapErr || !sourceMap) {
+      return { success: false, error: 'Source mind map not found' };
+    }
+
+    const isSourceOwner = sourceMap.user_id === verifiedUserId;
+    const isAdmin = await isUserAdminServer(verifiedUserId);
+
+    if (!isSourceOwner && !isAdmin) {
+      return { success: false, error: 'Unauthorized: You do not own this mind map' };
+    }
+
+    // P0 SECURITY: If the map is already published in public_mindmaps, verify caller owns the publication
+    const { data: existingPub } = await supabase
+      .from('public_mindmaps')
+      .select('id, original_author_id')
+      .eq('id', mapId)
+      .maybeSingle();
+
+    if (existingPub && existingPub.original_author_id !== verifiedUserId && !isAdmin) {
+      return { success: false, error: 'Unauthorized: This community map is owned by another user' };
+    }
+
+    const targetAuthorId = isSourceOwner ? verifiedUserId : (existingPub?.original_author_id || sourceMap.user_id);
 
     // Update original map
     const content = publicData.content || {};
 
-    await supabase.from('mindmaps').update({ is_public: true, updated_at: new Date().toISOString() }).eq('id', mapId).eq('user_id', targetAuthorId);
+    await supabase.from('mindmaps').update({ is_public: true, updated_at: new Date().toISOString() }).eq('id', mapId).eq('user_id', sourceMap.user_id);
 
-    // Save to public_mindmaps (content already provided in publicData from client)
+    // Save to public_mindmaps
     await supabase.from('public_mindmaps').upsert({
       id: mapId,
       original_author_id: targetAuthorId,
       author_name: publicData.authorName || 'Anonymous',
-      topic: publicData.topic,
+      topic: publicData.topic || sourceMap.title || 'Untitled',
       summary: publicData.summary,
       content,
       public_categories: publicData.publicCategories || [],
@@ -103,7 +129,6 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
       updated_at: new Date().toISOString(),
     }, { onConflict: 'id' });
 
-    awardPoints(userId, 'MAP_PUBLISHED', { mapId, topic: publicData.topic }).catch((err) => console.error("[XP] Failed:", err));
     logActivityAdmin({ type: 'MAP_PUBLISHED', targetId: mapId, targetType: 'mindmap', details: `Map "${publicData.topic || 'Untitled'}" published`, performedBy: userId }).catch((err) => console.error("[XP] Failed:", err));
 
     return { success: true, error: null };
@@ -122,5 +147,61 @@ export async function checkIsAdminAction(userId: string): Promise<{ isAdmin: boo
     return { isAdmin: await isUserAdminServer(userId) };
   } catch {
     return { isAdmin: false };
+  }
+}
+
+/**
+ * Forks a public community map into the authenticated user's workspace.
+ * Decision #4: Deep clone creating a fresh private map with new UUIDv4 nodes.
+ */
+export async function forkCommunityMapAction(publicMapId: string): Promise<{ success: boolean; newMapId?: string; error?: string }> {
+  try {
+    const verifiedUserId = await requireAuth();
+    if (!publicMapId) return { success: false, error: 'Map ID is required' };
+
+    const supabase = getSupabaseAdmin();
+    const { data: pubMap, error: fetchErr } = await supabase
+      .from('public_mindmaps')
+      .select('*')
+      .eq('id', publicMapId)
+      .single();
+
+    if (fetchErr || !pubMap) {
+      return { success: false, error: 'Public map not found' };
+    }
+
+    const newMapId = crypto.randomUUID();
+    const rawContent = pubMap.content || {};
+
+    // Generate fresh UUIDv4s for all nodes in the forked map
+    const { normalizeMindMapNodeIds } = await import('@/lib/node-identity');
+    const { data: normalizedContent } = normalizeMindMapNodeIds({
+      ...rawContent,
+      id: newMapId,
+      topic: pubMap.topic,
+    });
+
+    const newMapRow = {
+      id: newMapId,
+      user_id: verifiedUserId,
+      title: `${pubMap.topic || 'Untitled'} (Fork)`,
+      topic: pubMap.topic,
+      summary: pubMap.summary,
+      is_public: false,
+      content: normalizedContent,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error: insertErr } = await supabase
+      .from('mindmaps')
+      .insert(newMapRow);
+
+    if (insertErr) throw insertErr;
+
+    return { success: true, newMapId };
+  } catch (error: any) {
+    console.error('Error forking community map:', error);
+    return { success: false, error: error.message || 'Failed to fork map' };
   }
 }

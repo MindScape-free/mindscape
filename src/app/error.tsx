@@ -18,7 +18,7 @@ export default function Error({
   }, [error]);
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center p-6 bg-zinc-950/20 backdrop-blur-xl">
+    <div className="min-h-[80vh] flex items-center justify-center p-6">
       <div className="max-w-md w-full text-center space-y-8 relative">
         {/* Decorative elements */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-red-500/10 blur-[100px] rounded-full -z-10" />
@@ -38,7 +38,7 @@ export default function Error({
           </div>
         </div>
 
-        <div className="p-6 rounded-[2rem] bg-white/5 border border-white/10 backdrop-blur-3xl shadow-2xl space-y-6">
+        <div className="clay-card rounded-[2rem] p-6 space-y-6">
           <div className="flex items-start gap-3 p-4 rounded-2xl bg-black/40 border border-red-500/10 text-left">
             <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -65,7 +65,7 @@ export default function Error({
               <Link href="/" className="flex-1">
                 <Button
                   variant="outline"
-                  className="w-full h-12 rounded-2xl border-white/10 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white font-bold tracking-tight transition-transform active:scale-95"
+                  className="w-full h-12 rounded-2xl text-zinc-400 hover:text-white font-bold tracking-tight transition-transform active:scale-95"
                 >
                   <Home className="h-4 w-4 mr-2" />
                   Abort to Home

@@ -74,6 +74,9 @@ import { resolveDepthFast } from '@/lib/depth-analysis';
 
 import { generateSearchContext } from './actions/generateSearchContext';
 import { requireAuth } from '@/lib/require-auth';
+import { rateLimit } from '@/lib/rate-limit';
+
+import { sanitizeAiNodeId, preserveOrAssignNodeUuid } from '@/lib/node-identity';
 
 export interface AIActionOptions {
   apiKey?: string;
@@ -81,26 +84,33 @@ export interface AIActionOptions {
   model?: string;
   userId?: string;
   apiKeys?: Record<string, string>;
+  baseUrl?: string;
+  baseUrls?: Record<string, string>;
+}
+
+export interface MapToMindMapDataOptions {
+  isAiOutput?: boolean;
 }
 
 /**
  * Ensures AI-generated data strictly adheres to the frontend MindMapData interface.
  * Fills in default values for required fields like tags and isExpanded.
+ * 
+ * IDENTITY CONTRACT (Phase 1):
+ * - AI output IDs are untrusted and ALWAYS discarded (options.isAiOutput !== false).
+ * - Fresh RFC 4122 UUIDv4 identifiers are assigned by server/application code.
+ * - When mapping persisted data (options.isAiOutput === false), valid UUIDv4 IDs are preserved.
  */
-function stableId(id: string | undefined, prefix: string, name: string): string {
-  if (id) return id;
-  let hash = 0;
-  const key = `${prefix}-${name}`;
-  for (let i = 0; i < key.length; i++) {
-    hash = ((hash << 5) - hash) + key.charCodeAt(i);
-    hash |= 0;
-  }
-  return `${prefix}-${Math.abs(hash).toString(36)}`;
-}
-
-export async function mapToMindMapData(raw: any, depth: 'low' | 'medium' | 'deep' = 'low'): Promise<MindMapData> {
+export async function mapToMindMapData(
+  raw: any,
+  depth: 'low' | 'medium' | 'deep' = 'low',
+  options: MapToMindMapDataOptions = { isAiOutput: true }
+): Promise<MindMapData> {
   // SAFETY: Do NOT spread raw AI output into the result — use only known fields
   // to prevent unexpected properties from leaking through.
+  const isAi = options?.isAiOutput !== false;
+  const resolveNodeId = (idCandidate: unknown) => 
+    isAi ? sanitizeAiNodeId(idCandidate) : preserveOrAssignNodeUuid(idCandidate).id;
 
   if (raw.mode === 'compare' || raw.compareData) {
     const unityNexusLength = raw.compareData?.unityNexus?.length || 0;
@@ -121,14 +131,12 @@ export async function mapToMindMapData(raw: any, depth: 'low' | 'medium' | 'deep
           ...raw.compareData,
           unityNexus: (raw.compareData.unityNexus || []).map((n: any) => ({
             ...n,
-            id: stableId(n.id, 'nexus', n.title || n.name || '')
+            id: resolveNodeId(n.id)
           })),
           dimensions: (raw.compareData.dimensions || []).map((d: any) => ({ ...d }))
         }
       } as CompareMindMapData;
     }
-
-
   }
 
   // Handle single mode — compute node count during mapping to avoid a second iteration
@@ -141,7 +149,7 @@ export async function mapToMindMapData(raw: any, depth: 'low' | 'medium' | 'deep
       name: normalizedName,
       icon: st.icon || 'flag',
       insight: st.insight || '',
-      id: stableId(st.id, 'topic', normalizedName),
+      id: resolveNodeId(st.id),
       categories: (st.categories || []).map((cat: any): Category => {
         const catName = (cat.name || '').trim().replace(/[:.!?]$/, '');
         nodeCount++; // add category
@@ -149,7 +157,7 @@ export async function mapToMindMapData(raw: any, depth: 'low' | 'medium' | 'deep
           name: catName,
           icon: cat.icon || 'folder',
           insight: cat.insight || '',
-          id: stableId(cat.id, 'cat', catName),
+          id: resolveNodeId(cat.id),
           subCategories: (cat.subCategories || [])
             .map((sub: any) => {
               if (typeof sub === 'string') {
@@ -166,7 +174,7 @@ export async function mapToMindMapData(raw: any, depth: 'low' | 'medium' | 'deep
                 description: sub.description || '',
                 icon: sub.icon || 'book-open',
                 tags: Array.isArray(sub.tags) ? sub.tags : [],
-                id: stableId(sub.id, 'sub', sub.name || ''),
+                id: resolveNodeId(sub.id),
                 isExpanded: false
               };
             })
@@ -274,6 +282,13 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
   const verifiedUserId = await requireAuth();
   options.userId = verifiedUserId;
 
+  // Rate-limit check per authenticated user to protect AI provider quotas (P0 security)
+  const limiterResult = rateLimit(`user-ai:${verifiedUserId}`, 'ai');
+  if (!limiterResult.success) {
+    const retrySeconds = Math.ceil((limiterResult.reset - Date.now()) / 1000);
+    throw new Error(`Rate limit reached for AI generation. Please wait ${retrySeconds}s before trying again.`);
+  }
+
   let effectiveApiKey = options.apiKey;
   const provider = options.provider || 'pollinations';
   let source = effectiveApiKey ? 'options' : 'none';
@@ -302,6 +317,7 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
         const userSettings = await getUserImageSettingsAdmin(options.userId);
         if (userSettings) {
           const resolvedKeys = {
+            freellmapi: userSettings.freellmapiApiKey || '',
             openrouter: userSettings.openrouterApiKey || '',
             pollinations: userSettings.pollinationsApiKey || '',
             nvidia: userSettings.nvidiaApiKey || '',
@@ -313,21 +329,39 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
             configurable: true,
           });
 
+          if (userSettings.freellmapiBaseUrl) {
+            Object.defineProperty(options, 'baseUrls', {
+              value: { freellmapi: userSettings.freellmapiBaseUrl },
+              enumerable: false,
+              writable: true,
+              configurable: true,
+            });
+          }
+
+          const hasFreeLlmApiKey = !!(userSettings.freellmapiApiKey || process.env.FREELLMAPI_API_KEY);
+          const hasNvidiaKey = !!(userSettings.nvidiaApiKey || process.env.NVIDIA_API_KEY);
+          const hasOpenRouterKey = !!(userSettings.openrouterApiKey || process.env.OPENROUTER_API_KEY);
+          const hasPollinationsKey = !!(userSettings.pollinationsApiKey || process.env.POLLINATIONS_API_KEY);
+
           // Determine effective provider
           let effectiveProvider = provider;
 
-          // If current provider has no key, find a fallback key
-          if (effectiveProvider === 'nvidia' && !userSettings.nvidiaApiKey) {
-            effectiveProvider = userSettings.openrouterApiKey ? 'openrouter' : (userSettings.pollinationsApiKey ? 'pollinations' : 'nvidia');
-          } else if (effectiveProvider === 'openrouter' && !userSettings.openrouterApiKey) {
-            effectiveProvider = userSettings.nvidiaApiKey ? 'nvidia' : (userSettings.pollinationsApiKey ? 'pollinations' : 'openrouter');
-          } else if (effectiveProvider === 'pollinations' && !userSettings.pollinationsApiKey) {
-            effectiveProvider = userSettings.nvidiaApiKey ? 'nvidia' : (userSettings.openrouterApiKey ? 'openrouter' : 'pollinations');
+          // Only switch away from the requested provider if neither user nor env has a key for it
+          if (effectiveProvider === 'freellmapi' && !hasFreeLlmApiKey) {
+            effectiveProvider = hasNvidiaKey ? 'nvidia' : (hasOpenRouterKey ? 'openrouter' : (hasPollinationsKey ? 'pollinations' : 'freellmapi'));
+          } else if (effectiveProvider === 'nvidia' && !hasNvidiaKey) {
+            effectiveProvider = hasFreeLlmApiKey ? 'freellmapi' : (hasOpenRouterKey ? 'openrouter' : (hasPollinationsKey ? 'pollinations' : 'nvidia'));
+          } else if (effectiveProvider === 'openrouter' && !hasOpenRouterKey) {
+            effectiveProvider = hasFreeLlmApiKey ? 'freellmapi' : (hasNvidiaKey ? 'nvidia' : (hasPollinationsKey ? 'pollinations' : 'openrouter'));
+          } else if (effectiveProvider === 'pollinations' && !hasPollinationsKey) {
+            effectiveProvider = hasFreeLlmApiKey ? 'freellmapi' : (hasNvidiaKey ? 'nvidia' : (hasOpenRouterKey ? 'openrouter' : 'pollinations'));
           }
 
           // If no provider override was requested, set the primary one
           if (!options.provider) {
-            if (userSettings.nvidiaApiKey) {
+            if (userSettings.freellmapiApiKey || process.env.FREELLMAPI_API_KEY) {
+              effectiveProvider = 'freellmapi';
+            } else if (userSettings.nvidiaApiKey) {
               effectiveProvider = 'nvidia';
             } else if (userSettings.openrouterApiKey) {
               effectiveProvider = 'openrouter';
@@ -338,7 +372,10 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
 
           options.provider = effectiveProvider as any;
 
-          if (effectiveProvider === 'nvidia' && userSettings.nvidiaApiKey) {
+          if (effectiveProvider === 'freellmapi' && (userSettings.freellmapiApiKey || process.env.FREELLMAPI_API_KEY)) {
+            effectiveApiKey = userSettings.freellmapiApiKey || process.env.FREELLMAPI_API_KEY;
+            source = userSettings.freellmapiApiKey ? 'supabase-admin-freellmapi' : 'system-default-freellmapi';
+          } else if (effectiveProvider === 'nvidia' && userSettings.nvidiaApiKey) {
             effectiveApiKey = userSettings.nvidiaApiKey;
             source = 'supabase-admin-nvidia';
           } else if (effectiveProvider === 'openrouter' && userSettings.openrouterApiKey) {
@@ -364,7 +401,12 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
 
   // Use server-side environment variable as primary default
   if (!effectiveApiKey) {
-    if (provider === 'nvidia') {
+    if (provider === 'freellmapi') {
+      effectiveApiKey = process.env.FREELLMAPI_API_KEY;
+      if (effectiveApiKey) {
+        source = 'system-default-freellmapi';
+      }
+    } else if (provider === 'nvidia') {
       effectiveApiKey = process.env.NVIDIA_API_KEY;
       if (effectiveApiKey) {
         source = 'system-default-nvidia';
@@ -387,6 +429,7 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
   if ('pollinationsApiKey' in options) delete (options as any).pollinationsApiKey;
   if ('openrouterApiKey' in options) delete (options as any).openrouterApiKey;
   if ('nvidiaApiKey' in options) delete (options as any).nvidiaApiKey;
+  if ('freellmapiApiKey' in options) delete (options as any).freellmapiApiKey;
 
   if (effectiveApiKey) {
     Object.defineProperty(options, 'apiKey', {
@@ -478,8 +521,8 @@ export async function generateMindMapAction(
     let searchContext = null;
     if (input.useSearch) {
       const hasSearchKey = !!(options.apiKeys?.pollinations || process.env.POLLINATIONS_API_KEY || (options.provider === 'pollinations' ? effectiveApiKey : undefined));
-      if (options.provider === 'openrouter' && !hasSearchKey) {
-        console.log(`🔍 [Action] Skipping search context (OpenRouter active and no Pollinations API key available).`);
+      if ((options.provider === 'openrouter' || options.provider === 'freellmapi' || options.provider === 'nvidia') && !hasSearchKey) {
+        console.log(`🔍 [Action] Skipping search context (${options.provider} active and no Pollinations API key available).`);
       } else {
         try {
           console.log(`🔍 [Action] Waiting for search context for: "${topic}"`);
@@ -941,26 +984,25 @@ export async function chatAction(
     if (input.usePdfContext && !pdfContext && (input.sessionId || input.topic)) {
       const { getPdfContext } = await import('@/lib/pdf-context-store');
 
-      // Try memory store first
-      const contextKey = input.sessionId || input.topic || 'default';
-      pdfContext = getPdfContext(contextKey) || undefined;
+      // P0 SECURITY: Ensure memory retrieval is scoped by the caller's verified userId
+      const currentUserId = options.userId;
+      const contextKey = input.sessionId || (currentUserId ? `topic:${input.topic}` : null);
+      if (contextKey) {
+        pdfContext = getPdfContext(contextKey, currentUserId) || undefined;
+      }
 
       if (!pdfContext && input.sessionId && !input.sessionId.startsWith('session-')) {
         try {
           const { getMindMapAdmin } = await import('@/lib/supabase-server');
           const mapData = await getMindMapAdmin(input.sessionId);
-          // P0 SECURITY: resolveApiKey above already forced options.userId to
-          // the verified session user (and throws for unauthenticated callers),
-          // so the ownership check uses it directly.
-          const currentUserId = options.userId;
           
           if (mapData && mapData.pdfContext && currentUserId && mapData.user_id === currentUserId) {
             console.log(`🧠 chatAction: Verified ownership and retrieved PDF context for doc ${input.sessionId}`);
             pdfContext = mapData.pdfContext;
 
-            // Also store it back in memory for next time
+            // Also store it back in memory for next time scoped to this user
             const { setPdfContext } = await import('@/lib/pdf-context-store');
-            setPdfContext(input.sessionId, pdfContext as any);
+            setPdfContext(input.sessionId, pdfContext as any, currentUserId);
           } else if (mapData && mapData.user_id !== currentUserId) {
             console.warn(`🔒 [IDOR Prevention] Unauthorized PDF context access attempt for map ${input.sessionId}`);
           }
@@ -1419,7 +1461,7 @@ Return ONLY a JSON array:
       description: n.description || '',
       icon: n.icon || 'lightbulb',
       tags: [],
-      id: stableId(undefined, 'quiz', n.name || ''),
+      id: crypto.randomUUID(),
       isExpanded: false,
       source: 'quiz' as const,
       quizScore: input.quizScore,
@@ -1472,26 +1514,30 @@ export async function adminDeleteUserAction(targetUserId: string): Promise<{ suc
     const supabase = getSupabaseAdmin();
 
     // Delete related data in dependency order (child tables first)
-    // to avoid FK violations from triggers (mindmap delete trigger inserts into user_events)
+    // to avoid FK violations from triggers or RESTRICT constraints
     await supabase.from('chat_sessions').delete().eq('user_id', targetUserId);
-    // NOTE: user_notifications and community_posts tables do NOT exist in the
-    // linked remote DB — notifications are localStorage-based and community
-    // content lives in public_mindmaps. Their deletes were removed; the RLS
-    // migration guards those tables with to_regclass if they are ever created.
 
-    // public_mindmaps has NO user_id column — authorship is original_author_id
-    await supabase.from('public_mindmaps').delete().eq('original_author_id', targetUserId);
-    // shared_mindmaps is author-keyed the same way (original_author_id FK -> users.id),
-    // and original_map_id may FK -> mindmaps.id, so delete shares BEFORE mindmaps
-    // to avoid an FK violation aborting the whole user deletion.
+
+    // Cognitive retention & telemetry tables
+    await supabase.from('review_schedules').delete().eq('user_id', targetUserId);
+    await supabase.from('user_mastery').delete().eq('user_id', targetUserId);
+    await supabase.from('learning_events').delete().eq('user_id', targetUserId);
+
+    // Knowledge graph & source tables
+    await supabase.from('map_concepts').delete().eq('user_id', targetUserId);
+    await supabase.from('map_sources').delete().eq('user_id', targetUserId);
+
+    // RULE-18 & Decision #3: Anonymize public community maps rather than deleting them
+    // Set author name to "Former MindScape Scholar"
+    await supabase.from('public_mindmaps').update({
+      author_name: 'Former MindScape Scholar',
+    }).eq('original_author_id', targetUserId);
+
+    // shared_mindmaps is author-keyed (original_author_id FK -> users.id)
     await supabase.from('shared_mindmaps').delete().eq('original_author_id', targetUserId);
-    await supabase.from('user_points').delete().eq('user_id', targetUserId);
-    await supabase.from('point_transactions').delete().eq('user_id', targetUserId);
-    await supabase.from('user_daily_challenges').delete().eq('user_id', targetUserId);
-    // NOTE: feedback is anonymous (tracking_id-keyed, no user_id column), so
-    // there is no per-user feedback row to clean up here.
     await supabase.from('ai_calls').delete().eq('user_id', targetUserId);
     await supabase.from('analytics_events').delete().eq('user_id', targetUserId);
+
     // Delete mindmaps (their before-delete trigger will insert map_deleted events into user_events)
     await supabase.from('mindmaps').delete().eq('user_id', targetUserId);
     await supabase.from('user_settings').delete().eq('user_id', targetUserId);

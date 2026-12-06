@@ -84,7 +84,7 @@ export default function AboutPage() {
             <Sparkles className="w-4 h-4 mr-2 text-primary animate-pulse" />
             The Future of Brainstorming & Learning
           </Badge>
-          <Badge variant="outline" className="border-white/10 bg-white/5 text-zinc-400 py-1 px-4">
+          <Badge variant="outline" className="text-zinc-400 py-1 px-4">
             <Brain className="w-4 h-4 mr-2 text-purple-400" />
             AI Knowledge Engine
           </Badge>
@@ -107,7 +107,7 @@ export default function AboutPage() {
             </Button>
           </Link>
           <Link href="/community">
-            <Button size="lg" variant="outline" className="rounded-full px-8 h-14 border-white/10 bg-white/5 hover:bg-white/10 font-bold text-lg">
+            <Button size="lg" variant="outline" className="rounded-full px-8 h-14 font-bold text-lg">
               Explore Community Maps
             </Button>
           </Link>
@@ -221,7 +221,7 @@ export default function AboutPage() {
               desc: 'Export your mind map as a detailed Knowledge Pack PDF, generate unlisted share links, or publish to the Community Dashboard.',
             },
           ].map((s, idx) => (
-            <div key={idx} className="p-8 rounded-3xl border border-white/5 bg-zinc-900/40 flex items-start gap-5">
+            <div key={idx} className="clay-card p-8 rounded-3xl flex items-start gap-5">
               <div className="w-10 h-10 rounded-2xl bg-primary/20 text-primary font-black flex items-center justify-center text-lg shrink-0">
                 {s.step}
               </div>
@@ -263,7 +263,7 @@ export default function AboutPage() {
               </Button>
             </Link>
             <Link href="/faq">
-              <Button size="lg" variant="outline" className="rounded-full px-8 h-14 border-white/10 bg-white/5 hover:bg-white/10 font-bold text-lg">
+              <Button size="lg" variant="outline" className="rounded-full px-8 h-14 font-bold text-lg">
                 Read FAQ
               </Button>
             </Link>

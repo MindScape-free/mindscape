@@ -87,15 +87,14 @@ export function RecentMaps() {
 
         {isLoading ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="rounded-2xl border border-white/5 bg-zinc-900/40 p-4 space-y-2">
+            {[1, 2, 3, 4].map(i => (               <div key={i} className="clay-card rounded-2xl p-4 space-y-2">
                 <Skeleton className="h-4 w-3/4 bg-white/5" />
                 <Skeleton className="h-3 w-1/2 bg-white/5" />
               </div>
             ))}
           </div>
         ) : maps.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {maps.map((map, index) => (
               <motion.button
                 key={map.id}
@@ -103,22 +102,22 @@ export function RecentMaps() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.05 }}
                 onClick={() => router.push(`/canvas?mapId=${map.id}`)}
-                className="group relative rounded-2xl border border-white/5 bg-zinc-900/40 p-4 text-left transition-all duration-300 hover:border-primary/20 hover:bg-zinc-900/60 hover:shadow-lg hover:shadow-primary/5 active:scale-[0.97]"
+                className="clay-card group relative rounded-[1.5rem] p-4 text-left select-none cursor-pointer"
               >
-                <div className="flex items-start gap-3 mb-2">
-                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                    <Network className="w-4 h-4 text-primary" />
+                <div className="flex items-start gap-3 mb-2.5">
+                  <div className="clay-icon-bubble w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-400/30 flex items-center justify-center shrink-0 text-violet-300">
+                    <Network className="w-4 h-4 drop-shadow-sm" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-bold text-white line-clamp-2 group-hover:text-primary transition-colors">
+                    <h3 className="text-xs sm:text-sm font-bold text-white line-clamp-2 group-hover:text-violet-300 transition-colors">
                       {map.topic}
                     </h3>
-                    <p className="text-[10px] text-zinc-600 mt-0.5">
-                      {map.node_count ?? '?'} nodes · {map.depth ?? 'auto'} depth
+                    <p className="text-[10px] text-zinc-400 mt-0.5">
+                      {map.node_count ?? '?'} nodes &bull; {map.depth ?? 'auto'} depth
                     </p>
                   </div>
                 </div>
-                <p className="text-[10px] text-zinc-600">
+                <p className="text-[10px] text-zinc-500 font-medium">
                   {formatDistanceToNow(new Date(map.created_at), { addSuffix: true })}
                 </p>
               </motion.button>
@@ -130,18 +129,17 @@ export function RecentMaps() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="rounded-2xl border-2 border-dashed border-white/10 bg-zinc-900/20 p-4 flex flex-col items-center justify-center gap-2 transition-all duration-300 hover:border-primary/30 hover:bg-zinc-900/40 hover:shadow-lg active:scale-[0.97] min-h-[100px] group"
+              className="clay-btn rounded-[1.5rem] border-2 border-dashed border-white/15 p-4 flex flex-col items-center justify-center gap-2 min-h-[105px] group cursor-pointer select-none"
             >
-              <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
-                <Plus className="w-4 h-4 text-primary" />
+              <div className="clay-icon-bubble w-9 h-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
+                <Plus className="w-4 h-4" />
               </div>
-              <span className="text-xs font-bold text-zinc-500 group-hover:text-zinc-300 transition-colors">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-400 group-hover:text-zinc-200 transition-colors">
                 New Map
               </span>
             </motion.button>
           </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-white/10 bg-zinc-900/20 p-8 text-center">
+        ) : (           <div className="clay-card rounded-2xl border-dashed border-white/10 p-8 text-center">
             <p className="text-zinc-500 text-sm">
               You haven&apos;t created any maps yet. Try one of the quick start topics above!
             </p>

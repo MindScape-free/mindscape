@@ -80,9 +80,9 @@ const calculateSubtreeHeight = (
     node: any,
     type: 'subtopic' | 'category' | 'subcategory',
     collapsedNodes: Set<string>,
-    nodePath: string
+    nodeId: string
 ): number => {
-    if (collapsedNodes.has(nodePath)) return type === 'subcategory' ? LEAF_HEIGHT : NODE_HEIGHT;
+    if (collapsedNodes.has(nodeId)) return type === 'subcategory' ? LEAF_HEIGHT : NODE_HEIGHT;
 
     let children: any[] = [];
     let childType: 'category' | 'subcategory' | null = null;
@@ -103,8 +103,8 @@ const calculateSubtreeHeight = (
     if (children.length === 0) return nodeHeight;
 
     const childrenHeight = children.reduce((acc, child, idx) => {
-        const childPath = type === 'subtopic' ? `${nodePath}-cat-${idx}` : `${nodePath}-sub-${idx}`;
-        return acc + calculateSubtreeHeight(child, childType as any, collapsedNodes, childPath);
+        const childId = child.id || (type === 'subtopic' ? `${nodeId}-cat-${idx}` : `${nodeId}-sub-${idx}`);
+        return acc + calculateSubtreeHeight(child, childType as any, collapsedNodes, childId);
     }, 0);
     const spacingHeight = (children.length - 1) * V_SPACING;
 
@@ -130,7 +130,7 @@ const LayoutEngine = (data: MindMapData, collapsedNodes: Set<string>) => {
 
     if (data.mode === 'single') {
         (data.subTopics || []).forEach((st, stIdx) => {
-            const stId = `st-${stIdx}`;
+            const stId = st.id || `st-${stIdx}`;
             const stHeight = calculateSubtreeHeight(st, 'subtopic', collapsedNodes, stId);
             const stY = currentY + stHeight / 2;
 
@@ -154,7 +154,7 @@ const LayoutEngine = (data: MindMapData, collapsedNodes: Set<string>) => {
             let catCurrentY = currentY;
 
             (st.categories || []).forEach((cat, catIdx) => {
-                const catId = `${stId}-cat-${catIdx}`;
+                const catId = cat.id || `${stId}-cat-${catIdx}`;
                 const catHeight = calculateSubtreeHeight(cat, 'category', collapsedNodes, catId);
                 const catY = catCurrentY + catHeight / 2;
 
@@ -177,7 +177,7 @@ const LayoutEngine = (data: MindMapData, collapsedNodes: Set<string>) => {
 
                 let subCatCurrentY = catCurrentY;
                 (cat.subCategories || []).forEach((subCat, scIdx) => {
-                    const subCatId = `${catId}-sub-${scIdx}`;
+                    const subCatId = subCat.id || `${catId}-sub-${scIdx}`;
                     const subCatY = subCatCurrentY + LEAF_HEIGHT / 2;
                     nodes.push({
                         id: subCatId,
@@ -776,10 +776,11 @@ export const MindMapTreeView = React.memo(({
                 <button onMouseDown={e => e.stopPropagation()} onClick={resetZoom} className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-all flex items-center justify-center backdrop-blur-sm">
                     <Move className="w-4 h-4" />
                 </button>
-                {setIsSynthesisMode && (
+                {/* Knowledge Alchemy UI entry point disabled in Phase 1 */}
+                {false && setIsSynthesisMode && (
                     <button
                         onMouseDown={e => e.stopPropagation()}
-                        onClick={() => { setIsSynthesisMode(!isSynthesisMode); setSynthesisSelection?.([]); }}
+                        onClick={() => { setIsSynthesisMode?.(!isSynthesisMode); setSynthesisSelection?.([]); }}
                         title="Knowledge Alchemy"
                         className={cn(
                             "w-9 h-9 rounded-xl border backdrop-blur-sm transition-all flex items-center justify-center",

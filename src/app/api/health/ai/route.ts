@@ -1,0 +1,138 @@
+import { NextResponse } from 'next/server';
+import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
+import { getEnv } from '@/lib/env';
+
+/**
+ * GET /api/health/ai
+ * 
+ * Quick health check for the AI provider pipeline.
+ * Supports ?provider=freellmapi to probe the local FreeLLMAPI router,
+ * or defaults to the Pollinations keyless endpoint.
+ */
+export async function GET(request: Request) {
+  const clientId = getClientIdentifier(request);
+  const rateLimitResult = rateLimit(clientId, 'health');
+  const rateLimitResponse = createRateLimitResponse(rateLimitResult);
+  if (rateLimitResponse) {
+    return new NextResponse(rateLimitResponse.body, {
+      status: 429,
+      headers: Object.fromEntries(rateLimitResponse.headers.entries()),
+    });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const requestedProvider = searchParams.get('provider') || 'pollinations';
+  const startTime = Date.now();
+
+  if (requestedProvider === 'freellmapi') {
+    try {
+      const { freellmapiBaseUrl, freellmapiApiKey } = getEnv();
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const headers: Record<string, string> = {};
+      if (freellmapiApiKey) {
+        headers['Authorization'] = `Bearer ${freellmapiApiKey}`;
+      }
+      const response = await fetch(`${freellmapiBaseUrl}/models`, {
+        headers,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      const latencyMs = Date.now() - startTime;
+
+      if (!response.ok) {
+        return NextResponse.json({
+          status: 'degraded',
+          provider: 'freellmapi',
+          baseUrl: freellmapiBaseUrl,
+          latencyMs,
+          error: `HTTP ${response.status}`,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      const data = await response.json();
+      const availableCount = Array.isArray(data?.data)
+        ? data.data.filter((m: any) => m.available !== false).length
+        : 0;
+
+      return NextResponse.json({
+        status: 'healthy',
+        provider: 'freellmapi',
+        baseUrl: freellmapiBaseUrl,
+        availableModels: availableCount,
+        latencyMs,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error: any) {
+      const latencyMs = Date.now() - startTime;
+      const isTimeout = error?.name === 'AbortError';
+      return NextResponse.json({
+        status: 'down',
+        provider: 'freellmapi',
+        latencyMs,
+        error: isTimeout ? 'timeout (5s)' : (error?.message || 'Unknown error'),
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+
+    const response = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [
+          { role: 'user', content: 'Reply with exactly: OK' }
+        ],
+        max_tokens: 5,
+      }),
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    const latencyMs = Date.now() - startTime;
+
+    if (!response.ok) {
+      return NextResponse.json(
+        {
+          status: 'degraded',
+          provider: 'pollinations',
+          latencyMs,
+          error: `HTTP ${response.status}`,
+          timestamp: new Date().toISOString(),
+        },
+        { status: 200 }
+      );
+    }
+
+    return NextResponse.json({
+      status: 'healthy',
+      provider: 'pollinations',
+      latencyMs,
+      keyless: true,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error: any) {
+    const latencyMs = Date.now() - startTime;
+    const isTimeout = error?.name === 'AbortError';
+
+    return NextResponse.json(
+      {
+        status: 'down',
+        provider: 'pollinations',
+        latencyMs,
+        error: isTimeout ? 'timeout (10s)' : (error?.message || 'Unknown error'),
+        timestamp: new Date().toISOString(),
+      },
+      { status: 200 }
+    );
+  }
+}
+
+export const runtime = 'edge';

@@ -22,7 +22,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'Is MindScape free to use?',
-        answer: 'Yes! MindScape is completely free. It runs on your own AI keys (BYOP — Bring Your Own Provider). The default OpenRouter provider uses a free model chain with no key needed, and you can optionally connect a free Pollinations or NVIDIA NIM API key in Profile > AI Lab.'
+        answer: 'Yes! MindScape is completely free. It runs on your own AI keys (BYOP — Bring Your Own Provider) or a local FreeLLMAPI router. You can also use OpenRouter free models or connect a free Pollinations or NVIDIA NIM API key in Profile > AI Lab.'
       },
       {
         question: 'Do I need an account?',
@@ -30,7 +30,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'What AI provider does MindScape use?',
-        answer: 'MindScape supports three AI providers: OpenRouter (default — free model chain, no key needed), Pollinations (unified API access to models like GPT-5 Mini, Claude Sonnet 4.5, Gemini 2.5 Flash, Grok 3 Mini, Llama 4, DeepSeek, and more), and NVIDIA NIM (Llama 3.1 & Nemotron). You can choose your active provider and connect API keys in Profile > AI Lab, and select your reasoning and image models in Profile > Preferences.'
+        answer: 'MindScape supports four AI providers: FreeLLMAPI (local OpenAI-compatible auto router), OpenRouter (free model chain), Pollinations (unified API access to models like GPT-5 Mini, Claude Sonnet 4.5, Gemini 2.5 Flash, Grok 3 Mini, Llama 4, DeepSeek, and more), and NVIDIA NIM (Llama 3.1 & Nemotron). You can choose your active provider and connect API keys in Profile > AI Lab, and select your reasoning and image models in Profile > Preferences.'
       },
       {
         question: 'How is MindScape different from ChatGPT?',
@@ -188,7 +188,7 @@ export const GENERAL_FAQS: FAQCategory[] = [
       },
       {
         question: 'How do I change or reset my API key?',
-        answer: 'Go to Profile > AI Lab. You can connect or disconnect your Pollinations account, OpenRouter key, or NVIDIA NIM key, and switch your active provider. Reasoning and image models are selected in Profile > Preferences. Changes take effect immediately.'
+        answer: 'Go to Profile > AI Lab. You can connect or disconnect your FreeLLMAPI endpoint/key, Pollinations account, OpenRouter key, or NVIDIA NIM key, and switch your active provider. Reasoning and image models are selected in Profile > Preferences. Changes take effect immediately.'
       },
       {
         question: 'How do I report a bug or suggest a feature?',

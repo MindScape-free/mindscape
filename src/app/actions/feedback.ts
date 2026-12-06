@@ -2,7 +2,7 @@
 
 import { FeedbackSchema, FeedbackInput } from '@/ai/schemas/feedback-schema';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import { v4 as uuidv4 } from 'uuid';
+import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { getTrackingIdPrefix, formatDateForTrackingId, formatSeriesNumber, FeedbackType } from '@/types/feedback';
 
@@ -25,7 +25,7 @@ export async function submitFeedbackAction(input: FeedbackInput) {
   try {
     const validated = FeedbackSchema.parse(input);
     const supabase = getSupabaseAdmin();
-    const feedbackId = uuidv4();
+    const feedbackId = crypto.randomUUID();
     const now = new Date().toISOString();
     const trackingId = await generateTrackingId(validated.type as FeedbackType);
 
@@ -54,8 +54,13 @@ export async function submitFeedbackAction(input: FeedbackInput) {
   }
 }
 
+import { requireAdmin } from '@/lib/require-auth';
+
 export async function getFeedbackAction(filters?: { type?: string; status?: string; priority?: string }) {
   try {
+    // P0 SECURITY: Require authenticated administrator before exposing feedback records
+    await requireAdmin();
+
     const supabase = getSupabaseAdmin();
     let query = supabase.from('feedback').select('*').order('created_at', { ascending: false });
 
@@ -73,8 +78,11 @@ export async function getFeedbackAction(filters?: { type?: string; status?: stri
   }
 }
 
-export async function updateFeedbackAction(feedbackId: string, updates: { status?: string; adminNotes?: string }, _adminUserId: string) {
+export async function updateFeedbackAction(feedbackId: string, updates: { status?: string; adminNotes?: string }, _adminUserId?: string) {
   try {
+    // P0 SECURITY: Require authenticated administrator before modifying feedback records
+    await requireAdmin();
+
     const supabase = getSupabaseAdmin();
     const mappedUpdates: any = { ...updates };
     if (updates.adminNotes) {

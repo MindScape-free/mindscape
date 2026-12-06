@@ -96,8 +96,7 @@ export function CommunityShowcase() {
 
         {isLoading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 max-w-6xl mx-auto">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="rounded-2xl border border-white/5 bg-zinc-900/40 p-6 space-y-4 min-h-[220px]">
+            {[1, 2, 3].map(i => (               <div key={i} className="clay-card rounded-2xl p-6 space-y-4 min-h-[220px]">
                 <Skeleton className="h-6 w-3/4 bg-white/5 rounded-md" />
                 <Skeleton className="h-4 w-full bg-white/5 rounded-md" />
                 <Skeleton className="h-4 w-5/6 bg-white/5 rounded-md" />

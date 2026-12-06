@@ -6,7 +6,8 @@ import { MindMapData } from '@/types/mind-map';
 import { useToast } from '@/hooks/use-toast';
 import { trackMapCreated, trackStudyTime, trackNodesAdded, trackNestedExpansion } from '@/lib/tracker';
 import { Achievement } from '@/lib/achievements';
-import { saveMindMap, updateMindMapField, getUserProfile, updateUserField } from '@/lib/supabase-db';
+import { saveMindMap, updateMindMapField, getUserProfile, updateUserField, saveMapSource } from '@/lib/supabase-db';
+import { normalizeMindMapNodeIds } from '@/lib/node-identity';
 
 interface PersistenceOptions {
   onRemoteUpdate?: (data: MindMapData) => void;
@@ -110,8 +111,11 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
     let finalId: string | undefined;
 
     try {
-      const safeTopic = mapToSave.topic || 'mind map topic';
-      const summary = mapToSave.summary || `A detailed mind map exploration of ${safeTopic}.`;
+      // PHASE 1: Ensure all nodes have valid immutable UUIDv4 IDs before persisting
+      const { data: normalizedMap } = normalizeMindMapNodeIds(mapToSave);
+
+      const safeTopic = normalizedMap.topic || 'mind map topic';
+      const summary = normalizedMap.summary || `A detailed mind map exploration of ${safeTopic}.`;
 
       const { 
         subTopics, compareData, nodes, edges, explanations, 
@@ -120,7 +124,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         sourceFileType: mapSourceFileType, isPublic: mapIsPublic, thumbnailUrl: mapThumbnailUrl,
         shortTitle,
         nestedExpansions
-      } = mapToSave as any;
+      } = normalizedMap as any;
 
       // Calculate node count
       let nodeCount = 0;
@@ -167,8 +171,8 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         nodes: nodes || [],
         edges: edges || [],
         explanations: explanations || {},
-        sourceFileContent: sourceFileContent || null,
-        originalPdfFileContent: originalPdfFileContent || null,
+        sourceFileContent: null, // Phase 2: separated to map_sources
+        originalPdfFileContent: null, // Phase 2: separated to map_sources
         shortTitle: shortTitle || mapToSave.shortTitle || null,
         nestedExpansions: nestedExpansions || mapToSave.nestedExpansions || [],
       };
@@ -176,6 +180,49 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       finalId = await saveMindMap(supabase, user.id, targetId, metadataToSave, contentToSave);
       if (topicKey && finalId) {
         lastSavedTopicMapIdRef.current[topicKey] = finalId;
+      }
+
+      // RULE-NODE-06 & RULE-03: Ensure client state adopts canonical normalized node IDs
+      if (options.onRemoteUpdate && normalizedMap) {
+        options.onRemoteUpdate({
+          ...normalizedMap,
+          id: finalId || targetId || normalizedMap.id,
+        });
+      }
+
+      // Phase 2: Store raw source content in dedicated map_sources table
+      const rawSourcePayload = originalPdfFileContent || sourceFileContent;
+      if (rawSourcePayload && finalId) {
+        try {
+          await saveMapSource(supabase, {
+            userId: user.id,
+            mapId: finalId,
+            sourceType: mapSourceFileType || mapToSave.sourceFileType || 'document',
+            sourceTitle: safeTopic,
+            sourceUrl: mapToSave.sourceUrl || null,
+            rawContent: rawSourcePayload,
+            metadata: {
+              originalLength: rawSourcePayload.length,
+              hasPdf: !!originalPdfFileContent,
+            },
+          });
+        } catch (sourceErr) {
+          console.warn('Non-fatal: failed to persist map_sources:', sourceErr);
+        }
+      }
+
+      // Phase 3: Asynchronous Knowledge Indexing (concepts & map_concepts)
+      if (finalId) {
+        const mapIdForIndex = finalId;
+        const mapDataForIndex = normalizedMap;
+        (async () => {
+          try {
+            const { indexMapKnowledge } = await import('@/lib/concept-engine');
+            await indexMapKnowledge(supabase, user.id, mapIdForIndex, mapDataForIndex);
+          } catch (indexErr) {
+            console.warn('Non-fatal: failed knowledge indexing pass:', indexErr);
+          }
+        })();
       }
 
       // Background thumbnail generation - Only if missing, not already generating, and not a temporary synthesis state

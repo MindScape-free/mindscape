@@ -1,14 +1,12 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useCallback, useRef } from 'react';
 import { useUser } from '@/lib/auth-context';
 import { awardPointsAction } from '@/app/actions/award-points';
 import { PointEventType } from '@/types/points';
 import { AwardResult } from '@/lib/points-engine';
-import { XPToastStack, XPToastItem } from '@/components/points/xp-toast';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import { trackLogin } from '@/lib/tracker';
-import { LevelUpOverlay } from '@/components/points/LevelUpOverlay';
 
 const EVENT_LABELS: Record<PointEventType, string> = {
   MAP_CREATED:           'Mind Map Created',
@@ -51,9 +49,6 @@ const XPContext = createContext<XPContextType | undefined>(undefined);
 
 export function XPProvider({ children }: { children: React.ReactNode }) {
   const { user } = useUser();
-  const [toasts, setToasts] = useState<XPToastItem[]>([]);
-  const [levelUpData, setLevelUpData] = useState<{ level: number; rank: string } | null>(null);
-  const toastIdRef = useRef(0);
 
   const processedUserRef = useRef<string | null>(null);
   const processingRef = useRef(false); // Guard against React StrictMode double-fire
@@ -66,15 +61,6 @@ export function XPProvider({ children }: { children: React.ReactNode }) {
 
     const { data, error } = await awardPointsAction(user.id, eventType, metadata);
     if (error || !data || !data.awarded) return data;
-
-    // Push toast
-    const id = `xp_toast_${++toastIdRef.current}`;
-    setToasts(prev => [...prev, { id, result: data, label: EVENT_LABELS[eventType] }]);
-
-    // Handle Level Up
-    if (data.leveledUp) {
-      setLevelUpData({ level: data.level, rank: data.rank });
-    }
 
     return data;
   }, [user]);
@@ -107,21 +93,9 @@ export function XPProvider({ children }: { children: React.ReactNode }) {
   // `supabase` is created fresh via getSupabaseClient() — not a stale closure.
   // The `user` object itself is intentionally excluded: only `user.id` triggers refresh.
 
-  const dismissToast = useCallback((id: string) => {
-    setToasts(prev => prev.filter(t => t.id !== id));
-  }, []);
-
   return (
     <XPContext.Provider value={{ awardXP }}>
       {children}
-      <XPToastStack items={toasts} onDismiss={dismissToast} />
-      {levelUpData && (
-        <LevelUpOverlay
-          level={levelUpData.level}
-          rank={levelUpData.rank}
-          onClose={() => setLevelUpData(null)}
-        />
-      )}
     </XPContext.Provider>
   );
 }

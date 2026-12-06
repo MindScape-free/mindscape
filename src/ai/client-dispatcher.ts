@@ -16,12 +16,14 @@ import { orchestrate } from './providers/orchestrator';
 import { StructuredOutputError } from './providers/post-processor';
 
 export { StructuredOutputError };
-export type AIProvider = 'pollinations' | 'openrouter' | 'nvidia';
+export type AIProvider = 'pollinations' | 'openrouter' | 'nvidia' | 'freellmapi';
 
 interface GenerateContentOptions {
   provider?: AIProvider;
   apiKey?: string;
   apiKeys?: Record<string, string>;
+  baseUrl?: string;
+  baseUrls?: Record<string, string>;
   systemPrompt: string;
   userPrompt: string;
   images?: { inlineData: { mimeType: string; data: string } }[];
@@ -80,11 +82,13 @@ export async function generateContent(options: GenerateContentOptions): Promise<
       capability: effectiveCapability as any,
       strict: strict ?? false,
       apiKey,
+      baseUrl: options.baseUrl,
     },
     {
       providerOverride: options.provider || undefined,
       taskType: options.taskType || options.options?.taskType || undefined,
       apiKeys: options.apiKeys,
+      baseUrls: options.baseUrls,
     }
   );
 

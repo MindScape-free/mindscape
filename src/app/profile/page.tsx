@@ -36,7 +36,7 @@ import {
 } from '@/app/actions';
 import { CompactModelSelector } from '@/components/model-selector';
 import { Eye, EyeOff, Menu } from 'lucide-react';
-import { getUserImageSettings, saveUserApiKey, deleteUserApiKey, saveUserOpenRouterKey, deleteUserOpenRouterKey, saveUserNvidiaKey, deleteUserNvidiaKey } from '@/lib/supabase-db';
+import { getUserImageSettings, saveUserApiKey, deleteUserApiKey, saveUserOpenRouterKey, deleteUserOpenRouterKey, saveUserNvidiaKey, deleteUserNvidiaKey, saveUserFreeLlmApiConfig, deleteUserFreeLlmApiConfig } from '@/lib/supabase-db';
 import { useAIConfig } from '@/contexts/ai-config-context';
 import { AIProvider } from '@/ai/client-dispatcher';
 
@@ -81,12 +81,14 @@ interface UserProfile {
         nodesCreated?: number;
     }>;
     apiSettings?: {
-        provider?: 'pollinations' | 'openrouter' | 'nvidia';
+        provider?: AIProvider;
         imageProvider?: 'pollinations';
         pollinationsModel?: string;
         pollinationsApiKey?: string;
         openrouterApiKey?: string;
         nvidiaApiKey?: string;
+        freellmapiApiKey?: string;
+        freellmapiBaseUrl?: string;
         imageModel?: string;
         textModel?: string;
     };
@@ -123,6 +125,10 @@ function ProfileContent() {
     const [showOpenRouterKey, setShowOpenRouterKey] = useState(false);
     const [nvidiaKeyInput, setNvidiaKeyInput] = useState('');
     const [showNvidiaKey, setShowNvidiaKey] = useState(false);
+    const [freellmapiKeyInput, setFreellmapiKeyInput] = useState('');
+    const [freellmapiBaseUrlInput, setFreellmapiBaseUrlInput] = useState('http://127.0.0.1:31415/v1');
+    const [showFreellmapiKey, setShowFreellmapiKey] = useState(false);
+    const [isTestingFreellmapi, setIsTestingFreellmapi] = useState(false);
     const [, setIsLoadingBalance] = useState(false);
     const [, setBalanceError] = useState<string | null>(null);
     const [, setLastBalanceCheck] = useState<Date | null>(null);
@@ -235,6 +241,8 @@ function ProfileContent() {
                         setApiKeyInput(settings.pollinationsApiKey || '');
                         setOpenRouterKeyInput(settings.openrouterApiKey || '');
                         setNvidiaKeyInput(settings.nvidiaApiKey || '');
+                        setFreellmapiKeyInput(settings.freellmapiApiKey || config.freellmapiApiKey || '');
+                        setFreellmapiBaseUrlInput(settings.freellmapiBaseUrl || config.freellmapiBaseUrl || 'http://127.0.0.1:31415/v1');
                         
                         let prefModel = settings.preferredModel || 'flux';
                         if (prefModel === 'flux-pro' || prefModel === 'klein-large') prefModel = 'flux';
@@ -252,6 +260,8 @@ function ProfileContent() {
                                     pollinationsApiKey: settings.pollinationsApiKey || '',
                                     openrouterApiKey: settings.openrouterApiKey || '',
                                     nvidiaApiKey: settings.nvidiaApiKey || '',
+                                    freellmapiApiKey: settings.freellmapiApiKey || config.freellmapiApiKey || '',
+                                    freellmapiBaseUrl: settings.freellmapiBaseUrl || config.freellmapiBaseUrl || 'http://127.0.0.1:31415/v1',
                                     imageModel: prefModel,
                                     textModel: settings.textModel || 'openai',
                                 }
@@ -584,6 +594,106 @@ function ProfileContent() {
         }
     };
 
+    const handleSaveFreellmapiConfig = async () => {
+        if (!user || !freellmapiKeyInput.trim()) {
+            toast({ variant: 'destructive', title: 'Input Required', description: 'Please enter a FreeLLMAPI key first.' });
+            return;
+        }
+
+        const cleanKey = freellmapiKeyInput.trim();
+        const cleanBaseUrl = (freellmapiBaseUrlInput.trim() || 'http://127.0.0.1:31415/v1').replace(/\/+$/, '');
+
+        setIsSavingKey(true);
+        try {
+            await saveUserFreeLlmApiConfig(supabase, user.id, cleanKey, cleanBaseUrl);
+            updateConfig({
+                freellmapiApiKey: cleanKey,
+                freellmapiBaseUrl: cleanBaseUrl,
+            });
+
+            setProfile(prev => {
+                if (!prev) return null;
+                return {
+                    ...prev,
+                    apiSettings: {
+                        ...prev.apiSettings,
+                        freellmapiApiKey: cleanKey,
+                        freellmapiBaseUrl: cleanBaseUrl,
+                    }
+                };
+            });
+
+            toast({
+                title: 'Success',
+                description: 'FreeLLMAPI configuration saved.'
+            });
+        } catch (error: any) {
+            console.error('Error saving FreeLLMAPI config:', error);
+            toast({ variant: 'destructive', title: 'Error', description: error.message || 'Failed to save FreeLLMAPI config.' });
+        } finally {
+            setIsSavingKey(false);
+        }
+    };
+
+    const handleDisconnectFreellmapiConfig = async () => {
+        if (!user) return;
+        setIsSavingKey(true);
+        try {
+            await deleteUserFreeLlmApiConfig(supabase, user.id);
+            setFreellmapiKeyInput('');
+            updateConfig({ freellmapiApiKey: '' });
+
+            setProfile(prev => {
+                if (!prev) return null;
+                return {
+                    ...prev,
+                    apiSettings: {
+                        ...prev.apiSettings,
+                        freellmapiApiKey: '',
+                    }
+                };
+            });
+
+            toast({
+                title: 'Success',
+                description: 'FreeLLMAPI key disconnected (server env fallback still active if configured).'
+            });
+        } catch (error: any) {
+            console.error('Error disconnecting FreeLLMAPI key:', error);
+            toast({ variant: 'destructive', title: 'Error', description: error.message || 'Failed to disconnect key.' });
+        } finally {
+            setIsSavingKey(false);
+        }
+    };
+
+    const handleTestFreellmapiConnection = async () => {
+        setIsTestingFreellmapi(true);
+        try {
+            const res = await fetch('/api/health/ai?provider=freellmapi');
+            const data = await res.json();
+            if (data.status === 'healthy') {
+                toast({
+                    title: 'FreeLLMAPI Connected',
+                    description: `${data.availableModels ?? 0} models ready (${data.latencyMs}ms).`,
+                });
+            } else {
+                toast({
+                    variant: 'destructive',
+                    title: 'FreeLLMAPI Unreachable',
+                    description: data.error || 'Ensure FreeLLMAPI is running locally.',
+                });
+            }
+        } catch (error: any) {
+            toast({
+                variant: 'destructive',
+                title: 'Connection Test Failed',
+                description: error?.message || 'Could not reach /api/health/ai.',
+            });
+        } finally {
+            setIsTestingFreellmapi(false);
+        }
+    };
+
     const handleSaveImageModelPreference = async (modelId: string) => {
         if (!user) return;
         setIsSavingKey(true);
@@ -685,8 +795,7 @@ function ProfileContent() {
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="max-w-md w-full"
-                >
-                    <Card className="bg-black/40 backdrop-blur-3xl border-white/5 rounded-[2.5rem] p-8 shadow-2xl text-center overflow-hidden relative">
+                >                     <Card className="rounded-[2.5rem] p-8 text-center overflow-hidden relative">
                         <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 blur-3xl rounded-full -translate-y-16 translate-x-16" />
                         
                         <div className="h-20 w-20 bg-primary/10 rounded-3xl flex items-center justify-center mx-auto mb-8 shadow-inner ring-1 ring-white/10">
@@ -762,7 +871,7 @@ function ProfileContent() {
     ] as const;
 
     return (
-        <div className="h-[calc(100vh-80px)] bg-zinc-950 text-zinc-100 flex overflow-hidden selection:bg-violet-500/30 font-sans">
+        <div className="h-[calc(100dvh-var(--navbar-height))] bg-zinc-950 text-zinc-100 flex overflow-hidden selection:bg-violet-500/30 font-sans">
             {/* Welcome Setup Dialog for New Users */}
             {isSetupMode && !profile?.displayName && !isEditing && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
@@ -841,7 +950,7 @@ function ProfileContent() {
                 <div className="p-8 flex flex-col h-full overflow-hidden">
                     {/* Glassmorphic Identity Card */}
                     <div className="mb-10 shrink-0">
-                        <div className="relative group p-6 rounded-[2.5rem] bg-white/5 border border-white/10 backdrop-blur-2xl shadow-2xl overflow-hidden active:scale-[0.98] transition-all duration-300">
+                        <div className="relative group clay-card rounded-[2.5rem] p-6 overflow-hidden active:scale-[0.98] transition-all duration-300">
                             <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/10 blur-2xl rounded-full -translate-y-8 translate-x-8" />
                             
                             <div className="flex items-center gap-5 mb-6 relative z-10">
@@ -996,6 +1105,7 @@ function ProfileContent() {
                         </div>
 
                         <div className="flex gap-3">
+
                             <Button
                                 className="group h-11 px-6 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-all shadow-xl font-black text-[9px] uppercase tracking-[0.15em]"
                                 onClick={handleSyncStatus}
@@ -1028,8 +1138,7 @@ function ProfileContent() {
                                         { label: 'Study', value: formatDuration(stats.studyMinutes), icon: Clock, color: 'emerald' },
                                     ].map((stat) => (
                                         <div 
-                                            key={stat.label} 
-                                            className="relative overflow-hidden p-3 rounded-xl bg-zinc-900/40 border border-white/5 transition-all duration-300 hover:border-white/10 group flex flex-col gap-2"
+                                            key={stat.label}                                             className="relative overflow-hidden clay-inset p-3 rounded-xl transition-all duration-300 group flex flex-col gap-2"
                                         >
                                             <div className={`absolute top-0 right-0 w-12 h-12 bg-${stat.color}-500/5 rounded-full blur-xl group-hover:bg-${stat.color}-500/10 transition-colors`} />
                                             <div className="relative flex items-center gap-2">
@@ -1269,8 +1378,8 @@ function ProfileContent() {
                         {activeTab === 'lab' && (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                 {/* Neural Link Module */}
-                                <div className="space-y-6">
-                                    <div className="group relative rounded-[2rem] p-8 bg-zinc-900/40 backdrop-blur-3xl border border-white/5 shadow-2xl overflow-hidden">
+                                <div className="space-y-6">                                     <div className="group relative clay-card rounded-[2rem] p-8 h-full overflow-hidden">
+
                                         <div className="flex items-center gap-4 mb-8 relative z-10">
                                             <div className="p-4 bg-violet-500/10 rounded-2xl border border-violet-500/20 shadow-[0_0_20px_rgba(139,92,246,0.1)]">
                                                 <Key className="h-5 w-5 text-violet-400" />
@@ -1293,7 +1402,17 @@ function ProfileContent() {
                                                 <SelectTrigger className="w-full h-16 bg-black/40 border-white/10 rounded-xl px-5 text-xs font-bold transition-all hover:border-white/20">
                                                     <SelectValue>
                                                         <div className="flex items-center gap-3">
-                                                            {config.provider === 'nvidia' ? (
+                                                            {config.provider === 'freellmapi' ? (
+                                                                <>
+                                                                    <div className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20">
+                                                                        <Zap className="h-4 w-4 text-cyan-400" />
+                                                                    </div>
+                                                                    <div className="text-left">
+                                                                        <p className="text-sm font-black text-white">FreeLLMAPI</p>
+                                                                        <p className="text-[9px] text-cyan-400 font-bold">Local OpenAI router · Model: auto</p>
+                                                                    </div>
+                                                                </>
+                                                            ) : config.provider === 'nvidia' ? (
                                                                 <>
                                                                     <div className="p-2 rounded-lg bg-lime-500/10 border border-lime-500/20">
                                                                         <Brain className="h-4 w-4 text-lime-400" />
@@ -1328,6 +1447,20 @@ function ProfileContent() {
                                                     </SelectValue>
                                                 </SelectTrigger>
                                                 <SelectContent className="z-[250] bg-zinc-900 border-zinc-800 rounded-xl min-w-[240px]">
+                                                    <SelectItem
+                                                        value="freellmapi"
+                                                        className="py-3 px-4 text-xs font-bold focus:bg-white/5 focus:text-white rounded-lg cursor-pointer transition-colors"
+                                                    >
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20">
+                                                                <Zap className="h-4 w-4 text-cyan-400" />
+                                                            </div>
+                                                            <div className="text-left">
+                                                                <p className="text-sm font-black text-white">FreeLLMAPI</p>
+                                                                <p className="text-[9px] text-zinc-500 font-bold">Local OpenAI router · Model: auto</p>
+                                                            </div>
+                                                        </div>
+                                                    </SelectItem>
                                                     <SelectItem
                                                         value="nvidia"
                                                         className="py-3 px-4 text-xs font-bold focus:bg-white/5 focus:text-white rounded-lg cursor-pointer transition-colors"
@@ -1377,6 +1510,79 @@ function ProfileContent() {
                                         <Separator className="bg-white/5" />
 
                                         <div className="space-y-6 relative z-10">
+                                            {/* FreeLLMAPI Active Configuration */}
+                                            {config.provider === 'freellmapi' && (
+                                                <div className="space-y-6 animate-fadeIn">
+                                                    <div className="p-4 rounded-2xl bg-cyan-500/5 border border-cyan-500/20 flex items-center justify-between gap-4">
+                                                        <div className="space-y-1">
+                                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-300">Local OpenAI Router</p>
+                                                            <p className="text-xs text-zinc-400">Routes requests through FreeLLMAPI (default model: <span className="font-mono text-cyan-300">auto</span>).</p>
+                                                        </div>
+                                                        <Button
+                                                            type="button"
+                                                            onClick={handleTestFreellmapiConnection}
+                                                            disabled={isTestingFreellmapi}
+                                                            className="h-9 px-4 rounded-xl bg-cyan-600/15 border border-cyan-500/30 text-cyan-300 text-[9px] uppercase font-black hover:bg-cyan-500 hover:text-white shrink-0"
+                                                        >
+                                                            {isTestingFreellmapi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Test Link"}
+                                                        </Button>
+                                                    </div>
+
+                                                    <div className="space-y-3">
+                                                        <div className="flex items-center justify-between px-1">
+                                                            <Label className="text-[8px] font-black uppercase tracking-[0.2em] text-zinc-600">Endpoint Base URL</Label>
+                                                        </div>
+                                                        <Input
+                                                            type="text"
+                                                            value={freellmapiBaseUrlInput}
+                                                            onChange={(e) => setFreellmapiBaseUrlInput(e.target.value)}
+                                                            className="h-12 bg-black/40 border-white/5 rounded-xl px-5 font-mono text-xs text-white placeholder-zinc-700"
+                                                            placeholder="http://127.0.0.1:31415/v1"
+                                                        />
+                                                    </div>
+
+                                                    <div className="space-y-3">
+                                                        <div className="flex items-center justify-between px-1">
+                                                            <Label className="text-[8px] font-black uppercase tracking-[0.2em] text-zinc-600">FreeLLMAPI Key (Optional if set in env)</Label>
+                                                        </div>
+                                                        <div className="relative group">
+                                                            <Input
+                                                                type={showFreellmapiKey ? "text" : "password"}
+                                                                value={freellmapiKeyInput}
+                                                                onChange={(e) => setFreellmapiKeyInput(e.target.value)}
+                                                                className={`h-12 bg-black/40 border-white/5 rounded-xl px-5 font-mono text-xs tracking-widest text-white placeholder-zinc-700 transition-all ${profile.apiSettings?.freellmapiApiKey ? 'pr-[200px]' : 'pr-32'}`}
+                                                                placeholder="freellmapi-..."
+                                                            />
+                                                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setShowFreellmapiKey(v => !v)}
+                                                                    className="h-8 w-8 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/5 transition-all"
+                                                                >
+                                                                    {showFreellmapiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                                                </button>
+                                                                {profile.apiSettings?.freellmapiApiKey && (
+                                                                    <Button 
+                                                                        onClick={handleDisconnectFreellmapiConfig} 
+                                                                        disabled={isSavingKey}
+                                                                        className="h-8 px-4 rounded-lg bg-red-600/10 border border-red-500/20 text-red-400 text-[8px] uppercase font-black hover:bg-red-500 hover:text-white"
+                                                                    >
+                                                                        {isSavingKey ? <Loader2 className="h-3 w-3 animate-spin" /> : "Disconnect"}
+                                                                    </Button>
+                                                                )}
+                                                                <Button 
+                                                                    onClick={handleSaveFreellmapiConfig} 
+                                                                    disabled={isSavingKey}
+                                                                    className="h-8 px-4 rounded-lg bg-cyan-600/10 border border-cyan-500/20 text-cyan-400 text-[8px] uppercase font-black hover:bg-cyan-500 hover:text-white"
+                                                                >
+                                                                    {isSavingKey ? <Loader2 className="h-3 w-3 animate-spin" /> : "Save"}
+                                                                </Button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
+
                                             {/* Pollinations Active Configuration */}
                                             {config.provider === 'pollinations' && (
                                                 <div className="space-y-6 animate-fadeIn">
@@ -1569,9 +1775,7 @@ function ProfileContent() {
                                             )}
                                         </div>
                                     </div>
-                                </div>
-
-                                <div className="group relative rounded-[2rem] p-8 bg-zinc-900/40 backdrop-blur-3xl border border-white/5 shadow-2xl h-full overflow-hidden">
+                                </div>                                 <div className="group relative clay-card rounded-[2rem] p-8 h-full overflow-hidden">
                                     <h3 className="text-[9px] font-black uppercase tracking-[0.3em] text-zinc-700 mb-8">System Capabilities</h3>
                                     <div className="space-y-6 relative z-10">
                                         {[
@@ -1672,7 +1876,15 @@ function ProfileContent() {
                                                     </div>
                                                 </div>
                                                 <div className="w-56 flex justify-end">
-                                                    {config.provider === 'nvidia' ? (
+                                                    {config.provider === 'freellmapi' ? (
+                                                        <CompactModelSelector
+                                                            type="text"
+                                                            value={preferredTextModel || 'auto'}
+                                                            onChange={handleSaveTextModelPreference}
+                                                            freeOnly={true}
+                                                            className="w-full h-9 bg-black/40 border-white/5 rounded-lg px-3 text-xs font-bold truncate"
+                                                        />
+                                                    ) : config.provider === 'nvidia' ? (
                                                         <div className="flex items-center gap-2 w-full">
                                                             <div className="flex-1 px-3 py-2 bg-lime-500/10 border border-lime-500/20 rounded-lg">
                                                                 <div className="flex items-center gap-1.5">
@@ -1822,6 +2034,7 @@ function ProfileContent() {
                         )}
                     </div>
                 </div>
+
             </main>
         </div>
     );

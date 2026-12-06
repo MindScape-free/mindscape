@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { detectInputType, SourceType } from '@/lib/detect-source-type';
 import { useAIConfig } from '@/contexts/ai-config-context';
+import { AI_PROVIDER_META, AI_PROVIDER_ORDER, getProviderMeta } from '@/lib/ai-provider-helpers';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -73,68 +74,43 @@ export function MultiSourceInput({
           <div className="absolute left-3 top-1/2 -translate-y-1/2 z-10 flex items-center">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className={cn(
-                    "h-9 px-2.5 rounded-full text-xs font-bold gap-1.5 transition-all border border-white/5 shadow-none select-none",
-                    config.provider === 'openrouter'
-                      ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20"
-                      : config.provider === 'nvidia'
-                        ? "bg-lime-500/10 text-lime-400 border-lime-500/20 hover:bg-lime-500/20"
-                        : "bg-violet-500/10 text-violet-400 border-violet-500/20 hover:bg-violet-500/20"
-                  )}
-                  title={`Active Provider: ${config.provider === 'openrouter' ? 'OpenRouter' : config.provider === 'nvidia' ? 'NVIDIA' : 'Pollinations'}. Click to switch.`}
-                >
-                  <div className={cn(
-                    "w-1.5 h-1.5 rounded-full animate-pulse",
-                    config.provider === 'openrouter'
-                      ? "bg-emerald-400"
-                      : config.provider === 'nvidia'
-                        ? "bg-lime-400"
-                        : "bg-violet-400"
-                  )} />
-                  <span>
-                    {config.provider === 'openrouter'
-                      ? 'OR'
-                      : config.provider === 'nvidia'
-                        ? 'NV'
-                        : 'PL'}
-                  </span>
-                </Button>
+                {(() => {
+                  const meta = getProviderMeta(config.provider);
+                  return (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className={cn(
+                        "h-9 px-2.5 rounded-full text-xs font-bold gap-1.5 transition-all border border-white/5 shadow-none select-none",
+                        meta.badgeClass
+                      )}
+                      title={`Active Provider: ${meta.label}. Click to switch.`}
+                    >
+                      <div className={cn("w-1.5 h-1.5 rounded-full animate-pulse", meta.dotClass)} />
+                      <span>{meta.shortCode}</span>
+                    </Button>
+                  );
+                })()}
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-36 glassmorphism border-white/10 z-[110]">
-                <DropdownMenuItem
-                  onClick={() => updateConfig({ provider: 'nvidia' })}
-                  className={cn(
-                    "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                    config.provider === 'nvidia' ? "text-lime-400 bg-lime-500/10 focus:bg-lime-500/20" : "text-zinc-400"
-                  )}
-                >
-                  <div className="w-1.5 h-1.5 rounded-full bg-lime-400" />
-                  NVIDIA
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => updateConfig({ provider: 'openrouter' })}
-                  className={cn(
-                    "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                    config.provider === 'openrouter' ? "text-emerald-400 bg-emerald-500/10 focus:bg-emerald-500/20" : "text-zinc-400"
-                  )}
-                >
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  OpenRouter
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => updateConfig({ provider: 'pollinations' })}
-                  className={cn(
-                    "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                    config.provider === 'pollinations' ? "text-violet-400 bg-violet-500/10 focus:bg-violet-500/20" : "text-zinc-400"
-                  )}
-                >
-                  <div className="w-1.5 h-1.5 rounded-full bg-violet-400" />
-                  Pollinations
-                </DropdownMenuItem>
+              <DropdownMenuContent align="start" className="w-40 z-[110]">
+                {AI_PROVIDER_ORDER.map((providerId) => {
+                  const meta = AI_PROVIDER_META[providerId];
+                  const isActive = config.provider === providerId;
+                  return (
+                    <DropdownMenuItem
+                      key={providerId}
+                      onClick={() => updateConfig({ provider: providerId })}
+                      className={cn(
+                        "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
+                        isActive ? meta.menuActiveClass : "text-zinc-400"
+                      )}
+                    >
+                      <div className={cn("w-1.5 h-1.5 rounded-full", meta.dotClass)} />
+                      {meta.label}
+                    </DropdownMenuItem>
+                  );
+                })}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

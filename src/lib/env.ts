@@ -17,6 +17,9 @@ export interface EnvVars {
   pollinationsApiKey?: string;
   youtubeApiKey?: string;
   nvidiaApiKey?: string;
+  freellmapiApiKey?: string;
+  freellmapiBaseUrl: string;
+  freellmapiModel: string;
   appUrl: string;
   adminUserIds: string[];
   aiProviderTimeout: number;
@@ -51,8 +54,11 @@ export function getEnv(): EnvVars {
     pollinationsApiKey: process.env.POLLINATIONS_API_KEY,
     youtubeApiKey: process.env.YOUTUBE_API_KEY,
     nvidiaApiKey: process.env.NVIDIA_API_KEY,
+    freellmapiApiKey: process.env.FREELLMAPI_API_KEY,
+    freellmapiBaseUrl: process.env.FREELLMAPI_BASE_URL,
+    freellmapiModel: process.env.FREELLMAPI_MODEL,
     appUrl: process.env.NEXT_PUBLIC_APP_URL,
-    adminUserIds: process.env.NEXT_PUBLIC_ADMIN_USER_IDS,
+    adminUserIds: process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS,
     aiProviderTimeout: process.env.AI_PROVIDER_TIMEOUT,
   };
 
@@ -78,10 +84,13 @@ export function getEnv(): EnvVars {
       ['YOUTUBE_API_KEY', 'YouTube transcript extraction will not work.'],
       ['NVIDIA_API_KEY', 'System default NVIDIA API key.'],
       ['NEXT_PUBLIC_APP_URL', 'Using default http://localhost:3000.'],
-      ['NEXT_PUBLIC_ADMIN_USER_IDS', 'Admin checks rely on DB is_admin column only.'],
+      ['ADMIN_USER_IDS', 'Admin checks rely on DB is_admin column only (or legacy NEXT_PUBLIC_ADMIN_USER_IDS).'],
     ];
     for (const [key, hint] of checks) {
-      if (!process.env[key]) warn(key + ' is not set - ' + hint);
+      const isSet = key === 'ADMIN_USER_IDS' 
+        ? Boolean(process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS)
+        : Boolean(process.env[key]);
+      if (!isSet) warn(key + ' is not set - ' + hint);
     }
   }
 
@@ -92,6 +101,9 @@ export function getEnv(): EnvVars {
     pollinationsApiKey: raw.pollinationsApiKey || undefined,
     youtubeApiKey: raw.youtubeApiKey || undefined,
     nvidiaApiKey: raw.nvidiaApiKey || undefined,
+    freellmapiApiKey: raw.freellmapiApiKey || undefined,
+    freellmapiBaseUrl: (raw.freellmapiBaseUrl || 'http://127.0.0.1:31415/v1').replace(/\/+$/, ''),
+    freellmapiModel: raw.freellmapiModel || 'auto',
     appUrl: raw.appUrl || 'http://localhost:3000',
     adminUserIds: (raw.adminUserIds || '').split(',').map(s => s.trim()).filter(Boolean),
     aiProviderTimeout: parseInt(raw.aiProviderTimeout || '120000', 10),

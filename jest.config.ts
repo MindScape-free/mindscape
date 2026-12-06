@@ -15,6 +15,7 @@ const config: Config = {
   ],
   testPathIgnorePatterns: [
     '<rootDir>/src/__tests__/helpers/',
+    '<rootDir>/.kilo/',
   ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',

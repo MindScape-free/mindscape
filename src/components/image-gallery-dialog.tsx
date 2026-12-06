@@ -291,7 +291,7 @@ export function ImageGalleryDialog({
     <>
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent
-          className="sm:max-w-4xl h-[80vh] flex flex-col glassmorphism"
+          className="sm:max-w-4xl h-[80vh] flex flex-col"
           showCloseButton={false}
         >
           <DialogHeader className="flex-row justify-between items-center">
@@ -343,8 +343,7 @@ export function ImageGalleryDialog({
       <Dialog
         open={!!previewImage}
         onOpenChange={handlePreviewClose}
-      >
-        <DialogContent className="max-w-5xl w-[90vw] h-[90vh] p-0 border-0 glassmorphism">
+      >         <DialogContent className="max-w-5xl w-[90vw] h-[90vh] p-0">
           {previewImage && (
             <>
               <DialogTitle className="sr-only">{`Image Preview: ${previewImage.name}`}</DialogTitle>

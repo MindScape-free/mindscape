@@ -16,6 +16,7 @@ export type {
 
 export { PollinationsAdapter } from './pollinations-adapter';
 export { NvidiaAdapter } from './nvidia-adapter';
+export { FreeLlmApiAdapter } from './freellmapi-adapter';
 export { orchestrate, orchestrateStream } from './orchestrator';
 export {
   postProcess,

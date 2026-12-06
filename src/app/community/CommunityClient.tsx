@@ -124,7 +124,7 @@ export default function CommunityPage() {
                             placeholder="Search community mindmaps..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full flex pl-10 h-11 rounded-full bg-black/40 text-zinc-100 outline-none focus:ring-0 placeholder:text-zinc-600 border border-white/5 focus:border-primary/50 focus:bg-black/60 transition-all font-medium"
+                            className="w-full flex pl-10 h-11 rounded-full clay-field text-zinc-100 focus:ring-0 placeholder:text-zinc-600 font-medium"
                         />
                     </div>
 
@@ -133,13 +133,13 @@ export default function CommunityPage() {
                             <DropdownMenuTrigger asChild>
                                 <Button
                                     variant="outline"
-                                    className="h-11 rounded-full glassmorphism border-white/5 bg-black/40 hover:bg-black/60 focus:ring-0 whitespace-nowrap px-4 font-normal transition-all text-[12px]"
+                                    className="h-11 rounded-full clay-btn focus:ring-0 whitespace-nowrap px-4 font-normal transition-all text-[12px]"
                                 >
                                     <Filter className="h-4 w-4 text-gray-500 mr-2" />
                                     Categories {selectedCategories.length > 0 && <span className="ml-1 text-primary">{`(${selectedCategories.length})`}</span>}
                                 </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-[200px] glassmorphism bg-black/80 border-white/10 p-2 rounded-2xl shadow-xl max-h-[300px] overflow-y-auto z-50">
+                            <DropdownMenuContent align="end" className="w-[200px] p-2 rounded-2xl max-h-[300px] overflow-y-auto z-50">
                                 {categories.filter(c => c !== 'All').map(cat => (
                                     <DropdownMenuCheckboxItem
                                         key={cat}
@@ -158,10 +158,10 @@ export default function CommunityPage() {
                         </DropdownMenu>
 
                         <Select value={sortOption} onValueChange={(v) => setSortOption(v as SortOption)}>
-                            <SelectTrigger className="w-[140px] h-11 rounded-full glassmorphism border-white/5 bg-black/40 hover:bg-black/60 focus:ring-0 focus:ring-offset-0 transition-all">
+                            <SelectTrigger className="w-[140px] h-11 rounded-full clay-btn focus:ring-0 focus:ring-offset-0 transition-all">
                                 <SelectValue placeholder="Sort" />
                             </SelectTrigger>
-                            <SelectContent className="glassmorphism border-white/10 rounded-xl">
+                            <SelectContent className="rounded-xl">
                                 {[
                                     { value: 'recent', label: 'Latest' },
                                     { value: 'views', label: 'Trending' }
@@ -187,7 +187,7 @@ export default function CommunityPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
                         {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
                             <div key={i} className="space-y-4">
-                                <Skeleton className="h-48 w-full rounded-2xl bg-white/5" />
+                                <Skeleton className="h-48 w-full rounded-2xl" />
                                 <Skeleton className="h-4 w-3/4 bg-white/5" />
                                 <Skeleton className="h-4 w-1/2 bg-white/5" />
                             </div>
@@ -210,7 +210,7 @@ export default function CommunityPage() {
                         </AnimatePresence>
                     </div>
                 ) : (
-                    <div className="text-center py-20 bg-white/5 rounded-3xl border border-dashed border-white/10">
+                    <div className="text-center py-20 clay-card rounded-3xl border-dashed border-white/10">
                         <Sparkles className="h-12 w-12 text-gray-700 mx-auto mb-4" />
                         <h3 className="text-xl font-bold text-gray-300">No MindMaps Found</h3>
                         <p className="text-gray-500 mt-2">Try adjusting your filters or search terms.</p>

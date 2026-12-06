@@ -15,6 +15,7 @@ import {
 import { PollinationsAdapter } from './pollinations-adapter';
 import { OpenRouterAdapter } from './openrouter-adapter';
 import { NvidiaAdapter } from './nvidia-adapter';
+import { FreeLlmApiAdapter } from './freellmapi-adapter';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 import { mapModel } from './model-mapper';
 
@@ -147,6 +148,9 @@ function hasKeyForProvider(
 ): string {
   // If provider-specific keys are explicitly passed in options, use them as the primary source of truth
   if (options.apiKeys) {
+    if (providerName === 'freellmapi') {
+      return options.apiKeys.freellmapi || process.env.FREELLMAPI_API_KEY || '';
+    }
     if (providerName === 'pollinations') {
       return options.apiKeys.pollinations || process.env.POLLINATIONS_API_KEY || '';
     }
@@ -167,18 +171,24 @@ function hasKeyForProvider(
       // Guess based on common key prefix if override is not specified
       const isOpenRouterKey = request.apiKey.startsWith('sk-or-');
       const isNvidiaKey = request.apiKey.startsWith('nvapi-');
-      if (providerName === 'openrouter') {
+      const isFreeLlmApiKey = request.apiKey.startsWith('freellmapi-');
+      if (providerName === 'freellmapi') {
+        isTargeted = isFreeLlmApiKey;
+      } else if (providerName === 'openrouter') {
         isTargeted = isOpenRouterKey;
       } else if (providerName === 'nvidia') {
         isTargeted = isNvidiaKey;
       } else if (providerName === 'pollinations') {
-        isTargeted = !isOpenRouterKey && !isNvidiaKey;
+        isTargeted = !isOpenRouterKey && !isNvidiaKey && !isFreeLlmApiKey;
       }
     }
   }
 
   const key = isTargeted ? request.apiKey : undefined;
 
+  if (providerName === 'freellmapi') {
+    return key || process.env.FREELLMAPI_API_KEY || '';
+  }
   if (providerName === 'pollinations') {
     return key || process.env.POLLINATIONS_API_KEY || '';
   }
@@ -201,42 +211,48 @@ function buildAdapterSequence(
   request: AIRequest,
   options: OrchestratorOptions
 ): Array<{ adapter: any; name: string }> {
+  const freellmapiKey = hasKeyForProvider('freellmapi', request, options);
   const openrouterKey = hasKeyForProvider('openrouter', request, options);
   const pollinationsKey = hasKeyForProvider('pollinations', request, options);
   const nvidiaKey = hasKeyForProvider('nvidia', request, options);
+  const hasFreeLlmApi = !!freellmapiKey;
   const hasOpenRouter = !!openrouterKey;
   const hasPollinations = !!pollinationsKey;
   const hasNvidia = !!nvidiaKey;
 
+  const freellmapiEntry = { adapter: new FreeLlmApiAdapter(), name: 'freellmapi' };
   const openRouterEntry = { adapter: new OpenRouterAdapter(), name: 'openrouter' };
   const pollinationsEntry = { adapter: new PollinationsAdapter(), name: 'pollinations' };
   const nvidiaEntry = { adapter: new NvidiaAdapter(), name: 'nvidia' };
 
+  const configuredOthers = (exclude: string) => [
+    ...(exclude !== 'freellmapi' && hasFreeLlmApi ? [freellmapiEntry] : []),
+    ...(exclude !== 'nvidia' && hasNvidia ? [nvidiaEntry] : []),
+    ...(exclude !== 'openrouter' && hasOpenRouter ? [openRouterEntry] : []),
+    ...(exclude !== 'pollinations' && hasPollinations ? [pollinationsEntry] : []),
+  ];
+
   // Respect explicit override, but skip providers with no key
+  if (providerOverride === 'freellmapi' && hasFreeLlmApi) {
+    return [freellmapiEntry, ...configuredOthers('freellmapi')];
+  }
   if (providerOverride === 'nvidia' && hasNvidia) {
-    return [nvidiaEntry, ...(hasOpenRouter ? [openRouterEntry] : []), ...(hasPollinations ? [pollinationsEntry] : [])];
+    return [nvidiaEntry, ...configuredOthers('nvidia')];
   }
   if (providerOverride === 'openrouter' && hasOpenRouter) {
-    return [openRouterEntry, ...(hasNvidia ? [nvidiaEntry] : []), ...(hasPollinations ? [pollinationsEntry] : [])];
+    return [openRouterEntry, ...configuredOthers('openrouter')];
   }
   if (providerOverride === 'pollinations' && hasPollinations) {
-    return [pollinationsEntry, ...(hasNvidia ? [nvidiaEntry] : []), ...(hasOpenRouter ? [openRouterEntry] : [])];
+    return [pollinationsEntry, ...configuredOthers('pollinations')];
   }
-  if (providerOverride === 'nvidia' && !hasNvidia) {
-    console.log('🔄 [Orchestrator] NVIDIA requested but no key configured, using OpenRouter');
-    return hasOpenRouter ? [openRouterEntry] : (hasPollinations ? [pollinationsEntry] : []);
-  }
-  if (providerOverride === 'openrouter' && !hasOpenRouter) {
-    console.log('🔄 [Orchestrator] OpenRouter requested but no key configured, using NVIDIA/Pollinations');
-    return hasNvidia ? [nvidiaEntry] : (hasPollinations ? [pollinationsEntry] : []);
-  }
-  if (providerOverride === 'pollinations' && !hasPollinations) {
-    console.log('🔄 [Orchestrator] Pollinations requested but no key configured, using NVIDIA/OpenRouter');
-    return hasNvidia ? [nvidiaEntry] : (hasOpenRouter ? [openRouterEntry] : []);
+  if (providerOverride && !hasKeyForProvider(providerOverride, request, options)) {
+    console.log(`🔄 [Orchestrator] ${providerOverride} requested but no key configured, falling back to available providers`);
+    return configuredOthers(providerOverride);
   }
 
   // No explicit override: prefer the provider that has a key
   const sequence: Array<{ adapter: any; name: string }> = [];
+  if (hasFreeLlmApi) sequence.push(freellmapiEntry);
   if (hasNvidia) sequence.push(nvidiaEntry);
   if (hasOpenRouter) sequence.push(openRouterEntry);
   if (hasPollinations) sequence.push(pollinationsEntry);
@@ -245,8 +261,8 @@ function buildAdapterSequence(
     return sequence;
   }
 
-  // No keys at all — try both anyway (system defaults might save us)
-  return [openRouterEntry, pollinationsEntry, nvidiaEntry];
+  // No keys at all — try defaults anyway (system defaults might save us)
+  return [openRouterEntry, pollinationsEntry, nvidiaEntry, freellmapiEntry];
 }
 
 export async function orchestrate(
@@ -279,6 +295,7 @@ export async function orchestrate(
         ...request,
         attempt: 0,
         apiKey,
+        baseUrl: options.baseUrls?.[name] || request.baseUrl,
         model: mappedModel,
       };
 
@@ -365,6 +382,7 @@ export async function orchestrateStream(
         ...request,
         attempt: 0,
         apiKey,
+        baseUrl: options.baseUrls?.[name] || request.baseUrl,
         model: mappedModel,
       };
 

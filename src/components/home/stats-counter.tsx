@@ -48,14 +48,14 @@ function AnimatedCounter({ value, label, suffix = '' }: { value: number; label: 
   };
 
   return (
-    <div ref={ref} className="text-center group">
+    <div ref={ref} className="clay-card p-6 md:p-7 rounded-[2rem] text-center group select-none transition-all">
       <div className="text-3xl md:text-4xl font-black text-white tabular-nums tracking-tight">
-        <span className="bg-gradient-to-b from-white to-white/60 bg-clip-text text-transparent">
+        <span className="bg-gradient-to-b from-white to-white/70 bg-clip-text text-transparent">
           {formatNumber(display)}
         </span>
-        <span className="text-primary">{suffix}</span>
+        <span className="text-violet-400 drop-shadow-sm">{suffix}</span>
       </div>
-      <p className="text-xs md:text-sm text-zinc-500 font-medium mt-1 uppercase tracking-wider">
+      <p className="text-[11px] md:text-xs text-zinc-400 font-extrabold mt-2 uppercase tracking-wider">
         {label}
       </p>
     </div>
@@ -64,12 +64,12 @@ function AnimatedCounter({ value, label, suffix = '' }: { value: number; label: 
 
 function SkeletonCard() {
   return (
-    <div className="text-center motion-safe:animate-pulse" aria-hidden="true">
+    <div className="clay-card p-6 md:p-7 rounded-[2rem] text-center motion-safe:animate-pulse" aria-hidden="true">
       <div className="flex justify-center">
-        <div className="h-9 md:h-[2.25rem] w-24 rounded-md shimmer bg-zinc-800/60" />
+        <div className="h-9 md:h-[2.25rem] w-24 rounded-xl shimmer bg-zinc-800/60" />
       </div>
-      <div className="flex justify-center mt-1">
-        <div className="h-[12px] w-28 rounded shimmer bg-zinc-800/40" />
+      <div className="flex justify-center mt-2">
+        <div className="h-[12px] w-28 rounded-lg shimmer bg-zinc-800/40" />
       </div>
     </div>
   );

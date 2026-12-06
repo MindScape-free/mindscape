@@ -70,8 +70,8 @@ const MIGRATION_TABLES = [
   'map_cache',
 ];
 
-/** Tables with an intentional public SELECT surface (community read). */
-const PUBLIC_READ_TABLES = new Set(['feedback']);
+/** Tables with an intentional public SELECT surface (community read / public registry). */
+const PUBLIC_READ_TABLES = new Set(['feedback', 'credential_schema_registry']);
 
 /** Server-only tables that must have zero client-role policies.
  *  (Tables with own-row client policies — user_events, user_points, etc. —

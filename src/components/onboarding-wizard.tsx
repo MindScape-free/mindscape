@@ -40,7 +40,7 @@ export function OnboardingWizard() {
     const [step, setStep] = useState(1);
     const [, setIsDismissed] = useState(false);
 
-    const hasValidKey = !!(config.pollinationsApiKey || config.openrouterApiKey || config.nvidiaApiKey);
+    const hasValidKey = !!(config.pollinationsApiKey || config.openrouterApiKey || config.nvidiaApiKey || config.freellmapiApiKey || config.provider === 'freellmapi');
 
     // Exclude auth, profile, and admin pages from auto-showing onboarding
     const isExcludedPage = pathname === '/signup' || pathname === '/profile' || pathname?.startsWith('/admin');
@@ -70,8 +70,15 @@ export function OnboardingWizard() {
             return;
         }
 
-        // Auto-show logic
-        if (!user || !hasValidKey) {
+        // Ghost mode: Don't auto-show onboarding for unauthenticated users.
+        // Let them generate their first map without interruption.
+        // The wizard will be triggered manually when they try to save/expand.
+        if (!user) {
+            return;
+        }
+
+        // Auto-show logic for authenticated users without API keys
+        if (!hasValidKey) {
             if (dismissed !== 'true') {
                 setIsOpen(true);
             }
@@ -263,7 +270,7 @@ export function OnboardingWizard() {
                                         <div className="space-y-2">
                                             <DialogTitle className="text-3xl font-black text-white tracking-tight">Unlimited High-Fidelity</DialogTitle>
                                             <DialogDescription className="text-zinc-400 text-sm leading-relaxed max-w-[340px] mx-auto">
-                                                Connect <span className="text-purple-400 font-bold">Pollinations.ai</span>, <span className="text-blue-400 font-bold">OpenRouter</span>, or <span className="text-lime-400 font-bold">NVIDIA NIM</span> to unlock unlimited high-quality <span className="text-primary font-bold">Images & Maps</span> (Flux, Llama, Qwen, Nemotron) for <span className="text-emerald-400 font-bold">FREE</span>.
+                                                Connect <span className="text-cyan-400 font-bold">FreeLLMAPI</span>, <span className="text-purple-400 font-bold">Pollinations.ai</span>, <span className="text-blue-400 font-bold">OpenRouter</span>, or <span className="text-lime-400 font-bold">NVIDIA NIM</span> to unlock unlimited high-quality <span className="text-primary font-bold">Images & Maps</span> (Flux, Llama, Qwen, Nemotron) for <span className="text-emerald-400 font-bold">FREE</span>.
                                             </DialogDescription>
                                         </div>
                                     </div>

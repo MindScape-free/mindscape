@@ -22,11 +22,11 @@ This registry tracks architectural, structural, and implementation debt in the M
 - **Remediation**: Decompose each component into smaller, single-responsibility files inside subfolders (e.g., `src/components/chat/`).
 - **Priority**: 🔴 **CRITICAL** | **Effort**: High (3-4 days)
 
-### 3. Incomplete Test Coverage
-- **Description**: The project has only two test suites (`depth-analysis` and `points-engine`). There are zero unit, integration, or E2E tests for core pathways (Auth, Streaming chat, Map rendering, and database transactions).
-- **Impact**: Code changes could silently break critical system functions.
-- **Remediation**: Add unit tests for server actions and hooks, and configure Cypress or Playwright for critical user flow testing (generation → canvas → chat).
-- **Priority**: 🟠 **HIGH** | **Effort**: High (5 days)
+### 3. End-to-End Browser Test Coverage
+- **Description**: While Phases 12–19 introduced comprehensive unit and integration test suites covering concept graphs, mastery calculations, spaced review scheduling, synoptic assessments, Ed25519 cryptography, and RLS policies across 30+ test files, the project lacks end-to-end browser smoke and regression tests for full multi-page flows.
+- **Impact**: Multi-step user journeys (e.g. generation → canvas → universe graph → synoptic assessment → credential issuance) rely on manual QA.
+- **Remediation**: Add Playwright test specs automating the end-to-end flow from mind map creation to competency badge verification.
+- **Priority**: 🟠 **HIGH** | **Effort**: Medium (2-3 days)
 
 ### 4. Direct Database Operations in Components
 - **Description**: Components occasionally trigger database queries directly via client-side Supabase references instead of relying on custom API routes or server actions.

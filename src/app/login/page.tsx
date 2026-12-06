@@ -5,11 +5,18 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AuthForm } from '@/components/auth-form';
 import { useAuth } from '@/lib/auth-context';
 
+function getSafeRedirect(value: string | null): string {
+  if (!value || !value.startsWith('/') || value.startsWith('//')) {
+    return '/';
+  }
+  return value;
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, isUserLoading } = useAuth();
-  const redirect = searchParams.get('redirect') || '/';
+  const redirect = getSafeRedirect(searchParams.get('redirect'));
 
   useEffect(() => {
     if (!isUserLoading && user) {

@@ -78,6 +78,10 @@ interface MindMapToolbarProps {
     onOpenPinnedMessages?: () => void;
     isSynthesisMode?: boolean;
     onToggleSynthesis?: () => void;
+    dueReviewCount?: number;
+    hasNoSchedules?: boolean;
+    totalSchedulesCount?: number;
+    onOpenReviewDrawer?: () => void;
 }
 
 export const MindMapToolbar = ({
@@ -120,6 +124,10 @@ export const MindMapToolbar = ({
     onOpenPinnedMessages,
     isSynthesisMode = false,
     onToggleSynthesis,
+    dueReviewCount = 0,
+    hasNoSchedules = false,
+    totalSchedulesCount: _totalSchedulesCount = 0,
+    onOpenReviewDrawer,
 }: MindMapToolbarProps) => {
     // Helper to determine if interaction should be disabled
     const isBusy = status !== 'idle' || isTranslating || isPublishing;
@@ -149,7 +157,7 @@ export const MindMapToolbar = ({
                                         <Table className="w-4 h-4" />
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism"><p>Explore View</p></TooltipContent>
+                                <TooltipContent><p>Explore View</p></TooltipContent>
                             </Tooltip>
 
                             <div className="hidden md:inline-flex">
@@ -167,7 +175,7 @@ export const MindMapToolbar = ({
                                             <Layers className="w-4 h-4" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Map View</p></TooltipContent>
+                                    <TooltipContent><p>Map View</p></TooltipContent>
                                 </Tooltip>
                             </div>
 
@@ -181,7 +189,7 @@ export const MindMapToolbar = ({
                                 <SelectTrigger className="h-9 w-[70px] px-2 bg-white/5 border-none text-[10px] rounded-xl hover:bg-white/10 transition-all font-black text-zinc-200 disabled:opacity-50 font-orbitron uppercase tracking-widest text-center">
                                     <span className="w-full text-center">{(languages.find(l => l.code === languageUI)?.code || 'EN').toUpperCase()}</span>
                                 </SelectTrigger>
-                                <SelectContent className="glassmorphism rounded-xl overflow-hidden min-w-[120px]">
+                                <SelectContent className="rounded-xl overflow-hidden min-w-[120px]">
                                     {languages.map(l => (
                                         <SelectItem key={l.code} value={l.code} className="text-xs font-space-grotesk">{l.name}</SelectItem>
                                     ))}
@@ -204,7 +212,7 @@ export const MindMapToolbar = ({
                                         {isAllExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism"><p>{isAllExpanded ? 'Collapse All' : 'Expand All'}</p></TooltipContent>
+                                <TooltipContent><p>{isAllExpanded ? 'Collapse All' : 'Expand All'}</p></TooltipContent>
                             </Tooltip>
                         )}
                     </div>
@@ -212,6 +220,53 @@ export const MindMapToolbar = ({
 
                 {/* 2. CENTER SECTION: AI Creation Studio (Highlighted) */}
                 <div className="flex items-center gap-1 sm:gap-2 px-1 sm:px-2">
+
+                    {/* Spaced Review Drawer Trigger */}
+                    {onOpenReviewDrawer && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={onOpenReviewDrawer}
+                                    className={cn(
+                                        "h-9 gap-1.5 text-[10px] font-black font-orbitron uppercase tracking-widest px-3 rounded-xl transition-all active:scale-95 shadow-sm",
+                                        hasNoSchedules
+                                            ? "bg-violet-500/10 text-violet-400 border border-violet-500/25 hover:bg-violet-500/20 hover:scale-105"
+                                            : (dueReviewCount && dueReviewCount > 0)
+                                                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500/25 hover:scale-105 shadow-[0_0_12px_-2px_rgba(16,185,129,0.35)]"
+                                                : "bg-white/5 text-zinc-400 border border-white/10 hover:bg-white/10 hover:text-zinc-200"
+                                    )}
+                                >
+                                    {hasNoSchedules ? (
+                                        <>
+                                            <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+                                            <span>Start practicing</span>
+                                        </>
+                                    ) : (dueReviewCount && dueReviewCount > 0) ? (
+                                        <>
+                                            <Zap className="h-3.5 w-3.5 text-emerald-400 fill-emerald-400 animate-pulse" />
+                                            <span>Review Due: {dueReviewCount}</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                            <span>All caught up</span>
+                                        </>
+                                    )}
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                <p>
+                                    {hasNoSchedules
+                                        ? 'Start practicing with spaced retrieval'
+                                        : (dueReviewCount && dueReviewCount > 0)
+                                            ? `${dueReviewCount} concept review${dueReviewCount > 1 ? 's' : ''} due today`
+                                            : 'All scheduled concept reviews are up to date'}
+                                </p>
+                            </TooltipContent>
+                        </Tooltip>
+                    )}
 
                     {/* Quiz - Hidden on small mobile */}
                     {(!isCompare && onStartGlobalQuiz) && (
@@ -260,7 +315,7 @@ export const MindMapToolbar = ({
                                         {useFileAware ? 'Aware ON' : 'Aware OFF'}
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism">
+                                <TooltipContent>
                                     <p>{useFileAware ? 'AI is using uploaded file as context' : 'AI is using general knowledge'}</p>
                                 </TooltipContent>
                             </Tooltip>
@@ -282,13 +337,13 @@ export const MindMapToolbar = ({
                                         Source
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism"><p>View uploaded source file</p></TooltipContent>
+                                <TooltipContent><p>View uploaded source file</p></TooltipContent>
                             </Tooltip>
                         </div>
                     )}
 
-                    {/* Knowledge Alchemy - AMBER/GOLD - NEW FEATURE */}
-                    {onToggleSynthesis && (
+                    {/* Knowledge Alchemy - UI entry point disabled in Phase 1 */}
+                    {false && onToggleSynthesis && (
                         <div className="hidden sm:block">
                             <Tooltip>
                                 <TooltipTrigger asChild>
@@ -307,7 +362,7 @@ export const MindMapToolbar = ({
                                         {isSynthesisMode ? 'Alchemy ON' : 'Alchemy'}
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism">
+                                <TooltipContent>
                                     <p>{isSynthesisMode ? 'Exit Knowledge Alchemy mode' : 'Enter Knowledge Alchemy mode to fuse concepts'}</p>
                                 </TooltipContent>
                             </Tooltip>
@@ -329,7 +384,7 @@ export const MindMapToolbar = ({
                                                 <Library className="h-4 w-4" />
                                             </Button>
                                         </TooltipTrigger>
-                                        <TooltipContent className="glassmorphism"><p>Data View</p></TooltipContent>
+                                        <TooltipContent><p>Data View</p></TooltipContent>
                                     </Tooltip>
                                 )}
 
@@ -344,7 +399,7 @@ export const MindMapToolbar = ({
                                             )}
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Nested Maps</p></TooltipContent>
+                                    <TooltipContent><p>Nested Maps</p></TooltipContent>
                                 </Tooltip>
 
                                 {viewMode === 'accordion' && (
@@ -359,7 +414,7 @@ export const MindMapToolbar = ({
                                                 )}
                                             </Button>
                                         </TooltipTrigger>
-                                        <TooltipContent className="glassmorphism"><p>Image Gallery</p></TooltipContent>
+                                        <TooltipContent><p>Image Gallery</p></TooltipContent>
                                     </Tooltip>
                                 )}
                             </>
@@ -382,7 +437,7 @@ export const MindMapToolbar = ({
                                     {isCopied ? <Check className="h-4 w-4" /> : (isSharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />)}
                                 </Button>
                             </TooltipTrigger>
-                            <TooltipContent className="glassmorphism"><p>Share Link</p></TooltipContent>
+                            <TooltipContent><p>Share Link</p></TooltipContent>
                         </Tooltip>
                     )}
 
@@ -399,7 +454,7 @@ export const MindMapToolbar = ({
                                     {isSyncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                                 </Button>
                             </TooltipTrigger>
-                            <TooltipContent className="glassmorphism"><p>{isSyncing ? 'Saving...' : 'Save Map'}</p></TooltipContent>
+                            <TooltipContent><p>{isSyncing ? 'Saving...' : 'Save Map'}</p></TooltipContent>
                         </Tooltip>
                     )}
 
@@ -416,7 +471,7 @@ export const MindMapToolbar = ({
                                     {isSyncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                                 </Button>
                             </TooltipTrigger>
-                            <TooltipContent className="glassmorphism"><p>Save Map</p></TooltipContent>
+                            <TooltipContent><p>Save Map</p></TooltipContent>
                         </Tooltip>
                     )}
 
@@ -438,7 +493,7 @@ export const MindMapToolbar = ({
                                     {isDuplicating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
                                 </Button>
                             </TooltipTrigger>
-                            <TooltipContent className="glassmorphism"><p>{isPublic ? 'Fork Map' : 'Duplicate Map'}</p></TooltipContent>
+                            <TooltipContent><p>{isPublic ? 'Fork Map' : 'Duplicate Map'}</p></TooltipContent>
                         </Tooltip>
                     )}
 
@@ -459,7 +514,7 @@ export const MindMapToolbar = ({
                                 {isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className={cn("h-4 w-4", isPublic && "fill-current")} />}
                             </Button>
                         </TooltipTrigger>
-                        <TooltipContent className="glassmorphism"><p>{isPublic ? 'View in Community' : 'Publish'}</p></TooltipContent>
+                        <TooltipContent><p>{isPublic ? 'View in Community' : 'Publish'}</p></TooltipContent>
                     </Tooltip>
 
                     {/* Pin Button */}
@@ -479,7 +534,7 @@ export const MindMapToolbar = ({
                                 )}
                             </Button>
                         </TooltipTrigger>
-                        <TooltipContent className="glassmorphism"><p>Pinned Messages</p></TooltipContent>
+                        <TooltipContent><p>Pinned Messages</p></TooltipContent>
                     </Tooltip>
 
 
@@ -498,7 +553,7 @@ export const MindMapToolbar = ({
                                         {isRegenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism"><p>Regenerate</p></TooltipContent>
+                                <TooltipContent><p>Regenerate</p></TooltipContent>
                             </Tooltip>
                         )}
                     </div>

@@ -97,7 +97,7 @@ const MindMapAccordionComponent = ({
         >
             {mindMap.subTopics.map((subTopic: any, index: number) => {
                 const SubTopicIcon = (LucideIcons as any)[toPascalCase(subTopic.icon)] || Layers;
-                const subTopicId = `topic-${index}`;
+                const subTopicId = subTopic.id || `topic-${index}`;
                 const deepeningTags = (mindMap as any).deepeningTags || [];
 
                 return (
@@ -179,7 +179,7 @@ const MindMapAccordionComponent = ({
                                                     <Info className="h-4 w-4" />
                                                 </button>
                                             </TooltipTrigger>
-                                            <TooltipContent className="glassmorphism"><p>Branch Insights</p></TooltipContent>
+                                            <TooltipContent><p>Branch Insights</p></TooltipContent>
                                         </Tooltip>
                                     </TooltipProvider>
                                 )}
@@ -282,7 +282,7 @@ const MindMapAccordionComponent = ({
                             <div className="space-y-3">
                                 {subTopic.categories?.map((category: any, catIndex: number) => {
                                     const CategoryIcon = (LucideIcons as any)[toPascalCase(category.icon)] || FolderOpen;
-                                    const catId = `cat-${index}-${catIndex}`;
+                                    const catId = category.id || `cat-${index}-${catIndex}`;
 
                                     return (
                                         <div key={catIndex} className="rounded-2xl bg-white/[0.02] border border-white/5 overflow-hidden shadow-inner">
@@ -333,7 +333,7 @@ const MindMapAccordionComponent = ({
                                                                         <Info className="h-4 w-4" />
                                                                     </button>
                                                                 </TooltipTrigger>
-                                                                <TooltipContent className="glassmorphism"><p>Conceptual Insights</p></TooltipContent>
+                                                                <TooltipContent><p>Conceptual Insights</p></TooltipContent>
                                                             </Tooltip>
                                                         </TooltipProvider>
                                                     )}
@@ -362,7 +362,7 @@ const MindMapAccordionComponent = ({
                                                                             )}
                                                                         </Button>
                                                                     </TooltipTrigger>
-                                                                    <TooltipContent className="glassmorphism"><p>{nestedExpansions.some(exp => exp.topic === category.name) ? 'Open Sub-Map' : 'Generate Sub-Map'}</p></TooltipContent>
+                                                                    <TooltipContent><p>{nestedExpansions.some(exp => exp.topic === category.name) ? 'Open Sub-Map' : 'Generate Sub-Map'}</p></TooltipContent>
                                                                 </Tooltip>
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
@@ -370,7 +370,7 @@ const MindMapAccordionComponent = ({
                                                                             <BrainCircuit className="h-4 w-4" />
                                                                         </Button>
                                                                     </TooltipTrigger>
-                                                                    <TooltipContent className="glassmorphism"><p>Start Category Quiz</p></TooltipContent>
+                                                                    <TooltipContent><p>Start Category Quiz</p></TooltipContent>
                                                                 </Tooltip>
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
@@ -378,7 +378,7 @@ const MindMapAccordionComponent = ({
                                                                             <LucideIcons.Swords className="h-4 w-4" />
                                                                         </Button>
                                                                     </TooltipTrigger>
-                                                                    <TooltipContent className="glassmorphism"><p>Practice Arena</p></TooltipContent>
+                                                                    <TooltipContent><p>Practice Arena</p></TooltipContent>
                                                                 </Tooltip>
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
@@ -386,7 +386,7 @@ const MindMapAccordionComponent = ({
                                                                             <MessageCircle className="h-4 w-4" />
                                                                         </Button>
                                                                     </TooltipTrigger>
-                                                                    <TooltipContent className="glassmorphism"><p>Ask AI Assistant</p></TooltipContent>
+                                                                    <TooltipContent><p>Ask AI Assistant</p></TooltipContent>
                                                                 </Tooltip>
                                                             </TooltipProvider>
                                                         </div>
@@ -412,16 +412,16 @@ const MindMapAccordionComponent = ({
                                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                                         {category.subCategories?.map((sub: any, subIndex: number) => (
                                                             <LeafNodeCard
-                                                                key={subIndex}
+                                                                key={sub.id || subIndex}
                                                                 node={sub}
                                                                 onSubCategoryClick={onSubCategoryClick}
                                                                 onGenerateImage={onGenerateImage}
                                                                 onExplainInChat={onExplainInChat}
                                                                 onGenerateNewMap={onGenerateNewMap}
                                                                 onStartQuiz={onStartQuiz}
-                                                                isGeneratingMap={generatingNode === `node-${index}-${catIndex}-${subIndex}`}
+                                                                isGeneratingMap={generatingNode === (sub.id || `node-${index}-${catIndex}-${subIndex}`)}
                                                                 mainTopic={mainTopic}
-                                                                nodeId={`node-${index}-${catIndex}-${subIndex}`}
+                                                                nodeId={sub.id || `node-${index}-${catIndex}-${subIndex}`}
                                                                 contextPath={`${mainTopic} > ${subTopic.name} > ${category.name} > ${sub.name}`}
                                                                 existingExpansion={nestedExpansions.find(e => e.topic === sub.name)}
                                                                 onOpenMap={onOpenNestedMap}

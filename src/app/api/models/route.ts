@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { getEnv } from '@/lib/env';
 
 // In-memory cache
 let pollinationsTextCache: any = null;
@@ -9,14 +10,79 @@ let pollinationsLastFetch = 0;
 let openrouterTextCache: any = null;
 let openrouterLastFetch = 0;
 
+let freellmapiTextCache: any = null;
+let freellmapiLastFetch = 0;
+
 const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
+const LOCAL_CACHE_TTL = 5 * 60 * 1000; // 5 minutes for local FreeLLMAPI
 
 export const GET = jsonSafe(async (req: Request) => {
   const { searchParams } = new URL(req.url);
   const type = searchParams.get('type') || 'all'; // 'text' | 'image' | 'all'
-  const provider = searchParams.get('provider') || 'pollinations'; // 'pollinations' | 'openrouter'
+  const provider = searchParams.get('provider') || 'pollinations'; // 'pollinations' | 'openrouter' | 'freellmapi'
 
   const now = Date.now();
+
+  if (provider === 'freellmapi') {
+    const isExpired = now - freellmapiLastFetch > LOCAL_CACHE_TTL;
+    if (isExpired || !freellmapiTextCache) {
+      try {
+        const { freellmapiBaseUrl, freellmapiApiKey } = getEnv();
+        const headers: Record<string, string> = {};
+        if (freellmapiApiKey) {
+          headers['Authorization'] = `Bearer ${freellmapiApiKey}`;
+        }
+        const response = await fetch(`${freellmapiBaseUrl}/models`, {
+          headers,
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) throw new Error(`FreeLLMAPI returned ${response.status}`);
+
+        const data = await response.json();
+        if (data?.data && Array.isArray(data.data)) {
+          const priorityOrder = ['auto', 'fusion', 'claude-sonnet-4-5', 'claude-opus-4-5', 'claude-haiku-4-5'];
+          freellmapiTextCache = data.data
+            .filter((m: any) => m.available !== false)
+            .map((m: any) => ({
+              id: m.id,
+              name: m.name || m.id,
+              description: m.name || `${m.id} via FreeLLMAPI`,
+              feature: m.id.includes('reasoning') || m.id.includes('thinking') || m.id === 'fusion' ? 'reasoning' : 'creative',
+              cost: 0,
+              isFree: true,
+            }))
+            .sort((a: any, b: any) => {
+              const idxA = priorityOrder.indexOf(a.id);
+              const idxB = priorityOrder.indexOf(b.id);
+              if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+              if (idxA !== -1) return -1;
+              if (idxB !== -1) return 1;
+              return a.id.localeCompare(b.id);
+            });
+        }
+        freellmapiLastFetch = now;
+      } catch (error) {
+        console.warn('⚠️ Failed to fetch FreeLLMAPI models, using fallback:', error);
+      }
+    }
+
+    const fallbackModels = [
+      {
+        id: 'auto',
+        name: 'Auto (Router)',
+        description: 'Auto router picks the best available model',
+        feature: 'creative',
+        cost: 0,
+        isFree: true,
+      },
+    ];
+    const headers = { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=30' };
+    if (type === 'text' || type === 'all') {
+      const models = freellmapiTextCache && freellmapiTextCache.length > 0 ? freellmapiTextCache : fallbackModels;
+      return NextResponse.json({ models }, { headers });
+    }
+    return NextResponse.json({ models: [] }, { headers });
+  }
 
   if (provider === 'openrouter') {
     const isExpired = now - openrouterLastFetch > CACHE_TTL;

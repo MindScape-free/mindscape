@@ -189,7 +189,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
 
   return (
     <div className="relative">
-      <div className="relative rounded-2xl border border-white/10 bg-zinc-950 p-6 shadow-2xl ring-1 ring-white/10">
+      <div className="relative clay-card rounded-[2rem] p-6">
         <div className="relative">
           {isResettingPassword ? (
             <form onSubmit={handleResetPassword} className="space-y-6">
@@ -207,13 +207,13 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
                   placeholder="you@example.com"
                   disabled={isEmailLoading}
                   required
-                  className="h-12 bg-zinc-950/50 border-white/5 focus:border-purple-400 focus:ring-1 focus:ring-purple-400/50 text-foreground placeholder:text-muted-foreground"
+                  className="h-12"
                 />
               </div>
 
               <Button
                 type="submit"
-                className="w-full h-12 bg-gradient-to-r from-purple-600 to-purple-400 hover:from-purple-700 hover:to-purple-500 text-white font-semibold shadow-lg shadow-purple-500/30"
+                className="w-full h-12"
                 disabled={isEmailLoading}
               >
                 {isEmailLoading && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
@@ -243,7 +243,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
               <Button
                 type="button"
                 variant="outline"
-                className={`w-full bg-zinc-950/50 border-white/5 hover:bg-zinc-900/60 hover:border-white/10 text-foreground ${isSignUp ? 'h-10 text-sm' : 'h-12'}`}
+                className={`w-full ${isSignUp ? 'h-10 text-sm' : 'h-12'}`}
                 onClick={handleGoogleLogin}
                 disabled={isGoogleLoading || isEmailLoading}
               >
@@ -264,7 +264,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
                   <span className="w-full border-t border-white/5" />
                 </div>
                 <div className="relative flex justify-center text-xs">
-                  <span className="bg-zinc-950 px-3 text-muted-foreground">
+                  <span className="px-3 text-muted-foreground" style={{ background: 'linear-gradient(155deg, #161a29 0%, #0e111b 100%)' }}>
                     or continue with email
                   </span>
                 </div>
@@ -281,7 +281,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
                       onChange={(e) => setUsername(e.target.value)}
                       placeholder="Your name"
                       disabled={isEmailLoading}
-                      className="h-9 pl-9 text-sm bg-zinc-950/50 border-white/5 focus:border-purple-400 focus:ring-1 focus:ring-purple-400/50 text-foreground placeholder:text-muted-foreground"
+                      className="h-9 pl-9 text-sm"
                     />
                   </div>
                 </div>
@@ -298,7 +298,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
                     placeholder="you@example.com"
                     disabled={isEmailLoading}
                     required
-                    className={`pl-9 bg-zinc-950/50 border-white/5 focus:border-purple-400 focus:ring-1 focus:ring-purple-400/50 text-foreground placeholder:text-muted-foreground ${isSignUp ? 'h-9 text-sm' : 'h-12 pl-10'}`}
+                    className={`pl-9 ${isSignUp ? 'h-9 text-sm' : 'h-12 pl-10'}`}
                   />
                 </div>
               </div>
@@ -326,7 +326,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
                     disabled={isEmailLoading}
                     required
                     minLength={6}
-                    className={`pl-9 pr-9 bg-zinc-950/50 border-white/5 focus:border-purple-400 focus:ring-1 focus:ring-purple-400/50 text-foreground placeholder:text-muted-foreground ${isSignUp ? 'h-9 text-sm' : 'h-12 pl-10 pr-10'}`}
+                    className={`pl-9 pr-9 ${isSignUp ? 'h-9 text-sm' : 'h-12 pl-10 pr-10'}`}
                   />
                   <button
                     type="button"
@@ -352,7 +352,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
                       disabled={isEmailLoading}
                       required
                       minLength={6}
-                      className="h-9 pl-9 text-sm bg-zinc-950/50 border-white/5 focus:border-purple-400 focus:ring-1 focus:ring-purple-400/50 text-foreground placeholder:text-muted-foreground"
+                      className="h-9 pl-9 text-sm"
                     />
                   </div>
                 </div>
@@ -360,7 +360,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
 
               <Button
                 type="submit"
-                className={`w-full bg-gradient-to-r from-purple-600 to-purple-400 hover:from-purple-700 hover:to-purple-500 text-white font-semibold shadow-lg shadow-purple-500/30 group ${isSignUp ? 'h-10' : 'h-12'}`}
+                className={`w-full ${isSignUp ? 'h-10' : 'h-12'}`}
                 disabled={anyLoading}
               >
                 {isEmailLoading ? (

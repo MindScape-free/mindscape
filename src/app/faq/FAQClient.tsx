@@ -38,8 +38,7 @@ export function FAQClient() {
           {GENERAL_FAQS.map((cat) => (
             <a
               key={cat.id}
-              href={`#cat-${cat.id}`}
-              className="px-4 py-2 rounded-full text-xs font-bold bg-zinc-900/50 border border-white/10 text-zinc-400 hover:text-primary hover:border-primary/30 transition-all"
+              href={`#cat-${cat.id}`}               className="clay-btn px-4 py-2 rounded-full text-xs font-bold text-zinc-400 hover:text-primary transition-all"
             >
               {cat.title}
             </a>

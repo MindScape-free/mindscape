@@ -32,6 +32,7 @@ interface StreamInput {
   sessionId?: string;
   model?: string;
   apiKey?: string;
+  baseUrl?: string;
   provider?: string;
   token?: string;
   /**

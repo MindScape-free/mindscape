@@ -792,8 +792,7 @@ export function ExplanationDialog({
     const showPartialLoading = isContentRefreshing && hasExistingContent;
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="sm:max-w-5xl glassmorphism border-white/10 rounded-[2rem] p-0 overflow-hidden shadow-2xl max-h-[90vh]">
+        <Dialog open={isOpen} onOpenChange={onClose}>             <DialogContent className="sm:max-w-5xl rounded-[2rem] p-0 overflow-hidden shadow-2xl max-h-[90vh]">
                 <DialogHeader className="px-6 pt-6 pb-4 flex-row justify-between items-start bg-gradient-to-b from-white/[0.04] to-transparent relative">
                     <div className="flex flex-col gap-2 relative z-10">
                         <div className="flex items-center gap-2">
@@ -827,8 +826,7 @@ export function ExplanationDialog({
                                         <span className="text-zinc-400 group-hover:text-primary transition-colors">{explanationMode}</span>
                                         <ChevronDown className="h-3 w-3 ml-2 text-zinc-500 group-hover:text-primary transition-all" />
                                     </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="glassmorphism border-white/10 rounded-xl p-1.5 shadow-xl min-w-[130px] backdrop-blur-2xl">
+                                </DropdownMenuTrigger>                                 <DropdownMenuContent align="end" className="rounded-xl p-1.5 shadow-xl min-w-[130px]">
                                     {['Beginner', 'Intermediate', 'Expert'].map((mode) => (
                                         <DropdownMenuItem
                                             key={mode}

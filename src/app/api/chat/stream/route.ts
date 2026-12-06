@@ -24,6 +24,7 @@ const ChatStreamInputSchema = z.object({
   usePdfContext: z.boolean().optional(),
   sessionId: z.string().optional(),
   apiKey: z.string().optional(),
+  baseUrl: z.string().optional(),
   model: z.string().optional(),
   provider: z.string().optional(),
   mindMapData: z.any().optional(),
@@ -36,7 +37,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     console.log('📦 [ChatStream] Request body parsed');
     const input = ChatStreamInputSchema.parse(body);
     console.log('✅ [ChatStream] Input validated');
-    const { apiKey: effectiveApiKey, provider, topic, persona, history, question, attachments, pdfContext, model: requestedModel, mindMapData } = input;
+    const { apiKey: effectiveApiKey, baseUrl: requestedBaseUrl, provider, topic, persona, history, question, attachments, pdfContext, model: requestedModel, mindMapData } = input;
 
     // Authenticate user
     let currentUserId: string | undefined;
@@ -70,40 +71,56 @@ export const POST = jsonSafe(async (req: NextRequest) => {
 
     // Resolve user's stored API keys from database for provider failover
     let apiKeys: Record<string, string> = {
+      freellmapi: '',
       pollinations: '',
       openrouter: '',
+      nvidia: '',
     };
+    let freellmapiBaseUrl = requestedBaseUrl || '';
     
     if (currentUserId) {
       try {
         const { getUserImageSettingsAdmin } = await import('@/lib/supabase-server');
         const userSettings = await getUserImageSettingsAdmin(currentUserId);
         if (userSettings) {
+          apiKeys.freellmapi = userSettings.freellmapiApiKey || '';
           apiKeys.pollinations = userSettings.pollinationsApiKey || '';
           apiKeys.openrouter = userSettings.openrouterApiKey || '';
+          apiKeys.nvidia = userSettings.nvidiaApiKey || '';
+          if (!freellmapiBaseUrl && userSettings.freellmapiBaseUrl) {
+            freellmapiBaseUrl = userSettings.freellmapiBaseUrl;
+          }
         }
       } catch (err) {
         console.warn('[ChatStream] Failed to fetch user API settings:', err);
       }
     }
 
-    // Parse effectiveApiKey correctly based on prefix
+    // Parse effectiveApiKey correctly based on prefix or explicit provider
     const isOpenRouterKey = effectiveApiKey?.startsWith('sk-or-');
+    const isNvidiaKey = effectiveApiKey?.startsWith('nvapi-');
+    const isFreeLlmApiKey = effectiveApiKey?.startsWith('freellmapi-');
     if (effectiveApiKey) {
-      if (isOpenRouterKey) {
+      if (isFreeLlmApiKey || provider === 'freellmapi') {
+        if (!apiKeys.freellmapi) apiKeys.freellmapi = effectiveApiKey;
+      } else if (isOpenRouterKey || provider === 'openrouter') {
         if (!apiKeys.openrouter) apiKeys.openrouter = effectiveApiKey;
+      } else if (isNvidiaKey || provider === 'nvidia') {
+        if (!apiKeys.nvidia) apiKeys.nvidia = effectiveApiKey;
       } else {
         if (!apiKeys.pollinations) apiKeys.pollinations = effectiveApiKey;
       }
     }
 
     // Apply environment variable fallbacks
+    if (!apiKeys.freellmapi) apiKeys.freellmapi = process.env.FREELLMAPI_API_KEY || '';
     if (!apiKeys.pollinations) apiKeys.pollinations = process.env.POLLINATIONS_API_KEY || '';
     if (!apiKeys.openrouter) apiKeys.openrouter = process.env.OPENROUTER_API_KEY || '';
+    if (!apiKeys.nvidia) apiKeys.nvidia = process.env.NVIDIA_API_KEY || '';
 
     const searchApiKey = apiKeys.pollinations || process.env.POLLINATIONS_API_KEY || '';
 
-    if (!searchApiKey && !apiKeys.openrouter) {
+    if (!searchApiKey && !apiKeys.openrouter && !apiKeys.freellmapi && !apiKeys.nvidia) {
       return NextResponse.json({ error: 'API key required' }, { status: 401 });
     }
 
@@ -289,6 +306,7 @@ Provide your response as plain text (no JSON wrapper). Stream the response word 
               capability: 'creative',
               model: requestedModel || undefined,
               apiKey: effectiveApiKey,
+              baseUrl: freellmapiBaseUrl || undefined,
               stream: true,
               timeout: aiProviderTimeout,
               userId: currentUserId,
@@ -306,7 +324,12 @@ Provide your response as plain text (no JSON wrapper). Stream the response word 
                 return;
               }
             },
-            { taskType: 'chat-stream', apiKeys, providerOverride: provider || undefined }
+            {
+              taskType: 'chat-stream',
+              apiKeys,
+              baseUrls: freellmapiBaseUrl ? { freellmapi: freellmapiBaseUrl } : undefined,
+              providerOverride: provider || undefined,
+            }
           );
 
           // Ensure stream is closed if orchestrateStream resolves without emitting done

@@ -62,8 +62,7 @@ export function PracticeQuestionsDialog({
     };
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="sm:max-w-2xl glassmorphism border-white/10 bg-black/40 backdrop-blur-xl p-0 overflow-hidden gap-0">
+        <Dialog open={isOpen} onOpenChange={onClose}>             <DialogContent className="sm:max-w-2xl p-0 overflow-hidden gap-0">
                 <DialogHeader className="p-6 pb-2 space-y-4">
                     <DialogDescription className="sr-only">
                         Practice questions for {topic}

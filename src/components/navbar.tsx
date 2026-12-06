@@ -29,10 +29,6 @@ import { cn } from '@/lib/utils';
 import { NotificationCenter } from './notification-center';
 import { useAIConfig } from '@/contexts/ai-config-context';
 import { LoginDialog } from './login-dialog';
-import { usePoints } from '@/hooks/use-points';
-import { getRankForPoints } from '@/types/points';
-import { RankBadge } from '@/components/points/rank-badge';
-import { PointsDialog } from '@/components/points/points-drawer';
 
 export function Navbar() {
   const { user, isUserLoading, isAdmin, signOut } = useAuth();
@@ -41,9 +37,6 @@ export function Navbar() {
   const { config, resetConfig, pollenBalance, isBalanceLoading } = useAIConfig();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [isPointsOpen, setIsPointsOpen] = useState(false);
-  const { ledger } = usePoints();
-  const rankInfo = ledger ? getRankForPoints(ledger.totalPoints) : null;
 
   useEffect(() => {
     const openLogin = () => setIsLoginOpen(true);
@@ -92,7 +85,7 @@ export function Navbar() {
               </Avatar>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-56 glassmorphism" align="end" forceMount>
+          <DropdownMenuContent className="w-56" align="end" forceMount>
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
                 <p className="text-sm font-medium leading-none">
@@ -124,7 +117,7 @@ export function Navbar() {
     }
 
     return (
-      <Button className="rounded-xl bg-zinc-800/80 px-4 py-2 text-sm text-zinc-200 ring-1 ring-white/10 transition hover:bg-zinc-800 hover:text-white" onClick={() => setIsLoginOpen(true)}>
+      <Button className="rounded-xl clay-btn-primary px-4 py-2 text-sm text-white" onClick={() => setIsLoginOpen(true)}>
         Login
       </Button>
     );
@@ -133,7 +126,7 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-[100] w-full px-4 py-3 pointer-events-none">
       <div className="mx-auto max-w-7xl w-full pointer-events-auto">
-        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-black/40 backdrop-blur-3xl shadow-2xl ring-1 ring-white/5">
+        <div className="relative overflow-hidden rounded-3xl clay-navbar">
           <div className="flex h-14 items-center justify-between px-4 sm:px-6">
             {/* Left Section: Logo & Brand */}
             <div className="flex flex-1 items-center justify-start">
@@ -143,7 +136,7 @@ export function Navbar() {
                   {/* External Aura Glow - Softened */}
                   <div className="absolute inset-0 rounded-full bg-primary/0 blur-[20px] transition-all duration-500 group-hover:bg-primary/15" />
 
-                  <div className="relative h-10 w-10 flex items-center justify-center rounded-2xl bg-zinc-900 border border-white/10 shadow-2xl transition-all duration-500 group-hover:border-primary/50 overflow-hidden">
+                  <div className="relative h-10 w-10 flex items-center justify-center rounded-2xl clay-btn transition-all duration-500 group-hover:border-primary/50 overflow-hidden">
                     {/* Inner Content Tint */}
                     <div className="absolute inset-0 bg-primary/0 transition-all duration-500 group-hover:bg-primary/5" />
 
@@ -162,7 +155,7 @@ export function Navbar() {
             </div>
 
             {/* Center Section: Navigation */}
-            <nav className="hidden lg:flex items-center gap-0.5 rounded-xl bg-zinc-900/40 p-1 ring-1 ring-white/5">
+            <nav className="hidden lg:flex items-center gap-0.5 rounded-xl clay-pill p-1">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
@@ -183,38 +176,23 @@ export function Navbar() {
 
             {/* Right Section: Auth & Profile */}
             <div className="flex flex-1 items-center justify-end gap-2 xl:gap-3">
-              {user && (config.provider === 'pollinations' || (rankInfo && ledger)) && (
-                <div className="hidden sm:flex items-center gap-1 p-1 rounded-2xl bg-zinc-900/50 border border-white/5 shadow-inner">
-                  {config.provider === 'pollinations' && (
-                    <Link
-                      href="/profile?tab=lab"
-                      className="flex items-center gap-2 px-2.5 py-1 rounded-xl text-violet-400 hover:bg-violet-500/10 transition-all group min-w-[70px] justify-center"
-                    >
-                      <span className="text-base group-hover:scale-110 transition-transform inline-block">🍄</span>
-                      {isBalanceLoading ? (
-                        <div className="h-4 w-10 bg-violet-500/20 animate-pulse rounded" />
-                      ) : pollenBalance !== null ? (
-                        <span className="text-xs font-black tracking-wider font-orbitron">
-                          {pollenBalance.toLocaleString()}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-black text-violet-400/50">--</span>
-                      )}
-                    </Link>
-                  )}
-
-                  {config.provider === 'pollinations' && rankInfo && ledger && (
-                    <div className="w-[1px] h-4 bg-white/10 mx-0.5" />
-                  )}
-
-                  {rankInfo && ledger && (
-                    <button
-                      onClick={() => setIsPointsOpen(true)}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl transition-all hover:bg-white/5 active:scale-95"
-                    >
-                      <RankBadge rankInfo={rankInfo} totalPoints={ledger.totalPoints} size="sm" showPoints={true} />
-                    </button>
-                  )}
+              {user && config.provider === 'pollinations' && (
+                <div className="hidden sm:flex items-center gap-1 p-1 rounded-2xl clay-inset">
+                  <Link
+                    href="/profile?tab=lab"
+                    className="flex items-center gap-2 px-2.5 py-1 rounded-xl text-violet-400 hover:bg-violet-500/10 transition-all group min-w-[70px] justify-center"
+                  >
+                    <span className="text-base group-hover:scale-110 transition-transform inline-block">🍄</span>
+                    {isBalanceLoading ? (
+                      <div className="h-4 w-10 bg-violet-500/20 animate-pulse rounded" />
+                    ) : pollenBalance !== null ? (
+                      <span className="text-xs font-black tracking-wider font-orbitron">
+                        {pollenBalance.toLocaleString()}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-black text-violet-400/50">--</span>
+                    )}
+                  </Link>
                 </div>
               )}
               <NotificationCenter />
@@ -227,12 +205,12 @@ export function Navbar() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-10 w-10 rounded-xl bg-zinc-900/40 border border-white/10 text-white"
+                      className="h-10 w-10 rounded-xl clay-btn text-white"
                     >
                       <Menu className="h-5 w-5" />
                     </Button>
                   </SheetTrigger>
-                  <SheetContent side="right" className="w-[300px] border-white/10 bg-black/90 backdrop-blur-2xl p-0">
+                  <SheetContent side="right" className="w-[300px] p-0">
                     <SheetHeader className="p-6 border-b border-white/5">
                       <SheetTitle className="text-left">
                         <div className="flex items-center gap-3">
@@ -282,7 +260,6 @@ export function Navbar() {
       </div>
 
       <LoginDialog open={isLoginOpen} onOpenChange={setIsLoginOpen} />
-      <PointsDialog isOpen={isPointsOpen} onClose={() => setIsPointsOpen(false)} />
     </header>
   );
 }

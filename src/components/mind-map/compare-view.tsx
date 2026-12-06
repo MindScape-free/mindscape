@@ -627,23 +627,26 @@ export const CompareView = ({
                                                             {isGeneratingMap ? <Loader2 className="h-4 w-4 animate-spin" /> : <Network className="h-4 w-4" />}
                                                         </Button>
                                                     </TooltipTrigger>
-                                                    <TooltipContent className="glassmorphism"><p>{existingExpansion ? 'Open Sub-Map' : 'Generate Sub-Map'}</p></TooltipContent>
+                                                    <TooltipContent><p>{existingExpansion ? 'Open Sub-Map' : 'Generate Sub-Map'}</p></TooltipContent>
                                                 </Tooltip>
+                                                {/* Node image generation UI disabled in Phase 1 */}
+                                                {false && (
                                                 <Tooltip>
                                                     <TooltipTrigger asChild>
                                                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-zinc-500 hover:text-pink-400 hover:bg-pink-400/10 transition-all" onClick={(e) => { e.stopPropagation(); onGenerateImage?.(node as any); }}>
                                                             <ImageIcon className="h-4 w-4" />
                                                         </Button>
                                                     </TooltipTrigger>
-                                                    <TooltipContent className="glassmorphism"><p>Generate Image</p></TooltipContent>
+                                                    <TooltipContent><p>Generate Image</p></TooltipContent>
                                                 </Tooltip>
+                                                )}
                                                 <Tooltip>
                                                     <TooltipTrigger asChild>
                                                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-zinc-500 hover:text-emerald-400 hover:bg-emerald-400/10 transition-all" onClick={(e) => { e.stopPropagation(); onStartQuiz?.(node.title); }}>
                                                             <BrainCircuit className="h-4 w-4" />
                                                         </Button>
                                                     </TooltipTrigger>
-                                                    <TooltipContent className="glassmorphism"><p>Start Topic Quiz</p></TooltipContent>
+                                                    <TooltipContent><p>Start Topic Quiz</p></TooltipContent>
                                                 </Tooltip>
                                                 <Tooltip>
                                                     <TooltipTrigger asChild>
@@ -651,7 +654,7 @@ export const CompareView = ({
                                                             <MessageCircle className="h-4 w-4" />
                                                         </Button>
                                                     </TooltipTrigger>
-                                                    <TooltipContent className="glassmorphism"><p>Ask AI Assistant</p></TooltipContent>
+                                                    <TooltipContent><p>Ask AI Assistant</p></TooltipContent>
                                                 </Tooltip>
                                                 <Tooltip>
                                                     <TooltipTrigger asChild>
@@ -659,7 +662,7 @@ export const CompareView = ({
                                                             {isCopied ? <CheckIcon className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
                                                         </Button>
                                                     </TooltipTrigger>
-                                                    <TooltipContent className="glassmorphism"><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
+                                                    <TooltipContent><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
                                                 </Tooltip>
                                             </TooltipProvider>
                                         </div>
@@ -1379,8 +1382,10 @@ const DimensionBentoCard = ({
                                             <MessageCircle className="h-3.5 w-3.5" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Ask AI Assistant</p></TooltipContent>
+                                    <TooltipContent><p>Ask AI Assistant</p></TooltipContent>
                                 </Tooltip>
+                                {/* Node image generation UI disabled in Phase 1 */}
+                                {false && (
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
@@ -1392,8 +1397,9 @@ const DimensionBentoCard = ({
                                             <ImageIcon className="h-3.5 w-3.5" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Generate Image</p></TooltipContent>
+                                    <TooltipContent><p>Generate Image</p></TooltipContent>
                                 </Tooltip>
+                                )}
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
@@ -1405,7 +1411,7 @@ const DimensionBentoCard = ({
                                             <BrainCircuit className="h-3.5 w-3.5" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Start Topic Quiz</p></TooltipContent>
+                                    <TooltipContent><p>Start Topic Quiz</p></TooltipContent>
                                 </Tooltip>
                             </TooltipProvider>
                         </div>
@@ -1460,8 +1466,10 @@ const DimensionBentoCard = ({
                                             <MessageCircle className="h-3.5 w-3.5" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Ask AI Assistant</p></TooltipContent>
+                                    <TooltipContent><p>Ask AI Assistant</p></TooltipContent>
                                 </Tooltip>
+                                {/* Node image generation UI disabled in Phase 1 */}
+                                {false && (
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
@@ -1473,8 +1481,9 @@ const DimensionBentoCard = ({
                                             <ImageIcon className="h-3.5 w-3.5" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Generate Image</p></TooltipContent>
+                                    <TooltipContent><p>Generate Image</p></TooltipContent>
                                 </Tooltip>
+                                )}
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
@@ -1486,7 +1495,7 @@ const DimensionBentoCard = ({
                                             <BrainCircuit className="h-3.5 w-3.5" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent className="glassmorphism"><p>Start Topic Quiz</p></TooltipContent>
+                                    <TooltipContent><p>Start Topic Quiz</p></TooltipContent>
                                 </Tooltip>
                             </TooltipProvider>
                         </div>
@@ -1508,7 +1517,7 @@ const DimensionBentoCard = ({
                                         <Network className="h-4 w-4" />
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism"><p>Generate Sub-Map</p></TooltipContent>
+                                <TooltipContent><p>Generate Sub-Map</p></TooltipContent>
                             </Tooltip>
                             <Tooltip>
                                 <TooltipTrigger asChild>
@@ -1520,7 +1529,7 @@ const DimensionBentoCard = ({
                                         {isCopied ? <LucideIcons.Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism"><p>{isCopied ? 'Copied!' : 'Copy All Insights'}</p></TooltipContent>
+                                <TooltipContent><p>{isCopied ? 'Copied!' : 'Copy All Insights'}</p></TooltipContent>
                             </Tooltip>
                             {dimension.isCustom && onEditCustomDimension && onDeleteCustomDimension && (
                                 <>
@@ -1536,7 +1545,7 @@ const DimensionBentoCard = ({
                                                 <Pencil className="h-4 w-4" />
                                             </Button>
                                         </TooltipTrigger>
-                                        <TooltipContent className="glassmorphism"><p>Edit Custom Dimension</p></TooltipContent>
+                                        <TooltipContent><p>Edit Custom Dimension</p></TooltipContent>
                                     </Tooltip>
                                     <Tooltip>
                                         <TooltipTrigger asChild>
@@ -1549,7 +1558,7 @@ const DimensionBentoCard = ({
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
                                         </TooltipTrigger>
-                                        <TooltipContent className="glassmorphism"><p>Delete Custom Dimension</p></TooltipContent>
+                                        <TooltipContent><p>Delete Custom Dimension</p></TooltipContent>
                                     </Tooltip>
                                 </>
                             )}
@@ -1566,7 +1575,7 @@ const DimensionBentoCard = ({
                                         <ThumbsUp className="h-4 w-4" />
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism"><p>Upvote Dimension</p></TooltipContent>
+                                <TooltipContent><p>Upvote Dimension</p></TooltipContent>
                             </Tooltip>
                             <Tooltip>
                                 <TooltipTrigger asChild>
@@ -1578,7 +1587,7 @@ const DimensionBentoCard = ({
                                         <ThumbsDown className="h-4 w-4" />
                                     </Button>
                                 </TooltipTrigger>
-                                <TooltipContent className="glassmorphism"><p>Downvote Dimension</p></TooltipContent>
+                                <TooltipContent><p>Downvote Dimension</p></TooltipContent>
                             </Tooltip>
                         </TooltipProvider>
                     </div>

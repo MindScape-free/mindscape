@@ -73,6 +73,36 @@ export function useCanvasSourceFiles() {
   const openSourceModal = useCallback(() => setIsSourceFileModalOpen(true), []);
   const closeSourceModal = useCallback(() => setIsSourceFileModalOpen(false), []);
 
+  /** Fetches separated sources from map_sources, falling back to mapData content if none found */
+  const loadMapSources = useCallback(async (supabase: any, userId: string, mapId: string, fallbackMapData?: any) => {
+    try {
+      const { getMapSources } = await import('@/lib/supabase-db');
+      const sources = await getMapSources(supabase, userId, mapId);
+      if (sources && sources.length > 0) {
+        const primary = sources[0];
+        setSourceFileType(primary.source_type || 'document');
+        if (primary.source_type === 'pdf' || primary.metadata?.hasPdf) {
+          setOriginalPdfFileContent(primary.raw_content);
+        } else {
+          setSourceFileContent(primary.raw_content);
+        }
+        if (sources.length > 1) {
+          const secondary = sources[1];
+          setSourceFile2Type(secondary.source_type || 'document');
+          setSourceFile2Content(secondary.raw_content);
+        }
+        return sources;
+      }
+    } catch (e) {
+      console.warn('Could not load sources from map_sources:', e);
+    }
+    // Fallback to embedded fields on legacy mapData
+    if (fallbackMapData) {
+      syncFromMapData(fallbackMapData);
+    }
+    return [];
+  }, [syncFromMapData]);
+
   return {
     // State
     sourceFileContent,
@@ -98,5 +128,6 @@ export function useCanvasSourceFiles() {
     syncFromSession,
     openSourceModal,
     closeSourceModal,
+    loadMapSources,
   };
 }

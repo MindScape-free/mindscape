@@ -1,7 +1,7 @@
 "use server";
 
 import * as cheerio from "cheerio";
-import { safeFetch } from "@/lib/ssrf-guard";
+import { safeFetch, assertSafeOutboundUrl } from "@/lib/ssrf-guard";
 import { extractArticleFromHtml } from "@/lib/article-extractor";
 
 export async function extractWebsiteContent(url: string) {
@@ -16,6 +16,16 @@ export async function extractWebsiteContent(url: string) {
   let targetUrl = url.trim();
   if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
     targetUrl = `https://${targetUrl}`;
+  }
+
+  // RULE-12: Enforce pre-flight SSRF validation to prevent loopback/metadata probing
+  try {
+    await assertSafeOutboundUrl(targetUrl);
+  } catch (ssrfErr: any) {
+    return {
+      success: false,
+      error: ssrfErr.message || "Invalid or restricted destination URL.",
+    };
   }
 
   try {
