@@ -394,8 +394,8 @@ function Hero({
   return (
     <section className="relative mx-auto max-w-7xl px-6 pt-[58px] pb-24">
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center text-center">
-        <Badge variant="outline" className="mb-6 px-4 py-1.5 border-primary/30 bg-primary/5 text-primary-foreground backdrop-blur-md">
-          <Sparkles className="w-3.5 h-3.5 mr-2" />
+        <Badge variant="outline" className="mb-6 px-4 py-1.5 border-violet-500/30 bg-violet-500/10 text-violet-200 backdrop-blur-md">
+          <Sparkles className="w-3.5 h-3.5 mr-2 text-violet-400" />
           Visual Intelligence Engine
         </Badge>
 
@@ -468,10 +468,10 @@ function Hero({
 
 
 
-        <div className="w-full max-w-4xl mx-auto relative rounded-[2.75rem] clay-card-hero-permanent p-3.5 md:p-4">
+        <div className="w-full max-w-4xl mx-auto relative rounded-[2.25rem] clay-card-hero-permanent p-3.5 md:p-4">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-2 pt-1 pb-1">
-              <div className="flex items-center gap-1.5 p-1.5 clay-inset rounded-full">
+              <div className="flex items-center gap-1 p-1 clay-inset rounded-full">
                 {[
                   { id: 'single', label: 'Create Map' },
                   { id: 'compare', label: 'Compare Topics' },
@@ -482,8 +482,8 @@ function Hero({
                     variant="ghost"
                     size="sm"
                     className={cn(
-                      "rounded-full text-[10px] font-orbitron font-extrabold tracking-wider uppercase px-4 h-8 transition-all duration-300",
-                      activeMode === m.id ? "clay-pill-active text-white shadow-md" : "text-zinc-400 hover:text-zinc-200"
+                      "rounded-full text-xs font-semibold px-4 h-8 transition-all duration-200",
+                      activeMode === m.id ? "clay-pill-active text-white" : "text-zinc-400 hover:text-zinc-100"
                     )}
                     onClick={() => handleModeChange(m.id as any)}
                   >
@@ -496,37 +496,37 @@ function Hero({
               {user && (
               <div className="flex items-center gap-2">
                 <Select value={depth} onValueChange={setDepth}>
-                  <SelectTrigger className="w-auto h-9 border border-white/10 bg-black/40 text-[10px] font-orbitron font-extrabold uppercase tracking-widest text-zinc-300 rounded-full hover:bg-black/60 px-4">
-                    <List className="w-3.5 h-3.5 mr-2" />
+                  <SelectTrigger className="w-auto h-9 border border-white/[0.09] bg-white/[0.03] text-xs font-medium text-zinc-200 rounded-full hover:bg-white/[0.07] hover:border-white/[0.16] px-3.5 transition-colors">
+                    <List className="w-3.5 h-3.5 mr-2 text-zinc-400" />
                     <span>{DEPTHS.find(d => d.id === depth)?.label || 'Depth'}</span>
                   </SelectTrigger>
                   <SelectContent>
                     {DEPTHS.map(d => (
-                      <SelectItem key={d.id} value={d.id} className="text-[11px] font-bold uppercase py-3">{d.label}</SelectItem>
+                      <SelectItem key={d.id} value={d.id} className="text-xs font-medium py-2.5">{d.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
 
                 <Select value={persona} onValueChange={setPersona}>
-                  <SelectTrigger className="w-auto h-9 border border-white/10 bg-black/40 text-[10px] font-orbitron font-extrabold uppercase tracking-widest text-zinc-300 rounded-full hover:bg-black/60 px-4">
-                    <Bot className="w-3.5 h-3.5 mr-2" />
+                  <SelectTrigger className="w-auto h-9 border border-white/[0.09] bg-white/[0.03] text-xs font-medium text-zinc-200 rounded-full hover:bg-white/[0.07] hover:border-white/[0.16] px-3.5 transition-colors">
+                    <Bot className="w-3.5 h-3.5 mr-2 text-zinc-400" />
                     <span>{PERSONAS.find(p => p.id === persona)?.label || 'Persona'}</span>
                   </SelectTrigger>
                   <SelectContent>
                     {PERSONAS.map(p => (
-                      <SelectItem key={p.id} value={p.id} className="text-[11px] font-bold uppercase py-3">{p.label}</SelectItem>
+                      <SelectItem key={p.id} value={p.id} className="text-xs font-medium py-2.5">{p.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
 
                 <Select value={lang} onValueChange={setLang}>
-                  <SelectTrigger className="w-auto h-9 border border-white/10 bg-black/40 text-[10px] font-orbitron font-extrabold uppercase tracking-widest text-zinc-300 rounded-full hover:bg-black/60 px-4">
-                    <Globe className="w-3.5 h-3.5 mr-2" />
+                  <SelectTrigger className="w-auto h-9 border border-white/[0.09] bg-white/[0.03] text-xs font-medium text-zinc-200 rounded-full hover:bg-white/[0.07] hover:border-white/[0.16] px-3.5 transition-colors">
+                    <Globe className="w-3.5 h-3.5 mr-2 text-zinc-400" />
                     <span>{languages.find(l => l.code === lang)?.name || 'Language'}</span>
                   </SelectTrigger>
                   <SelectContent>
                     {languages.map(l => (
-                      <SelectItem key={l.code} value={l.code} className="text-[10px] font-bold uppercase">{l.name}</SelectItem>
+                      <SelectItem key={l.code} value={l.code} className="text-xs">{l.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -663,7 +663,7 @@ function Hero({
                   <Button
                     onClick={handleInternalSubmit}
                     disabled={isGenerating || (isCompareMode ? (!topic && !uploadedFile && !topic2 && !uploadedFile2) : (!topic && !uploadedFile && !uploadedUrl))}
-                    className="clay-btn-primary h-16 px-8 rounded-full md:rounded-[2rem] text-white font-orbitron font-extrabold text-xs md:text-sm uppercase tracking-wider flex items-center gap-2.5 shrink-0 select-none cursor-pointer"
+                    className="neural-glass-btn-primary h-16 px-7 rounded-full md:rounded-[1.75rem] text-white font-semibold text-sm md:text-base flex items-center gap-2.5 shrink-0 select-none cursor-pointer"
                     aria-label="Generate Mind Map"
                   >
                     {isGenerating ? (

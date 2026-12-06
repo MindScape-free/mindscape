@@ -7,37 +7,53 @@ html {
 }
 
 @layer base {
-  :root {
-    --background: 240 10% 3.9%;
-    /* #09090b - Shifting to a slightly warmer, deep navy/charcoal */
-    --foreground: 0 0% 98%;
+  :root,
+  .dark {
+    /* Refined Neural Glass — Dark-Only Token System */
+    --background: 230 36% 4%;
+    --foreground: 220 20% 96%;
 
-    --card: 240 10% 6%;
-    --card-foreground: 0 0% 98%;
+    --card: 228 32% 8%;
+    --card-foreground: 220 20% 96%;
 
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
+    --popover: 228 32% 9%;
+    --popover-foreground: 220 20% 96%;
 
-    --primary: 258 62% 60%;
-    /* Soft Violet */
-    --primary-foreground: 210 40% 98%;
+    --primary: 258 84% 66%;
+    --primary-dark: 258 72% 52%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
+    --secondary: 228 22% 14%;
+    --secondary-foreground: 220 18% 92%;
 
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
+    --muted: 228 20% 13%;
+    --muted-foreground: 226 14% 64%;
 
-    --accent: 270 70% 70%;
-    /* Soft Violet Accent */
-    --accent-foreground: 0 0% 98%;
+    --accent: 268 88% 72%;
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
 
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 258 62% 60%;
+    --border: 226 24% 16%;
+    --input: 226 24% 14%;
+    --ring: 258 84% 66%;
+
+    /* Semantic & Chart Tokens */
+    --chart-1: 258 84% 66%;
+    --chart-2: 192 91% 54%;
+    --chart-3: 160 84% 39%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 330 81% 60%;
+
+    --sidebar-background: 228 34% 6%;
+    --sidebar-foreground: 220 18% 90%;
+    --sidebar-primary: 258 84% 66%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 228 24% 12%;
+    --sidebar-accent-foreground: 220 20% 96%;
+    --sidebar-border: 226 24% 15%;
+    --sidebar-ring: 258 84% 66%;
 
     --radius: 1rem;
 
@@ -45,39 +61,6 @@ html {
        Derived from: py-3 (0.75rem) x2 + h-14 (3.5rem) + 1px border x2.
        Pages with full-height layouts must subtract this instead of hardcoding. */
     --navbar-height: calc(5rem + 2px);
-    /* Slightly more rounded corner for a modern feel */
-  }
-
-  .dark {
-    --background: 240 10% 2%;
-    /* Deeper background for OLED look */
-    --foreground: 0 0% 98%;
-
-    --card: 240 10% 6%;
-    --card-foreground: 0 0% 98%;
-
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-
-    --primary: 258 64% 68%;
-    /* Softer purple in dark mode */
-    --primary-foreground: 210 40% 98%;
-
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 68%;
-
-    --accent: 270 68% 74%;
-    --accent-foreground: 0 0% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 240 5% 12%;
-    --input: 240 5% 12%;
-    --ring: 258 64% 68%;
   }
 }
 
@@ -115,8 +98,8 @@ html {
   h4,
   h5,
   h6 {
-    font-family: var(--font-orbitron), sans-serif;
-    @apply tracking-tight;
+    font-family: var(--font-space-grotesk), sans-serif;
+    @apply tracking-tight font-bold;
   }
 
   .prose h1,
@@ -174,15 +157,15 @@ html {
     font-family: var(--font-space-grotesk), sans-serif;
   }
 
-  /* Specific futuristic UI elements */
+  /* Brand wordmark font (explicitly opt-in) */
   .font-orbitron {
     font-family: var(--font-orbitron), sans-serif;
   }
 
   button,
   .button-tech {
-    @apply uppercase tracking-wider font-bold;
-    font-family: var(--font-orbitron), sans-serif;
+    @apply font-semibold;
+    font-family: var(--font-space-grotesk), sans-serif;
   }
 
   /* Custom Scrollbar Styling */
@@ -214,39 +197,37 @@ html {
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: hsl(var(--violet-500) / 0.2);
+    background: hsl(var(--primary) / 0.22);
     border-radius: 20px;
     border: 1px solid transparent;
     background-clip: content-box;
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: hsl(var(--violet-500) / 0.4);
+    background: hsl(var(--primary) / 0.45);
   }
 }
 
 @layer components {
-  /* Legacy utility names now render as clay surfaces (site-wide claymorphism) */
-  .glassmorphism {
-    background: linear-gradient(145deg, #161926 0%, #101219 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+  /* ========================================================
+     REFINED NEURAL GLASS DESIGN SYSTEM (DARK-ONLY)
+     Translucent navy-void glass, 1px hairline borders,
+     soft top specular edge, disciplined 85/10/5 color balance.
+     ======================================================== */
+
+  .neural-glass,
+  .glassmorphism,
+  .neumorphic-glass,
+  .soft-glass-card,
+  .glass-panel {
+    background: linear-gradient(165deg, rgba(18, 22, 36, 0.78) 0%, rgba(11, 14, 24, 0.72) 100%);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 1rem;
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.7),
-      0 8px 18px -6px rgba(0, 0, 0, 0.55),
-      0 0 30px -8px rgba(139, 92, 246, 0.14),
-      inset 2px 2px 4px 0 rgba(255, 255, 255, 0.14),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.55),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.05);
-  }
-
-  .neumorphic-glass {
-    background: linear-gradient(145deg, #161a28 0%, #10121c 100%);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    box-shadow:
-      inset 4px 4px 8px rgba(255, 255, 255, 0.1),
-      inset -4px -4px 8px rgba(0, 0, 0, 0.4),
-      0 10px 40px rgba(0, 0, 0, 0.45);
+      0 16px 40px -14px rgba(0, 0, 0, 0.68),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
   }
 
   .glass-inner-glow {
@@ -259,119 +240,87 @@ html {
     background: radial-gradient(circle at top left, rgba(255, 255, 255, 0.05) 0%, transparent 60%);
   }
 
-  .soft-glass-card {
-    background: linear-gradient(145deg, #14172a 0%, #0e101c 100%);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 1rem;
-    box-shadow:
-      0 20px 50px rgba(0, 0, 0, 0.55),
-      inset 2px 2px 4px 0 rgba(255, 255, 255, 0.12),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.5);
-  }
-
-  /* Enhanced Neomorphism Utilities */
   .neo-convex {
-    background: linear-gradient(145deg, #141724 0%, #0e1019 100%);
-    box-shadow: 6px 6px 16px rgba(0, 0, 0, 0.55),
-                -4px -4px 16px rgba(255, 255, 255, 0.06),
-                inset 0 0 0 1px rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    background: rgba(16, 20, 34, 0.76);
+    backdrop-filter: blur(14px);
+    box-shadow:
+      0 12px 32px -10px rgba(0, 0, 0, 0.6),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .neo-concave {
-    background: #0b0c13;
-    box-shadow: inset 6px 6px 16px rgba(0, 0, 0, 0.65),
-                inset -4px -4px 16px rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.03);
+    background: rgba(7, 9, 16, 0.78);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.06);
   }
 
   .neo-button {
-    background: linear-gradient(145deg, #141724 0%, #0e1019 100%);
-    box-shadow: 4px 4px 10px rgba(0, 0, 0, 0.5),
-                -2px -2px 10px rgba(255, 255, 255, 0.06),
-                inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.12),
-                inset -2px -2px 5px rgba(0, 0, 0, 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .neo-button:active {
-    box-shadow: inset 3px 3px 8px rgba(0, 0, 0, 0.6),
-                inset -2px -2px 8px rgba(255, 255, 255, 0.05);
-    transform: scale(0.97);
+    transform: scale(0.98);
   }
 
   .neo-inset-glow {
-    box-shadow: inset 0 0 20px rgba(168, 85, 247, 0.05);
+    box-shadow: inset 0 0 20px rgba(139, 92, 246, 0.06);
   }
 
-  /* ========================================================
-     SOFT 3D FLOATING CLAYMATION (DARK CLAYMORPHISM) ENGINE
-     ======================================================== */
-
-  /* Base Soft 3D Clay Body */
+  /* Base Neural Glass Card */
+  .neural-glass-card,
   .clay-card {
-    background: linear-gradient(145deg, #151827 0%, #10121d 100%);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: linear-gradient(165deg, rgba(17, 21, 35, 0.76) 0%, rgba(11, 13, 23, 0.72) 100%);
+    backdrop-filter: blur(18px) saturate(135%);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow:
-      /* Outer grounding drop shadows */
-      0 18px 38px -12px rgba(0, 0, 0, 0.75),
-      0 8px 18px -6px rgba(0, 0, 0, 0.6),
-      /* Inner soft specular rim (top-left) */
-      inset 2px 2px 4px 0 rgba(255, 255, 255, 0.12),
-      /* Inner diffuse occlusion shadow (bottom-right) */
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.6),
-      /* Micro surface highlight */
-      inset 0 0 0 1px rgba(255, 255, 255, 0.05);
-    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
-                box-shadow 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
-                border-color 0.35s ease;
+      0 14px 34px -12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+                box-shadow 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+                border-color 0.25s ease,
+                background 0.25s ease;
   }
 
+  .neural-glass-card:hover,
   .clay-card:hover {
-    transform: translateY(-8px) scale(1.02);
+    transform: translateY(-2px);
+    border-color: rgba(139, 92, 246, 0.26);
     box-shadow:
-      0 26px 50px -12px rgba(0, 0, 0, 0.85),
-      0 12px 24px -8px rgba(0, 0, 0, 0.65),
-      inset 2.5px 2.5px 6px 0 rgba(255, 255, 255, 0.18),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.7),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+      0 20px 44px -12px rgba(0, 0, 0, 0.75),
+      0 0 28px -8px rgba(139, 92, 246, 0.16),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
   }
 
-  /* Main Hero Vessel with Permanent Soft 3D Clay State (no expansion on hover) */
+  /* Main Hero Vessel (stationary frosted neural glass with subtle violet rim) */
   .clay-card-hero-permanent {
-    background: linear-gradient(155deg, #15182a 0%, #0d101b 100%);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 2.75rem;
+    background: linear-gradient(165deg, rgba(19, 23, 39, 0.82) 0%, rgba(10, 12, 22, 0.78) 100%);
+    backdrop-filter: blur(24px) saturate(145%);
+    -webkit-backdrop-filter: blur(24px) saturate(145%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 2.25rem;
     box-shadow:
-      /* Deep grounding drop shadows */
-      0 26px 54px -12px rgba(0, 0, 0, 0.88),
-      0 12px 24px -6px rgba(0, 0, 0, 0.65),
-      /* Violet ambient aura */
-      0 0 45px -5px rgba(139, 92, 246, 0.22),
-      /* Inner soft specular rim (top-left) */
-      inset 2.5px 2.5px 6px 0 rgba(255, 255, 255, 0.18),
-      /* Inner diffuse occlusion shadow (bottom-right) */
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.7),
-      /* Micro surface highlight */
-      inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      0 24px 60px -16px rgba(0, 0, 0, 0.82),
+      0 0 48px -12px rgba(139, 92, 246, 0.2),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.13);
     transform: none !important;
-    transition: none !important;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
   }
 
   .clay-card-hero-permanent:hover,
   .clay-card-hero-permanent:focus-within {
     transform: none !important;
+    border-color: rgba(139, 92, 246, 0.3);
     box-shadow:
-      0 26px 54px -12px rgba(0, 0, 0, 0.88),
-      0 12px 24px -6px rgba(0, 0, 0, 0.65),
-      0 0 45px -5px rgba(139, 92, 246, 0.22),
-      inset 2.5px 2.5px 6px 0 rgba(255, 255, 255, 0.18),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.7),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
+      0 24px 60px -16px rgba(0, 0, 0, 0.84),
+      0 0 56px -10px rgba(139, 92, 246, 0.26),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.16) !important;
   }
 
-  /* Prevent button or child expansion on hover inside hero vessel */
   .clay-card-hero-permanent button:hover,
   .clay-card-hero-permanent input:hover,
   .clay-card-hero-permanent .clay-btn-primary:hover,
@@ -379,259 +328,217 @@ html {
     transform: none !important;
   }
 
-  /* Color-Themed Clay Variants with Subsurface Glow */
+  /* Semantic Accent Variants — 85% neutral frosted body, subtle colored rim & aura */
   .clay-card-emerald {
-    background: linear-gradient(145deg, #0e1e1a 0%, #091310 100%);
-    border-color: rgba(16, 185, 129, 0.2);
+    background: linear-gradient(165deg, rgba(16, 24, 30, 0.78) 0%, rgba(10, 15, 20, 0.74) 100%);
+    border-color: rgba(16, 185, 129, 0.22);
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.75),
-      0 8px 20px -8px rgba(16, 185, 129, 0.2),
-      inset 2px 2px 4px 0 rgba(110, 231, 183, 0.2),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.65);
+      0 14px 34px -12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(110, 231, 183, 0.16);
   }
   .clay-card-emerald:hover {
-    border-color: rgba(16, 185, 129, 0.4);
+    border-color: rgba(16, 185, 129, 0.42);
     box-shadow:
-      0 28px 52px -12px rgba(16, 185, 129, 0.3),
-      0 14px 28px -6px rgba(0, 0, 0, 0.85),
-      inset 2.5px 2.5px 6px 0 rgba(110, 231, 183, 0.3),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.75);
+      0 20px 42px -12px rgba(0, 0, 0, 0.75),
+      0 0 28px -8px rgba(16, 185, 129, 0.22),
+      inset 0 1px 0 0 rgba(110, 231, 183, 0.24);
   }
 
   .clay-card-ruby {
-    background: linear-gradient(145deg, #221014 0%, #13080b 100%);
-    border-color: rgba(239, 68, 68, 0.2);
+    background: linear-gradient(165deg, rgba(24, 17, 25, 0.78) 0%, rgba(14, 10, 17, 0.74) 100%);
+    border-color: rgba(239, 68, 68, 0.22);
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.75),
-      0 8px 20px -8px rgba(239, 68, 68, 0.2),
-      inset 2px 2px 4px 0 rgba(252, 165, 165, 0.2),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.65);
+      0 14px 34px -12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(252, 165, 165, 0.16);
   }
   .clay-card-ruby:hover {
-    border-color: rgba(239, 68, 68, 0.4);
+    border-color: rgba(239, 68, 68, 0.42);
     box-shadow:
-      0 28px 52px -12px rgba(239, 68, 68, 0.3),
-      0 14px 28px -6px rgba(0, 0, 0, 0.85),
-      inset 2.5px 2.5px 6px 0 rgba(252, 165, 165, 0.3),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.75);
+      0 20px 42px -12px rgba(0, 0, 0, 0.75),
+      0 0 28px -8px rgba(239, 68, 68, 0.22),
+      inset 0 1px 0 0 rgba(252, 165, 165, 0.24);
   }
 
   .clay-card-cyan {
-    background: linear-gradient(145deg, #0e1c25 0%, #091118 100%);
-    border-color: rgba(6, 182, 212, 0.2);
+    background: linear-gradient(165deg, rgba(15, 22, 34, 0.78) 0%, rgba(9, 13, 22, 0.74) 100%);
+    border-color: rgba(34, 211, 238, 0.22);
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.75),
-      0 8px 20px -8px rgba(6, 182, 212, 0.2),
-      inset 2px 2px 4px 0 rgba(103, 232, 249, 0.2),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.65);
+      0 14px 34px -12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(103, 232, 249, 0.16);
   }
   .clay-card-cyan:hover {
-    border-color: rgba(6, 182, 212, 0.4);
+    border-color: rgba(34, 211, 238, 0.42);
     box-shadow:
-      0 28px 52px -12px rgba(6, 182, 212, 0.3),
-      0 14px 28px -6px rgba(0, 0, 0, 0.85),
-      inset 2.5px 2.5px 6px 0 rgba(103, 232, 249, 0.3),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.75);
+      0 20px 42px -12px rgba(0, 0, 0, 0.75),
+      0 0 28px -8px rgba(34, 211, 238, 0.22),
+      inset 0 1px 0 0 rgba(103, 232, 249, 0.24);
   }
 
   .clay-card-pink {
-    background: linear-gradient(145deg, #24111d 0%, #150911 100%);
-    border-color: rgba(236, 72, 153, 0.2);
+    background: linear-gradient(165deg, rgba(24, 17, 30, 0.78) 0%, rgba(14, 10, 20, 0.74) 100%);
+    border-color: rgba(236, 72, 153, 0.22);
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.75),
-      0 8px 20px -8px rgba(236, 72, 153, 0.2),
-      inset 2px 2px 4px 0 rgba(244, 114, 182, 0.2),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.65);
+      0 14px 34px -12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(244, 114, 182, 0.16);
   }
   .clay-card-pink:hover {
-    border-color: rgba(236, 72, 153, 0.4);
+    border-color: rgba(236, 72, 153, 0.42);
     box-shadow:
-      0 28px 52px -12px rgba(236, 72, 153, 0.3),
-      0 14px 28px -6px rgba(0, 0, 0, 0.85),
-      inset 2.5px 2.5px 6px 0 rgba(244, 114, 182, 0.3),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.75);
+      0 20px 42px -12px rgba(0, 0, 0, 0.75),
+      0 0 28px -8px rgba(236, 72, 153, 0.22),
+      inset 0 1px 0 0 rgba(244, 114, 182, 0.24);
   }
 
   .clay-card-violet {
-    background: linear-gradient(145deg, #1b122c 0%, #100a1b 100%);
-    border-color: rgba(139, 92, 246, 0.2);
+    background: linear-gradient(165deg, rgba(20, 18, 36, 0.78) 0%, rgba(11, 10, 24, 0.74) 100%);
+    border-color: rgba(139, 92, 246, 0.24);
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.75),
-      0 8px 20px -8px rgba(139, 92, 246, 0.22),
-      inset 2px 2px 4px 0 rgba(196, 181, 253, 0.2),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.65);
+      0 14px 34px -12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(196, 181, 253, 0.18);
   }
   .clay-card-violet:hover {
-    border-color: rgba(139, 92, 246, 0.4);
+    border-color: rgba(139, 92, 246, 0.45);
     box-shadow:
-      0 28px 52px -12px rgba(139, 92, 246, 0.35),
-      0 14px 28px -6px rgba(0, 0, 0, 0.85),
-      inset 2.5px 2.5px 6px 0 rgba(196, 181, 253, 0.32),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.75);
+      0 20px 42px -12px rgba(0, 0, 0, 0.75),
+      0 0 28px -8px rgba(139, 92, 246, 0.26),
+      inset 0 1px 0 0 rgba(196, 181, 253, 0.26);
   }
 
   .clay-card-amber {
-    background: linear-gradient(145deg, #23190e 0%, #140d07 100%);
-    border-color: rgba(245, 158, 11, 0.2);
+    background: linear-gradient(165deg, rgba(24, 20, 22, 0.78) 0%, rgba(14, 12, 14, 0.74) 100%);
+    border-color: rgba(245, 158, 11, 0.22);
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.75),
-      0 8px 20px -8px rgba(245, 158, 11, 0.2),
-      inset 2px 2px 4px 0 rgba(252, 211, 77, 0.2),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.65);
+      0 14px 34px -12px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(252, 211, 77, 0.16);
   }
   .clay-card-amber:hover {
-    border-color: rgba(245, 158, 11, 0.4);
+    border-color: rgba(245, 158, 11, 0.42);
     box-shadow:
-      0 28px 52px -12px rgba(245, 158, 11, 0.3),
-      0 14px 28px -6px rgba(0, 0, 0, 0.85),
-      inset 2.5px 2.5px 6px 0 rgba(252, 211, 77, 0.3),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.75);
+      0 20px 42px -12px rgba(0, 0, 0, 0.75),
+      0 0 28px -8px rgba(245, 158, 11, 0.22),
+      inset 0 1px 0 0 rgba(252, 211, 77, 0.24);
   }
 
-  /* Molded 3D Clay Icon Bubble */
+  /* Icon Container */
   .clay-icon-bubble {
     position: relative;
-    border-radius: 1.25rem;
+    border-radius: 0.875rem;
+    border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow:
-      inset 2.5px 2.5px 4px 0 rgba(255, 255, 255, 0.35),
-      inset -3px -3px 6px 0 rgba(0, 0, 0, 0.45),
-      0 8px 16px -4px rgba(0, 0, 0, 0.6);
-    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
-                box-shadow 0.3s ease;
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
+      0 8px 18px -6px rgba(0, 0, 0, 0.55);
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+                box-shadow 0.25s ease;
   }
 
-  /* Tactile 3D Clay Button */
+  /* Glass Control Button */
   .clay-btn {
     position: relative;
-    border-radius: 1rem;
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow:
-      inset 1.5px 1.5px 3px 0 rgba(255, 255, 255, 0.25),
-      inset -2px -2px 5px 0 rgba(0, 0, 0, 0.5),
-      0 6px 14px -3px rgba(0, 0, 0, 0.55);
-    transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    border-radius: 0.75rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
+    transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .clay-btn:hover {
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
-    border-color: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.18);
     box-shadow:
-      inset 2px 2px 4px 0 rgba(255, 255, 255, 0.35),
-      inset -2px -2px 6px 0 rgba(0, 0, 0, 0.55),
-      0 8px 18px -4px rgba(0, 0, 0, 0.65);
-    transform: translateY(-2px);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
+      0 6px 16px -4px rgba(0, 0, 0, 0.45);
   }
 
   .clay-btn:active {
-    transform: translateY(2px) scale(0.97);
-    box-shadow:
-      inset 3px 3px 6px 0 rgba(0, 0, 0, 0.6),
-      inset -1px -1px 3px 0 rgba(255, 255, 255, 0.15),
-      0 2px 6px rgba(0, 0, 0, 0.4);
+    transform: scale(0.98);
   }
 
-  /* Tactile Primary Clay Action Button (e.g. Generate Mind Map) */
+  /* Primary Action Button (Luminous Neural Violet) */
+  .neural-glass-btn-primary,
   .clay-btn-primary {
-    background: linear-gradient(135deg, #9061f9 0%, #6c2bd9 60%, #581c87 100%);
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     box-shadow:
-      inset 2px 2px 4px 0 rgba(255, 255, 255, 0.45),
-      inset -3px -3px 8px 0 rgba(0, 0, 0, 0.5),
-      0 12px 28px -6px rgba(139, 92, 246, 0.55),
-      0 6px 14px -3px rgba(0, 0, 0, 0.4);
-    transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+      0 10px 26px -6px rgba(139, 92, 246, 0.5),
+      0 4px 10px -2px rgba(0, 0, 0, 0.4);
+    transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
+  .neural-glass-btn-primary:hover,
   .clay-btn-primary:hover {
-    background: linear-gradient(135deg, #9d71fa 0%, #7c3aed 60%, #63229b 100%);
+    background: linear-gradient(135deg, #9870fa 0%, #7c3aed 100%);
+    border-color: rgba(255, 255, 255, 0.32);
     box-shadow:
-      inset 2.5px 2.5px 5px 0 rgba(255, 255, 255, 0.55),
-      inset -3px -3px 8px 0 rgba(0, 0, 0, 0.5),
-      0 18px 36px -6px rgba(139, 92, 246, 0.65),
-      0 8px 18px -4px rgba(0, 0, 0, 0.45);
-    transform: translateY(-2px) scale(1.02);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.35),
+      0 14px 32px -6px rgba(139, 92, 246, 0.62),
+      0 6px 14px -3px rgba(0, 0, 0, 0.45);
+    transform: translateY(-1px);
   }
 
+  .neural-glass-btn-primary:active,
   .clay-btn-primary:active {
-    transform: translateY(2px) scale(0.97);
-    box-shadow:
-      inset 3px 3px 7px 0 rgba(0, 0, 0, 0.6),
-      inset -1px -1px 3px 0 rgba(255, 255, 255, 0.2),
-      0 4px 10px rgba(139, 92, 246, 0.35);
+    transform: scale(0.98);
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.38);
   }
 
-  /* Debossed / Inset Clay Chamber (for input wells & search) */
+  /* Recessed Chamber (input wells & mode container) */
+  .neural-glass-inset,
   .clay-inset {
-    background: #090a10;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    box-shadow:
-      inset 3px 3px 8px 0 rgba(0, 0, 0, 0.75),
-      inset -2px -2px 6px 0 rgba(255, 255, 255, 0.03),
-      inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+    background: rgba(7, 9, 16, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 2px 6px 0 rgba(0, 0, 0, 0.45);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
+  .neural-glass-inset:focus-within,
   .clay-inset:focus-within {
-    border-color: rgba(139, 92, 246, 0.4);
+    border-color: rgba(139, 92, 246, 0.48);
     box-shadow:
-      inset 3px 3px 8px 0 rgba(0, 0, 0, 0.75),
-      inset -2px -2px 6px 0 rgba(255, 255, 255, 0.05),
-      0 0 20px -4px rgba(139, 92, 246, 0.25);
+      inset 0 2px 6px 0 rgba(0, 0, 0, 0.45),
+      0 0 0 3px rgba(139, 92, 246, 0.14);
   }
 
-  /* Tactile Clay Pills / Switchers */
+  /* Glass Pills / Switchers */
+  .neural-glass-pill,
   .clay-pill {
     position: relative;
     border-radius: 9999px;
-    background: #0e111a;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    box-shadow:
-      inset 1px 1px 2px 0 rgba(255, 255, 255, 0.1),
-      inset -1.5px -1.5px 3px 0 rgba(0, 0, 0, 0.5),
-      0 4px 8px -2px rgba(0, 0, 0, 0.5);
-    transition: all 0.25s ease;
+    background: rgba(11, 14, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+    transition: all 0.2s ease;
   }
 
   .clay-pill-active {
-    background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
-    border-color: rgba(255, 255, 255, 0.25);
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.92) 0%, rgba(109, 40, 217, 0.95) 100%);
+    border-color: rgba(255, 255, 255, 0.22);
     box-shadow:
-      inset 1.5px 1.5px 3px 0 rgba(255, 255, 255, 0.4),
-      inset -2px -2px 4px 0 rgba(0, 0, 0, 0.45),
-      0 8px 18px -4px rgba(124, 58, 237, 0.45);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.25),
+      0 6px 18px -4px rgba(139, 92, 246, 0.45);
     color: #ffffff !important;
   }
 
-  /* ========================================================
-     SITE-WIDE CLAY SKIN — shared primitives (popovers, fields, panels)
-     Used by src/components/ui/* so every page inherits the homepage's
-     Dark Claymorphism look.
-     ======================================================== */
-
-  /* Dropdown / Select / Tooltip popover surface (raised clay puck) */
+  /* Dropdown / Select / Tooltip popover surface */
   .clay-popover {
-    background: linear-gradient(145deg, #161926 0%, #101219 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 1rem;
+    background: linear-gradient(165deg, rgba(17, 21, 35, 0.92) 0%, rgba(11, 14, 24, 0.94) 100%);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 0.875rem;
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.8),
-      0 8px 18px -6px rgba(0, 0, 0, 0.6),
-      0 0 30px -8px rgba(139, 92, 246, 0.15),
-      inset 2px 2px 4px 0 rgba(255, 255, 255, 0.14),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.6),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+      0 20px 48px -12px rgba(0, 0, 0, 0.82),
+      0 0 28px -8px rgba(139, 92, 246, 0.14),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
     overflow: hidden;
   }
 
-  /* Debossed text field / form well (matches .clay-inset, autodetects focus) */
+  /* Form Text Field */
   .clay-field {
-    background: #0b0c12;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    box-shadow:
-      inset 3px 3px 8px 0 rgba(0, 0, 0, 0.7),
-      inset -2px -2px 6px 0 rgba(255, 255, 255, 0.04),
-      inset 0 0 0 1px rgba(0, 0, 0, 0.35);
-    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    background: rgba(8, 10, 18, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 1px 3px 0 rgba(0, 0, 0, 0.4);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
   .clay-field::placeholder {
@@ -642,48 +549,47 @@ html {
   .clay-field:focus,
   .clay-field:focus-visible {
     outline: none;
-    border-color: rgba(139, 92, 246, 0.45);
+    border-color: rgba(139, 92, 246, 0.5);
     box-shadow:
-      inset 3px 3px 8px 0 rgba(0, 0, 0, 0.7),
-      inset -2px -2px 6px 0 rgba(255, 255, 255, 0.05),
-      0 0 20px -4px rgba(139, 92, 246, 0.3);
+      inset 0 1px 3px 0 rgba(0, 0, 0, 0.4),
+      0 0 0 3px rgba(139, 92, 246, 0.14);
   }
 
-  /* Raised modal / sheet panel */
+  /* Raised Modal / Sheet Panel */
+  .neural-glass-panel,
   .clay-panel {
-    background: linear-gradient(155deg, #161a29 0%, #0e111b 100%);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: linear-gradient(165deg, rgba(16, 20, 34, 0.92) 0%, rgba(10, 12, 22, 0.94) 100%);
+    backdrop-filter: blur(24px) saturate(145%);
+    -webkit-backdrop-filter: blur(24px) saturate(145%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
     box-shadow:
-      0 26px 54px -12px rgba(0, 0, 0, 0.88),
-      0 12px 24px -6px rgba(0, 0, 0, 0.65),
-      0 0 45px -5px rgba(139, 92, 246, 0.18),
-      inset 2.5px 2.5px 6px 0 rgba(255, 255, 255, 0.16),
-      inset -5px -5px 12px 0 rgba(0, 0, 0, 0.7),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      0 26px 60px -14px rgba(0, 0, 0, 0.85),
+      0 0 42px -10px rgba(139, 92, 246, 0.16),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.11);
   }
 
-  /* Floating navbar shell */
+  /* Floating Navbar Shell */
   .clay-navbar {
-    background: linear-gradient(155deg, #151827 0%, #0d101b 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: linear-gradient(165deg, rgba(14, 17, 30, 0.78) 0%, rgba(9, 11, 20, 0.76) 100%);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.09);
     box-shadow:
-      0 18px 40px -12px rgba(0, 0, 0, 0.85),
-      0 8px 18px -6px rgba(0, 0, 0, 0.6),
-      0 0 35px -8px rgba(139, 92, 246, 0.18),
-      inset 2px 2px 5px 0 rgba(255, 255, 255, 0.15),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.65),
-      inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+      0 16px 40px -14px rgba(0, 0, 0, 0.72),
+      0 0 32px -10px rgba(139, 92, 246, 0.14),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
   }
 
-  /* Toast surface */
+  /* Toast Surface */
   .clay-toast {
-    background: linear-gradient(145deg, #161926 0%, #101219 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 1.25rem;
+    background: linear-gradient(165deg, rgba(17, 21, 35, 0.92) 0%, rgba(11, 14, 24, 0.94) 100%);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 1rem;
     box-shadow:
-      0 18px 38px -12px rgba(0, 0, 0, 0.8),
-      inset 2px 2px 4px 0 rgba(255, 255, 255, 0.12),
-      inset -4px -4px 10px 0 rgba(0, 0, 0, 0.6);
+      0 18px 40px -12px rgba(0, 0, 0, 0.78),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
   }
 
   /* Organic Staggered Floating Micro-Physics */

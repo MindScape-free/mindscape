@@ -55,8 +55,13 @@ export default function CommunityPage() {
                 query = query.order('public_views', { ascending: false, nullsFirst: false });
             }
             
-            const { data } = await query.limit(50);
-            setPublicMaps(mapPublicMindMapRows(data));
+            const { data, error } = await query.limit(50);
+            if (error) {
+                console.error('Failed to fetch public maps:', error);
+                setPublicMaps([]);
+            } else {
+                setPublicMaps(mapPublicMindMapRows(data));
+            }
             setIsLoading(false);
         }
         
@@ -204,7 +209,11 @@ export default function CommunityPage() {
                                     exit={{ opacity: 0, scale: 0.95 }}
                                     transition={{ duration: 0.4, delay: index * 0.05 }}
                                 >
-                                    <CommunityCard map={map} onClick={handleMapClick} />
+                                    <CommunityCard
+                                        map={map}
+                                        onClick={handleMapClick}
+                                        onRemoved={(removedId) => setPublicMaps(prev => prev.filter(m => m.id !== removedId))}
+                                    />
                                 </motion.div>
                             ))}
                         </AnimatePresence>

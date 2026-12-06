@@ -385,10 +385,12 @@ export async function getConceptMasteryCardAction(
 
 /**
  * Server Action: Fetches the unified review queue for the authenticated user.
- * Wraps getReviewQueue with server-side authentication and bounded limits.
+ * When `mapId` is provided, restricts the queue and schedule count strictly
+ * to concepts linked to that active mind map via `map_concepts`.
  */
 export async function getUnifiedReviewQueueAction(
-  limit?: number
+  limit?: number,
+  mapId?: string
 ): Promise<UnifiedReviewQueueActionResult> {
   try {
     const userId = await requireAuth();
@@ -401,6 +403,107 @@ export async function getUnifiedReviewQueueAction(
     const boundedLimit = Number.isFinite(limit) && (limit as number) > 0
       ? Math.min(Math.max(1, Math.floor(limit as number)), 100)
       : 20;
+
+    if (mapId !== undefined) {
+      if (
+        !mapId ||
+        typeof mapId !== 'string' ||
+        mapId === 'pending' ||
+        mapId.startsWith('share_') ||
+        mapId.startsWith('public_')
+      ) {
+        return { success: true, data: [], totalSchedulesCount: 0 };
+      }
+
+      const junctions = await getMapConcepts(supabase, userId, mapId);
+      if (!junctions || junctions.length === 0) {
+        return { success: true, data: [], totalSchedulesCount: 0 };
+      }
+
+      const mapConceptIds = Array.from(new Set(junctions.map((j) => j.conceptId)));
+
+      const { count: totalSchedulesCount, error: countErr } = await supabase
+        .from('review_schedules')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .in('concept_id', mapConceptIds);
+
+      if (countErr) {
+        console.warn('[learning-actions] Failed to count map-scoped review schedules:', countErr);
+      }
+
+      const { data: scheduleRows, error: schedErr } = await supabase
+        .from('review_schedules')
+        .select('concept_id, box_level, interval_days, due_at, last_reviewed_at')
+        .eq('user_id', userId)
+        .in('concept_id', mapConceptIds)
+        .order('due_at', { ascending: true })
+        .limit(boundedLimit);
+
+      if (schedErr) {
+        throw schedErr;
+      }
+
+      if (!scheduleRows || scheduleRows.length === 0) {
+        return {
+          success: true,
+          data: [],
+          totalSchedulesCount: typeof totalSchedulesCount === 'number' ? totalSchedulesCount : 0,
+        };
+      }
+
+      const scheduledConceptIds = Array.from(new Set(scheduleRows.map((r: any) => r.concept_id)));
+
+      const [{ data: conceptRows }, { data: masteryRows }] = await Promise.all([
+        supabase
+          .from('concepts')
+          .select('id, name, canonical_key, domain, status')
+          .in('id', scheduledConceptIds),
+        supabase
+          .from('user_mastery')
+          .select('concept_id, mastery_score')
+          .eq('user_id', userId)
+          .in('concept_id', scheduledConceptIds),
+      ]);
+
+      const conceptById = new Map<string, any>();
+      (conceptRows || []).forEach((c: any) => {
+        if (c.status !== 'deleted') {
+          conceptById.set(c.id, c);
+        }
+      });
+
+      const masteryByConceptId = new Map<string, number>();
+      (masteryRows || []).forEach((m: any) => {
+        masteryByConceptId.set(m.concept_id, Number(m.mastery_score) || 0);
+      });
+
+      const nowMs = Date.now();
+      const scopedQueue: ReviewQueueItem[] = [];
+      for (const row of scheduleRows as any[]) {
+        const concept = conceptById.get(row.concept_id);
+        if (!concept) continue;
+
+        scopedQueue.push({
+          conceptId: row.concept_id,
+          conceptName: concept.name,
+          canonicalKey: concept.canonical_key,
+          domain: concept.domain,
+          boxLevel: row.box_level,
+          intervalDays: row.interval_days,
+          dueAt: row.due_at,
+          lastReviewedAt: row.last_reviewed_at,
+          masteryScore: masteryByConceptId.get(row.concept_id) ?? 0,
+          isOverdue: new Date(row.due_at).getTime() <= nowMs,
+        });
+      }
+
+      return {
+        success: true,
+        data: scopedQueue,
+        totalSchedulesCount: typeof totalSchedulesCount === 'number' ? totalSchedulesCount : scopedQueue.length,
+      };
+    }
 
     const queue = await getReviewQueue(supabase, userId, { limit: boundedLimit });
 

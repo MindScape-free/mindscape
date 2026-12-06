@@ -284,23 +284,25 @@ export interface PublicMindMapDBRow {
 
 export function mapPublicMindMapRow(m: PublicMindMapDBRow | null | undefined): Record<string, unknown> | null {
   if (!m) return null;
+  const content = (m.content && typeof m.content === 'object' ? m.content : {}) as Record<string, unknown>;
   return {
     id: m.id,
-    topic: m.topic || 'Untitled Map',
-    shortTitle: m.short_title || m.topic || 'Untitled Map',
-    summary: m.summary,
-    content: m.content || {},
+    topic: m.topic || (content.topic as string) || 'Untitled Map',
+    shortTitle: m.short_title || (content.shortTitle as string) || m.topic || 'Untitled Map',
+    summary: m.summary ?? (content.summary as string) ?? null,
+    content,
     isPublic: m.is_public ?? true,
     publicCategories: m.public_categories || [],
-    originalMapId: m.original_map_id,
+    originalMapId: m.original_map_id || m.id,
     originalAuthorId: m.original_author_id,
     authorName: m.author_name || 'MindScaper',
-    authorAvatar: m.author_avatar || '',
+    authorAvatar: m.author_avatar || (content.authorAvatar as string) || '',
     updatedAt: m.updated_at,
     publishedAt: m.published_at,
     views: m.public_views ?? m.views ?? 0,
-    depth: m.depth || 'medium',
-    thumbnailUrl: m.thumbnail_url || null,
+    depth: m.depth || (content.depth as string) || 'medium',
+    mode: (m.mode as string) || (content.mode as string) || 'single',
+    thumbnailUrl: m.thumbnail_url || (content.thumbnailUrl as string) || (content.thumbnail_url as string) || null,
   };
 }
 

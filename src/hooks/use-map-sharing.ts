@@ -2,13 +2,17 @@
 
 import { useState, useCallback } from 'react';
 import { useUser } from '@/lib/auth-context';
-import { getSupabaseClient, updateMindMapField } from '@/lib/supabase-db';
 
 export interface ShareOptions {
   mapId: string;
   topic: string;
   summary?: string;
   categories?: string[];
+  content?: Record<string, any>;
+  thumbnailUrl?: string;
+  shortTitle?: string;
+  depth?: string;
+  mode?: string;
 }
 
 export interface ShareResult {
@@ -28,16 +32,18 @@ export function useMapSharing() {
       const result = await publishMindMapAction(options.mapId, {
         originalAuthorId: user.id,
         authorName: user.displayName || 'Anonymous',
+        authorAvatar: user.photoURL || undefined,
         topic: options.topic,
         summary: options.summary,
         publicCategories: options.categories || [],
+        content: options.content,
+        thumbnailUrl: options.thumbnailUrl,
+        shortTitle: options.shortTitle,
+        depth: options.depth,
+        mode: options.mode,
         isPublic: true,
       }, user.id);
 
-      if (result.success) {
-        const supabase = getSupabaseClient();
-        await updateMindMapField(supabase, options.mapId, { is_public: true }, user.id);
-      }
       return { success: result.success, error: result.error ?? undefined };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Failed to share map' };
@@ -52,10 +58,6 @@ export function useMapSharing() {
     try {
       const { removeFromCommunityAction } = await import('@/app/actions/community');
       const result = await removeFromCommunityAction(mapId, user.id);
-      if (result.success) {
-        const supabase = getSupabaseClient();
-        await updateMindMapField(supabase, mapId, { is_public: false }, user.id);
-      }
       return { success: result.success, error: result.error ?? undefined };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'Failed to unshare map' };

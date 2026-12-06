@@ -123,11 +123,11 @@ export const LeafNodeCard = memo(function LeafNodeCard({
     return (
         <Card
             className={cn(
-                "group/item relative h-full cursor-pointer rounded-2xl bg-white/[0.03] border hover:bg-white/[0.06] hover:shadow-[0_0_40px_rgba(139,92,246,0.1)] transition-all duration-500 overflow-hidden flex flex-col",
+                "group/item relative h-full cursor-pointer rounded-2xl bg-[rgba(15,18,31,0.68)] backdrop-blur-md border hover:bg-[rgba(22,27,45,0.82)] hover:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7),0_0_28px_-8px_rgba(139,92,246,0.16)] transition-all duration-300 overflow-hidden flex flex-col",
                 node.source === 'quiz'
-                    ? "border-amber-500/40 border-l-2 border-l-amber-500/70 hover:border-amber-500/60"
-                    : "border-white/5 hover:border-primary/40",
-                isSelected && "border-amber-500 ring-2 ring-amber-500/20 bg-amber-500/[0.05]"
+                    ? "border-amber-500/35 border-l-2 border-l-amber-400/75 hover:border-amber-500/55"
+                    : "border-white/[0.08] hover:border-primary/40",
+                isSelected && "border-amber-500 ring-2 ring-amber-500/20 bg-amber-500/[0.06]"
             )}
             onClick={() => {
                 if (isSynthesisMode && onToggleSelection) {

@@ -8,6 +8,7 @@ import { trackMapCreated, trackStudyTime, trackNodesAdded, trackNestedExpansion 
 import { Achievement } from '@/lib/achievements';
 import { saveMindMap, updateMindMapField, getUserProfile, updateUserField, saveMapSource } from '@/lib/supabase-db';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
+import { mapMindMapRow } from '@/lib/map-mappers';
 
 interface PersistenceOptions {
   onRemoteUpdate?: (data: MindMapData) => void;
@@ -81,7 +82,8 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         // 1 s tolerance to suppress same-save echoes
         if (remoteUpdatedAt > localUpdatedAt + 1000 && onRemoteUpdateRef.current) {
           const content = remoteData.content || {};
-          onRemoteUpdateRef.current({ ...remoteData, ...content, id: mapId } as MindMapData);
+          const mapped = mapMindMapRow(remoteData) || {};
+          onRemoteUpdateRef.current({ ...content, ...mapped, id: mapId } as MindMapData);
         }
       })
       .subscribe();
@@ -141,6 +143,8 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         });
       }
 
+      const effectiveIsPublic = Boolean(mapIsPublic || mapToSave.isPublic || (mapToSave as any).is_public);
+
       const metadataToSave: any = {
         topic: safeTopic,
         summary,
@@ -152,7 +156,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         source_url: mapToSave.sourceUrl || null,
         thumbnail_prompt: mapToSave.thumbnailPrompt || '',
         node_count: nodeCount || mapNodeCount || 0,
-        is_public: mapIsPublic || mapToSave.isPublic || false,
+        is_public: effectiveIsPublic,
         is_sub_map: mapToSave.mode === 'single' ? (mapIsSubMap || mapToSave.isSubMap || false) : false,
         parent_map_id: mapToSave.parentMapId || null,
         pinned_messages: mapToSave.pinnedMessages || [],
@@ -180,6 +184,37 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       finalId = await saveMindMap(supabase, user.id, targetId, metadataToSave, contentToSave);
       if (topicKey && finalId) {
         lastSavedTopicMapIdRef.current[topicKey] = finalId;
+      }
+
+      // Sync updates to public_mindmaps if updating an already-published map
+      if (targetId && effectiveIsPublic && finalId) {
+        const publicContent: Record<string, any> = {
+          subTopics: subTopics || [],
+          compareData: compareData || null,
+          nodes: nodes || [],
+          edges: edges || [],
+          explanations: explanations || {},
+          shortTitle: shortTitle || mapToSave.shortTitle || null,
+          nestedExpansions: nestedExpansions || mapToSave.nestedExpansions || [],
+          mode: mapToSave.mode || 'single',
+          depth: mapToSave.depth || 'medium',
+          ...(metadataToSave.thumbnail_url ? { thumbnailUrl: metadataToSave.thumbnail_url } : {}),
+          ...((normalizedMap as any).authorAvatar ? { authorAvatar: (normalizedMap as any).authorAvatar } : {}),
+        };
+        const { error: pubSyncError } = await supabase
+          .from('public_mindmaps')
+          .update({
+            topic: safeTopic,
+            summary,
+            content: publicContent,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', finalId)
+          .eq('original_author_id', user.id);
+
+        if (pubSyncError) {
+          console.error('Failed to sync updates to public_mindmaps:', pubSyncError);
+        }
       }
 
       // RULE-NODE-06 & RULE-03: Ensure client state adopts canonical normalized node IDs
@@ -219,6 +254,13 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
           try {
             const { indexMapKnowledge } = await import('@/lib/concept-engine');
             await indexMapKnowledge(supabase, user.id, mapIdForIndex, mapDataForIndex);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('mindscape:map-knowledge-indexed', {
+                  detail: { mapId: mapIdForIndex },
+                })
+              );
+            }
           } catch (indexErr) {
             console.warn('Non-fatal: failed knowledge indexing pass:', indexErr);
           }
@@ -297,11 +339,35 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
               if (data.imageUrl) {
                 // Save to DB
                 await updateMindMapField(supabase, currentFinalId, { thumbnail_url: data.imageUrl }, user.id);
+
+                if (effectiveIsPublic) {
+                  const { data: pubRow, error: pubFetchErr } = await supabase
+                    .from('public_mindmaps')
+                    .select('content')
+                    .eq('id', currentFinalId)
+                    .eq('original_author_id', user.id)
+                    .maybeSingle();
+                  if (!pubFetchErr && pubRow) {
+                    const existingContent = (pubRow.content as Record<string, any>) || {};
+                    const { error: pubThumbErr } = await supabase
+                      .from('public_mindmaps')
+                      .update({
+                        content: { ...existingContent, thumbnailUrl: data.imageUrl },
+                        updated_at: new Date().toISOString(),
+                      })
+                      .eq('id', currentFinalId)
+                      .eq('original_author_id', user.id);
+                    if (pubThumbErr) {
+                      console.error('Failed to sync thumbnail to public_mindmaps:', pubThumbErr);
+                    }
+                  }
+                }
+
                 console.log(`✅ Thumbnail generated and saved for map: ${currentFinalId}`);
                 
                 // Update locally if callback provided
                 if (options.onRemoteUpdate) {
-                  options.onRemoteUpdate({ ...mapToSave, thumbnailUrl: data.imageUrl } as any);
+                  options.onRemoteUpdate({ ...mapToSave, id: currentFinalId, thumbnailUrl: data.imageUrl } as any);
                 }
               } else {
                 console.warn(`⚠️ API responded OK but missing imageUrl field`);

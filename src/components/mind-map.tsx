@@ -110,6 +110,10 @@ interface MindMapProps {
   hasNoSchedules?: boolean;
   totalSchedulesCount?: number;
   onOpenReviewDrawer?: () => void;
+  isReadOnlyPublicView?: boolean;
+  onMapPublished?: () => void;
+  onMapUnpublished?: () => void;
+  onMapCloned?: (originalMapId?: string) => void;
 }
 
 /**
@@ -141,6 +145,7 @@ export const MindMap = React.memo(({
   onStackSelect,
   onUpdate,
   status,
+  hasUnsavedChanges = false,
   onDeleteNestedMap,
   onRegenerateNestedMap,
   onPracticeQuestionClick,
@@ -162,6 +167,10 @@ export const MindMap = React.memo(({
   hasNoSchedules = false,
   totalSchedulesCount = 0,
   onOpenReviewDrawer,
+  isReadOnlyPublicView = false,
+  onMapPublished,
+  onMapUnpublished,
+  onMapCloned,
 }: MindMapProps) => {
   const [focusedNodeName, setFocusedNodeName] = useState<string | null>(null);
   const [isSynthesisMode, setIsSynthesisMode] = useState(false);
@@ -1170,7 +1179,32 @@ export const MindMap = React.memo(({
     setIsDuplicating(true);
 
     try {
-      if (!user || !supabase) {
+      if (!user) {
+        throw new Error("You must be logged in to duplicate or fork a mind map.");
+      }
+
+      if (data.isPublic && data.id) {
+        const { forkCommunityMapAction } = await import('@/app/actions/community');
+        const cleanId = data.id.replace(/^(public_|share_)/, '');
+        const forkRes = await forkCommunityMapAction(cleanId);
+
+        if (!forkRes.success || !forkRes.newMapId) {
+          throw new Error(forkRes.error || "Could not fork mind map.");
+        }
+
+        awardXP('MAP_CLONED', { topic: data.topic }).catch((err) => console.error("[XP] Failed:", err));
+        onMapCloned?.(cleanId);
+
+        toast({
+          title: "Mind Map Forked",
+          description: "A copy has been saved to your library.",
+        });
+
+        router.push(`/canvas?mapId=${forkRes.newMapId}`);
+        return;
+      }
+
+      if (!supabase) {
         throw new Error("You must be logged in to duplicate a mind map.");
       }
 
@@ -1187,7 +1221,7 @@ export const MindMap = React.memo(({
         is_public: false,
         is_sub_map: false,
         parent_map_id: null,
-        forked_from: data.isPublic ? data.id : null,
+        forked_from: null,
         content: {
           subTopics: singleData.subTopics || [],
           compareData: singleData.compareData || null,
@@ -1199,12 +1233,6 @@ export const MindMap = React.memo(({
       }).select('id').single();
 
       if (insertError) throw insertError;
-
-      if (data.isPublic) {
-        // Increment fork count on the original map
-        await supabase.rpc('increment_fork_count', { map_id: data.id });
-        awardXP('MAP_CLONED', { topic: data.topic });
-      }
 
       toast({
         title: "Mind Map Duplicated",
@@ -1222,21 +1250,22 @@ export const MindMap = React.memo(({
     } finally {
       setIsDuplicating(false);
     }
-  }, [data, isDuplicating, user, supabase, toast, router]);
+  }, [data, isDuplicating, user, supabase, toast, router, awardXP, onMapCloned]);
 
   const copyLinkToClipboard = useCallback((id: string, isPublicOrShared: boolean) => {
     let url = window.location.href;
     if (id) {
       const baseUrl = `${window.location.origin}${window.location.pathname}`;
       const params = new URLSearchParams();
+      const cleanId = id.replace(/^(public_|share_)/, '');
       if (isPublicOrShared) {
         if (data.isPublic) {
-          params.set('mapId', id.startsWith('public_') ? id : `public_${id}`);
+          params.set('publicMapId', cleanId);
         } else {
-          params.set('mapId', id.startsWith('share_') ? id : `share_${id}`);
+          params.set('mapId', `share_${cleanId}`);
         }
       } else {
-        params.set('mapId', id);
+        params.set('mapId', cleanId);
       }
 
 
@@ -1261,56 +1290,50 @@ export const MindMap = React.memo(({
 
   const handleShareLink = useCallback(async () => {
     const sParams = new URLSearchParams(window.location.search);
-    const effectiveId = data.id || sParams.get('mapId');
+    const effectiveId = data.id || sParams.get('mapId') || sParams.get('publicMapId');
 
     if (!effectiveId) {
       toast({ title: "Save Required", description: "Please save the map before sharing.", variant: "destructive" });
       return;
     }
 
+    const cleanId = effectiveId.replace(/^(public_|share_)/, '');
+
     if (data.isPublic || data.isShared) {
-      copyLinkToClipboard(effectiveId, true);
+      copyLinkToClipboard(cleanId, true);
       return;
     }
 
     if (!user || !supabase) {
       // Fallback for non-logged in users (shouldn't happen for saved maps usually)
-      copyLinkToClipboard(effectiveId, false);
+      copyLinkToClipboard(cleanId, false);
       return;
     }
 
     setIsSharing(true);
     try {
       // 1. Create shared entry (Unlisted)
-      // Only columns that exist on shared_mindmaps (id, original_map_id,
-      // original_author_id, content, is_shared, shared_at, updated_at) — the
-      // earlier topic/summary/is_public/author_name payload was 400-rejected
-      // by PostgREST (unknown columns) so sharing silently failed.
-      const shareId = `share_${effectiveId}`;
+      const shareId = `share_${cleanId}`;
       const sharedData = {
-        content: (data as any).content || {},
+        content: toPlainObject(data),
         id: shareId,
-        // original_map_id is a uuid column; never write a share_/public_-prefixed id.
-        original_map_id: effectiveId.startsWith('share_') || effectiveId.startsWith('public_')
-          ? null
-          : effectiveId,
+        original_map_id: cleanId,
         original_author_id: user.id,
         is_shared: true,
         shared_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
 
-      await supabase.from('shared_mindmaps').upsert(sharedData);
+      const { error: shareErr } = await supabase
+        .from('shared_mindmaps')
+        .upsert(sharedData, { onConflict: 'id' });
 
-      // 2. Update user map to reflect shared status
-      await supabase.from('mindmaps').update({
-        is_shared: true
-      }).eq('id', effectiveId).eq('user_id', user.id);
+      if (shareErr) throw shareErr;
 
-      // 3. Update local state
+      // 2. Update local state
       if (onUpdate) onUpdate({ isShared: true });
 
-      copyLinkToClipboard(effectiveId, true);
+      copyLinkToClipboard(cleanId, true);
       toast({ title: "Sharing Enabled", description: "Unlisted link generated. Share it with anyone!" });
 
     } catch (e: any) {
@@ -1342,12 +1365,35 @@ export const MindMap = React.memo(({
     setIsAllExpanded(false);
   }, []);
 
-  const handlePublish = useCallback(async () => {
-    if (!user || !supabase || isPublishing) return;
+  const handleViewInCommunity = useCallback(() => {
+    router.push('/community');
+  }, [router]);
 
-    // 1. Check if it's already public
+  const ownerId = data.originalAuthorId || data.userId || data.uid;
+  const canManagePublication = !isReadOnlyPublicView && Boolean(user && (!ownerId || ownerId === user.id));
+
+  const handlePublish = useCallback(async () => {
+    if (isPublishing) return;
+
+    // 1. Check if it's already public -> navigate to community
     if (data.isPublic) {
-      toast({ title: "Already Public", description: "This mind map is already in the community dashboard." });
+      router.push('/community');
+      return;
+    }
+
+    if (!user) {
+      toast({ variant: 'destructive', title: 'Sign In Required', description: 'Please sign in to publish your mind map.' });
+      return;
+    }
+
+    // 2. Verify map is saved BEFORE spending AI categorization credits
+    if (!data.id) {
+      toast({ title: 'Save Required', description: 'Please save your mind map before publishing.', variant: 'destructive' });
+      return;
+    }
+
+    if (isReadOnlyPublicView) {
+      toast({ variant: 'destructive', title: 'Read-Only View', description: 'Fork this map first before publishing your own copy.' });
       return;
     }
 
@@ -1359,7 +1405,7 @@ export const MindMap = React.memo(({
     });
 
     try {
-      // 2. AI Categorization
+      // 3. AI Categorization
       const { categories, error: catError } = await categorizeMindMapAction({
         topic: data.topic,
         summary: data.summary,
@@ -1372,42 +1418,58 @@ export const MindMap = React.memo(({
 
       update({ id: toastId, title: 'Uploading Data...', description: 'Saving your mind map to the community repository.' });
 
-      // 3. Prepare Community Data
+      // 4. Prepare sanitized Community Data (strip private source file contents)
       const targetUid = data.userId || data.uid || user.id;
-      
-      // Fix: Prioritize original author name from data, fallback to current user ONLY if it's their own map
-      const authorName = data.authorName || 
+      const authorName = data.authorName ||
                          (targetUid !== user.id ? 'Explorer' : (user.displayName || 'Anonymous'));
-      
+      const authorAvatar = data.authorAvatar || (targetUid === user.id ? (user.photoURL || '') : '');
+
+      const {
+        sourceFileContent: _sfc,
+        originalPdfFileContent: _opfc,
+        sourceFile2Content: _sf2c,
+        originalPdf2FileContent: _opf2c,
+        ...restData
+      } = data as any;
+
+      const sanitizedContent = {
+        ...toPlainObject(restData),
+        thumbnailUrl: data.thumbnailUrl || null,
+        shortTitle: data.shortTitle || data.topic || null,
+        depth: data.depth || 'medium',
+        mode: data.mode || 'single',
+        authorAvatar,
+      };
+
+      const cleanId = data.id.replace(/^(public_|share_)/, '');
       const publicData: any = {
         topic: data.topic,
         summary: data.summary,
-        content: data,
+        content: sanitizedContent,
         isPublic: true,
         publicCategories: categories,
-        originalMapId: data.id,
         originalAuthorId: targetUid,
-        authorName: authorName,
-        authorAvatar: data.authorAvatar || (targetUid === user.id ? (user.photoURL || '') : ''),
-        views: 0,
+        authorName,
+        authorAvatar,
+        thumbnailUrl: data.thumbnailUrl || null,
+        shortTitle: data.shortTitle || data.topic || null,
+        depth: data.depth || 'medium',
+        mode: data.mode || 'single',
       };
 
-    // 4. Save via Server Action
-      if (!data.id) {
-        update({ id: toastId, title: 'Save Required', description: 'Please save your mind map before publishing.', variant: 'destructive', duration: 5000 });
-        setIsPublishing(false);
-        return;
-      }
-      const { success, error: publishError } = await publishMindMapAction(data.id, publicData, user.id);
+      // 5. Save via Server Action
+      const { success, error: publishError } = await publishMindMapAction(cleanId, publicData, user.id);
 
       if (!success) {
         throw new Error(publishError || 'Failed to publish mind map.');
       }
 
-      // 5. Update Local Status
+      // 6. Update Local Status & award XP/tracking
       if (onUpdate) {
         onUpdate({ isPublic: true, publicCategories: categories });
       }
+      awardXP('MAP_PUBLISHED', { topic: data.topic }).catch((err) => console.error("[XP] Failed:", err));
+      onMapPublished?.();
 
       update({
         id: toastId,
@@ -1433,7 +1495,51 @@ export const MindMap = React.memo(({
     } finally {
       setIsPublishing(false);
     }
-  }, [user, supabase, isPublishing, data, providerOptions, refreshBalance, onUpdate, router, toast]);
+  }, [user, isPublishing, isReadOnlyPublicView, data, providerOptions, refreshBalance, onUpdate, router, toast, awardXP, onMapPublished]);
+
+  const handleUnpublish = useCallback(async () => {
+    if (!user || isPublishing || !data.id || !canManagePublication) return;
+
+    setIsPublishing(true);
+    const { id: toastId, update } = toast({
+      title: 'Unpublishing from Community...',
+      description: 'Removing your mind map from the community.',
+      duration: Infinity,
+    });
+
+    try {
+      const { removeFromCommunityAction } = await import('@/app/actions/community');
+      const cleanId = data.id.replace(/^(public_|share_)/, '');
+      const { success, error: unpubError } = await removeFromCommunityAction(cleanId, user.id);
+
+      if (!success) {
+        throw new Error(unpubError || 'Failed to unpublish mind map.');
+      }
+
+      if (onUpdate) {
+        onUpdate({ isPublic: false });
+      }
+      onMapUnpublished?.();
+
+      update({
+        id: toastId,
+        title: 'Unpublished Successfully',
+        description: 'Your mind map has been removed from the community.',
+        duration: 5000,
+      });
+    } catch (err: any) {
+      console.error('Unpublish error:', err);
+      update({
+        id: toastId,
+        title: 'Unpublish Failed',
+        description: err.message || 'An unknown error occurred.',
+        variant: 'destructive',
+        duration: 5000,
+      });
+    } finally {
+      setIsPublishing(false);
+    }
+  }, [user, isPublishing, data.id, canManagePublication, onUpdate, onMapUnpublished, toast]);
 
   const handleOpenSummary = useCallback(async () => {
     setIsSummaryDialogOpen(true);
@@ -1508,6 +1614,7 @@ export const MindMap = React.memo(({
         onCopyPath={onShare || handleShareLink}
         isSharing={propIsSharing || isSharing}
         isSaved={isSaved}
+        hasUnsavedChanges={hasUnsavedChanges}
         onSave={onSaveMap}
         onOpenAiContent={() => setIsAiContentDialogOpen(true)}
         onOpenNestedMaps={() => setIsNestedMapsDialogOpen(true)}
@@ -1522,8 +1629,11 @@ export const MindMap = React.memo(({
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         onPublish={handlePublish}
+        onUnpublish={canManagePublication ? handleUnpublish : undefined}
+        onViewInCommunity={handleViewInCommunity}
         isPublishing={isPublishing}
         isPublic={!!data.isPublic}
+        isReadOnlyPublicView={isReadOnlyPublicView}
         isCompare={data.mode === 'compare'}
         onOpenSummary={handleOpenSummary}
         isSummarizing={isSummarizing}

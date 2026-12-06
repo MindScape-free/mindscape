@@ -20,17 +20,18 @@ const mockClient = createMockSupabaseClient({
   ]),
 });
 const store = mockClient._store;
+let activeClient = mockClient;
 
 // ── Mock Supabase Admin ────────────────────────────────────────────────────
 
 jest.mock('@/lib/supabase-server', () => ({
-  getSupabaseAdmin: () => mockClient,
+  getSupabaseAdmin: () => activeClient,
   isUserAdminServer: jest.fn(async (userId: string) => {
-    const row = store.users.get(userId);
+    const row = activeClient._store.users.get(userId);
     return row?.is_admin === true || userId === mockUserId; // mockUserId is admin
   }),
   logActivityAdmin: jest.fn(async (entry: Record<string, any>) => {
-    store.admin_activity_log.push(entry);
+    activeClient._store.admin_activity_log.push(entry);
   }),
   getMindMapAdmin: jest.fn(),
   getUserImageSettingsAdmin: jest.fn(),
@@ -66,6 +67,7 @@ const mockRequireAuth = requireAuth as jest.Mock;
 // ── Setup ──────────────────────────────────────────────────────────────────
 
 beforeEach(() => {
+  activeClient = mockClient;
   mockRequireAuth.mockResolvedValue(mockUserId);
   store.mindmaps.clear();
   store.public_mindmaps.clear();
@@ -166,16 +168,92 @@ describe('publishMindMapAction', () => {
     expect(logEntry.targetId).toBe(mockMapId);
   });
 
-  it('is idempotent — publishing the same map twice succeeds', async () => {
+  it('is idempotent — publishing the same map twice succeeds and preserves published_at', async () => {
     seedMindMap();
     const publicData = { topic: 'Idempotent', authorName: 'Tester', originalAuthorId: mockUserId, publicCategories: [] };
 
     const first = await publishMindMapAction(mockMapId, publicData, mockUserId);
     expect(first.success).toBe(true);
+    const firstPublishedAt = store.public_mindmaps.get(mockMapId)!.published_at;
 
-    const second = await publishMindMapAction(mockMapId, publicData, mockUserId);
+    const second = await publishMindMapAction(mockMapId, { ...publicData, topic: 'Idempotent Updated' }, mockUserId);
     expect(second.success).toBe(true);
-    expect(store.public_mindmaps.has(mockMapId)).toBe(true);
+    const pubEntry = store.public_mindmaps.get(mockMapId)!;
+    expect(pubEntry.topic).toBe('Idempotent Updated');
+    expect(pubEntry.published_at).toBe(firstPublishedAt);
+  });
+
+  it('defaults topic/summary/content from sourceMap, strips private source fields, embeds metadata, and sets mindmaps.is_public', async () => {
+    seedMindMap({
+      topic: 'Source Topic',
+      summary: 'Source Summary',
+      mode: 'single',
+      depth: 'deep',
+      ai_persona: 'Sage',
+      thumbnail_url: 'https://example.com/thumb.png',
+      node_count: 14,
+      content: {
+        subTopics: [{ id: 'st-1', name: 'Core' }],
+        shortTitle: 'Short Source',
+        sourceFileContent: 'PRIVATE_RAW_TEXT',
+        originalPdfFileContent: 'PRIVATE_PDF_BASE64',
+      },
+    });
+
+    const result = await publishMindMapAction(mockMapId, {
+      authorName: 'Test User',
+      authorAvatar: 'https://example.com/avatar.png',
+      publicCategories: ['science'],
+    }, mockUserId);
+
+    expect(result.success).toBe(true);
+    expect(result.error).toBeNull();
+
+    const pubEntry = store.public_mindmaps.get(mockMapId)!;
+    expect(pubEntry.topic).toBe('Source Topic');
+    expect(pubEntry.summary).toBe('Source Summary');
+    expect(pubEntry.content.thumbnailUrl).toBe('https://example.com/thumb.png');
+    expect(pubEntry.content.shortTitle).toBe('Short Source');
+    expect(pubEntry.content.depth).toBe('deep');
+    expect(pubEntry.content.mode).toBe('single');
+    expect(pubEntry.content.authorAvatar).toBe('https://example.com/avatar.png');
+    expect(pubEntry.content.sourceFileContent).toBeUndefined();
+    expect(pubEntry.content.originalPdfFileContent).toBeUndefined();
+
+    const mindmapRow = store.mindmaps.get(mockMapId)!;
+    expect(mindmapRow.is_public).toBe(true);
+  });
+
+  it('returns error and does not flip mindmaps.is_public when public_mindmaps upsert fails', async () => {
+    const errorClient = createMockSupabaseClient(
+      {
+        users: new Map([[mockUserId, { id: mockUserId, is_admin: true }]]),
+        mindmaps: new Map([[mockMapId, createMockDbRow({ is_public: false })]]),
+      },
+      [{ table: 'public_mindmaps', operation: 'upsert', error: { message: 'Upsert failed' } }]
+    );
+    activeClient = errorClient;
+
+    const result = await publishMindMapAction(mockMapId, { topic: 'Fail Test', authorName: 'Tester' }, mockUserId);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Upsert failed');
+    expect(errorClient._store.mindmaps.get(mockMapId)!.is_public).toBe(false);
+  });
+
+  it('returns error and rolls back new public_mindmaps row when mindmaps update fails', async () => {
+    const errorClient = createMockSupabaseClient(
+      {
+        users: new Map([[mockUserId, { id: mockUserId, is_admin: true }]]),
+        mindmaps: new Map([[mockMapId, createMockDbRow({ is_public: false })]]),
+      },
+      [{ table: 'mindmaps', operation: 'update', error: { message: 'Mindmap update failed' } }]
+    );
+    activeClient = errorClient;
+
+    const result = await publishMindMapAction(mockMapId, { topic: 'Rollback Test', authorName: 'Tester' }, mockUserId);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Mindmap update failed');
+    expect(errorClient._store.public_mindmaps.has(mockMapId)).toBe(false);
   });
 });
 
@@ -199,7 +277,7 @@ describe('removeFromCommunityAction', () => {
     expect(result.error).toContain('not found');
   });
 
-  it('allows the original author to remove their own map', async () => {
+  it('allows the original author to remove their own map and sets mindmaps.is_public = false', async () => {
     mockRequireAuth.mockResolvedValue(mockUserIdAlt);
     seedMindMap({ user_id: mockUserIdAlt, is_public: true });
     store.public_mindmaps.set(mockMapId, {
@@ -208,9 +286,11 @@ describe('removeFromCommunityAction', () => {
 
     const result = await removeFromCommunityAction(mockMapId, mockUserIdAlt);
     expect(result.success).toBe(true);
+    expect(store.public_mindmaps.has(mockMapId)).toBe(false);
+    expect(store.mindmaps.get(mockMapId)!.is_public).toBe(false);
   });
 
-  it('allows admin to remove any map', async () => {
+  it('allows admin to remove any map and resets mindmaps.is_public = false', async () => {
     seedMindMap({ user_id: mockUserIdAlt, is_public: true });
     store.public_mindmaps.set(mockMapId, {
       id: mockMapId, topic: 'Admin Remove', original_author_id: mockUserIdAlt,
@@ -218,6 +298,41 @@ describe('removeFromCommunityAction', () => {
 
     const result = await removeFromCommunityAction(mockMapId, mockUserId); // Admin
     expect(result.success).toBe(true);
+    expect(store.public_mindmaps.has(mockMapId)).toBe(false);
+    expect(store.mindmaps.get(mockMapId)!.is_public).toBe(false);
+  });
+
+  it('returns error when public_mindmaps delete fails', async () => {
+    const errorClient = createMockSupabaseClient(
+      {
+        users: new Map([[mockUserId, { id: mockUserId, is_admin: true }]]),
+        mindmaps: new Map([[mockMapId, createMockDbRow({ is_public: true })]]),
+        public_mindmaps: new Map([[mockMapId, { id: mockMapId, topic: 'Fail Delete', original_author_id: mockUserId }]]),
+      },
+      [{ table: 'public_mindmaps', operation: 'delete', error: { message: 'Delete failed' } }]
+    );
+    activeClient = errorClient;
+
+    const result = await removeFromCommunityAction(mockMapId, mockUserId);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Delete failed');
+    expect(errorClient._store.mindmaps.get(mockMapId)!.is_public).toBe(true);
+  });
+
+  it('returns error when mindmaps is_public reset fails during removal', async () => {
+    const errorClient = createMockSupabaseClient(
+      {
+        users: new Map([[mockUserId, { id: mockUserId, is_admin: true }]]),
+        mindmaps: new Map([[mockMapId, createMockDbRow({ is_public: true })]]),
+        public_mindmaps: new Map([[mockMapId, { id: mockMapId, topic: 'Fail Update', original_author_id: mockUserId }]]),
+      },
+      [{ table: 'mindmaps', operation: 'update', error: { message: 'Update visibility failed' } }]
+    );
+    activeClient = errorClient;
+
+    const result = await removeFromCommunityAction(mockMapId, mockUserId);
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Update visibility failed');
   });
 
   it('rejects removal when session does not match the claimed userId', async () => {

@@ -11,18 +11,21 @@ export async function generateMetadata(
   _parent: ResolvingMetadata
 ): Promise<Metadata> {
   const params = await searchParams;
-  const mapId = (params.mapId || params.publicMapId || params.sharedMapId) as string;
+  const rawMapId = (params.publicMapId || params.mapId || params.sharedMapId) as string | undefined;
+  const cleanPublicId = rawMapId && !rawMapId.startsWith('share_')
+    ? rawMapId.replace(/^public_/, '')
+    : undefined;
   const topic = params.topic as string;
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
 
-  if (mapId) {
+  if (cleanPublicId) {
     const supabase = getSupabaseClient();
     
     // Check public_mindmaps first as they are the ones we want to index
     const { data: map } = await supabase
       .from('public_mindmaps')
       .select('topic, summary')
-      .eq('id', mapId)
+      .eq('id', cleanPublicId)
       .single();
 
     if (map) {
@@ -38,7 +41,7 @@ export async function generateMetadata(
         openGraph: {
           title,
           description,
-          url: `${baseUrl}/canvas?publicMapId=${mapId}`,
+          url: `${baseUrl}/canvas?publicMapId=${cleanPublicId}`,
           images: [ogUrl.toString()],
         },
         twitter: {
@@ -48,7 +51,7 @@ export async function generateMetadata(
           images: [ogUrl.toString()],
         },
         alternates: {
-          canonical: `${baseUrl}/canvas?publicMapId=${mapId}`,
+          canonical: `${baseUrl}/canvas?publicMapId=${cleanPublicId}`,
         },
       };
     }

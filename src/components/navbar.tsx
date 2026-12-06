@@ -155,21 +155,26 @@ export function Navbar() {
             </div>
 
             {/* Center Section: Navigation */}
-            <nav className="hidden lg:flex items-center gap-0.5 rounded-xl clay-pill p-1">
+            <nav className="hidden lg:flex items-center gap-1 rounded-2xl bg-white/[0.03] border border-white/[0.07] p-1">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="relative rounded-lg px-1.5 xl:px-2.5 py-1.5 text-[10px] xl:text-xs font-bold text-zinc-400 transition-all hover:text-zinc-100 uppercase tracking-wider font-orbitron"
+                  className={cn(
+                    "relative rounded-xl px-3 py-1.5 text-xs font-medium transition-colors",
+                    pathname === item.href
+                      ? "text-white"
+                      : "text-zinc-400 hover:text-zinc-100"
+                  )}
                 >
                   {pathname === item.href && (
                     <motion.span
                       layoutId="navbar-highlight"
-                      className="absolute inset-0 z-0 rounded-lg bg-white/5 backdrop-blur-md border border-white/10"
+                      className="absolute inset-0 z-0 rounded-xl bg-white/[0.08] backdrop-blur-md border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
                       transition={{ type: 'spring', stiffness: 350, damping: 30 }}
                     />
                   )}
-                  <span className="relative z-10 px-0.5">{item.label}</span>
+                  <span className="relative z-10">{item.label}</span>
                 </Link>
               ))}
             </nav>
@@ -230,9 +235,9 @@ export function Navbar() {
                             href={item.href}
                             onClick={() => setIsMobileMenuOpen(false)}
                             className={cn(
-                              "flex items-center px-6 py-4 text-sm font-bold tracking-widest uppercase font-orbitron transition-all",
+                              "flex items-center px-6 py-3.5 text-sm font-medium transition-all",
                               pathname === item.href
-                                ? "bg-primary/10 text-primary border-r-2 border-primary"
+                                ? "bg-primary/10 text-violet-300 border-r-2 border-primary"
                                 : "text-zinc-400 hover:bg-white/5 hover:text-white"
                             )}
                           >

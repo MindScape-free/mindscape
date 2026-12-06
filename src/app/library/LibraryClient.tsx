@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { LogIn, Search, Share2, Trash2, Loader2, Clock, Rocket, Info, ExternalLink, ChevronRight, Sparkles, Check, Database, Plus, Globe, BarChart3, Binary, Layers, Image as ImageIcon, MoreVertical } from 'lucide-react';
+import { LogIn, Search, Share2, Trash2, Loader2, Clock, Rocket, Info, ExternalLink, ChevronRight, Sparkles, Check, Database, Plus, Globe, BarChart3, Binary, Layers, Image as ImageIcon, MoreVertical, EyeOff } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,7 +35,14 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '
 import { TextOverflowTooltip } from '@/components/ui/text-overflow-tooltip';
 import { useNotifications } from '@/contexts/notification-context';
 import { useAIConfig } from '@/contexts/ai-config-context';
-import { categorizeMindMapAction, suggestRelatedTopicsAction } from '@/app/actions/community';
+import { useXP } from '@/contexts/xp-context';
+import {
+  categorizeMindMapAction,
+  suggestRelatedTopicsAction,
+  publishMindMapAction,
+  removeFromCommunityAction,
+} from '@/app/actions/community';
+import { mapMindMapRow } from '@/lib/map-mappers';
 import { enhanceImagePromptAction, generateThumbnailAction } from '@/app/actions';
 import { Zap, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -176,6 +183,7 @@ export function LibraryClient() {
   const { user, isUserLoading, supabase } = useAuth();
   const { toast } = useToast();
   const { config, refreshBalance } = useAIConfig();
+  const { awardXP } = useXP();
   const persistenceOptions = useMemo(() => ({
     userApiKey: config.pollinationsApiKey,
     preferredModel: config.pollinationsModel,
@@ -545,7 +553,7 @@ export function LibraryClient() {
   };
 
   const handlePublish = async (map: SavedMindMap) => {
-    if (!user || !supabase || isPublishingMapId) return;
+    if (!user || isPublishingMapId) return;
 
     setIsPublishingMapId(map.id);
     const { id: toastId, update } = toast({
@@ -567,31 +575,55 @@ export function LibraryClient() {
 
       if (catError) throw new Error(catError);
 
-      const publicData: any = {
-        id: map.id,
-        topic: map.topic,
-        summary: map.summary,
-        content: (map as any).content || {},
-        is_public: true,
-        public_categories: categories,
-        original_map_id: map.id,
-        original_author_id: user.id,
-        author_name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User',
-        author_avatar: user?.user_metadata?.avatar_url || '',
-        updated_at: new Date().toISOString(),
-        public_views: 0,
+      const rawContent = ((map as any).content || {}) as Record<string, any>;
+      const {
+        sourceFileContent: _sfc,
+        originalPdfFileContent: _opfc,
+        sourceFile2Content: _sf2c,
+        originalPdf2FileContent: _opf2c,
+        ...cleanContent
+      } = rawContent;
+
+      const authorName = user?.displayName || (user as any)?.user_metadata?.full_name || user?.email?.split('@')[0] || 'MindScaper';
+      const authorAvatar = user?.photoURL || (user as any)?.user_metadata?.avatar_url || '';
+
+      const sanitizedContent = {
+        ...cleanContent,
+        thumbnailUrl: (map as any).thumbnailUrl || cleanContent.thumbnailUrl || null,
+        shortTitle: (map as any).shortTitle || cleanContent.shortTitle || map.topic,
+        depth: (map as any).depth || cleanContent.depth || 'medium',
+        mode: (map as any).mode || cleanContent.mode || 'single',
+        authorAvatar,
       };
 
-      if (user && supabase) {
-        await supabase.from('public_mindmaps').upsert(publicData);
-        await supabase.from('mindmaps').update({ 
-          is_public: true
-        }).eq('id', map.id).eq('user_id', user.id);
+      const publicData = {
+        topic: map.topic,
+        summary: map.summary,
+        content: sanitizedContent,
+        publicCategories: categories,
+        authorName,
+        authorAvatar,
+        thumbnailUrl: (map as any).thumbnailUrl || null,
+        shortTitle: (map as any).shortTitle || map.topic,
+        depth: (map as any).depth || 'medium',
+        mode: (map as any).mode || 'single',
+      };
+
+      const res = await publishMindMapAction(map.id, publicData, user.id);
+      if (!res.success) {
+        throw new Error(res.error || 'Failed to publish mind map.');
       }
+
+      setSavedMaps(prev => prev.map(m =>
+        m.id === map.id ? { ...m, isPublic: true, publicCategories: categories } : m
+      ));
 
       if (selectedMapForPreview && selectedMapForPreview.id === map.id) {
         setPreviewMapPublishStatus(true);
+        setSelectedMapForPreview(prev => prev ? ({ ...prev, isPublic: true, publicCategories: categories } as any) : null);
       }
+
+      awardXP('MAP_PUBLISHED', { topic: map.topic }).catch((err) => console.error("[XP] Failed:", err));
 
       update({
         id: toastId,
@@ -614,7 +646,7 @@ export function LibraryClient() {
   };
 
   const handleUnpublish = async (map: SavedMindMap) => {
-    if (!user || !supabase || isUnpublishingMapId) return;
+    if (!user || isUnpublishingMapId) return;
 
     setIsUnpublishingMapId(map.id);
 
@@ -625,14 +657,18 @@ export function LibraryClient() {
     });
 
     try {
-      await supabase.from('public_mindmaps').delete().eq('id', map.id);
-      await supabase.from('mindmaps').update({
-        is_public: false,
-        updated_at: new Date().toISOString()
-      }).eq('id', map.id);
+      const res = await removeFromCommunityAction(map.id, user.id);
+      if (!res.success) {
+        throw new Error(res.error || 'Failed to unpublish mind map.');
+      }
+
+      setSavedMaps(prev => prev.map(m =>
+        m.id === map.id ? { ...m, isPublic: false } : m
+      ));
 
       if (selectedMapForPreview && selectedMapForPreview.id === map.id) {
         setPreviewMapPublishStatus(false);
+        setSelectedMapForPreview(prev => prev ? ({ ...prev, isPublic: false } as any) : null);
       }
 
       update({
@@ -655,8 +691,17 @@ export function LibraryClient() {
     }
   };
 
-  const handleShareLink = async (map: SavedMindMap) => {
-    if (!user || !supabase) return;
+  const handleShareLink = async (map: SavedMindMap): Promise<boolean> => {
+    if (!user || !supabase) return false;
+
+    if ((map as any).isPublic) {
+      const publicUrl = `${window.location.origin}/canvas?publicMapId=${map.id}`;
+      await navigator.clipboard.writeText(publicUrl);
+      setIsCopiedMapId(map.id);
+      setTimeout(() => setIsCopiedMapId(null), 2000);
+      toast({ title: 'Public Link Copied', description: 'Anyone with this link can view your published map.' });
+      return true;
+    }
 
     if ((map as any).isShared) {
       const shareUrl = `${window.location.origin}/canvas?mapId=share_${map.id}`;
@@ -664,7 +709,7 @@ export function LibraryClient() {
       setIsCopiedMapId(map.id);
       setTimeout(() => setIsCopiedMapId(null), 2000);
       toast({ title: 'Link Copied', description: 'Anyone with this link can view your map.' });
-      return;
+      return true;
     }
 
     setIsSharingMapId(map.id);
@@ -689,9 +734,13 @@ export function LibraryClient() {
         shared_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
-      await supabase.from('shared_mindmaps').upsert(sharedData);
+      const { error: shareErr } = await supabase
+        .from('shared_mindmaps')
+        .upsert(sharedData, { onConflict: 'id' });
 
-      await supabase.from('mindmaps').update({ is_shared: true }).eq('id', map.id);
+      if (shareErr) throw shareErr;
+
+      setSavedMaps(prev => prev.map(m => m.id === map.id ? { ...m, isShared: true } : m));
 
       const shareUrl = `${window.location.origin}/canvas?mapId=${shareId}`;
       await navigator.clipboard.writeText(shareUrl);
@@ -699,9 +748,11 @@ export function LibraryClient() {
       setIsCopiedMapId(map.id);
       setTimeout(() => setIsCopiedMapId(null), 2000);
       toast({ title: 'Sharing Enabled!', description: 'Unlisted link copied to clipboard. Share it with anyone!' });
+      return true;
     } catch (err: any) {
       console.error('Share failed:', err);
       toast({ title: 'Sharing Failed', description: err.message || 'An error occurred.', variant: 'destructive' });
+      return false;
     } finally {
       setIsSharingMapId(null);
     }
@@ -717,23 +768,24 @@ export function LibraryClient() {
     const sb = currentSupabase;
     const u = currentUser;
     async function fetchMaps() {
-      const { data } = await sb
+      const { data, error } = await sb
         .from('mindmaps')
         .select('*')
         .eq('user_id', u.id)
         .is('parent_map_id', null)
         .order('updated_at', { ascending: false })
         .limit(50);
+
+      if (error) {
+        console.error('Failed to fetch library mindmaps:', error);
+        setIsMindMapsLoading(false);
+        return;
+      }
+
       const normalizedMaps = (data || []).map((m: any) => ({
         ...m,
-        thumbnailUrl: m.thumbnail_url,
-        isSubMap: m.is_sub_map,
-        parentMapId: m.parent_map_id,
-        isPublic: m.is_public,
-        isShared: m.is_shared,
-        userId: m.user_id,
-        createdAt: m.created_at,
-        updatedAt: m.updated_at,
+        ...(mapMindMapRow(m) || {}),
+        isPublic: Boolean(m.is_public),
       }));
       setSavedMaps(normalizedMaps);
       setIsMindMapsLoading(false);
@@ -783,6 +835,47 @@ export function LibraryClient() {
     router.push(`/canvas?mapId=${finalMapId}`);
   };
 
+  const persistMapThumbnail = async (mapId: string, finalImageUrl: string, isPublic?: boolean) => {
+    if (!supabase || !user) return;
+    const nowIso = new Date().toISOString();
+    const { error: thumbErr } = await supabase
+      .from('mindmaps')
+      .update({
+        thumbnail_url: finalImageUrl,
+        updated_at: nowIso,
+      })
+      .eq('id', mapId)
+      .eq('user_id', user.id);
+
+    if (thumbErr) throw thumbErr;
+
+    const mapIsPublic = isPublic ?? savedMaps.find(m => m.id === mapId)?.isPublic;
+    if (mapIsPublic) {
+      const { data: pubRow, error: pubFetchErr } = await supabase
+        .from('public_mindmaps')
+        .select('content')
+        .eq('id', mapId)
+        .eq('original_author_id', user.id)
+        .maybeSingle();
+
+      if (!pubFetchErr && pubRow) {
+        const existingContent = (pubRow.content as Record<string, any>) || {};
+        const { error: pubUpdateErr } = await supabase
+          .from('public_mindmaps')
+          .update({
+            content: { ...existingContent, thumbnailUrl: finalImageUrl },
+            updated_at: nowIso,
+          })
+          .eq('id', mapId)
+          .eq('original_author_id', user.id);
+
+        if (pubUpdateErr) {
+          console.error('Failed to sync thumbnail to public_mindmaps:', pubUpdateErr);
+        }
+      }
+    }
+  };
+
   const handleGenerateThumbnail = async (mapToUpdate: SavedMindMap) => {
     if (!user || regeneratingMapIds.has(mapToUpdate.id)) return;
 
@@ -815,12 +908,7 @@ export function LibraryClient() {
 
       const finalImageUrl = imageUrl;
 
-      if (supabase && user) {
-        await supabase.from('mindmaps').update({ 
-          thumbnail_url: finalImageUrl,
-          updated_at: new Date().toISOString()
-        }).eq('id', mapId).eq('user_id', user.id);
-      }
+      await persistMapThumbnail(mapId, finalImageUrl, (mapToUpdate as any).isPublic);
 
       if (selectedMapForPreview?.id === mapId) {
         setSelectedMapForPreview(prev => prev ? ({ ...prev, thumbnailUrl: finalImageUrl }) : null);
@@ -851,12 +939,40 @@ export function LibraryClient() {
     if (!user || !mapToDelete) return;
 
     const idToRemove = mapToDelete;
+    const mapToRemove = savedMaps.find(m => m.id === idToRemove);
     setDeletingMapIds(prev => new Set(prev).add(idToRemove));
     setMapToDelete(null);
 
     try {
+      if (mapToRemove?.isPublic) {
+        const unpubRes = await removeFromCommunityAction(idToRemove, user.id);
+        if (!unpubRes.success && unpubRes.error !== 'Map not found in community') {
+          throw new Error(unpubRes.error || 'Failed to remove published map from community.');
+        }
+      }
+
       if (supabase) {
-        await supabase.from('mindmaps').delete().eq('id', idToRemove);
+        const { error: sharedDeleteErr } = await supabase
+          .from('shared_mindmaps')
+          .delete()
+          .eq('original_map_id', idToRemove)
+          .eq('original_author_id', user.id);
+        if (sharedDeleteErr) {
+          console.warn('Non-fatal: failed to clean up shared_mindmaps:', sharedDeleteErr);
+        }
+
+        const { error: deleteErr } = await supabase
+          .from('mindmaps')
+          .delete()
+          .eq('id', idToRemove)
+          .eq('user_id', user.id);
+
+        if (deleteErr) throw deleteErr;
+      }
+
+      setSavedMaps(prev => prev.filter(m => m.id !== idToRemove));
+      if (selectedMapForPreview?.id === idToRemove) {
+        setSelectedMapForPreview(null);
       }
 
       try {
@@ -872,7 +988,7 @@ export function LibraryClient() {
       } catch (logErr) {
         console.error('Failed to log map deletion:', logErr);
       }
-    } catch (serverError) {
+    } catch (serverError: any) {
       console.error('Delete failed:', serverError);
       setDeletingMapIds(prev => {
         const next = new Set(prev);
@@ -882,7 +998,7 @@ export function LibraryClient() {
       toast({
         variant: 'destructive',
         title: 'Delete Failed',
-        description: 'A network error occurred while deleting the map.'
+        description: serverError?.message || 'A network error occurred while deleting the map.'
       });
     }
   };
@@ -932,12 +1048,7 @@ export function LibraryClient() {
       const data = await response.json();
       const finalImageUrl = data.imageUrl;
 
-      if (supabase && user) {
-        await supabase.from('mindmaps').update({ 
-          thumbnail_url: finalImageUrl,
-          updated_at: new Date().toISOString()
-        }).eq('id', mapId).eq('user_id', user.id);
-      }
+      await persistMapThumbnail(mapId, finalImageUrl, (mapForImageLab as any).isPublic);
 
       if (selectedMapForPreview?.id === mapId) {
         setSelectedMapForPreview(prev => prev ? ({ ...prev, thumbnailUrl: finalImageUrl }) : null);
@@ -1239,7 +1350,7 @@ export function LibraryClient() {
                                   <MoreVertical className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>                               <DropdownMenuContent align="end" className="w-48 p-1 z-50">
-                                {!(map as any).isPublic && (
+                                {!(map as any).isPublic ? (
                                   <DropdownMenuItem
                                     onClick={() => handlePublish(map)}
                                     disabled={isPublishingMapId === map.id}
@@ -1247,6 +1358,15 @@ export function LibraryClient() {
                                   >
                                     <Rocket className="h-4 w-4" />
                                     <span>{isPublishingMapId === map.id ? 'Publishing...' : 'Publish to Community'}</span>
+                                  </DropdownMenuItem>
+                                ) : (
+                                  <DropdownMenuItem
+                                    onClick={() => handleUnpublish(map)}
+                                    disabled={isUnpublishingMapId === map.id}
+                                    className="text-xs font-bold gap-2.5 py-2.5 cursor-pointer text-amber-400 focus:bg-amber-500/10"
+                                  >
+                                    <EyeOff className="h-4 w-4" />
+                                    <span>{isUnpublishingMapId === map.id ? 'Unpublishing...' : 'Unpublish'}</span>
                                   </DropdownMenuItem>
                                 )}
                                 <DropdownMenuItem
@@ -1343,12 +1463,19 @@ export function LibraryClient() {
                         "h-12 rounded-2xl border-white/5 bg-white/5 hover:bg-white/10 transition-all duration-300 text-[10px] font-black uppercase tracking-widest gap-2 shadow-xl",
                         isLinkCopied ? "border-emerald-500/30 text-emerald-400 bg-emerald-500/5" : "text-zinc-400"
                       )}
-                      onClick={() => {
-                        const shareId = `share_${selectedMapForPreview.id}`;
-                        navigator.clipboard.writeText(`${window.location.origin}/canvas?mapId=${shareId}`);
-                        setIsLinkCopied(true);
-                        setTimeout(() => setIsLinkCopied(false), 2000);
-                        toast({ title: "Share Link Copied", description: "Standardized shared URL is in your clipboard." });
+                      onClick={async () => {
+                        if (previewMapPublishStatus || (selectedMapForPreview as any).isPublic) {
+                          await navigator.clipboard.writeText(`${window.location.origin}/canvas?publicMapId=${selectedMapForPreview.id}`);
+                          setIsLinkCopied(true);
+                          setTimeout(() => setIsLinkCopied(false), 2000);
+                          toast({ title: "Public Link Copied", description: "Anyone with this link can view your published map." });
+                          return;
+                        }
+                        const ok = await handleShareLink(selectedMapForPreview);
+                        if (ok) {
+                          setIsLinkCopied(true);
+                          setTimeout(() => setIsLinkCopied(false), 2000);
+                        }
                       }}
                     >
                       {isLinkCopied ? <Check className="h-3 w-3" /> : <Share2 className="h-3 w-3 text-emerald-400" />}

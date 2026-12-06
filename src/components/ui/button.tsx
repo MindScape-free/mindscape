@@ -6,17 +6,17 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-medium ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 select-none clay-btn",
+  "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-semibold ring-offset-background transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 select-none",
   {
     variants: {
       variant: {
-        default: "clay-btn-primary text-white hover:text-white",
+        default: "neural-glass-btn-primary text-white hover:text-white",
         destructive:
-          "bg-gradient-to-br from-red-500 to-red-800 text-white border border-red-400/30 shadow-[inset_2px_2px_4px_rgba(255,255,255,0.35),inset_-3px_-3px_8px_rgba(0,0,0,0.5),0_10px_24px_-6px_rgba(239,68,68,0.5)] hover:from-red-400 hover:to-red-700",
+          "bg-gradient-to-br from-red-500/90 to-red-700/95 text-white border border-red-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_24px_-6px_rgba(239,68,68,0.45)] hover:from-red-500 hover:to-red-600",
         outline:
-          "border border-white/15 bg-white/[0.04] shadow-[inset_1.5px_1.5px_3px_rgba(255,255,255,0.15),inset_-2px_-2px_5px_rgba(0,0,0,0.5)] hover:bg-white/[0.08] hover:text-white",
+          "border border-white/[0.11] bg-white/[0.03] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:bg-white/[0.08] hover:border-white/[0.2] hover:text-white",
         secondary:
-          "bg-white/[0.08] text-zinc-100 shadow-[inset_2px_2px_4px_rgba(255,255,255,0.2),inset_-3px_-3px_6px_rgba(0,0,0,0.5),0_6px_14px_-3px_rgba(0,0,0,0.5)] hover:bg-white/[0.12]",
+          "clay-btn text-zinc-100 hover:text-white",
         ghost: "hover:bg-white/[0.08] hover:text-white",
         link: "text-primary underline-offset-4 hover:underline",
       },

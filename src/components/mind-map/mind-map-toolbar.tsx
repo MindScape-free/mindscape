@@ -21,6 +21,8 @@ import {
     Sparkles,
     FileText,
     Pin,
+    Globe,
+    EyeOff,
 } from 'lucide-react';
 import {
     Select,
@@ -28,6 +30,12 @@ import {
     SelectItem,
     SelectTrigger,
 } from '@/components/ui/select';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import {
     Tooltip,
@@ -62,8 +70,11 @@ interface MindMapToolbarProps {
     viewMode: 'accordion' | 'map' | 'roadmap';
     onViewModeChange: (mode: 'accordion' | 'map' | 'roadmap') => void;
     onPublish: () => void;
+    onUnpublish?: () => void;
+    onViewInCommunity?: () => void;
     isPublishing: boolean;
     isPublic: boolean;
+    isReadOnlyPublicView?: boolean;
     isCompare?: boolean;
     onStartGlobalQuiz?: () => void;
     onOpenSummary?: () => void;
@@ -108,8 +119,11 @@ export const MindMapToolbar = ({
     viewMode,
     onViewModeChange,
     onPublish,
+    onUnpublish,
+    onViewInCommunity,
     isPublishing,
     isPublic,
+    isReadOnlyPublicView = false,
     isCompare = false,
     onStartGlobalQuiz,
     onOpenSummary,
@@ -134,8 +148,8 @@ export const MindMapToolbar = ({
     const isSyncing = status === 'syncing';
 
     return (
-        <div className="fixed top-[70px] left-0 right-0 z-50 transition-all duration-300 px-4 flex justify-center">
-            <div className="glass-panel p-1.5 rounded-2xl inline-flex items-center justify-center gap-1 sm:gap-2 shadow-2xl ring-1 ring-white/10 backdrop-blur-xl bg-black/40">
+        <div className="fixed top-[74px] left-0 right-0 z-50 transition-all duration-300 px-4 flex justify-center">
+            <div className="neural-glass p-1.5 rounded-2xl inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-2xl border border-white/[0.1]">
 
                 {/* 1. LEFT SECTION: View & Navigation */}
                 <div className="flex items-center gap-1 pr-2 sm:pr-3 border-r border-white/10">
@@ -186,7 +200,7 @@ export const MindMapToolbar = ({
                     <div className="hidden lg:block">
                         {(viewMode === 'accordion' || isCompare) && (
                             <Select value={languageUI} onValueChange={onLanguageChange} disabled={isTranslating || isBusy}>
-                                <SelectTrigger className="h-9 w-[70px] px-2 bg-white/5 border-none text-[10px] rounded-xl hover:bg-white/10 transition-all font-black text-zinc-200 disabled:opacity-50 font-orbitron uppercase tracking-widest text-center">
+                                <SelectTrigger className="h-9 w-[62px] px-2 bg-white/[0.04] border border-white/[0.06] text-xs rounded-xl hover:bg-white/[0.08] transition-all font-semibold text-zinc-200 disabled:opacity-50 text-center">
                                     <span className="w-full text-center">{(languages.find(l => l.code === languageUI)?.code || 'EN').toUpperCase()}</span>
                                 </SelectTrigger>
                                 <SelectContent className="rounded-xl overflow-hidden min-w-[120px]">
@@ -230,12 +244,12 @@ export const MindMapToolbar = ({
                                     size="sm"
                                     onClick={onOpenReviewDrawer}
                                     className={cn(
-                                        "h-9 gap-1.5 text-[10px] font-black font-orbitron uppercase tracking-widest px-3 rounded-xl transition-all active:scale-95 shadow-sm",
+                                        "h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl transition-all active:scale-95",
                                         hasNoSchedules
-                                            ? "bg-violet-500/10 text-violet-400 border border-violet-500/25 hover:bg-violet-500/20 hover:scale-105"
+                                            ? "bg-violet-500/12 text-violet-300 border border-violet-500/25 hover:bg-violet-500/20"
                                             : (dueReviewCount && dueReviewCount > 0)
-                                                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500/25 hover:scale-105 shadow-[0_0_12px_-2px_rgba(16,185,129,0.35)]"
-                                                : "bg-white/5 text-zinc-400 border border-white/10 hover:bg-white/10 hover:text-zinc-200"
+                                                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 shadow-[0_0_16px_-4px_rgba(16,185,129,0.4)]"
+                                                : "bg-white/[0.04] text-zinc-300 border border-white/[0.08] hover:bg-white/[0.09] hover:text-white"
                                     )}
                                 >
                                     {hasNoSchedules ? (
@@ -261,8 +275,8 @@ export const MindMapToolbar = ({
                                     {hasNoSchedules
                                         ? 'Start practicing with spaced retrieval'
                                         : (dueReviewCount && dueReviewCount > 0)
-                                            ? `${dueReviewCount} concept review${dueReviewCount > 1 ? 's' : ''} due today`
-                                            : 'All scheduled concept reviews are up to date'}
+                                            ? `${dueReviewCount} concept review${dueReviewCount > 1 ? 's' : ''} due on this map`
+                                            : 'All scheduled concept reviews on this map are up to date'}
                                 </p>
                             </TooltipContent>
                         </Tooltip>
@@ -274,7 +288,7 @@ export const MindMapToolbar = ({
                             variant="ghost"
                             size="sm"
                             onClick={onStartGlobalQuiz}
-                            className="hidden sm:flex h-9 gap-2 text-[10px] font-black font-orbitron uppercase tracking-widest px-3 sm:px-4 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20 hover:bg-sky-500/20 hover:scale-105 transition-all active:scale-95 shadow-[0_0_10px_-4px_rgba(14,165,233,0.3)]"
+                            className="hidden sm:flex h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-sky-500/12 text-sky-300 border border-sky-500/25 hover:bg-sky-500/20 transition-all active:scale-95"
                         >
                             <BrainCircuit className="h-4 w-4" />
                             <span className="hidden sm:inline">Quiz</span>
@@ -288,7 +302,7 @@ export const MindMapToolbar = ({
                             size="sm"
                             onClick={onOpenSummary}
                             disabled={isSummarizing || isBusy}
-                            className="hidden sm:flex h-9 gap-2 text-[10px] font-black font-orbitron uppercase tracking-widest px-3 sm:px-4 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 hover:scale-105 transition-all active:scale-95 shadow-[0_0_10px_-4px_rgba(16,185,129,0.3)]"
+                            className="hidden sm:flex h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-all active:scale-95"
                         >
                             {isSummarizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookOpen className="h-4 w-4" />}
                             <span className="hidden sm:inline">Summary</span>
@@ -305,14 +319,14 @@ export const MindMapToolbar = ({
                                         size="sm"
                                         onClick={onToggleFileAware}
                                         className={cn(
-                                            "h-9 gap-2 text-[10px] font-black font-orbitron uppercase tracking-widest px-3 rounded-xl transition-all active:scale-95 shadow-[0_0_10px_-4px_rgba(234,179,8,0.3)]",
+                                            "h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl transition-all active:scale-95",
                                             useFileAware
-                                                ? "bg-amber-500/20 text-amber-400 border border-amber-500/40 hover:bg-amber-500/30 scale-105"
-                                                : "bg-white/5 text-zinc-500 border border-white/10 hover:bg-white/10 hover:text-zinc-400"
+                                                ? "bg-amber-500/15 text-amber-300 border border-amber-500/35 hover:bg-amber-500/25"
+                                                : "bg-white/[0.04] text-zinc-400 border border-white/[0.08] hover:bg-white/[0.08] hover:text-zinc-200"
                                         )}
                                     >
                                         <Sparkles className={cn("h-4 w-4", useFileAware && "text-amber-400 animate-pulse")} />
-                                        {useFileAware ? 'Aware ON' : 'Aware OFF'}
+                                        {useFileAware ? 'Aware On' : 'Aware Off'}
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent>
@@ -331,7 +345,7 @@ export const MindMapToolbar = ({
                                         variant="ghost"
                                         size="sm"
                                         onClick={onViewSource}
-                                        className="h-9 gap-2 text-[10px] font-black font-orbitron uppercase tracking-widest px-3 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500/20 hover:scale-105 transition-all active:scale-95 shadow-[0_0_10px_-4px_rgba(59,130,246,0.3)]"
+                                        className="h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-blue-500/12 text-blue-300 border border-blue-500/25 hover:bg-blue-500/20 transition-all active:scale-95"
                                     >
                                         <FileText className="h-4 w-4" />
                                         Source
@@ -441,7 +455,7 @@ export const MindMapToolbar = ({
                         </Tooltip>
                     )}
 
-                    {(isSaved && hasUnsavedChanges) && (
+                    {(isSaved && hasUnsavedChanges && !isReadOnlyPublicView) && (
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Button
@@ -458,7 +472,7 @@ export const MindMapToolbar = ({
                         </Tooltip>
                     )}
 
-                    {!isSaved && (
+                    {(!isSaved && !isReadOnlyPublicView) && (
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Button
@@ -497,25 +511,61 @@ export const MindMapToolbar = ({
                         </Tooltip>
                     )}
 
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={onPublish}
-                                disabled={isBusy || isPublishing || !isSaved}
-                                className={cn(
-                                    "h-9 w-9 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50",
-                                    isPublic
-                                        ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20"
-                                        : "hover:bg-white/10 text-zinc-400 hover:text-emerald-400"
-                                )}
-                            >
-                                {isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className={cn("h-4 w-4", isPublic && "fill-current")} />}
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent><p>{isPublic ? 'View in Community' : 'Publish'}</p></TooltipContent>
-                    </Tooltip>
+                    {isPublic && onUnpublish && !isReadOnlyPublicView ? (
+                        <DropdownMenu>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            disabled={isBusy || isPublishing}
+                                            className="h-9 w-9 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20"
+                                        >
+                                            {isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4 fill-current" />}
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                </TooltipTrigger>
+                                <TooltipContent><p>Published in Community</p></TooltipContent>
+                            </Tooltip>
+                            <DropdownMenuContent align="end" className="w-48">
+                                <DropdownMenuItem
+                                    onClick={onViewInCommunity || onPublish}
+                                    className="cursor-pointer text-xs font-semibold gap-2 text-emerald-400 focus:text-emerald-300"
+                                >
+                                    <Globe className="h-4 w-4" />
+                                    <span>View in Community</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    onClick={onUnpublish}
+                                    className="cursor-pointer text-xs font-semibold gap-2 text-red-400 focus:text-red-300 focus:bg-red-500/10"
+                                >
+                                    <EyeOff className="h-4 w-4" />
+                                    <span>Unpublish</span>
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    ) : (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={isPublic ? (onViewInCommunity || onPublish) : onPublish}
+                                    disabled={isBusy || isPublishing || !isSaved || (isReadOnlyPublicView && !isPublic)}
+                                    className={cn(
+                                        "h-9 w-9 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50",
+                                        isPublic
+                                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20"
+                                            : "hover:bg-white/10 text-zinc-400 hover:text-emerald-400"
+                                    )}
+                                >
+                                    {isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className={cn("h-4 w-4", isPublic && "fill-current")} />}
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent><p>{isPublic ? 'View in Community' : 'Publish'}</p></TooltipContent>
+                        </Tooltip>
+                    )}
 
                     {/* Pin Button */}
                     <Tooltip>

@@ -234,7 +234,8 @@ export async function getMindMap(supabase: SupabaseClient, userId: string, mapId
 export async function updateMindMapField(supabase: SupabaseClient, mapId: string, updates: Record<string, any>, userId?: string) {
   let query = supabase.from('mindmaps').update({ ...updates, updated_at: new Date().toISOString() }).eq('id', mapId);
   if (userId) query = query.eq('user_id', userId);
-  await query;
+  const { error } = await query;
+  if (error) throw error;
 }
 
 export async function getUserMindMaps(supabase: SupabaseClient, userId: string) {
@@ -339,21 +340,82 @@ export async function deleteChatSession(supabase: SupabaseClient, userId: string
 // ── Public Maps ────────────────────────────────────────────────────────────
 
 export async function publishMap(supabase: SupabaseClient, mapId: string, publicData: any) {
-  await supabase.from('public_mindmaps').upsert({
+  const now = new Date().toISOString();
+  const rawContent =
+    publicData?.content && typeof publicData.content === 'object' ? publicData.content : {};
+  const {
+    sourceFileContent: _sfc,
+    originalPdfFileContent: _opfc,
+    ...restContent
+  } = rawContent as Record<string, any>;
+
+  const thumbnailUrl =
+    publicData?.thumbnail_url ?? publicData?.thumbnailUrl ?? restContent.thumbnailUrl;
+  const shortTitle =
+    publicData?.short_title ?? publicData?.shortTitle ?? restContent.shortTitle;
+  const depth = publicData?.depth ?? restContent.depth;
+  const mode = publicData?.mode ?? restContent.mode;
+  const authorAvatar =
+    publicData?.author_avatar ?? publicData?.authorAvatar ?? restContent.authorAvatar;
+
+  const content: Record<string, any> = {
+    ...restContent,
+    ...(thumbnailUrl ? { thumbnailUrl } : {}),
+    ...(shortTitle ? { shortTitle } : {}),
+    ...(depth ? { depth } : {}),
+    ...(mode ? { mode } : {}),
+    ...(authorAvatar ? { authorAvatar } : {}),
+  };
+
+  const originalAuthorId = publicData?.original_author_id ?? publicData?.originalAuthorId;
+  const authorName = publicData?.author_name ?? publicData?.authorName;
+  const publicCategories = publicData?.public_categories ?? publicData?.publicCategories;
+  const publicViews = publicData?.public_views ?? publicData?.publicViews;
+  const publishedAt = publicData?.published_at ?? publicData?.publishedAt ?? now;
+
+  const row: Record<string, any> = {
     id: mapId,
-    ...publicData,
     is_public: true,
-    published_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }, { onConflict: 'id' });
+    published_at: publishedAt,
+    updated_at: now,
+    content,
+  };
+
+  if (originalAuthorId !== undefined) row.original_author_id = originalAuthorId;
+  if (authorName !== undefined) row.author_name = authorName;
+  if (publicData?.topic !== undefined) row.topic = publicData.topic;
+  if (publicData?.summary !== undefined) row.summary = publicData.summary;
+  if (publicCategories !== undefined) row.public_categories = publicCategories;
+  if (publicData?.views !== undefined) row.views = publicData.views;
+  if (publicViews !== undefined) row.public_views = publicViews;
+
+  const { error } = await supabase.from('public_mindmaps').upsert(row, { onConflict: 'id' });
+  if (error) throw error;
+
+  const { error: syncError } = await supabase
+    .from('mindmaps')
+    .update({ is_public: true, updated_at: now })
+    .eq('id', mapId);
+  if (syncError) throw syncError;
 }
 
 export async function unpublishMap(supabase: SupabaseClient, mapId: string) {
-  await supabase.from('public_mindmaps').delete().eq('id', mapId);
+  const { error } = await supabase.from('public_mindmaps').delete().eq('id', mapId);
+  if (error) throw error;
+
+  const { error: syncError } = await supabase
+    .from('mindmaps')
+    .update({ is_public: false, updated_at: new Date().toISOString() })
+    .eq('id', mapId);
+  if (syncError) throw syncError;
 }
 
 export async function getPublicMap(supabase: SupabaseClient, mapId: string) {
-  const { data } = await supabase.from('public_mindmaps').select('*').eq('id', mapId).single();
+  const { data, error } = await supabase.from('public_mindmaps').select('*').eq('id', mapId).single();
+  if (error) {
+    if (error.code === 'PGRST116') return null;
+    throw error;
+  }
   return data;
 }
 

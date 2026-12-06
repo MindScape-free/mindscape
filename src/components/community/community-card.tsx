@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '@/lib/auth-context';
-import { Eye, User, MoreVertical, Trash2 } from 'lucide-react';
+import { Eye, User, MoreVertical, Trash2, Sparkles } from 'lucide-react';
 import { MindMapWithId } from '@/types/mind-map';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Card } from '@/components/ui/card';
@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { DepthBadge } from '@/components/mind-map/depth-badge';
 import { TextOverflowTooltip } from '@/components/ui/text-overflow-tooltip';
+import { removeFromCommunityAction } from '@/app/actions/community';
 
 import {
     DropdownMenu,
@@ -48,24 +49,32 @@ function getCategoryColor(cat: string): string {
 interface CommunityCardProps {
     map: MindMapWithId;
     onClick: (id: string) => void;
+    onRemoved?: (id: string) => void;
     variant?: 'default' | 'background';
 }
 
-export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCardProps) => {
-    const { supabase, isAdmin: isUserAdmin, user } = useAuth();
+export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: CommunityCardProps) => {
+    const { isAdmin: isUserAdmin, user } = useAuth();
     const { toast } = useToast();
 
     const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false);
     const [isRemoving, setIsRemoving] = useState(false);
+    const [failedThumbnailSrc, setFailedThumbnailSrc] = useState<string | null>(null);
+
+    const thumbnailSrc =
+        map.thumbnailUrl && failedThumbnailSrc !== map.thumbnailUrl
+            ? map.thumbnailUrl
+            : null;
 
 
     // Check if current user can remove this map (original author or admin)
     const canRemove = user && (user.id === map.originalAuthorId || isUserAdmin);
 
     const handleRemoveFromCommunity = async (e: React.MouseEvent) => {
+        e.preventDefault();
         e.stopPropagation();
 
-        if (!user || !supabase) {
+        if (!user) {
             toast({
                 variant: 'destructive',
                 title: 'Authentication Required',
@@ -74,76 +83,15 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
             return;
         }
 
+        if (!map.id || isRemoving) return;
+
         setIsRemoving(true);
 
         try {
-            // Check if map exists in public_mindmaps
-            const { data: publicMap, error: fetchErr } = await supabase
-                .from('public_mindmaps')
-                .select('original_author_id')
-                .eq('id', map.id)
-                .single();
+            const { success, error } = await removeFromCommunityAction(map.id, user.id);
 
-            if (fetchErr || !publicMap) {
-                toast({
-                    variant: 'destructive',
-                    title: 'Map Not Found',
-                    description: 'This map is no longer in the community.',
-                });
-                setIsRemoving(false);
-                return;
-            }
-
-            // Authorization check - original author or admin
-            if (publicMap.original_author_id !== user.id && !isUserAdmin) {
-                toast({
-                    variant: 'destructive',
-                    title: 'Unauthorized',
-                    description: 'Only the original author or admin can remove this map.',
-                });
-                setIsRemoving(false);
-                return;
-            }
-
-            // Delete from public_mindmaps table
-            const { error: deleteErr } = await supabase
-                .from('public_mindmaps')
-                .delete()
-                .eq('id', map.id);
-
-            if (deleteErr) throw deleteErr;
-
-            // Log activity
-            try {
-                const { logAdminActivityAction } = await import('@/app/actions');
-                await logAdminActivityAction({
-                    type: 'MAP_REMOVED',
-                    targetId: map.id!,
-                    targetType: 'mindmap',
-                    details: `Map "${map.topic || 'Untitled'}" removed from community`,
-                    performedBy: user.id,
-                    performedByEmail: user.email || 'anonymous',
-                    metadata: {
-                        topic: map.topic,
-                        authorId: map.originalAuthorId
-                    }
-                });
-            } catch (logError) {
-                console.warn('Failed to log MAP_REMOVED activity:', logError);
-            }
-
-            // Update the original map in mindmaps table to set is_public = false
-            try {
-                await supabase
-                    .from('mindmaps')
-                    .update({
-                        is_public: false,
-                        updated_at: new Date().toISOString()
-                    })
-                    .eq('id', map.id)
-                    .eq('user_id', user.id);
-            } catch (error) {
-                console.warn('Could not update original map status:', error);
+            if (!success) {
+                throw new Error(error || 'Failed to remove map from community.');
             }
 
             toast({
@@ -151,6 +99,7 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
                 description: 'The mind map has been removed from the community.',
             });
             setIsRemoveDialogOpen(false);
+            onRemoved?.(map.id);
         } catch (error: any) {
             console.error('Error removing from community:', error);
             toast({
@@ -206,12 +155,17 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
                     <>
                         {/* Background Image with Low Opacity */}
                         <div className="absolute inset-0 z-0 transition-transform duration-700 group-hover:scale-105 pointer-events-none">
-                            <img
-                                src={map.thumbnailUrl || `https://image.pollinations.ai/prompt/${encodeURIComponent(`Documentary photograph representing ${map.topic}, detailed scene with specific visual elements related to the subject, dramatic professional lighting, rich textures and atmosphere, foreground subject in sharp focus with beautiful background, 8k resolution, professional photography quality, no text, no watermarks`)}?width=400&height=225&model=flux&enhance=true`}
-                                alt=""
-                                className="w-full h-full object-cover opacity-[0.08] filter brightness-50 contrast-125 saturate-50"
-                                loading="lazy"
-                            />
+                            {thumbnailSrc ? (
+                                <img
+                                    src={thumbnailSrc}
+                                    alt=""
+                                    className="w-full h-full object-cover opacity-[0.08] filter brightness-50 contrast-125 saturate-50"
+                                    loading="lazy"
+                                    onError={() => setFailedThumbnailSrc(thumbnailSrc)}
+                                />
+                            ) : (
+                                <div className="w-full h-full bg-[radial-gradient(circle_at_top_right,rgba(124,58,237,0.18),transparent_58%),radial-gradient(circle_at_bottom_left,rgba(56,189,248,0.12),transparent_55%)]" />
+                            )}
                             <div className="absolute inset-0 bg-gradient-to-b from-transparent via-zinc-950/70 to-zinc-950" />
                         </div>
 
@@ -270,12 +224,27 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
                     /* Default Variant */
                     <>
                         <div className="w-full aspect-video relative mb-3 overflow-hidden rounded-xl bg-[#0A0A0A] group/image">
-                            <img
-                                src={map.thumbnailUrl || `https://image.pollinations.ai/prompt/${encodeURIComponent(`Documentary photograph representing ${map.topic}, detailed scene with specific visual elements related to the subject, dramatic professional lighting, rich textures and atmosphere, foreground subject in sharp focus with beautiful background, 8k resolution, professional photography quality, no text, no watermarks`)}?width=400&height=225&model=flux&enhance=true`}
-                                alt={`Thumbnail for ${map.topic}`}
-                                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                loading="lazy"
-                            />
+                            {thumbnailSrc ? (
+                                <img
+                                    src={thumbnailSrc}
+                                    alt={`Thumbnail for ${map.topic}`}
+                                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                    loading="lazy"
+                                    onError={() => setFailedThumbnailSrc(thumbnailSrc)}
+                                />
+                            ) : (
+                                <div
+                                    aria-label={`Preview for ${map.topic}`}
+                                    className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-[#09090f] bg-[radial-gradient(circle_at_25%_20%,rgba(124,58,237,0.28),transparent_55%),radial-gradient(circle_at_80%_85%,rgba(56,189,248,0.16),transparent_50%)]"
+                                >
+                                    <div className="h-9 w-9 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center mb-2">
+                                        <Sparkles className="h-4 w-4 text-purple-300" />
+                                    </div>
+                                    <span className="text-[11px] font-medium text-zinc-300 line-clamp-2 max-w-[85%]">
+                                        {map.shortTitle || map.topic}
+                                    </span>
+                                </div>
+                            )}
                             <div className="absolute top-2 left-2 z-10 flex items-center justify-between">
                                 <div className="flex items-center gap-1.5">
                                     <DepthBadge depth={map.depth} className="backdrop-blur-md bg-black/40 border-white/10" />
@@ -325,7 +294,7 @@ export const CommunityCard = ({ map, onClick, variant = 'default' }: CommunityCa
                     <AlertDialogHeader>
                         <AlertDialogTitle className="text-white">Remove from Community?</AlertDialogTitle>
                         <AlertDialogDescription className="text-zinc-400">
-                            This will remove "{map.shortTitle || map.topic}" from the community.
+                            This will remove &ldquo;{map.shortTitle || map.topic}&rdquo; from the community.
                             The map will remain in your library but will no longer be visible to other users.
                         </AlertDialogDescription>
                     </AlertDialogHeader>

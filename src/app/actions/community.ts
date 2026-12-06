@@ -46,17 +46,25 @@ export async function removeFromCommunityAction(mapId: string, userId: string): 
     if (verifiedUserId !== userId) return { success: false, error: 'Unauthorized' };
 
     const supabase = getSupabaseAdmin();
-    const { data: mapData, error } = await supabase.from('public_mindmaps').select('*').eq('id', mapId).single();
+    const { data: mapData, error } = await supabase.from('public_mindmaps').select('id, original_author_id, topic').eq('id', mapId).single();
     if (error || !mapData) return { success: false, error: 'Map not found in community' };
 
     const isAuthor = mapData.original_author_id === userId;
     const isAdmin = await isUserAdminServer(userId);
     if (!isAuthor && !isAdmin) return { success: false, error: 'Unauthorized' };
 
-    await supabase.from('public_mindmaps').delete().eq('id', mapId);
+    const { error: deleteErr } = await supabase.from('public_mindmaps').delete().eq('id', mapId);
+    if (deleteErr) {
+      return { success: false, error: deleteErr.message || 'Failed to remove map from community' };
+    }
 
-    if (isAuthor) {
-      await supabase.from('mindmaps').update({ is_public: false, updated_at: new Date().toISOString() }).eq('id', mapId).eq('user_id', userId);
+    const { error: updateErr } = await supabase
+      .from('mindmaps')
+      .update({ is_public: false, updated_at: new Date().toISOString() })
+      .eq('id', mapId);
+
+    if (updateErr) {
+      return { success: false, error: updateErr.message || 'Failed to update source map visibility' };
     }
 
     await logActivityAdmin({ type: 'MAP_REMOVED', targetId: mapId, targetType: 'mindmap', details: `Map "${mapData.topic || 'Untitled'}" removed from community`, performedBy: userId });
@@ -82,7 +90,7 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
     // P0 SECURITY: Verify the source map exists and belongs to the authenticated user in 'mindmaps'
     const { data: sourceMap, error: sourceMapErr } = await supabase
       .from('mindmaps')
-      .select('id, user_id, title')
+      .select('id, user_id, topic, summary, mode, depth, ai_persona, thumbnail_url, content, node_count')
       .eq('id', mapId)
       .single();
 
@@ -98,11 +106,15 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
     }
 
     // P0 SECURITY: If the map is already published in public_mindmaps, verify caller owns the publication
-    const { data: existingPub } = await supabase
+    const { data: existingPub, error: existingPubErr } = await supabase
       .from('public_mindmaps')
-      .select('id, original_author_id')
+      .select('id, original_author_id, published_at')
       .eq('id', mapId)
       .maybeSingle();
+
+    if (existingPubErr) {
+      return { success: false, error: existingPubErr.message || 'Failed to check existing publication' };
+    }
 
     if (existingPub && existingPub.original_author_id !== verifiedUserId && !isAdmin) {
       return { success: false, error: 'Unauthorized: This community map is owned by another user' };
@@ -110,26 +122,71 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
 
     const targetAuthorId = isSourceOwner ? verifiedUserId : (existingPub?.original_author_id || sourceMap.user_id);
 
-    // Update original map
-    const content = publicData.content || {};
+    // Sanitize content and embed display metadata inside public_mindmaps.content
+    const baseContent =
+      publicData.content && typeof publicData.content === 'object' && Object.keys(publicData.content).length > 0
+        ? publicData.content
+        : (sourceMap.content && typeof sourceMap.content === 'object' ? sourceMap.content : {});
 
-    await supabase.from('mindmaps').update({ is_public: true, updated_at: new Date().toISOString() }).eq('id', mapId).eq('user_id', sourceMap.user_id);
+    const { sourceFileContent: _sfc, originalPdfFileContent: _opfc, ...restContent } = baseContent as Record<string, any>;
 
-    // Save to public_mindmaps
-    await supabase.from('public_mindmaps').upsert({
+    const thumbnailUrl = publicData.thumbnailUrl || restContent.thumbnailUrl || sourceMap.thumbnail_url || undefined;
+    const shortTitle = publicData.shortTitle || restContent.shortTitle || undefined;
+    const depth = publicData.depth || restContent.depth || sourceMap.depth || undefined;
+    const mode = publicData.mode || restContent.mode || sourceMap.mode || undefined;
+    const authorAvatar = publicData.authorAvatar || restContent.authorAvatar || undefined;
+    const aiPersona = publicData.aiPersona || restContent.aiPersona || sourceMap.ai_persona || undefined;
+    const nodeCount = publicData.nodeCount ?? restContent.nodeCount ?? sourceMap.node_count ?? undefined;
+
+    const sanitizedContent: Record<string, any> = {
+      ...restContent,
+      ...(thumbnailUrl ? { thumbnailUrl } : {}),
+      ...(shortTitle ? { shortTitle } : {}),
+      ...(depth ? { depth } : {}),
+      ...(mode ? { mode } : {}),
+      ...(authorAvatar ? { authorAvatar } : {}),
+      ...(aiPersona ? { aiPersona } : {}),
+      ...(nodeCount !== undefined && nodeCount !== null ? { nodeCount } : {}),
+    };
+
+    const topic = publicData.topic || sourceMap.topic || 'Untitled';
+    const summary = publicData.summary !== undefined ? publicData.summary : (sourceMap.summary ?? null);
+    const now = new Date().toISOString();
+    const publishedAt = existingPub?.published_at || now;
+
+    // Upsert public_mindmaps FIRST using only the 12 real columns
+    const { error: upsertErr } = await supabase.from('public_mindmaps').upsert({
       id: mapId,
       original_author_id: targetAuthorId,
       author_name: publicData.authorName || 'Anonymous',
-      topic: publicData.topic || sourceMap.title || 'Untitled',
-      summary: publicData.summary,
-      content,
+      topic,
+      summary,
+      content: sanitizedContent,
       public_categories: publicData.publicCategories || [],
       is_public: true,
-      published_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      published_at: publishedAt,
+      updated_at: now,
     }, { onConflict: 'id' });
 
-    logActivityAdmin({ type: 'MAP_PUBLISHED', targetId: mapId, targetType: 'mindmap', details: `Map "${publicData.topic || 'Untitled'}" published`, performedBy: userId }).catch((err) => console.error("[XP] Failed:", err));
+    if (upsertErr) {
+      return { success: false, error: upsertErr.message || 'Failed to publish map to community' };
+    }
+
+    // Then mark source mindmap as public
+    const { error: updateErr } = await supabase
+      .from('mindmaps')
+      .update({ is_public: true, updated_at: now })
+      .eq('id', mapId)
+      .eq('user_id', sourceMap.user_id);
+
+    if (updateErr) {
+      if (!existingPub) {
+        await supabase.from('public_mindmaps').delete().eq('id', mapId);
+      }
+      return { success: false, error: updateErr.message || 'Failed to update map visibility' };
+    }
+
+    logActivityAdmin({ type: 'MAP_PUBLISHED', targetId: mapId, targetType: 'mindmap', details: `Map "${topic}" published`, performedBy: userId }).catch((err) => console.error("[XP] Failed:", err));
 
     return { success: true, error: null };
   } catch (error: any) {
@@ -164,6 +221,7 @@ export async function forkCommunityMapAction(publicMapId: string): Promise<{ suc
       .from('public_mindmaps')
       .select('*')
       .eq('id', publicMapId)
+      .eq('is_public', true)
       .single();
 
     if (fetchErr || !pubMap) {
@@ -171,7 +229,7 @@ export async function forkCommunityMapAction(publicMapId: string): Promise<{ suc
     }
 
     const newMapId = crypto.randomUUID();
-    const rawContent = pubMap.content || {};
+    const rawContent = (pubMap.content && typeof pubMap.content === 'object' ? pubMap.content : {}) as Record<string, any>;
 
     // Generate fresh UUIDv4s for all nodes in the forked map
     const { normalizeMindMapNodeIds } = await import('@/lib/node-identity');
@@ -179,18 +237,42 @@ export async function forkCommunityMapAction(publicMapId: string): Promise<{ suc
       ...rawContent,
       id: newMapId,
       topic: pubMap.topic,
-    });
+    } as any);
 
-    const newMapRow = {
+    let sourceExists = false;
+    try {
+      const { data: sourceRow } = await supabase
+        .from('mindmaps')
+        .select('id')
+        .eq('id', publicMapId)
+        .maybeSingle();
+      sourceExists = Boolean(sourceRow?.id);
+    } catch {
+      sourceExists = false;
+    }
+
+    const mode = rawContent.mode ?? rawContent.explanationMode;
+    const depth = rawContent.depth;
+    const aiPersona = rawContent.ai_persona ?? rawContent.aiPersona;
+    const thumbnailUrl = rawContent.thumbnail_url ?? rawContent.thumbnailUrl;
+    const nodeCount = rawContent.node_count ?? rawContent.nodeCount;
+    const now = new Date().toISOString();
+
+    const newMapRow: Record<string, any> = {
       id: newMapId,
       user_id: verifiedUserId,
-      title: `${pubMap.topic || 'Untitled'} (Fork)`,
-      topic: pubMap.topic,
-      summary: pubMap.summary,
+      topic: pubMap.topic || 'Untitled',
+      summary: pubMap.summary ?? null,
       is_public: false,
       content: normalizedContent,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      created_at: now,
+      updated_at: now,
+      ...(mode ? { mode } : {}),
+      ...(depth ? { depth } : {}),
+      ...(aiPersona ? { ai_persona: aiPersona } : {}),
+      ...(thumbnailUrl ? { thumbnail_url: thumbnailUrl } : {}),
+      ...(typeof nodeCount === 'number' ? { node_count: nodeCount } : {}),
+      ...(sourceExists ? { forked_from: publicMapId } : {}),
     };
 
     const { error: insertErr } = await supabase
@@ -198,6 +280,13 @@ export async function forkCommunityMapAction(publicMapId: string): Promise<{ suc
       .insert(newMapRow);
 
     if (insertErr) throw insertErr;
+
+    // Best-effort fork counter increment
+    try {
+      await supabase.rpc('increment_fork_count', { map_id: publicMapId });
+    } catch {
+      // Non-blocking
+    }
 
     return { success: true, newMapId };
   } catch (error: any) {

@@ -45,7 +45,7 @@ export function CommunityShowcase() {
     const fetchMaps = async () => {
       try {
         const supabase = getSupabaseClient();
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from('public_mindmaps')
           .select('*')
           .eq('is_public', true)
@@ -54,7 +54,9 @@ export function CommunityShowcase() {
 
         if (!mounted) return;
 
-        if (data && data.length > 0) {
+        if (error) {
+          console.error('Failed to fetch public maps:', error);
+        } else if (data && data.length > 0) {
           setMaps(mapPublicMindMapRows(data) as any);
         }
       } catch (err) {
@@ -123,6 +125,7 @@ export function CommunityShowcase() {
                 <CommunityCard
                   map={map as any}
                   onClick={() => handleMapClick(map.id)}
+                  onRemoved={(removedId) => setMaps(prev => prev.filter(m => m.id !== removedId))}
                   variant="background"
                 />
               </motion.div>

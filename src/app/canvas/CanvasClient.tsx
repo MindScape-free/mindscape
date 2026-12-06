@@ -65,6 +65,7 @@ import {
   generateTopicFAQsAction,
 } from '@/app/actions';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
+import { mapMindMapRow, mapPublicMindMapRow } from '@/lib/map-mappers';
 // shareMindMapAction removed - using client-side sharing
 import { cn, depthFromServer } from '@/lib/utils';
 import { toPlainObject } from '@/lib/serialize';
@@ -99,6 +100,39 @@ import { CanvasReviewDrawer } from '@/components/canvas/CanvasReviewDrawer';
 
 const EMPTY_ARRAY: any[] = [];
 
+function normalizeLoadedPublicRow(row: any): MindMapData {
+  const mapped = mapPublicMindMapRow(row) || {};
+  const content = (row?.content || {}) as Record<string, any>;
+  return {
+    ...content,
+    ...mapped,
+    id: row.id,
+    isPublic: true,
+    originalAuthorId: mapped.originalAuthorId ?? row.original_author_id ?? null,
+    authorName: mapped.authorName ?? row.author_name ?? 'MindScaper',
+    publicCategories: mapped.publicCategories ?? row.public_categories ?? [],
+    thumbnailUrl: mapped.thumbnailUrl ?? content.thumbnailUrl ?? null,
+    shortTitle: mapped.shortTitle ?? content.shortTitle ?? row.topic,
+    depth: mapped.depth ?? content.depth ?? 'medium',
+    authorAvatar: mapped.authorAvatar ?? content.authorAvatar ?? '',
+  } as unknown as MindMapData;
+}
+
+function normalizeLoadedMindMapRow(row: any): MindMapData {
+  const mapped = mapMindMapRow(row) || {};
+  const content = (row?.content || {}) as Record<string, any>;
+  return {
+    ...content,
+    ...mapped,
+    id: row.id,
+    isPublic: Boolean(row.is_public ?? mapped.isPublic),
+    userId: mapped.userId ?? row.user_id,
+    thumbnailUrl: mapped.thumbnailUrl ?? row.thumbnail_url ?? content.thumbnailUrl ?? null,
+    shortTitle: mapped.shortTitle ?? content.shortTitle ?? row.topic,
+    depth: mapped.depth ?? row.depth ?? 'medium',
+  } as unknown as MindMapData;
+}
+
 function MindMapPageContent() {
   const { params, navigateToMap, changeLanguage, clearRegenFlag, getParamKey, router } = useMindMapRouter();
   const { toast } = useToast();
@@ -110,9 +144,6 @@ function MindMapPageContent() {
   const [mode, setMode] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [pinnedMessagesCount, setPinnedMessagesCount] = useState(0);
-
-  // Spaced Retrieval Review Queue State
-  const reviewQueue = useReviewQueue({ autoFetch: !!user });
   const [isReviewDrawerOpen, setIsReviewDrawerOpen] = useState(false);
 
   // Dynamic Topic-specific FAQs
@@ -212,7 +243,15 @@ function MindMapPageContent() {
     mapId: mindMap?.id || params.mapId || 'pending',
     userId: user?.id,
     title: mindMap?.topic || params.topic || undefined,
-    isPublic: !!params.publicMapId,
+    isPublic: Boolean(mindMap?.isPublic || params.publicMapId || params.mapId?.startsWith('public_')),
+  });
+
+  // Spaced Retrieval Review Queue State (scoped strictly to the active canvas map)
+  const activeReviewMapId = mindMap?.id || params.mapId || null;
+  const reviewQueue = useReviewQueue({
+    autoFetch: !!user,
+    scopeToMap: true,
+    mapId: activeReviewMapId,
   });
 
   // Sync ref with actual function
@@ -274,12 +313,24 @@ function MindMapPageContent() {
 
   const isSaved = !!mindMap?.id;
 
+  const ownerId = mindMap?.originalAuthorId || mindMap?.userId;
+  const isOwner = Boolean(user && ownerId && ownerId === user.id);
+  const isSharedView = Boolean(params.sharedMapId || params.mapId?.startsWith('share_'));
+  const isPublicUrl = Boolean(params.publicMapId || params.mapId?.startsWith('public_'));
+  const isReadOnlyPublicView = Boolean(
+    mindMap && (
+      isSharedView ||
+      (mindMap.isPublic && !isOwner) ||
+      (isPublicUrl && !isOwner)
+    )
+  );
+
   // Real-time sync listener (Phase 3.3)
   useEffect(() => {
-    if (!mindMap?.id || hookStatus !== 'idle') return;
+    if (!mindMap?.id || hookStatus !== 'idle' || isReadOnlyPublicView) return;
     const unsubscribe = subscribeToMap(mindMap.id, mindMap, hookStatus === 'idle');
     return () => unsubscribe();
-  }, [mindMap?.id, hookStatus, subscribeToMap]);
+  }, [mindMap?.id, hookStatus, subscribeToMap, isReadOnlyPublicView]);
 
   // Sync to Global Activity Context
   useEffect(() => {
@@ -321,8 +372,11 @@ function MindMapPageContent() {
       const currentParamsKey = getParamKey();
 
       // If we already have this map in our state, just switch to it
+      const cleanPublicParam = params.publicMapId?.replace(/^public_/, '');
+      const cleanMapParam = params.mapId?.replace(/^public_/, '');
       const existingMapIndex = mindMaps.findIndex((m: any) => {
-        if (params.mapId && m.id === params.mapId) return true;
+        if (cleanPublicParam && m.id === cleanPublicParam) return true;
+        if (params.mapId && (m.id === params.mapId || m.id === cleanMapParam)) return true;
         if (params.topic && m.topic && normalizeTopic(m.topic) === normalizeTopic(params.topic)) return true;
         if (params.isSelfReference && normalizeTopic(m.topic) === 'mindscape core architecture') return true;
         return false;
@@ -389,10 +443,18 @@ function MindMapPageContent() {
 
           if (params.isRegenerating && effectiveMapId) {
             currentMode = 'saved';
-            let topicToRegen = params.topic || (mindMapsRef.current.find((m: any) => m.id === effectiveMapId)?.topic);
-            if (!topicToRegen && user) {
-              const { data: mapRow } = await supabase.from('mindmaps').select('topic').eq('id', effectiveMapId).eq('user_id', user.id).single();
-              topicToRegen = mapRow?.topic;
+            const cleanRegenId = effectiveMapId.replace(/^public_/, '');
+            let topicToRegen = params.topic || (mindMapsRef.current.find((m: any) => m.id === cleanRegenId)?.topic);
+            let ownedMapRow: { topic?: string; is_public?: boolean } | null = null;
+            if (user && !params.sharedMapId && !params.mapId?.startsWith('share_')) {
+              const { data: mapRow } = await supabase
+                .from('mindmaps')
+                .select('topic, is_public')
+                .eq('id', cleanRegenId)
+                .eq('user_id', user.id)
+                .maybeSingle();
+              ownedMapRow = mapRow;
+              if (!topicToRegen) topicToRegen = mapRow?.topic ?? undefined;
             }
 
             if (!topicToRegen) throw new Error("Could not determine topic for regeneration.");
@@ -418,8 +480,15 @@ function MindMapPageContent() {
               userId: user?.id,
             });
 
-            if (result.data) {
-              await handleSaveMap(result.data, effectiveMapId);
+            if (result.data && ownedMapRow && user) {
+              const mapWithOwnership = {
+                ...result.data,
+                id: cleanRegenId,
+                userId: user.id,
+                isPublic: Boolean(ownedMapRow.is_public),
+              } as MindMapData;
+              result.data = mapWithOwnership;
+              await handleSaveMap(mapWithOwnership, cleanRegenId);
             }
           } else if (effectiveMapId) {
             currentMode = 'saved';
@@ -431,10 +500,12 @@ function MindMapPageContent() {
               const { data: row } = await supabase.from('shared_mindmaps').select('*').eq('id', shareId).single();
               if (row) result.data = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
             } else if (params.publicMapId || params.mapId?.startsWith('public_')) {
-              const pubId = params.publicMapId || params.mapId!;
+              const pubId = (params.publicMapId || params.mapId!).replace(/^public_/, '');
               const { data: row } = await supabase.from('public_mindmaps').select('*').eq('id', pubId).single();
               if (row) {
-                result.data = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+                const rawData = normalizeLoadedPublicRow(row);
+                const { data: normalized } = normalizeMindMapNodeIds(rawData);
+                result.data = normalized;
                 // View counter is RLS-guarded (own-row UPDATE only): non-authors must
                 // increment through the SECURITY DEFINER RPC. Only mark as counted on
                 // success so a transient RPC failure lets the effect backstop the count.
@@ -446,7 +517,7 @@ function MindMapPageContent() {
               if (targetUid) {
                 const { data: row } = await supabase.from('mindmaps').select('*').eq('id', params.mapId).eq('user_id', targetUid).single();
                 if (row) {
-                  const rawData = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+                  const rawData = normalizeLoadedMindMapRow(row);
                   const { data: normalized } = normalizeMindMapNodeIds(rawData);
                   result.data = normalized;
                 }
@@ -454,16 +525,17 @@ function MindMapPageContent() {
             }
             // Fallback: try public_mindmaps (e.g. a bare mapId link to a published map).
             if (!result.data && params.mapId) {
-              const { data: row } = await supabase.from('public_mindmaps').select('*').eq('id', params.mapId).single();
+              const cleanMapId = params.mapId.replace(/^public_/, '');
+              const { data: row } = await supabase.from('public_mindmaps').select('*').eq('id', cleanMapId).single();
               if (row) {
-                const rawData = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+                const rawData = normalizeLoadedPublicRow(row);
                 const { data: normalized } = normalizeMindMapNodeIds(rawData);
                 result.data = normalized;
                 // Non-author viewers can't UPDATE the row directly under RLS — bump
                 // the counter through the SECURITY DEFINER RPC here too. Mark counted
                 // only on success so the effect can retry after a transient failure.
-                const { error: viewError } = await supabase.rpc('increment_public_map_views', { p_map_id: params.mapId });
-                if (!viewError) viewCountedMapIdRef.current = params.mapId;
+                const { error: viewError } = await supabase.rpc('increment_public_map_views', { p_map_id: cleanMapId });
+                if (!viewError) viewCountedMapIdRef.current = cleanMapId;
               }
             }
 
@@ -971,10 +1043,10 @@ function MindMapPageContent() {
 
 
   const handleSaveMapFromHook = useCallback(async (silent = true) => {
-    if (!mindMapRef.current || params.isSelfReference) return;
+    if (!mindMapRef.current || params.isSelfReference || isReadOnlyPublicView) return;
     const activeId = mindMapRef.current.id || currentMapIdRef.current || undefined;
     await handleSaveMap(mindMapRef.current, activeId, silent);
-  }, [handleSaveMap, params.isSelfReference]);
+  }, [handleSaveMap, params.isSelfReference, isReadOnlyPublicView]);
 
   // 4. Auto-Save Effect
 
@@ -986,20 +1058,25 @@ function MindMapPageContent() {
 
     // Warn on tab close if unsaved
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges) {
+      if (hasUnsavedChanges && !isReadOnlyPublicView) {
         e.preventDefault();
         e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
 
-    const cleanupAutoSave = setupAutoSave(mindMap, hasUnsavedChanges, params.isSelfReference, persistFn);
+    const cleanupAutoSave = setupAutoSave(
+      mindMap,
+      hasUnsavedChanges && !isReadOnlyPublicView,
+      params.isSelfReference || isReadOnlyPublicView,
+      persistFn
+    );
 
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       cleanupAutoSave();
     };
-  }, [mindMap, hasUnsavedChanges, params.isSelfReference, handleSaveMapFromHook, setupAutoSave]);
+  }, [mindMap, hasUnsavedChanges, isReadOnlyPublicView, params.isSelfReference, handleSaveMapFromHook, setupAutoSave]);
 
   // Ref to track mindMap for stable callbacks
   const mindMapRef = useRef(mindMap);
@@ -1091,7 +1168,7 @@ function MindMapPageContent() {
         for (const child of children) {
           if (visitedIds.has(child.id)) continue;
           visitedIds.add(child.id);
-          const subMapData = { ...child, ...(child.content || {}), id: child.id, parentMapId: child.parent_map_id } as MindMapWithId;
+          const subMapData = normalizeLoadedMindMapRow({ ...child, parent_map_id: child.parent_map_id }) as MindMapWithId;
           allSubMaps.push({
             id: child.id,
             topic: child.topic,
@@ -1118,10 +1195,10 @@ function MindMapPageContent() {
 
   // Update hierarchy when mindMap changes
   useEffect(() => {
-    if (mindMap?.id) {
+    if (mindMap?.id && !isReadOnlyPublicView) {
       fetchMapHierarchy(mindMap);
     }
-  }, [mindMap?.id, fetchMapHierarchy]);
+  }, [mindMap?.id, isReadOnlyPublicView, fetchMapHierarchy]);
 
   // Reset generated FAQs when mind map topic changes
   useEffect(() => {
@@ -1184,6 +1261,20 @@ function MindMapPageContent() {
     }
 
     if (hasActualChanges) {
+      if (isReadOnlyPublicView) {
+        handleUpdateCurrentMap(resolved);
+        return;
+      }
+
+      const metadataOnlyKeys = new Set(['isPublic', 'publicCategories', 'isShared', 'thumbnailUrl']);
+      const isMetadataOnlyUpdate = Object.keys(resolved).length > 0 &&
+        Object.keys(resolved).every(k => metadataOnlyKeys.has(k));
+
+      if (isMetadataOnlyUpdate) {
+        handleUpdateCurrentMap(resolved);
+        return;
+      }
+
       // If subTopics changed (quiz deepening), update mindMapRef IMMEDIATELY
       // before scheduling the React state update. This prevents the supabase
       // real-time listener from overwriting new nodes with stale local data.
@@ -1201,12 +1292,34 @@ function MindMapPageContent() {
         setHasUnsavedChanges(true);
       }
     }
-  }, [handleUpdateCurrentMap, handleSaveMap]);
+  }, [handleUpdateCurrentMap, handleSaveMap, isReadOnlyPublicView]);
 
   const onManualSave = useCallback(async () => {
+    if (isReadOnlyPublicView) {
+      if (mindMapRef.current?.isPublic && mindMapRef.current?.id) {
+        if (!user) {
+          toast({ variant: 'destructive', title: 'Sign In Required', description: 'Sign in to fork a copy of this map to your library.' });
+          return;
+        }
+        const { forkCommunityMapAction } = await import('@/app/actions/community');
+        const cleanId = mindMapRef.current.id.replace(/^(public_|share_)/, '');
+        const forkRes = await forkCommunityMapAction(cleanId);
+        if (!forkRes.success || !forkRes.newMapId) {
+          toast({ variant: 'destructive', title: 'Fork Failed', description: forkRes.error || 'Could not fork mind map.' });
+          return;
+        }
+        awardXP('MAP_CLONED', { topic: mindMapRef.current.topic }).catch((err) => console.error("[XP] Failed:", err));
+        mapTracker.trackMapCloned(cleanId);
+        toast({ title: 'Mind Map Forked', description: 'A copy has been saved to your library.' });
+        router.push(`/canvas?mapId=${forkRes.newMapId}`);
+        return;
+      }
+      toast({ variant: 'destructive', title: 'Read-Only View', description: 'You cannot overwrite another user\'s map directly.' });
+      return;
+    }
     await handleSaveMapFromHook();
     setHasUnsavedChanges(false);
-  }, [handleSaveMapFromHook]);
+  }, [handleSaveMapFromHook, isReadOnlyPublicView, user, toast, awardXP, mapTracker, router]);
 
   const handleExplainInChat = useCallback((message: string) => {
     if (mindMapRef.current?.pdfContext || mindMapRef.current?.sourceFileContent) {
@@ -1395,7 +1508,7 @@ function MindMapPageContent() {
       try {
         const { data: row } = await supabase.from('mindmaps').select('*').eq('id', mapIdToFetch).eq('user_id', user.id).single();
         if (row) {
-          const rawData = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+          const rawData = normalizeLoadedMindMapRow(row);
           const { data: normalized } = normalizeMindMapNodeIds(rawData);
           finalMapData = normalized;
         }
@@ -1424,15 +1537,36 @@ function MindMapPageContent() {
 
   const handleShare = useCallback(async () => {
     if (!mindMap || isSharing) return;
+    const rawId = mindMap.id;
+    if (!rawId) {
+      toast({ variant: "destructive", title: "Save Required", description: "Please save the map before sharing." });
+      return;
+    }
+
     setIsSharing(true);
     try {
-      const shareId = `share_${mindMap.id}`;
-      await supabase.from('shared_mindmaps').upsert({
-        id: shareId, original_map_id: mindMap.id, original_author_id: user?.id ?? null,
-        content: toPlainObject(mindMap), is_shared: true,
-        shared_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-      }, { onConflict: 'id' });
       const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+      const cleanId = rawId.replace(/^(public_|share_)/, '');
+
+      if (mindMap.isPublic) {
+        await navigator.clipboard.writeText(`${baseUrl}/canvas?publicMapId=${cleanId}`);
+        toast({ title: "Link Copied!", description: "Anyone with this link can view this public mind map." });
+        return;
+      }
+
+      const shareId = `share_${cleanId}`;
+      const { error: shareErr } = await supabase.from('shared_mindmaps').upsert({
+        id: shareId,
+        original_map_id: cleanId,
+        original_author_id: user?.id ?? null,
+        content: toPlainObject(mindMap),
+        is_shared: true,
+        shared_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'id' });
+
+      if (shareErr) throw shareErr;
+
       await navigator.clipboard.writeText(`${baseUrl}/canvas?mapId=${shareId}`);
       toast({ title: "Link Copied!", description: "Anyone with this link can now view this mind map." });
     } catch (err: any) {
@@ -1630,7 +1764,11 @@ function MindMapPageContent() {
             aiPersona={aiPersona}
             onRegenerate={handleRegenerateClick}
             isRegenerating={isLoading}
-            canRegenerate={mode !== 'self-reference'}
+            canRegenerate={mode !== 'self-reference' && !isReadOnlyPublicView}
+            isReadOnlyPublicView={isReadOnlyPublicView}
+            onMapPublished={() => mapTracker.trackMapPublished()}
+            onMapUnpublished={() => mapTracker.trackMapUnpublished()}
+            onMapCloned={(origId) => mapTracker.trackMapCloned(origId)}
             nestedExpansions={mindMap?.nestedExpansions || EMPTY_ARRAY}
             mindMapStack={mindMaps}
             activeStackIndex={activeMindMapIndex}

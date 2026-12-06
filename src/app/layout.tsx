@@ -121,9 +121,9 @@ export const metadata: Metadata = {
 function BackgroundGlow() {
   return (
     <>
-      {/* Ambient claymorphism backdrop: matches homepage gradient pools */}
-      <div className="pointer-events-none fixed inset-0 -z-20 bg-[radial-gradient(circle_at_50%_0%,rgba(139,92,246,0.08),transparent_45%),radial-gradient(circle_at_100%_100%,rgba(168,85,247,0.05),transparent_35%)]" />
-      <div className="pointer-events-none fixed inset-0 -z-20 bg-[linear-gradient(to_bottom,rgba(255,255,255,0.04),transparent_15%)]" />
+      {/* Refined Neural Glass backdrop: deep navy-void + subtle violet/indigo ambient pools */}
+      <div className="pointer-events-none fixed inset-0 -z-20 bg-[radial-gradient(ellipse_80%_50%_at_50%_-10%,rgba(139,92,246,0.12),transparent_65%),radial-gradient(circle_at_85%_90%,rgba(56,189,248,0.06),transparent_40%)]" />
+      <div className="pointer-events-none fixed inset-0 -z-20 bg-[linear-gradient(to_bottom,rgba(255,255,255,0.03),transparent_14%)]" />
     </>
   );
 }
@@ -142,7 +142,7 @@ export default function RootLayout({
         <StructuredData type="Organization" data={{}} />
         <StructuredData type="WebSite" data={{}} />
       </head>
-      <body className={cn('min-h-screen w-full overflow-x-hidden', 'bg-[#0A0A0A] text-[#EAEAEA]')} suppressHydrationWarning>
+      <body className={cn('min-h-screen w-full overflow-x-hidden', 'bg-background text-foreground')} suppressHydrationWarning>
           <AuthProvider>
             <AIConfigProvider>
               <PollinationsAuthHandler />

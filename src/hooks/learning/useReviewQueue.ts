@@ -8,19 +8,34 @@ import {
 } from '@/app/actions/learning-actions';
 import { ReviewQueueItem, CompleteCardReviewResult } from '@/lib/review-engine';
 
+export const MAP_KNOWLEDGE_INDEXED_EVENT = 'mindscape:map-knowledge-indexed';
+
 export interface UseReviewQueueOptions {
   limit?: number;
   autoFetch?: boolean;
+  mapId?: string | null;
+  scopeToMap?: boolean;
+}
+
+function isTrackableMapId(mapId?: string | null): mapId is string {
+  return Boolean(
+    mapId &&
+      typeof mapId === 'string' &&
+      mapId !== 'pending' &&
+      !mapId.startsWith('share_') &&
+      !mapId.startsWith('public_')
+  );
 }
 
 export function useReviewQueue(options: UseReviewQueueOptions = {}) {
-  const { limit = 20, autoFetch = true } = options;
+  const { limit = 20, autoFetch = true, mapId = null, scopeToMap = false } = options;
+  const hasScopedMap = !scopeToMap || isTrackableMapId(mapId);
 
   const [queue, setQueue] = useState<ReviewQueueItem[]>([]);
   const [dueNow, setDueNow] = useState<ReviewQueueItem[]>([]);
   const [upcoming, setUpcoming] = useState<ReviewQueueItem[]>([]);
   const [totalSchedulesCount, setTotalSchedulesCount] = useState<number>(0);
-  const [isLoading, setIsLoading] = useState<boolean>(autoFetch);
+  const [isLoading, setIsLoading] = useState<boolean>(autoFetch && hasScopedMap);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,10 +50,19 @@ export function useReviewQueue(options: UseReviewQueueOptions = {}) {
   }, []);
 
   const fetchQueue = useCallback(async () => {
+    if (scopeToMap && !isTrackableMapId(mapId)) {
+      applyQueueData([], 0);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
     try {
-      const res = await getUnifiedReviewQueueAction(limit);
+      const res = await getUnifiedReviewQueueAction(
+        limit,
+        scopeToMap ? (mapId as string) : undefined
+      );
       if (res.success && res.data) {
         applyQueueData(res.data, res.totalSchedulesCount);
       } else {
@@ -49,12 +73,12 @@ export function useReviewQueue(options: UseReviewQueueOptions = {}) {
     } finally {
       setIsLoading(false);
     }
-  }, [limit, applyQueueData]);
+  }, [limit, mapId, scopeToMap, applyQueueData]);
 
   useEffect(() => {
     let ignore = false;
-    if (autoFetch) {
-      getUnifiedReviewQueueAction(limit)
+    if (autoFetch && hasScopedMap) {
+      getUnifiedReviewQueueAction(limit, scopeToMap ? (mapId as string) : undefined)
         .then((res) => {
           if (ignore) return;
           if (res.success && res.data) {
@@ -73,7 +97,23 @@ export function useReviewQueue(options: UseReviewQueueOptions = {}) {
     return () => {
       ignore = true;
     };
-  }, [limit, autoFetch, applyQueueData]);
+  }, [limit, autoFetch, hasScopedMap, scopeToMap, mapId, applyQueueData]);
+
+  useEffect(() => {
+    if (!autoFetch || !scopeToMap || !isTrackableMapId(mapId) || typeof window === 'undefined') {
+      return;
+    }
+    const handleIndexed = (event: Event) => {
+      const customEvent = event as CustomEvent<{ mapId?: string }>;
+      if (customEvent.detail?.mapId === mapId) {
+        fetchQueue();
+      }
+    };
+    window.addEventListener(MAP_KNOWLEDGE_INDEXED_EVENT, handleIndexed);
+    return () => {
+      window.removeEventListener(MAP_KNOWLEDGE_INDEXED_EVENT, handleIndexed);
+    };
+  }, [autoFetch, scopeToMap, mapId, fetchQueue]);
 
   const submitReview = useCallback(
     async (
@@ -103,22 +143,32 @@ export function useReviewQueue(options: UseReviewQueueOptions = {}) {
     [fetchQueue]
   );
 
+  const effectiveQueue = hasScopedMap ? queue : [];
+  const effectiveDueNow = hasScopedMap ? dueNow : [];
+  const effectiveUpcoming = hasScopedMap ? upcoming : [];
+  const effectiveTotalSchedulesCount = hasScopedMap ? totalSchedulesCount : 0;
+  const effectiveIsLoading = hasScopedMap ? isLoading : false;
+
   const hasNoSchedules = useMemo(() => {
-    return !isLoading && totalSchedulesCount === 0;
-  }, [isLoading, totalSchedulesCount]);
+    return !effectiveIsLoading && effectiveTotalSchedulesCount === 0;
+  }, [effectiveIsLoading, effectiveTotalSchedulesCount]);
 
   const isAllCaughtUp = useMemo(() => {
-    return !isLoading && totalSchedulesCount > 0 && queue.length === 0;
-  }, [isLoading, totalSchedulesCount, queue.length]);
+    return (
+      !effectiveIsLoading &&
+      effectiveTotalSchedulesCount > 0 &&
+      effectiveDueNow.length === 0
+    );
+  }, [effectiveIsLoading, effectiveTotalSchedulesCount, effectiveDueNow.length]);
 
   return {
-    queue,
-    dueNow,
-    upcoming,
-    totalSchedulesCount,
+    queue: effectiveQueue,
+    dueNow: effectiveDueNow,
+    upcoming: effectiveUpcoming,
+    totalSchedulesCount: effectiveTotalSchedulesCount,
     hasNoSchedules,
     isAllCaughtUp,
-    isLoading,
+    isLoading: effectiveIsLoading,
     isSubmitting,
     error,
     submitReview,

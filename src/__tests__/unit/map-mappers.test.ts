@@ -1,4 +1,4 @@
-import { mapMindMapRow, mapMindMapRows, mapUserRow, mapUserRows } from '@/lib/map-mappers';
+import { mapMindMapRow, mapMindMapRows, mapPublicMindMapRow, mapUserRow, mapUserRows } from '@/lib/map-mappers';
 import { createMockDbRow, expectValidMindMap } from '../helpers/test-data';
 
 // ── mapMindMapRow ──────────────────────────────────────────────────────────
@@ -248,5 +248,43 @@ describe('mapUserRows()', () => {
     expect(results).toHaveLength(2);
     expect(results[0].email).toBe('a@test.com');
     expect(results[1].email).toBe('b@test.com');
+  });
+});
+
+// ── mapPublicMindMapRow ────────────────────────────────────────────────────
+
+describe('mapPublicMindMapRow()', () => {
+  it('extracts thumbnailUrl and display metadata from content when top-level columns are absent', () => {
+    const row = {
+      id: 'pub-1',
+      topic: 'Superman VS batman',
+      original_author_id: 'author-1',
+      author_name: 'MindScaper',
+      is_public: true,
+      public_views: 5,
+      content: {
+        shortTitle: 'Superman VS Batman',
+        depth: 'balanced',
+        mode: 'single',
+        thumbnailUrl: 'data:image/jpeg;base64,abc123',
+      },
+    };
+    const result = mapPublicMindMapRow(row)!;
+    expect(result.thumbnailUrl).toBe('data:image/jpeg;base64,abc123');
+    expect(result.shortTitle).toBe('Superman VS Batman');
+    expect(result.depth).toBe('balanced');
+    expect(result.views).toBe(5);
+  });
+
+  it('falls back to content.thumbnail_url when camelCase thumbnailUrl is absent', () => {
+    const row = {
+      id: 'pub-2',
+      topic: 'Figma',
+      content: {
+        thumbnail_url: 'data:image/jpeg;base64,snake123',
+      },
+    };
+    const result = mapPublicMindMapRow(row)!;
+    expect(result.thumbnailUrl).toBe('data:image/jpeg;base64,snake123');
   });
 });
