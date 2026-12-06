@@ -54,6 +54,11 @@ import {
     SubCategory
 } from '@/types/mind-map';
 import { toPascalCase, cn, truncateText } from '@/lib/utils';
+import {
+    getCompareDimensionKey,
+    getComparePanelKeys,
+    isCompareAllExpanded,
+} from '@/lib/mind-map-expansion';
 import { useToast } from '@/hooks/use-toast';
 import { saveComparison } from '@/lib/comparison-history';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -81,6 +86,8 @@ interface CompareViewProps {
     onShowTimeline?: () => void;
     onStartQuiz?: (topic: string) => void;
     onAudienceChange?: (audience: CompareAudience) => void;
+    expandActionsRef?: React.MutableRefObject<{ expandAll: () => void; collapseAll: () => void } | null>;
+    onAllExpandedChange?: (isAllExpanded: boolean) => void;
 }
 
 export const CompareView = ({
@@ -102,6 +109,8 @@ export const CompareView = ({
     onShowTimeline,
     onStartQuiz,
     onAudienceChange,
+    expandActionsRef,
+    onAllExpandedChange,
 }: CompareViewProps) => {
     const { compareData } = data;
     const { toast } = useToast();
@@ -133,6 +142,61 @@ export const CompareView = ({
     const [newDimDescription, setNewDimDescription] = React.useState('');
     const [historyOpen, setHistoryOpen] = React.useState(false);
     const [isSaving, setIsSaving] = React.useState(false);
+
+    const compareResetKey = `${data.id || ''}|${data.createdAt || ''}|${data.topic || ''}`;
+    const [expandedState, setExpandedState] = React.useState<{
+        key: string;
+        panels: Set<string>;
+    }>(() => ({ key: compareResetKey, panels: new Set() }));
+
+    const expandedPanels = React.useMemo(
+        () => (expandedState.key === compareResetKey ? expandedState.panels : new Set<string>()),
+        [expandedState, compareResetKey]
+    );
+
+    const togglePanel = React.useCallback((panelKey: string) => {
+        setExpandedState(prev => {
+            const base = prev.key === compareResetKey ? prev.panels : new Set<string>();
+            const next = new Set(base);
+            if (next.has(panelKey)) next.delete(panelKey);
+            else next.add(panelKey);
+            return { key: compareResetKey, panels: next };
+        });
+    }, [compareResetKey]);
+
+    const expandAllPanels = React.useCallback(() => {
+        setExpandedState({
+            key: compareResetKey,
+            panels: new Set(getComparePanelKeys(compareData?.dimensions || [], customDimensions)),
+        });
+    }, [compareResetKey, compareData?.dimensions, customDimensions]);
+
+    const collapseAllPanels = React.useCallback(() => {
+        setExpandedState({
+            key: compareResetKey,
+            panels: new Set(),
+        });
+    }, [compareResetKey]);
+
+    React.useEffect(() => {
+        if (!expandActionsRef) return;
+        expandActionsRef.current = {
+            expandAll: expandAllPanels,
+            collapseAll: collapseAllPanels,
+        };
+        return () => {
+            expandActionsRef.current = null;
+        };
+    }, [expandActionsRef, expandAllPanels, collapseAllPanels]);
+
+    const allPanelsExpanded = React.useMemo(
+        () => isCompareAllExpanded(compareData?.dimensions || [], customDimensions, expandedPanels),
+        [compareData?.dimensions, customDimensions, expandedPanels]
+    );
+
+    React.useEffect(() => {
+        onAllExpandedChange?.(allPanelsExpanded);
+    }, [allPanelsExpanded, onAllExpandedChange]);
 
     const handleSaveComparison = () => {
         setIsSaving(true);
@@ -753,6 +817,7 @@ export const CompareView = ({
                         const isLast = i === compareData.dimensions.length - 1;
                         const isOdd = compareData.dimensions.length % 2 !== 0;
                         const shouldBeFullWidth = isLast && isOdd;
+                        const dimKey = getCompareDimensionKey(i, false);
 
                         return (
                             <DimensionBentoCard
@@ -770,6 +835,10 @@ export const CompareView = ({
                                 onSubCategoryClick={onSubCategoryClick}
                                 isGlobalBusy={isGlobalBusy}
                                 isFullWidth={shouldBeFullWidth}
+                                showInsight={expandedPanels.has(`insight:${dimKey}`)}
+                                onToggleInsight={() => togglePanel(`insight:${dimKey}`)}
+                                showSources={expandedPanels.has(`sources:${dimKey}`)}
+                                onToggleSources={() => togglePanel(`sources:${dimKey}`)}
                             />
                         );
                     })}
@@ -778,6 +847,7 @@ export const CompareView = ({
                         const isLast = totalDims === (compareData.dimensions?.length || 0) + customDimensions.length - 1;
                         const isOdd = totalDims % 2 !== 0;
                         const shouldBeFullWidth = isLast && isOdd;
+                        const dimKey = getCompareDimensionKey(i, true);
 
                         return (
                             <DimensionBentoCard
@@ -797,6 +867,10 @@ export const CompareView = ({
                                 isFullWidth={shouldBeFullWidth}
                                 onEditCustomDimension={() => handleEditDimension(i)}
                                 onDeleteCustomDimension={() => handleDeleteDimension(i)}
+                                showInsight={expandedPanels.has(`insight:${dimKey}`)}
+                                onToggleInsight={() => togglePanel(`insight:${dimKey}`)}
+                                showSources={expandedPanels.has(`sources:${dimKey}`)}
+                                onToggleSources={() => togglePanel(`sources:${dimKey}`)}
                             />
                         );
                     })}
@@ -1089,6 +1163,10 @@ const DimensionBentoCard = ({
     isFullWidth = false,
     onEditCustomDimension,
     onDeleteCustomDimension,
+    showInsight: propShowInsight,
+    onToggleInsight,
+    showSources: propShowSources,
+    onToggleSources,
 }: {
     dimension: ComparisonDimension,
     topicA: string,
@@ -1105,11 +1183,17 @@ const DimensionBentoCard = ({
     isFullWidth?: boolean,
     onEditCustomDimension?: () => void,
     onDeleteCustomDimension?: () => void,
+    showInsight?: boolean,
+    onToggleInsight?: () => void,
+    showSources?: boolean,
+    onToggleSources?: () => void,
 }) => {
     const Icon = (LucideIcons as any)[toPascalCase(dimension.icon || 'layers')] || Activity;
     const [isCopied, setIsCopied] = React.useState(false);
-    const [showInsight, setShowInsight] = React.useState(false);
-    const [showSources, setShowSources] = React.useState(false);
+    const [internalShowInsight, setInternalShowInsight] = React.useState(false);
+    const [internalShowSources, setInternalShowSources] = React.useState(false);
+    const showInsight = propShowInsight ?? internalShowInsight;
+    const showSources = propShowSources ?? internalShowSources;
     const { toast } = useToast();
 
     const voteKey = `compare-vote-${mapId}-${dimension.name}`;
@@ -1130,7 +1214,14 @@ const DimensionBentoCard = ({
 
     const toggleInsight = (e: React.MouseEvent) => {
         e.stopPropagation();
-        setShowInsight(!showInsight);
+        if (onToggleInsight) onToggleInsight();
+        else setInternalShowInsight(prev => !prev);
+    };
+
+    const toggleSources = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (onToggleSources) onToggleSources();
+        else setInternalShowSources(prev => !prev);
     };
 
     const handleCopy = (e: React.MouseEvent) => {
@@ -1181,7 +1272,7 @@ const DimensionBentoCard = ({
                 </button>
                 {dimension.sources && dimension.sources.length > 0 && (
                     <button
-                        onClick={(e) => { e.stopPropagation(); setShowSources(!showSources); }}
+                        onClick={toggleSources}
                         className={cn(
                             "h-7 px-3 rounded-full border transition-all duration-300 flex items-center gap-2",
                             showSources

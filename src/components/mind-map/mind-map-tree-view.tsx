@@ -3,6 +3,12 @@
 import React, { useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { MindMapData } from '@/types/mind-map';
 import { cn, toPascalCase } from '@/lib/utils';
+import {
+    getInitialTreeCollapsed,
+    getTreeCategoryId,
+    getTreeSubCategoryId,
+    getTreeSubTopicId,
+} from '@/lib/mind-map-expansion';
 import * as LucideIcons from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Move, Plus, Minus, Target, Zap, Info, MessageSquare, GraduationCap, Check } from 'lucide-react';
@@ -21,6 +27,11 @@ import {
     TabsTrigger,
 } from "@/components/ui/tabs";
 import { Button } from '@/components/ui/button';
+
+// ── Shared Control Styling ────────────────────────────────────────────────
+
+const TREE_CONTROL_BTN_CLASS =
+    'w-9 h-9 rounded-xl bg-[#0c0f1c]/92 border border-white/[0.12] text-white hover:bg-[#171c33]/95 hover:border-white/25 transition-all flex items-center justify-center backdrop-blur-2xl shadow-[0_12px_32px_-8px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.12)]';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -59,6 +70,8 @@ interface MindMapTreeViewProps {
     setIsSynthesisMode?: (value: boolean) => void;
     synthesisSelection?: string[];
     setSynthesisSelection?: (value: string[] | ((prev: string[]) => string[])) => void;
+    collapsedNodes?: Set<string>;
+    onCollapsedNodesChange?: React.Dispatch<React.SetStateAction<Set<string>>>;
 }
 
 // ── Layout Constants ───────────────────────────────────────────────────────
@@ -103,7 +116,9 @@ const calculateSubtreeHeight = (
     if (children.length === 0) return nodeHeight;
 
     const childrenHeight = children.reduce((acc, child, idx) => {
-        const childId = child.id || (type === 'subtopic' ? `${nodeId}-cat-${idx}` : `${nodeId}-sub-${idx}`);
+        const childId = type === 'subtopic'
+            ? getTreeCategoryId(child, nodeId, idx)
+            : getTreeSubCategoryId(child, nodeId, idx);
         return acc + calculateSubtreeHeight(child, childType as any, collapsedNodes, childId);
     }, 0);
     const spacingHeight = (children.length - 1) * V_SPACING;
@@ -130,7 +145,7 @@ const LayoutEngine = (data: MindMapData, collapsedNodes: Set<string>) => {
 
     if (data.mode === 'single') {
         (data.subTopics || []).forEach((st, stIdx) => {
-            const stId = st.id || `st-${stIdx}`;
+            const stId = getTreeSubTopicId(st, stIdx);
             const stHeight = calculateSubtreeHeight(st, 'subtopic', collapsedNodes, stId);
             const stY = currentY + stHeight / 2;
 
@@ -154,7 +169,7 @@ const LayoutEngine = (data: MindMapData, collapsedNodes: Set<string>) => {
             let catCurrentY = currentY;
 
             (st.categories || []).forEach((cat, catIdx) => {
-                const catId = cat.id || `${stId}-cat-${catIdx}`;
+                const catId = getTreeCategoryId(cat, stId, catIdx);
                 const catHeight = calculateSubtreeHeight(cat, 'category', collapsedNodes, catId);
                 const catY = catCurrentY + catHeight / 2;
 
@@ -177,7 +192,7 @@ const LayoutEngine = (data: MindMapData, collapsedNodes: Set<string>) => {
 
                 let subCatCurrentY = catCurrentY;
                 (cat.subCategories || []).forEach((subCat, scIdx) => {
-                    const subCatId = subCat.id || `${catId}-sub-${scIdx}`;
+                    const subCatId = getTreeSubCategoryId(subCat, catId, scIdx);
                     const subCatY = subCatCurrentY + LEAF_HEIGHT / 2;
                     nodes.push({
                         id: subCatId,
@@ -292,6 +307,7 @@ const TreeNodeCard = React.memo(({
                         </span>
                     )}
                     <button
+                        aria-label={isCollapsed ? `Expand ${node.data.label}` : `Collapse ${node.data.label}`}
                         onClick={(e) => { e.stopPropagation(); onToggle(node.id); }}
                         className="w-6 h-6 rounded-full bg-purple-600 text-white flex items-center justify-center border-2 border-zinc-950 shadow-md hover:bg-purple-500 transition-colors shrink-0"
                     >
@@ -350,7 +366,9 @@ export const MindMapTreeView = React.memo(({
     isSynthesisMode = false,
     setIsSynthesisMode,
     synthesisSelection = [],
-    setSynthesisSelection
+    setSynthesisSelection,
+    collapsedNodes: propCollapsedNodes,
+    onCollapsedNodesChange,
 }: MindMapTreeViewProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const zoomTimerRef = useRef<ReturnType<typeof setTimeout>>();
@@ -367,28 +385,9 @@ export const MindMapTreeView = React.memo(({
     const wheelDebounceRef = useRef<ReturnType<typeof setTimeout>>();
     const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
-    // Generate initial collapsed set: only root + subtopics visible
-    const generateInitialCollapsed = useCallback((mapData: MindMapData): Set<string> => {
-        const collapsed = new Set<string>();
-        if (mapData.mode !== 'single' || !mapData.subTopics) return collapsed;
-        mapData.subTopics.forEach((st, stIdx) => {
-            const stId = `st-${stIdx}`;
-            if (st.categories) {
-                st.categories.forEach((cat, catIdx) => {
-                    const catId = `${stId}-cat-${catIdx}`;
-                    collapsed.add(catId);
-                    if (cat.subCategories) {
-                        cat.subCategories.forEach((_, scIdx) => {
-                            collapsed.add(`${catId}-sub-${scIdx}`);
-                        });
-                    }
-                });
-            }
-        });
-        return collapsed;
-    }, []);
-
-    const [collapsedNodes, setCollapsedNodes] = useState<Set<string>>(() => generateInitialCollapsed(data));
+    const [internalCollapsedNodes, setInternalCollapsedNodes] = useState<Set<string>>(() => getInitialTreeCollapsed(data));
+    const collapsedNodes = propCollapsedNodes ?? internalCollapsedNodes;
+    const updateCollapsedNodes = onCollapsedNodesChange ?? setInternalCollapsedNodes;
 
     const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
     const [selectedNode, setSelectedNode] = useState<NodePosition | null>(null);
@@ -406,7 +405,7 @@ export const MindMapTreeView = React.memo(({
 
     const toggleCollapse = (nodeId: string) => {
         const wasCollapsed = collapsedNodes.has(nodeId);
-        setCollapsedNodes(prev => {
+        updateCollapsedNodes(prev => {
             const next = new Set(prev);
             if (next.has(nodeId)) next.delete(nodeId);
             else next.add(nodeId);
@@ -766,14 +765,14 @@ export const MindMapTreeView = React.memo(({
             </div>
 
             {/* Controls Overlay */}
-            <div className="absolute top-6 right-6 flex flex-col gap-2 z-50">
-                <button onMouseDown={e => e.stopPropagation()} onClick={zoomIn} className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-all flex items-center justify-center font-bold text-base backdrop-blur-sm">
+            <div className="absolute top-16 xl:top-6 right-6 flex flex-col gap-2 z-50">
+                <button onMouseDown={e => e.stopPropagation()} onClick={zoomIn} aria-label="Zoom In" className={cn(TREE_CONTROL_BTN_CLASS, 'font-bold text-base')}>
                     +
                 </button>
-                <button onMouseDown={e => e.stopPropagation()} onClick={zoomOut} className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-all flex items-center justify-center font-bold text-base backdrop-blur-sm">
+                <button onMouseDown={e => e.stopPropagation()} onClick={zoomOut} aria-label="Zoom Out" className={cn(TREE_CONTROL_BTN_CLASS, 'font-bold text-base')}>
                     −
                 </button>
-                <button onMouseDown={e => e.stopPropagation()} onClick={resetZoom} className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-all flex items-center justify-center backdrop-blur-sm">
+                <button onMouseDown={e => e.stopPropagation()} onClick={resetZoom} aria-label="Reset Zoom" className={TREE_CONTROL_BTN_CLASS}>
                     <Move className="w-4 h-4" />
                 </button>
                 {/* Knowledge Alchemy UI entry point disabled in Phase 1 */}
@@ -783,8 +782,8 @@ export const MindMapTreeView = React.memo(({
                         onClick={() => { setIsSynthesisMode?.(!isSynthesisMode); setSynthesisSelection?.([]); }}
                         title="Knowledge Alchemy"
                         className={cn(
-                            "w-9 h-9 rounded-xl border backdrop-blur-sm transition-all flex items-center justify-center",
-                            isSynthesisMode ? "bg-amber-500/20 border-amber-500/40 text-amber-400" : "bg-white/5 border-white/10 text-white hover:bg-white/10"
+                            "w-9 h-9 rounded-xl border backdrop-blur-2xl transition-all flex items-center justify-center",
+                            isSynthesisMode ? "bg-amber-500/20 border-amber-500/40 text-amber-400" : "bg-[#0c0f1c]/92 border-white/[0.12] text-white hover:bg-[#171c33]/95"
                         )}
                     >
                         <Zap className={cn("w-4 h-4", isSynthesisMode && "animate-pulse")} />
@@ -794,8 +793,8 @@ export const MindMapTreeView = React.memo(({
 
             {/* Synthesis Panel */}
             {isSynthesisMode && (
-                <div className="absolute top-6 right-[72px] z-50">
-                    <div className="p-3 rounded-2xl bg-zinc-900/90 border border-white/10 backdrop-blur-xl flex flex-col gap-3 min-w-[200px]">
+                <div className="absolute top-16 xl:top-6 right-[72px] z-50">
+                    <div className="p-3 rounded-2xl neural-glass border-white/[0.12] flex flex-col gap-3 min-w-[200px]">
                         <div className="space-y-1">
                             <h4 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Selection</h4>
                             <div className="flex flex-wrap gap-1.5 min-h-[32px]">
@@ -824,7 +823,7 @@ export const MindMapTreeView = React.memo(({
             <MindflowMinimap nodes={nodes} width={width} height={height} zoom={zoom} offset={offset} setOffset={setOffset} containerRef={containerRef} />
 
             {/* Badge */}
-            <div className="absolute top-6 left-6 z-50 px-4 py-2 rounded-full bg-black/50 backdrop-blur-md border border-white/10 text-[10px] font-bold text-zinc-400 flex items-center gap-2 pointer-events-none uppercase tracking-[0.2em] font-orbitron">
+            <div className="absolute top-16 xl:top-6 left-6 z-50 px-4 py-2 rounded-full neural-glass border-white/[0.12] text-[10px] font-bold text-zinc-300 flex items-center gap-2 pointer-events-none uppercase tracking-[0.2em] font-orbitron">
                 <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
                 TREE VIEW
             </div>

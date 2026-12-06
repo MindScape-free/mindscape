@@ -148,24 +148,29 @@ export const MindMapToolbar = ({
     const isSyncing = status === 'syncing';
 
     return (
-        <div className="fixed top-[74px] left-0 right-0 z-50 transition-all duration-300 px-4 flex justify-center">
-            <div className="neural-glass p-1.5 rounded-2xl inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-2xl border border-white/[0.1]">
+        <div className="fixed top-[78px] left-0 right-0 z-50 transition-all duration-300 px-4 flex justify-center pointer-events-none">
+            <div
+                role="toolbar"
+                aria-label="Mind map toolbar"
+                className="pointer-events-auto neural-glass p-1.5 rounded-2xl inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-2xl border border-white/[0.12] ring-1 ring-black/45"
+            >
 
                 {/* 1. LEFT SECTION: View & Navigation */}
                 <div className="flex items-center gap-1 pr-2 sm:pr-3 border-r border-white/10">
 
                     {/* View Mode Toggle */}
                     {!isCompare && (
-                        <div className="flex items-center bg-white/5 rounded-xl p-0.5 border border-white/5">
+                        <div className="flex items-center bg-black/35 rounded-xl p-0.5 border border-white/[0.08] shadow-inner">
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button
                                         variant="ghost"
                                         size="icon"
+                                        aria-label="Explore View"
                                         onClick={() => onViewModeChange('accordion')}
                                         className={cn(
                                             "h-8 w-8 rounded-lg transition-all",
-                                            viewMode === 'accordion' ? "bg-white/10 text-white shadow-sm" : "text-zinc-500 hover:text-zinc-300"
+                                            viewMode === 'accordion' ? "bg-white/[0.12] text-white shadow-sm" : "text-zinc-400 hover:text-zinc-100"
                                         )}
                                     >
                                         <Table className="w-4 h-4" />
@@ -180,10 +185,11 @@ export const MindMapToolbar = ({
                                         <Button
                                             variant="ghost"
                                             size="icon"
+                                            aria-label="Map View"
                                             onClick={() => onViewModeChange('map')}
                                             className={cn(
                                                 "h-8 w-8 rounded-lg transition-all",
-                                                viewMode === 'map' ? "bg-purple-500/20 text-purple-400 shadow-sm" : "text-zinc-500 hover:text-zinc-300"
+                                                viewMode === 'map' ? "bg-purple-500/20 text-purple-400 shadow-sm" : "text-zinc-400 hover:text-zinc-100"
                                             )}
                                         >
                                             <Layers className="w-4 h-4" />
@@ -200,10 +206,10 @@ export const MindMapToolbar = ({
                     <div className="hidden lg:block">
                         {(viewMode === 'accordion' || isCompare) && (
                             <Select value={languageUI} onValueChange={onLanguageChange} disabled={isTranslating || isBusy}>
-                                <SelectTrigger className="h-9 w-[62px] px-2 bg-white/[0.04] border border-white/[0.06] text-xs rounded-xl hover:bg-white/[0.08] transition-all font-semibold text-zinc-200 disabled:opacity-50 text-center">
+                                <SelectTrigger className="h-9 w-[62px] px-2 bg-black/35 border border-white/[0.09] text-xs rounded-xl hover:bg-white/[0.08] transition-all font-semibold text-zinc-200 disabled:opacity-50 text-center">
                                     <span className="w-full text-center">{(languages.find(l => l.code === languageUI)?.code || 'EN').toUpperCase()}</span>
                                 </SelectTrigger>
-                                <SelectContent className="rounded-xl overflow-hidden min-w-[120px]">
+                                <SelectContent className="z-[200] rounded-xl overflow-hidden min-w-[120px]">
                                     {languages.map(l => (
                                         <SelectItem key={l.code} value={l.code} className="text-xs font-space-grotesk">{l.name}</SelectItem>
                                     ))}
@@ -214,12 +220,13 @@ export const MindMapToolbar = ({
 
                     {/* Expand/Collapse - Hidden on mobile */}
                     <div className="hidden sm:block">
-                        {(viewMode === 'accordion' || isCompare) && (
+                        {(viewMode === 'accordion' || viewMode === 'map' || isCompare) && (
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button
                                         variant="ghost"
                                         size="icon"
+                                        aria-label={isAllExpanded ? 'Collapse All' : 'Expand All'}
                                         onClick={onToggleExpandAll}
                                         className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white"
                                     >

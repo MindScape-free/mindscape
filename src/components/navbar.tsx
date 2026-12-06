@@ -125,6 +125,11 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-[100] w-full px-4 py-3 pointer-events-none">
+      <div
+        aria-hidden="true"
+        data-testid="navbar-top-scrim"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[76px] -z-10 bg-gradient-to-b from-[#07080e]/95 via-[#07080e]/75 to-transparent"
+      />
       <div className="mx-auto max-w-7xl w-full pointer-events-auto">
         <div className="relative overflow-hidden rounded-3xl clay-navbar">
           <div className="flex h-14 items-center justify-between px-4 sm:px-6">
@@ -155,7 +160,7 @@ export function Navbar() {
             </div>
 
             {/* Center Section: Navigation */}
-            <nav className="hidden lg:flex items-center gap-1 rounded-2xl bg-white/[0.03] border border-white/[0.07] p-1">
+            <nav className="hidden lg:flex items-center gap-1 rounded-2xl bg-white/[0.04] border border-white/[0.09] shadow-inner p-1">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
@@ -170,7 +175,7 @@ export function Navbar() {
                   {pathname === item.href && (
                     <motion.span
                       layoutId="navbar-highlight"
-                      className="absolute inset-0 z-0 rounded-xl bg-white/[0.08] backdrop-blur-md border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+                      className="absolute inset-0 z-0 rounded-xl bg-white/[0.11] backdrop-blur-md border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
                       transition={{ type: 'spring', stiffness: 350, damping: 30 }}
                     />
                   )}

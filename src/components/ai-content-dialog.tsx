@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useRef, useState } from 'react';
@@ -14,9 +13,11 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { MindMapData } from '@/types/mind-map';
 import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { jsPDF } from 'jspdf';
-import { FileText, Copy as CopyIcon, CheckCircle2, Download, Loader2, X, GitBranch, Sparkles } from 'lucide-react';
+import { downloadKnowledgePack } from '@/lib/knowledge-pack-pdf';
+import { FileText, Copy as CopyIcon, CheckCircle2, Download, Loader2, X, GitBranch, Sparkles, Settings2 } from 'lucide-react';
 
 
 /**
@@ -49,191 +50,31 @@ export function AiContentDialog({
   const { toast } = useToast();
   const [isDownloading, setIsDownloading] = useState(false);
   const [isCopyingMarkdown, setIsCopyingMarkdown] = useState(false);
+  const [showExportOptions, setShowExportOptions] = useState(false);
+  const [exportOptions, setExportOptions] = useState<{
+    pageSize: 'a4' | 'letter';
+    includeCoverPage: boolean;
+    includeTableOfContents: boolean;
+    includeReferences: boolean;
+  }>({
+    pageSize: 'a4',
+    includeCoverPage: true,
+    includeTableOfContents: true,
+    includeReferences: true,
+  });
+
+  const toggleOption = (key: 'includeCoverPage' | 'includeTableOfContents' | 'includeReferences') =>
+    (checked: boolean | 'indeterminate') =>
+      setExportOptions((current) => ({ ...current, [key]: checked === true }));
 
   const handleDownloadPDF = async () => {
     setIsDownloading(true);
 
     try {
-      const doc = new jsPDF();
-      let y = 20;
-
-      // Title
-      doc.setFontSize(22);
-      doc.setTextColor(124, 58, 237); // Purple
-      doc.setFont("helvetica", "bold");
-      const titleLines = doc.splitTextToSize(mindMap.topic, 170);
-      doc.text(titleLines, 20, y);
-      y += (titleLines.length * 10);
-
-      // Header info
-      doc.setFontSize(9);
-      doc.setTextColor(150);
-      doc.setFont("helvetica", "normal");
-      doc.text(`MindScape Knowledge Package • Generated on ${new Date().toLocaleDateString()}`, 20, y);
-      y += 15;
-
-      // Executive Summary
-      doc.setFontSize(14);
-      doc.setTextColor(124, 58, 237);
-      doc.text("Executive Summary", 20, y);
-      y += 8;
-      doc.setFontSize(11);
-      doc.setTextColor(60);
-      const summaryText = mindMap.summary || (mindMap.mode === 'compare' ? (mindMap.compareData.root.description || "Comparison analysis of topics.") : "Comprehensive knowledge structure and detailed exploration.");
-      const summaryLines = doc.splitTextToSize(summaryText, 170);
-      doc.text(summaryLines, 20, y);
-      y += (summaryLines.length * 6) + 15;
-
-      // Detailed Content
-      doc.setFontSize(18);
-      doc.setTextColor(0);
-      doc.text("Detailed Knowledge Structure", 20, y);
-      y += 10;
-
-      if (mindMap.mode === 'compare') {
-        const cd = mindMap.compareData;
-
-        // Unity Nexus
-        doc.setFontSize(14);
-        doc.setTextColor(16, 185, 129); // Emerald
-        doc.text("Unity Nexus: Shared Core Principles", 20, y);
-        y += 8;
-        (cd.unityNexus || []).forEach((node: any) => {
-          if (y > 270) { doc.addPage(); y = 20; }
-          doc.setFontSize(11);
-          doc.setTextColor(0);
-          doc.setFont("helvetica", "bold");
-          doc.text(`• ${node.title}`, 20, y);
-          y += 5;
-          doc.setFont("helvetica", "normal");
-          doc.setTextColor(80);
-          const desc = doc.splitTextToSize(node.description || "", 160);
-          doc.text(desc, 25, y);
-          y += (desc.length * 5) + 8;
-        });
-
-        // Dimensions
-        if (y > 250) { doc.addPage(); y = 20; }
-        y += 10;
-        doc.setFontSize(14);
-        doc.setTextColor(124, 58, 237);
-        doc.text("Comparison Dimensions", 20, y);
-        y += 8;
-
-        (cd.dimensions || []).forEach((dim: any) => {
-          if (y > 250) { doc.addPage(); y = 20; }
-          doc.setFontSize(12);
-          doc.setTextColor(50);
-          doc.setFont("helvetica", "bold");
-          doc.text(dim.name, 20, y);
-          y += 7;
-
-          // Topic A Insight
-          doc.setFontSize(10);
-          doc.setTextColor(220, 38, 38); // Red
-          doc.text("Topic A Insight:", 25, y);
-          y += 5;
-          doc.setFont("helvetica", "normal");
-          doc.setTextColor(80);
-          const insightA = doc.splitTextToSize(dim.topicAInsight || "", 150);
-          doc.text(insightA, 30, y);
-          y += (insightA.length * 5) + 3;
-
-          // Topic B Insight
-          doc.setFont("helvetica", "bold");
-          doc.setTextColor(37, 99, 235); // Blue
-          doc.text("Topic B Insight:", 25, y);
-          y += 5;
-          doc.setFont("helvetica", "normal");
-          doc.setTextColor(80);
-          const insightB = doc.splitTextToSize(dim.topicBInsight || "", 150);
-          doc.text(insightB, 30, y);
-          y += (insightB.length * 5) + 3;
-
-          // Synthesis
-          doc.setFont("helvetica", "italic");
-          doc.setTextColor(124, 58, 237);
-          const synthesis = doc.splitTextToSize(`Synthesis: ${dim.neutralSynthesis || ""}`, 150);
-          doc.text(synthesis, 30, y);
-          y += (synthesis.length * 5) + 8;
-        });
-
-        // Synthesis Horizon
-        if (y > 240) { doc.addPage(); y = 20; }
-        y += 5;
-        doc.setFontSize(14);
-        doc.setTextColor(245, 158, 11); // Amber
-        doc.setFont("helvetica", "bold");
-        doc.text("Synthesis Horizon", 20, y);
-        y += 10;
-
-        doc.setFontSize(11);
-        doc.setTextColor(0);
-        doc.text("Expert Verdict:", 20, y);
-        y += 6;
-        doc.setFont("helvetica", "normal");
-        doc.setTextColor(80);
-        const verdict = doc.splitTextToSize(cd.synthesisHorizon?.expertVerdict || "", 170);
-        doc.text(verdict, 20, y);
-        y += (verdict.length * 5) + 8;
-
-        doc.setFont("helvetica", "bold");
-        doc.setTextColor(0);
-        doc.text("Future Evolution:", 20, y);
-        y += 6;
-        doc.setFont("helvetica", "normal");
-        doc.setTextColor(80);
-        const evolution = doc.splitTextToSize(cd.synthesisHorizon?.futureEvolution || "", 170);
-        doc.text(evolution, 20, y);
-        y += (evolution.length * 5) + 15;
-      } else if (mindMap.subTopics) {
-        mindMap.subTopics.forEach((st: any, i: number) => {
-          if (y > 250) { doc.addPage(); y = 20; }
-          doc.setFontSize(16);
-          doc.setTextColor(124, 58, 237);
-          doc.setFont("helvetica", "bold");
-          doc.text(`${i + 1}. ${st.name}`, 20, y);
-          y += 10;
-
-          (st.categories || []).forEach((cat: any) => {
-            if (y > 270) { doc.addPage(); y = 20; }
-            doc.setFontSize(13);
-            doc.setTextColor(50);
-            doc.setFont("helvetica", "bold");
-            doc.text(cat.name, 25, y);
-            y += 7;
-
-            (cat.subCategories || []).forEach((sc: any) => {
-              if (y > 270) { doc.addPage(); y = 20; }
-              doc.setFontSize(11);
-              doc.setTextColor(0);
-              doc.setFont("helvetica", "bold");
-              doc.text(`• ${sc.name}`, 30, y);
-              y += 5;
-              doc.setFont("helvetica", "normal");
-              doc.setTextColor(80);
-              const desc = doc.splitTextToSize(sc.description || "", 150);
-              doc.text(desc, 35, y);
-              y += (desc.length * 5) + 6;
-            });
-            y += 4;
-          });
-          y += 10;
-        });
-      }
-
-      doc.setProperties({
-        title: `MindScape - ${mindMap.topic}`,
-        subject: 'AI Generated Mind Map Knowledge Package',
-        author: 'MindScape AI',
-        creator: 'MindScape'
-      });
-
-      doc.save(`${mindMap.topic.replace(/\s+/g, '_')}_Knowledge_Pack.pdf`);
-
+      const fileName = downloadKnowledgePack(mindMap, exportOptions);
       toast({
         title: 'Export Successful',
-        description: 'Your knowledge package has been saved as a structured PDF.',
+        description: `"${fileName}" is ready with typed sections, page numbers and running headers.`,
       });
     } catch (error) {
       console.error("Failed to download PDF:", error);
@@ -302,13 +143,24 @@ export function AiContentDialog({
           <div>
             <DialogTitle className="text-2xl">Knowledge Package</DialogTitle>
             <DialogDescription>
-              High-fidelity {mindMap.mode === 'compare' ? 'comparison analysis' : 'knowledge structure'} for "{mindMap.topic}".
+              High-fidelity {mindMap.mode === 'compare' ? 'comparison analysis' : 'knowledge structure'} for &quot;{mindMap.topic}&quot;.
             </DialogDescription>
           </div>
           <div className="flex items-center gap-2">
             <Button onClick={copyToMarkdown} disabled={isCopyingMarkdown || isGlobalBusy} variant="outline" size="sm" className="hidden md:flex gap-2 rounded-xl">
               {isCopyingMarkdown ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <CopyIcon className="h-4 w-4" />}
               {isCopyingMarkdown ? 'Copied' : 'Copy MD'}
+            </Button>
+            <Button
+              onClick={() => setShowExportOptions((value) => !value)}
+              disabled={isGlobalBusy}
+              variant="outline"
+              size="sm"
+              aria-expanded={showExportOptions}
+              className="gap-2 rounded-xl"
+            >
+              <Settings2 className="h-4 w-4" />
+              <span className="hidden md:inline">Options</span>
             </Button>
             <Button onClick={handleDownloadPDF} disabled={isDownloading || isGlobalBusy} variant="outline" size="sm" className="hidden md:flex gap-2 rounded-xl">
               {isDownloading ? (
@@ -328,6 +180,52 @@ export function AiContentDialog({
             </DialogClose>
           </div>
         </DialogHeader>
+
+        {showExportOptions && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/5 bg-white/[0.02] px-2 py-3 text-xs text-zinc-400">
+            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-500">PDF layout</span>
+            <label className="flex cursor-pointer items-center gap-2">
+              <Checkbox
+                checked={exportOptions.includeCoverPage}
+                onCheckedChange={toggleOption('includeCoverPage')}
+                className="border-white/20"
+              />
+              Cover page
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <Checkbox
+                checked={exportOptions.includeTableOfContents}
+                onCheckedChange={toggleOption('includeTableOfContents')}
+                className="border-white/20"
+              />
+              Table of contents
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <Checkbox
+                checked={exportOptions.includeReferences}
+                onCheckedChange={toggleOption('includeReferences')}
+                className="border-white/20"
+              />
+              References
+            </label>
+            <div className="ml-auto flex items-center gap-2">
+              <span>Page size</span>
+              <Select
+                value={exportOptions.pageSize}
+                onValueChange={(value) => setExportOptions((current) => ({ ...current, pageSize: value as 'a4' | 'letter' }))}
+              >
+                <SelectTrigger className="h-8 w-[112px] rounded-lg border-white/10 bg-white/5 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="a4">A4</SelectItem>
+                  <SelectItem value="letter">US Letter</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        )}
+
         <ScrollArea className="flex-grow -mx-6 px-6 bg-zinc-950/20">
           <div ref={contentRef} className="space-y-6 py-8">
             <div className="mb-10 text-center">
@@ -382,7 +280,7 @@ export function AiContentDialog({
                           </div>
                           <div className="pt-4 border-t border-white/5">
                             <div className="bg-primary/5 border border-primary/10 rounded-xl p-4">
-                              <span className="text-[10px] font-black text-primary uppercase tracking-widest block mb-1">Architect's Synthesis</span>
+                              <span className="text-[10px] font-black text-primary uppercase tracking-widest block mb-1">Architect&apos;s Synthesis</span>
                               <p className="text-[11px] italic text-zinc-400">{dim.neutralSynthesis}</p>
                             </div>
                           </div>
@@ -403,7 +301,7 @@ export function AiContentDialog({
                     <div className="space-y-3">
                       <h4 className="text-xs font-black text-zinc-500 uppercase tracking-widest">Expert Verdict</h4>
                       <p className="text-zinc-200 text-lg font-medium italic leading-relaxed">
-                        "{mindMap.compareData.synthesisHorizon?.expertVerdict}"
+                        &quot;{mindMap.compareData.synthesisHorizon?.expertVerdict}&quot;
                       </p>
                     </div>
                     <div className="space-y-3">

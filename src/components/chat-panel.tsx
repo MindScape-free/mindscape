@@ -310,6 +310,14 @@ export function ChatPanel({
   // Track if streaming just completed (for triggering related questions once)
   const streamingCompletedRef = useRef(false);
 
+  // Streams whose completion has already been committed. Without this, any
+  // re-render caused by an unstable parent callback (e.g. an inline
+  // `onLatestResponse`) re-enters the completion effect while `streamingIds`
+  // is still populated, and its cleanup cancels the deferred clear below —
+  // producing a "Maximum update depth exceeded" loop.
+  const handledCompletionsRef = useRef<Set<string>>(new Set());
+  const streamingClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // Effect to sync streaming text to messages
   useEffect(() => {
     if (streamText && streamingIds.size > 0) {
@@ -342,8 +350,13 @@ export function ChatPanel({
 
   // Effect to handle stream completion - updates message and triggers related questions
   useEffect(() => {
-    if (!isStreaming && streamingIds.size > 0) {
-      const firstStreamingId = Array.from(streamingIds)[0];
+    if (isStreaming || streamingIds.size === 0) return;
+
+    const firstStreamingId = Array.from(streamingIds).find(
+      (id) => !handledCompletionsRef.current.has(id)
+    );
+    if (!firstStreamingId) return;
+    handledCompletionsRef.current.add(firstStreamingId);
 
       // Warn if stream completed with no content (blank AI message bug)
       if (!streamText) {
@@ -373,7 +386,7 @@ export function ChatPanel({
       
       // Generate related questions after a short delay.
       // Uses refs to avoid stale closures if sessions/topic/etc change before the timeout fires.
-      const relatedTimeoutId = setTimeout(() => {
+      setTimeout(() => {
         const currentSessions = latestSessionsRef.current;
         const currentActiveSessionId = latestActiveSessionIdRef.current;
         const currentTopic = latestTopicRef.current;
@@ -381,6 +394,9 @@ export function ChatPanel({
         const currentUsePdfContext = latestUsePdfContextRef.current;
         const currentProviderOptions = latestProviderOptionsRef.current;
         const currentStreamText = latestStreamTextRef.current;
+
+        // A newer stream has started since this completion — skip.
+        if (latestStreamTextRef.current !== streamText) return;
 
         if (!streamingCompletedRef.current) {
           streamingCompletedRef.current = true;
@@ -411,8 +427,12 @@ export function ChatPanel({
         }
       }, 100);
       
-      // Defer state updates to avoid synchronous setState inside the effect body
-      const stateTimeoutId = setTimeout(() => {
+      // Clear the streaming markers once this completion is committed. Held in a
+      // ref (not an effect cleanup) so re-entering this effect cannot cancel it
+      // and leave the message stuck in a streaming state.
+      if (streamingClearTimerRef.current) clearTimeout(streamingClearTimerRef.current);
+      streamingClearTimerRef.current = setTimeout(() => {
+        streamingClearTimerRef.current = null;
         setStreamingIds(prev => {
           const next = new Set(prev);
           next.delete(firstStreamingId);
@@ -426,17 +446,13 @@ export function ChatPanel({
       }, 0);
       
       // Reset the completion flag after a delay
-      const resetTimeoutId = setTimeout(() => {
+      setTimeout(() => {
         streamingCompletedRef.current = false;
       }, 1000);
 
-      // Cleanup timeouts if the effect re-runs before they fire
-      return () => {
-        clearTimeout(relatedTimeoutId);
-        clearTimeout(stateTimeoutId);
-        clearTimeout(resetTimeoutId);
-      };
-    }
+      // The related-question and reset timers are deliberately not cancelled
+      // when this effect re-renders: they are guarded below, and cancelling
+      // them stranded the streaming markers on a re-entered effect.
   }, [isStreaming, streamText, streamingIds, activeSessionId, sessions, topic, mindMapData, usePdfContext, providerOptions, updateSession, onLatestResponse]);
 
   // ── Auth error detection ───────────────────────────────────────────────

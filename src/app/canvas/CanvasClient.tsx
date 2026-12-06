@@ -164,6 +164,30 @@ function MindMapPageContent() {
   const quizDeepenRef = useRef<((w: { tag: string; score: number }[], t: string) => void) | null>(null);
   const zoomToNodeRef = useRef<((nodeName: string) => void) | null>(null);
   const [resonanceNodes, setResonanceNodes] = useState<string[]>([]);
+  const resonanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Stable callback: ChatPanel's stream-completion effect depends on this prop,
+  // so an inline arrow (new identity every render) would re-trigger it in a loop.
+  const handleLatestChatResponse = useCallback((answer: string) => {
+    const regex = /\[\[(.*?)\]\]/g;
+    const matches: string[] = [];
+    let match;
+    while ((match = regex.exec(answer)) !== null) {
+      matches.push(match[1]);
+    }
+
+    if (resonanceTimerRef.current) {
+      clearTimeout(resonanceTimerRef.current);
+      resonanceTimerRef.current = null;
+    }
+    if (matches.length === 0) return;
+
+    setResonanceNodes(matches);
+    resonanceTimerRef.current = setTimeout(() => {
+      setResonanceNodes([]);
+      resonanceTimerRef.current = null;
+    }, 5000);
+  }, []);
 
   const persistenceOptions = useMemo(() => ({
     onRemoteUpdate: (data: MindMapData) => handleUpdateRef.current(data),
@@ -2101,17 +2125,7 @@ function MindMapPageContent() {
             // 2. Also generate/open submap if it doesn't exist or as a fallback
             handleGenerateAndOpenSubMap(topic, undefined, undefined, 'background');
           }}
-          onLatestResponse={(answer) => {
-            const regex = /\[\[(.*?)\]\]/g;
-            const matches = [];
-            let match;
-            while ((match = regex.exec(answer)) !== null) {
-              matches.push(match[1]);
-            }
-            setResonanceNodes(matches);
-            // Clear resonance after 5 seconds to prevent visual clutter
-            setTimeout(() => setResonanceNodes([]), 5000);
-          }}
+          onLatestResponse={handleLatestChatResponse}
         />
       </ErrorBoundary>
 

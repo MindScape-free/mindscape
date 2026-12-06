@@ -66,7 +66,8 @@ export const MindflowMinimap = ({
 
     return (
         <div
-            className="absolute bottom-6 left-6 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-xl shadow-2xl overflow-hidden select-none group/minimap transition-all duration-300 hover:bg-black/60"
+            data-testid="mindflow-minimap"
+            className="absolute bottom-6 left-6 rounded-2xl neural-glass border-white/[0.12] shadow-2xl overflow-hidden select-none group/minimap transition-all duration-300 hover:border-white/25"
             style={{ width: MINIMAP_WIDTH, height: minimapHeight }}
             onClick={handleMinimapClick}
         >

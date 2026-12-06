@@ -52,6 +52,16 @@ import { ExampleDialog } from './example-dialog';
 import { ImageGalleryDialog } from './image-gallery-dialog';
 import { toPlainObject } from '@/lib/serialize';
 import { findMatchingCategory } from '@/lib/depth-analysis';
+import {
+  getAccordionCategoryId,
+  getAccordionSubTopicId,
+  getAllAccordionExpansionIds,
+  getAllTreeCollapsibleIds,
+  getInitialOpenSubTopics,
+  getInitialTreeCollapsed,
+  isAccordionAllExpanded,
+  isTreeAllExpanded,
+} from '@/lib/mind-map-expansion';
 
 // Supabase logic
 import { useAuth } from '@/lib/auth-context';
@@ -309,11 +319,45 @@ export const MindMap = React.memo(({
   const [isExplanationInitialSelection, setIsExplanationInitialSelection] = useState(false);
   const [availableModes, setAvailableModes] = useState<ExplanationMode[]>([]);
 
-  const [openSubTopics, setOpenSubTopics] = useState<string[]>(
-    data.mode === 'single' && data.subTopics && data.subTopics.length > 0 ? ['topic-0'] : []
-  );
+  const [openSubTopics, setOpenSubTopics] = useState<string[]>(() => getInitialOpenSubTopics(data));
   const [openCategories, setOpenCategories] = useState<string[]>([]);
-  const [isAllExpanded, setIsAllExpanded] = useState(false);
+  const [treeCollapsedNodes, setTreeCollapsedNodes] = useState<Set<string>>(() => getInitialTreeCollapsed(data));
+  const [compareAllExpanded, setCompareAllExpanded] = useState(false);
+  const compareExpandActionsRef = useRef<{ expandAll: () => void; collapseAll: () => void } | null>(null);
+
+  const mapStructureKey = useMemo(() => {
+    const firstNodeKey =
+      data.mode === 'single'
+        ? data.subTopics?.[0]?.id || data.subTopics?.[0]?.name || ''
+        : data.compareData?.dimensions?.[0]?.name || '';
+    return `${data.id || ''}|${data.createdAt || ''}|${data.mode}|${firstNodeKey}`;
+  }, [data]);
+
+  const prevMapStructureKeyRef = useRef(mapStructureKey);
+  useEffect(() => {
+    if (prevMapStructureKeyRef.current !== mapStructureKey) {
+      prevMapStructureKeyRef.current = mapStructureKey;
+      setOpenSubTopics(getInitialOpenSubTopics(data));
+      setOpenCategories([]);
+      setTreeCollapsedNodes(getInitialTreeCollapsed(data));
+      setCompareAllExpanded(false);
+    }
+  }, [mapStructureKey, data]);
+
+  const isAllExpanded = useMemo(() => {
+    if (data.mode === 'compare') {
+      return compareAllExpanded;
+    }
+    if (viewMode === 'map') {
+      return isTreeAllExpanded(data, treeCollapsedNodes);
+    }
+    return isAccordionAllExpanded(
+      data.mode === 'single' ? data.subTopics : [],
+      openSubTopics,
+      openCategories
+    );
+  }, [data, viewMode, compareAllExpanded, treeCollapsedNodes, openSubTopics, openCategories]);
+
   const [isAiContentDialogOpen, setIsAiContentDialogOpen] = useState(false);
 
 
@@ -920,8 +964,10 @@ export const MindMap = React.memo(({
       }));
 
       // Auto-open the matched SubTopic + Category so user sees the new nodes
-      const subTopicId = `topic-${subTopicIndex}`;
-      const catId = `cat-${subTopicIndex}-${categoryIndex}`;
+      const matchedSubTopic = subTopicsRef.current[subTopicIndex];
+      const matchedCategory = matchedSubTopic?.categories?.[categoryIndex];
+      const subTopicId = getAccordionSubTopicId(matchedSubTopic, subTopicIndex);
+      const catId = getAccordionCategoryId(matchedCategory, subTopicIndex, categoryIndex);
       setOpenSubTopics(prev => prev.includes(subTopicId) ? prev : [...prev, subTopicId]);
       setOpenCategories(prev => prev.includes(catId) ? prev : [...prev, catId]);
 
@@ -1346,24 +1392,32 @@ export const MindMap = React.memo(({
 
   const expandAll = useCallback(() => {
     if (data.mode === 'compare') {
-      setIsAllExpanded(true);
-    } else {
-      const singleData = data as any;
-      const allTopicIds = (singleData.subTopics as any[] || []).map((_: any, i: number) => `topic-${i}`);
-      const allCategoryIds = (singleData.subTopics as any[] || []).flatMap((t: any, i: number) =>
-        (t.categories as any[] || []).map((_: any, j: number) => `cat-${i}-${j}`)
-      );
-      setOpenSubTopics(allTopicIds);
-      setOpenCategories(allCategoryIds);
+      compareExpandActionsRef.current?.expandAll();
+      return;
     }
-    setIsAllExpanded(true);
-  }, [data]);
+    if (viewMode === 'map') {
+      setTreeCollapsedNodes(new Set());
+      return;
+    }
+    const { subTopicIds, categoryIds } = getAllAccordionExpansionIds(
+      data.mode === 'single' ? data.subTopics : []
+    );
+    setOpenSubTopics(subTopicIds);
+    setOpenCategories(categoryIds);
+  }, [data, viewMode]);
 
   const collapseAll = useCallback(() => {
+    if (data.mode === 'compare') {
+      compareExpandActionsRef.current?.collapseAll();
+      return;
+    }
+    if (viewMode === 'map') {
+      setTreeCollapsedNodes(new Set(getAllTreeCollapsibleIds(data)));
+      return;
+    }
     setOpenSubTopics([]);
     setOpenCategories([]);
-    setIsAllExpanded(false);
-  }, []);
+  }, [data, viewMode]);
 
   const handleViewInCommunity = useCallback(() => {
     router.push('/community');
@@ -1604,6 +1658,13 @@ export const MindMap = React.memo(({
 
   return (
     <div className="min-h-screen pb-20 relative" ref={mindMapRef}>
+      {viewMode !== 'map' && (
+        <div
+          aria-hidden="true"
+          data-testid="canvas-top-scrim"
+          className="pointer-events-none fixed inset-x-0 top-0 z-40 h-32 bg-gradient-to-b from-[#07080e]/95 via-[#07080e]/80 via-65% to-transparent"
+        />
+      )}
       <MindMapToolbar
         languageUI={languageUI}
         onLanguageChange={handleLanguageChangeInternal}
@@ -1675,6 +1736,8 @@ export const MindMap = React.memo(({
             onDrillDown={handleDimensionDrillDown}
             onShowTimeline={handleShowTimeline}
             onStartQuiz={onStartQuiz}
+            expandActionsRef={compareExpandActionsRef}
+            onAllExpandedChange={setCompareAllExpanded}
           />
         ) : viewMode === 'accordion' ? (
           <>
@@ -1798,6 +1861,8 @@ export const MindMap = React.memo(({
                 setIsSynthesisMode={setIsSynthesisMode}
                 synthesisSelection={synthesisSelection}
                 setSynthesisSelection={setSynthesisSelection}
+                collapsedNodes={treeCollapsedNodes}
+                onCollapsedNodesChange={setTreeCollapsedNodes}
               />
             </div>,
             mountNode

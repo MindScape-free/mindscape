@@ -48,7 +48,7 @@ import { Zap, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FAQSection } from '@/components/faq-section';
 import { LIBRARY_FAQS } from '@/data/faq';
-import { jsPDF } from 'jspdf';
+import { downloadKnowledgePack, getKnowledgePackStats } from '@/lib/knowledge-pack-pdf';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DepthBadge } from '@/components/mind-map/depth-badge';
 import { SourceBadge } from '@/components/mind-map/source-badge';
@@ -348,124 +348,20 @@ export function LibraryClient() {
 
     setIsDownloadingFullData(true);
     try {
-      const doc = new jsPDF();
-      let y = 20;
-
-      const topicUpper = (map.topic || 'UNTITLED').toUpperCase();
-      doc.setFontSize(24);
-      doc.setTextColor(124, 58, 237);
-      doc.setFont("helvetica", "bold");
-
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const titleLines = doc.splitTextToSize(topicUpper, 160);
-      titleLines.forEach((line: string, index: number) => {
-        doc.text(line, pageWidth / 2, y + (index * 10), { align: 'center' });
+      const stats = getKnowledgePackStats(selectedMapFullData);
+      downloadKnowledgePack(
+        selectedMapFullData,
+        {
+          includeCoverPage: true,
+          includeTableOfContents: true,
+          includeReferences: true,
+        },
+        map.topic
+      );
+      toast({
+        title: "Knowledge Pack Ready",
+        description: `Downloaded ${stats.sections} section${stats.sections === 1 ? '' : 's'} and ${stats.concepts} concepts with a cover, contents page and page numbers.`,
       });
-      y += (titleLines.length * 10) + 15;
-
-      doc.setFontSize(18);
-      doc.setTextColor(0);
-      doc.text("Detailed Knowledge Structure", 20, y);
-      y += 10;
-
-      if (selectedMapFullData.mode === 'compare') {
-        const cd = selectedMapFullData.compareData;
-
-        doc.setFontSize(14);
-        doc.setTextColor(16, 185, 129);
-        doc.text("Unity Nexus (Shared Core Concepts)", 20, y);
-        y += 8;
-        (cd.unityNexus || []).forEach((node: any) => {
-          if (y > 270) { doc.addPage(); y = 20; }
-          doc.setFontSize(11);
-          doc.setTextColor(0);
-          doc.setFont("helvetica", "bold");
-          doc.text(`• ${node.title}`, 20, y);
-          y += 5;
-          doc.setFont("helvetica", "normal");
-          doc.setTextColor(80);
-          const desc = doc.splitTextToSize(node.description || "", 160);
-          doc.text(desc, 25, y);
-          y += (desc.length * 5) + 8;
-        });
-
-        if (y > 250) { doc.addPage(); y = 20; }
-        y += 10;
-        doc.setFontSize(14);
-        doc.setTextColor(124, 58, 237);
-        doc.text("Comparison Dimensions", 20, y);
-        y += 8;
-        (cd.dimensions || []).forEach((dim: any) => {
-          if (y > 270) { doc.addPage(); y = 20; }
-          doc.setFontSize(11);
-          doc.setTextColor(0);
-          doc.setFont("helvetica", "bold");
-          doc.text(`- ${dim.name}`, 20, y);
-          y += 5;
-          doc.setFont("helvetica", "normal");
-          doc.setTextColor(80);
-          const desc = doc.splitTextToSize(`${dim.topicAInsight} | ${dim.topicBInsight}`, 160);
-          doc.text(desc, 25, y);
-          y += (desc.length * 5) + 6;
-        });
-      } else {
-        selectedMapFullData.subTopics.forEach((st: any, i: number) => {
-          if (y > 250) { doc.addPage(); y = 20; }
-          doc.setFontSize(16);
-          doc.setTextColor(124, 58, 237);
-          doc.setFont("helvetica", "bold");
-          doc.text(`${i + 1}. ${st.name}`, 20, y);
-          y += 10;
-
-          st.categories.forEach((cat: any) => {
-            if (y > 270) { doc.addPage(); y = 20; }
-            doc.setFontSize(13);
-            doc.setTextColor(50);
-            doc.setFont("helvetica", "bold");
-            doc.text(cat.name, 25, y);
-            y += 7;
-
-            cat.subCategories.forEach((sc: any) => {
-              if (y > 270) { doc.addPage(); y = 20; }
-              doc.setFontSize(11);
-              doc.setTextColor(0);
-              doc.setFont("helvetica", "bold");
-              doc.text(`• ${sc.name}`, 30, y);
-              y += 5;
-              doc.setFont("helvetica", "normal");
-              doc.setTextColor(80);
-              const desc = doc.splitTextToSize(sc.description || "", 150);
-              doc.text(desc, 35, y);
-              y += (desc.length * 5) + 6;
-            });
-            y += 4;
-          });
-          y += 10;
-        });
-      }
-
-      const addHeaderFooter = (doc: any) => {
-        const pageCount = (doc as any).internal.getNumberOfPages();
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const pageHeight = doc.internal.pageSize.getHeight();
-
-        for (let i = 1; i <= pageCount; i++) {
-          doc.setPage(i);
-          doc.setDrawColor(240);
-          doc.line(20, 12, pageWidth - 20, 12);
-          doc.setFontSize(9);
-          doc.setFont("helvetica", "normal");
-          doc.setTextColor(150);
-          doc.text(`MindScape Intelligence • mindscape-free.vercel.app`, 20, pageHeight - 10);
-          doc.link(20, pageHeight - 15, 80, 10, { url: 'https://mindscape-free.vercel.app/' });
-          doc.text(`Page ${i} of ${pageCount}`, pageWidth - 40, pageHeight - 10);
-        }
-      };
-
-      addHeaderFooter(doc);
-
-      doc.save(`${map.topic.replace(/\s+/g, '_')}_Knowledge_Pack.pdf`);
-      toast({ title: "Knowledge Pack Ready", description: "Detailed PDF has been downloaded." });
     } catch (err) {
       console.error("PDF Export Error:", err);
       toast({ variant: "destructive", title: "Export Failed", description: "Could not generate Knowledge Pack." });

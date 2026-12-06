@@ -27,6 +27,7 @@ import {
 import { LeafNodeCard } from './leaf-node-card';
 import { InsightCard } from './insight-card';
 import { toPascalCase } from '@/lib/utils';
+import { getAccordionCategoryId, getAccordionSubTopicId } from '@/lib/mind-map-expansion';
 
 interface MindMapAccordionProps {
     mindMap: any;
@@ -97,19 +98,19 @@ const MindMapAccordionComponent = ({
         >
             {mindMap.subTopics.map((subTopic: any, index: number) => {
                 const SubTopicIcon = (LucideIcons as any)[toPascalCase(subTopic.icon)] || Layers;
-                const subTopicId = subTopic.id || `topic-${index}`;
+                const subTopicId = getAccordionSubTopicId(subTopic, index);
                 const deepeningTags = (mindMap as any).deepeningTags || [];
 
                 return (
                     <AccordionItem 
-                        key={index} 
+                        key={subTopicId} 
                         value={subTopicId}
                         className="border-none rounded-3xl bg-zinc-900/40 backdrop-blur-xl border border-white/5 overflow-hidden shadow-2xl transition-all duration-500 hover:bg-zinc-900/60"
                     >
                         <div 
                             className="group/subtopic px-8 py-7 flex items-center justify-between cursor-pointer relative"
                             onClick={() => {
-                                setOpenSubTopics(openSubTopics.includes(subTopicId) ? openSubTopics.filter(x => x !== subTopicId) : [...openSubTopics, subTopicId]);
+                                setOpenSubTopics(prev => prev.includes(subTopicId) ? prev.filter(x => x !== subTopicId) : [...prev, subTopicId]);
                             }}
                         >
                             {/* #10 — Shimmer overlay while quiz-deepening this branch */}
@@ -282,10 +283,10 @@ const MindMapAccordionComponent = ({
                             <div className="space-y-3">
                                 {subTopic.categories?.map((category: any, catIndex: number) => {
                                     const CategoryIcon = (LucideIcons as any)[toPascalCase(category.icon)] || FolderOpen;
-                                    const catId = category.id || `cat-${index}-${catIndex}`;
+                                    const catId = getAccordionCategoryId(category, index, catIndex);
 
                                     return (
-                                        <div key={catIndex} className="rounded-2xl bg-white/[0.02] border border-white/5 overflow-hidden shadow-inner">
+                                        <div key={catId} className="rounded-2xl bg-white/[0.02] border border-white/5 overflow-hidden shadow-inner">
                                             <div
                                                 className="group/cat px-6 py-5 flex items-center justify-between hover:bg-white/[0.04] transition-colors cursor-pointer"
                                                 onClick={() => {
