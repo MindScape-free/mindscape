@@ -51,13 +51,17 @@ const MicroQuizSchema = z.object({
   explanation: z.string().min(1),
 });
 
+// Item counts are intentionally permissive: models frequently return one item
+// short of the prompt's target, and an exact-length rule rejects the WHOLE
+// payload — which silently removed the Quiz, Myths, Timeline and Related
+// sections from the explanation dialog. The UI renders whatever arrives.
 export const NodeEnrichmentOutputSchema = z.object({
-  relatedNodes: z.array(RelatedNodeSchema).min(3).max(5),
+  relatedNodes: z.array(RelatedNodeSchema).min(1).max(6),
   learningPath: LearningPathSchema,
   snapshot: ConceptSnapshotSchema,
-  misconceptions: z.array(MisconceptionSchema).min(2).max(3),
-  realWorldRadar: z.array(RadarItemSchema).length(4),
-  timeline: z.array(TimelineEventSchema).min(4).max(6),
+  misconceptions: z.array(MisconceptionSchema).min(1).max(4),
+  realWorldRadar: z.array(RadarItemSchema).min(1).max(6),
+  timeline: z.array(TimelineEventSchema).min(1).max(8),
   microQuiz: MicroQuizSchema,
 });
 

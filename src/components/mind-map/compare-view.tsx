@@ -63,7 +63,6 @@ import { useToast } from '@/hooks/use-toast';
 import { saveComparison } from '@/lib/comparison-history';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TopicHeader } from './topic-header';
-import { CompareCalculator } from './compare-calculator';
 import { ComparisonHistoryDialog } from './comparison-history-dialog';
 
 interface CompareViewProps {
@@ -252,7 +251,7 @@ export const CompareView = ({
                     <Compass className="w-10 h-10 text-zinc-700 animate-spin-slow" />
                 </div>
                 <div className="space-y-2">
-                    <h3 className="text-2xl font-black text-white uppercase tracking-tighter font-orbitron">Intelligence Sync Required</h3>
+                    <h3 className="text-2xl font-bold text-white tracking-tight">Intelligence Sync Required</h3>
                     <p className="text-sm text-zinc-500 max-w-sm mx-auto leading-relaxed">
                         This comparison uses an older intelligence architecture. Please regenerate to unlock the new Dimensional Architect dashboard.
                     </p>
@@ -273,6 +272,20 @@ export const CompareView = ({
     const topicB = compareData?.root?.topicB || truncateText(data.topic.split(/\s+vs\s+/i)[1] || 'Topic B', 25);
     const displayTopicA = swapped ? topicB : topicA;
     const displayTopicB = swapped ? topicA : topicB;
+
+    // Older or partially generated comparisons may lack synthesized fields.
+    // Fall back to whatever real analysis exists so this section never renders
+    // blank quote panels.
+    const horizon = compareData.synthesisHorizon;
+    const expertVerdict = horizon?.expertVerdict?.trim();
+    const rootSynthesis = compareData.root?.description?.trim();
+    const futureEvolution = (
+        horizon?.futureEvolution ||
+        horizon?.longTerm ||
+        horizon?.midTerm ||
+        horizon?.triggerEvent ||
+        ''
+    ).trim();
 
     // Custom dimension handlers
     const handleAddCustomDimension = () => {
@@ -345,7 +358,7 @@ export const CompareView = ({
                             <Swords className="w-4 h-4 text-primary group-hover:rotate-12 transition-transform" />
                             <div className="flex flex-col items-start leading-none">
                                 <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">Practice Arena</span>
-                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-primary/70">Strategic Debate</span>
+                                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-primary/70">Strategic Debate</span>
                             </div>
                         </Button>
 
@@ -359,7 +372,7 @@ export const CompareView = ({
                             <BrainCircuit className="w-4 h-4 text-amber-500 group-hover:scale-110 transition-transform" />
                             <div className="flex flex-col items-start leading-none">
                                 <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">Start Topic Quiz</span>
-                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-amber-500/70">Core Alignment</span>
+                                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-amber-500/70">Core Alignment</span>
                             </div>
                         </Button>
 
@@ -375,7 +388,7 @@ export const CompareView = ({
                             <MessageCircle className="w-4 h-4 text-emerald-500 group-hover:animate-pulse" />
                             <div className="flex flex-col items-start leading-none">
                                 <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">Ask AI Assistant</span>
-                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-emerald-500/70">Historical Path</span>
+                                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-emerald-500/70">Historical Path</span>
                             </div>
                         </Button>
 
@@ -389,7 +402,7 @@ export const CompareView = ({
                             <ArrowLeftRight className="w-4 h-4 text-cyan-500 group-hover:rotate-180 transition-transform duration-500" />
                             <div className="flex flex-col items-start leading-none">
                                 <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">Swap Topics</span>
-                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-cyan-500/70">{swapped ? 'Original View' : 'Reversed View'}</span>
+                                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-cyan-500/70">{swapped ? 'Original View' : 'Reversed View'}</span>
                             </div>
                         </Button>
 
@@ -405,7 +418,7 @@ export const CompareView = ({
                                         onAudienceChange?.(a);
                                     }}
                                     className={cn(
-                                        "rounded-full px-4 py-2 text-[9px] font-black uppercase tracking-[0.15em] transition-all duration-300",
+                                        "rounded-full px-4 py-2 text-[10px] font-black uppercase tracking-[0.15em] transition-all duration-300",
                                         audience === a
                                             ? "bg-primary/20 text-primary border border-primary/40 shadow-[0_0_15px_rgba(139,92,246,0.2)]"
                                             : "text-zinc-500 hover:text-zinc-300 border border-transparent"
@@ -427,7 +440,7 @@ export const CompareView = ({
                             <Compass className="w-4 h-4 text-rose-500 group-hover:translate-x-1 transition-transform duration-500" />
                             <div className="flex flex-col items-start leading-none">
                                 <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">Explore {displayTopicA}</span>
-                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-rose-500/70">Escape Hatch</span>
+                                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-rose-500/70">Escape Hatch</span>
                             </div>
                         </Button>
 
@@ -442,7 +455,7 @@ export const CompareView = ({
                             {isSaving ? <Loader2 className="w-4 h-4 text-emerald-500 animate-spin" /> : <Save className="w-4 h-4 text-emerald-500 group-hover:scale-110 transition-transform" />}
                             <div className="flex flex-col items-start leading-none">
                                 <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">Save</span>
-                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-emerald-500/70">Comparison</span>
+                                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-emerald-500/70">Comparison</span>
                             </div>
                         </Button>
 
@@ -456,7 +469,7 @@ export const CompareView = ({
                             <History className="w-4 h-4 text-amber-500 group-hover:rotate-12 transition-transform" />
                             <div className="flex flex-col items-start leading-none">
                                 <span className="text-[11px] font-black uppercase tracking-[0.2em] text-white">History</span>
-                                <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-amber-500/70">Past Comparisons</span>
+                                <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight group-hover:text-amber-500/70">Past Comparisons</span>
                             </div>
                         </Button>
                     </div>
@@ -472,7 +485,7 @@ export const CompareView = ({
                             <Plus className="h-5 w-5" />
                         </div>
                         <div>
-                            <h3 className="text-lg font-bold text-white tracking-tight uppercase font-orbitron">Custom Dimensions</h3>
+                            <h3 className="text-lg font-bold text-white tracking-tight">Custom Dimensions</h3>
                             <p className="text-xs text-zinc-500">Add your own comparison dimensions</p>
                         </div>
                     </div>
@@ -600,7 +613,7 @@ export const CompareView = ({
                                         </div>
                                         <p className="text-xs text-zinc-400 leading-relaxed">{dim.neutralSynthesis}</p>
                                         <div className="mt-3 pt-3 border-t border-white/5">
-                                            <span className="inline-block text-[9px] font-bold text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 rounded px-2 py-0.5 uppercase tracking-wider">Custom</span>
+                                            <span className="inline-block text-[10px] font-bold text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 rounded px-2 py-0.5 uppercase tracking-wider">Custom</span>
                                         </div>
                                     </>
                                 )}
@@ -618,7 +631,7 @@ export const CompareView = ({
                     <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-[0_0_30px_rgba(16,185,129,0.3)] ring-1 ring-white/20 mb-1">
                         <CheckCircle2 className="h-6 w-6" />
                     </div>
-                    <h2 className="text-3xl md:text-4xl font-black text-white tracking-tighter uppercase font-orbitron">Similarities</h2>
+                    <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Similarities</h2>
                     <p className="text-zinc-500 text-sm font-medium tracking-tight px-4">
                         The core ideas and features that both <span className="text-white font-bold">{displayTopicA}</span> and <span className="text-white font-bold">{displayTopicB}</span> have in common.
                     </p>
@@ -753,7 +766,7 @@ export const CompareView = ({
                         <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-cyan-500 text-white shadow-[0_0_30px_rgba(6,182,212,0.3)] ring-1 ring-white/20 mb-1">
                             <Radar className="h-6 w-6" />
                         </div>
-                        <h2 className="text-3xl md:text-4xl font-black text-white tracking-tighter uppercase font-orbitron">Radar Scores</h2>
+                        <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Radar Scores</h2>
                         <p className="text-zinc-500 text-sm font-medium tracking-tight px-4">
                             Head-to-head ratings across each dimension of comparison.
                         </p>
@@ -808,7 +821,7 @@ export const CompareView = ({
                         <Sword className="h-8 w-8" />
                     </div>
                     <div>
-                        <h2 className="text-3xl md:text-4xl font-black text-white tracking-tighter uppercase font-orbitron">Differences</h2>
+                        <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Differences</h2>
                     </div>
                 </div>
 
@@ -892,8 +905,8 @@ export const CompareView = ({
                                 <Zap className="w-5 h-5" />
                             </div>
                             <div>
-                                <p className="text-[9px] font-black text-primary/70 uppercase tracking-[0.35em] font-orbitron mb-0.5">Final Analysis</p>
-                                <h2 className="text-lg font-black text-white tracking-tight uppercase font-orbitron leading-none">Synthesis Horizon</h2>
+                                <p className="text-[10px] font-semibold text-primary/70 uppercase tracking-[0.2em] mb-0.5">Final Analysis</p>
+                                <h2 className="text-lg font-bold text-white tracking-tight leading-none">Synthesis Horizon</h2>
                             </div>
                         </div>
                         <Button
@@ -916,14 +929,14 @@ export const CompareView = ({
                                     <div className="w-7 h-7 rounded-lg bg-primary/15 border border-primary/25 flex items-center justify-center">
                                         <Scale className="w-3.5 h-3.5 text-primary" />
                                     </div>
-                                    <span className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]">Expert Verdict</span>
+                                    <span className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em]">Expert Verdict</span>
                                 </div>
                                 <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-7 w-7 rounded-lg text-zinc-600 hover:text-white hover:bg-white/5 opacity-0 group-hover/panel:opacity-100 transition-all"
                                     onClick={() => {
-                                        const text = `Expert Verdict on ${data.topic}: ${compareData.synthesisHorizon?.expertVerdict}`;
+                                        const text = `Expert Verdict on ${data.topic}: ${expertVerdict || rootSynthesis || 'Not generated'}`;
                                         navigator.clipboard.writeText(text);
                                     }}
                                 >
@@ -931,9 +944,19 @@ export const CompareView = ({
                                 </Button>
                             </div>
                             <div className="pl-1 border-l-2 border-primary/30">
-                                <p className="text-zinc-200 text-base font-medium leading-relaxed italic">
-                                    &ldquo;{compareData.synthesisHorizon?.expertVerdict}&rdquo;
-                                </p>
+                                {expertVerdict ? (
+                                    <p className="text-zinc-200 text-base font-medium leading-relaxed italic">
+                                        &ldquo;{expertVerdict}&rdquo;
+                                    </p>
+                                ) : rootSynthesis ? (
+                                    <p className="text-zinc-200 text-base font-medium leading-relaxed italic">
+                                        {rootSynthesis}
+                                    </p>
+                                ) : (
+                                    <p className="text-zinc-500 text-sm leading-relaxed">
+                                        No expert verdict was generated for this comparison. Regenerate it to add the final analysis.
+                                    </p>
+                                )}
                             </div>
                         </div>
 
@@ -944,14 +967,14 @@ export const CompareView = ({
                                     <div className="w-7 h-7 rounded-lg bg-blue-500/15 border border-blue-500/25 flex items-center justify-center">
                                         <Activity className="w-3.5 h-3.5 text-blue-400" />
                                     </div>
-                                    <span className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]">Future Evolution</span>
+                                    <span className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em]">Future Evolution</span>
                                 </div>
                                 <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-7 w-7 rounded-lg text-zinc-600 hover:text-white hover:bg-white/5 opacity-0 group-hover/panel:opacity-100 transition-all"
                                     onClick={() => {
-                                        const text = `Future Evolution of ${data.topic}: ${compareData.synthesisHorizon?.futureEvolution}`;
+                                        const text = `Future Evolution of ${data.topic}: ${futureEvolution || 'Not generated'}`;
                                         navigator.clipboard.writeText(text);
                                     }}
                                 >
@@ -959,9 +982,15 @@ export const CompareView = ({
                                 </Button>
                             </div>
                             <div className="pl-1 border-l-2 border-blue-500/30">
-                                <p className="text-zinc-300 text-base font-medium leading-relaxed">
-                                    {compareData.synthesisHorizon?.futureEvolution}
-                                </p>
+                                {futureEvolution ? (
+                                    <p className="text-zinc-300 text-base font-medium leading-relaxed">
+                                        {futureEvolution}
+                                    </p>
+                                ) : (
+                                    <p className="text-zinc-500 text-sm leading-relaxed">
+                                        No future outlook was generated for this comparison. Regenerate it to add one.
+                                    </p>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -973,24 +1002,24 @@ export const CompareView = ({
                                 <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center">
                                     <Activity className="w-3.5 h-3.5 text-emerald-400" />
                                 </div>
-                                <span className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]">Fusion Forecast</span>
+                                <span className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em]">Fusion Forecast</span>
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 {compareData.synthesisHorizon.nearTerm && (
                                     <div className="rounded-xl bg-white/[0.02] border border-white/5 p-4 space-y-2">
-                                        <span className="text-[9px] font-black text-emerald-400/80 uppercase tracking-[0.2em]">Near-Term (1-2yr)</span>
+                                        <span className="text-[10px] font-black text-emerald-400/80 uppercase tracking-[0.2em]">Near-Term (1-2yr)</span>
                                         <p className="text-sm text-zinc-300 leading-relaxed">{compareData.synthesisHorizon.nearTerm}</p>
                                     </div>
                                 )}
                                 {compareData.synthesisHorizon.midTerm && (
                                     <div className="rounded-xl bg-white/[0.02] border border-white/5 p-4 space-y-2">
-                                        <span className="text-[9px] font-black text-blue-400/80 uppercase tracking-[0.2em]">Mid-Term (3-5yr)</span>
+                                        <span className="text-[10px] font-black text-blue-400/80 uppercase tracking-[0.2em]">Mid-Term (3-5yr)</span>
                                         <p className="text-sm text-zinc-300 leading-relaxed">{compareData.synthesisHorizon.midTerm}</p>
                                     </div>
                                 )}
                                 {compareData.synthesisHorizon.longTerm && (
                                     <div className="rounded-xl bg-white/[0.02] border border-white/5 p-4 space-y-2">
-                                        <span className="text-[9px] font-black text-purple-400/80 uppercase tracking-[0.2em]">Long-Term (5-10yr)</span>
+                                        <span className="text-[10px] font-black text-purple-400/80 uppercase tracking-[0.2em]">Long-Term (5-10yr)</span>
                                         <p className="text-sm text-zinc-300 leading-relaxed">{compareData.synthesisHorizon.longTerm}</p>
                                     </div>
                                 )}
@@ -999,7 +1028,7 @@ export const CompareView = ({
                                 <div className="flex flex-wrap gap-4 pt-2">
                                     {compareData.synthesisHorizon.convergenceProbability != null && (
                                         <div className="flex items-center gap-3 rounded-xl bg-white/[0.02] border border-white/5 px-4 py-3">
-                                            <span className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]">Convergence</span>
+                                            <span className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em]">Convergence</span>
                                             <div className="relative w-24 h-2 rounded-full bg-zinc-800 overflow-hidden">
                                                 <div
                                                     className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-primary to-blue-500"
@@ -1021,15 +1050,6 @@ export const CompareView = ({
                     )}
                 </div>
             </section>
-            <section className="relative animate-in fade-in slide-in-from-bottom-16 duration-1000 delay-600">
-              <CompareCalculator
-                dimensions={compareData.dimensions || []}
-                topicA={displayTopicA}
-                topicB={displayTopicB}
-                mapId={data.id || 'unknown'}
-              />
-            </section>
-
             {/* Historical Timeline */}
             {compareData.timeline && compareData.timeline.length > 0 && (
                 <section className="relative space-y-8 animate-in fade-in slide-in-from-bottom-16 duration-1000 delay-600">
@@ -1037,7 +1057,7 @@ export const CompareView = ({
                         <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-amber-500 text-white shadow-[0_0_30px_rgba(245,158,11,0.3)] ring-1 ring-white/20 mb-1">
                             <Calendar className="h-6 w-6" />
                         </div>
-                        <h2 className="text-3xl md:text-4xl font-black text-white tracking-tighter uppercase font-orbitron">Historical Timeline</h2>
+                        <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Historical Timeline</h2>
                         <p className="text-zinc-500 text-sm font-medium tracking-tight px-4">
                             Key milestones in the evolution of both topics.
                         </p>
@@ -1047,21 +1067,21 @@ export const CompareView = ({
                         {compareData.timeline.map((entry, i) => (
                             <div key={i} className="flex items-start gap-4 rounded-2xl bg-white/[0.02] border border-white/5 p-5 hover:bg-white/[0.04] transition-colors">
                                 <div className="flex-shrink-0 w-16 text-center">
-                                    <span className="text-xs font-black text-primary/80 uppercase tracking-wider font-orbitron">{entry.year}</span>
+                                    <span className="text-xs font-bold text-primary/80 tracking-wide">{entry.year}</span>
                                 </div>
                                 <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3">
                                     <div className="space-y-1">
-                                        <span className="text-[9px] font-black text-red-400/80 uppercase tracking-[0.2em]">{displayTopicA}</span>
+                                        <span className="text-[10px] font-black text-red-400/80 uppercase tracking-[0.2em]">{displayTopicA}</span>
                                         <p className="text-sm text-zinc-300 leading-relaxed">{entry.topicAMilestone}</p>
                                     </div>
                                     <div className="space-y-1">
-                                        <span className="text-[9px] font-black text-blue-400/80 uppercase tracking-[0.2em]">{displayTopicB}</span>
+                                        <span className="text-[10px] font-black text-blue-400/80 uppercase tracking-[0.2em]">{displayTopicB}</span>
                                         <p className="text-sm text-zinc-300 leading-relaxed">{entry.topicBMilestone}</p>
                                     </div>
                                 </div>
                                 {entry.convergencePoint && (
                                     <div className="flex-shrink-0 ml-2 mt-1">
-                                        <span className="inline-block text-[9px] font-black text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 rounded px-2 py-1 uppercase tracking-wider">{entry.convergencePoint}</span>
+                                        <span className="inline-block text-[10px] font-black text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 rounded px-2 py-1 uppercase tracking-wider">{entry.convergencePoint}</span>
                                     </div>
                                 )}
                             </div>
@@ -1077,7 +1097,7 @@ export const CompareView = ({
                         <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-purple-500 text-white shadow-[0_0_30px_rgba(168,85,247,0.3)] ring-1 ring-white/20 mb-1">
                             <Zap className="h-6 w-6" />
                         </div>
-                        <h2 className="text-3xl md:text-4xl font-black text-white tracking-tighter uppercase font-orbitron">What-If Scenarios</h2>
+                        <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">What-If Scenarios</h2>
                         <p className="text-zinc-500 text-sm font-medium tracking-tight px-4">
                             Exploring alternative futures and their potential impact on key dimensions.
                         </p>
@@ -1094,7 +1114,7 @@ export const CompareView = ({
                                 </div>
                                 <p className="text-sm text-zinc-400 leading-relaxed">{scenario.outcome}</p>
                                 <div className="flex items-center gap-2 pt-2 border-t border-white/5">
-                                    <span className="text-[9px] font-black text-zinc-600 uppercase tracking-[0.15em]">Impact:</span>
+                                    <span className="text-[10px] font-black text-zinc-600 uppercase tracking-[0.15em]">Impact:</span>
                                     <span className="text-[10px] font-bold text-purple-400/80">{scenario.impactDimension}</span>
                                 </div>
                             </div>
@@ -1111,7 +1131,7 @@ export const CompareView = ({
                             <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 shadow-xl shadow-amber-500/10">
                                 <ExternalLink className="h-6 w-6 text-amber-500" />
                             </div>
-                            <h2 className="text-xl md:text-2xl font-black text-white uppercase tracking-tighter font-orbitron text-zinc-100">Intelligence Resources</h2>
+                            <h2 className="text-xl md:text-2xl font-bold text-white tracking-tight">Intelligence Resources</h2>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1123,7 +1143,7 @@ export const CompareView = ({
                                     rel="noopener noreferrer"
                                     className="group relative overflow-hidden rounded-2xl bg-zinc-900/40 border border-white/10 hover:border-amber-500/40 hover:bg-white/[0.04] transition-all duration-700 p-6 flex flex-col h-full shadow-2xl ring-1 ring-white/5"
                                 >
-                                    <h4 className="text-base font-bold text-zinc-100 mb-2 group-hover:text-amber-400 transition-colors uppercase tracking-tight font-orbitron leading-tight">{link.title}</h4>
+                                    <h4 className="text-base font-bold text-zinc-100 mb-2 group-hover:text-amber-400 transition-colors tracking-tight leading-tight">{link.title}</h4>
                                     <p className="text-sm text-zinc-500 group-hover:text-zinc-300 transition-colors line-clamp-2 leading-relaxed">{link.description}</p>
                                     <div className="mt-auto pt-6 flex items-center justify-between">
                                         <span className="text-[10px] font-black text-zinc-600 uppercase tracking-[0.2em] group-hover:text-amber-500 transition-colors">Access Intelligence</span>
@@ -1246,7 +1266,7 @@ const DimensionBentoCard = ({
                     <Icon className="w-6 h-6" />
                 </div>
                 <div className="flex-1 min-w-0">
-                    <CardTitle className="text-xl font-bold text-white tracking-tight uppercase font-orbitron leading-tight truncate">
+                    <CardTitle className="text-xl font-bold text-white tracking-tight leading-tight truncate">
                         {dimension.name}
                     </CardTitle>
                 </div>
@@ -1264,7 +1284,7 @@ const DimensionBentoCard = ({
                     )}
                 >
                     <Sparkles className={cn("w-3 h-3 transition-transform duration-500", showInsight ? "rotate-180 fill-primary" : "group-hover/insight:rotate-12")} />
-                    <span className="text-[8px] font-black uppercase tracking-[0.2em]">Insights</span>
+                    <span className="text-[10px] font-black uppercase tracking-[0.2em]">Insights</span>
                     <div className={cn(
                         "w-1 h-1 rounded-full transition-all duration-500",
                         showInsight ? "bg-primary animate-pulse w-2.5" : "bg-zinc-700"
@@ -1281,7 +1301,7 @@ const DimensionBentoCard = ({
                         )}
                     >
                         <ExternalLink className="w-3 h-3" />
-                        <span className="text-[8px] font-black uppercase tracking-[0.2em]">Sources</span>
+                        <span className="text-[10px] font-black uppercase tracking-[0.2em]">Sources</span>
                         <div className={cn(
                             "w-1 h-1 rounded-full transition-all duration-500",
                             showSources ? "bg-amber-400 animate-pulse w-2.5" : "bg-zinc-700"
@@ -1302,7 +1322,7 @@ const DimensionBentoCard = ({
                         >
                             <div className="relative overflow-hidden rounded-2xl bg-[#0c0c0e]/40 border border-white/5 p-5 backdrop-blur-2xl shadow-lg group/insight-card hover:border-primary/30 transition-all duration-500">
                                 <div className="relative z-10">
-                                    <p className="text-base md:text-lg text-zinc-200 leading-relaxed font-serif italic text-balance">
+                                    <p className="text-base md:text-lg text-zinc-200 leading-relaxed italic text-balance">
                                         &ldquo;{dimension.neutralSynthesis}&rdquo;
                                     </p>
                                 </div>
@@ -1323,7 +1343,7 @@ const DimensionBentoCard = ({
                                 className="overflow-hidden px-1"
                             >
                                 <div className="rounded-xl bg-amber-500/5 border border-amber-500/20 p-4 space-y-3">
-                                    <span className="text-[9px] font-black text-amber-400/80 uppercase tracking-[0.2em]">Source-Backed Claims</span>
+                                    <span className="text-[10px] font-black text-amber-400/80 uppercase tracking-[0.2em]">Source-Backed Claims</span>
                                     {dimension.sources.map((source, si) => (
                                         <div key={si} className="flex items-start gap-3 text-sm">
                                             <span className={cn(
@@ -1349,21 +1369,21 @@ const DimensionBentoCard = ({
                     <div className="px-1 space-y-3">
                         <div className="flex items-center gap-2">
                             <Shield className="w-3.5 h-3.5 text-primary" />
-                            <span className="text-[9px] font-black text-zinc-500 uppercase tracking-[0.2em]">Argument Map</span>
+                            <span className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em]">Argument Map</span>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {/* Pro Arguments */}
                             <div className="rounded-xl bg-emerald-500/5 border border-emerald-500/20 p-3 space-y-2">
                                 <div className="flex items-center gap-1.5">
                                     <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                                    <span className="text-[8px] font-black text-emerald-400/80 uppercase tracking-[0.15em]">Pro</span>
+                                    <span className="text-[10px] font-black text-emerald-400/80 uppercase tracking-[0.15em]">Pro</span>
                                 </div>
                                 {dimension.arguments.pro.map((arg) => (
                                     <div key={arg.id} className="text-xs space-y-1">
                                         <p className="text-zinc-300 leading-relaxed">{arg.claim}</p>
                                         <div className="flex items-center gap-2">
                                             <span className={cn(
-                                                "text-[8px] font-bold uppercase px-1.5 py-0.5 rounded",
+                                                "text-[10px] font-bold uppercase px-1.5 py-0.5 rounded",
                                                 arg.strength === 'strong' ? "bg-emerald-500/20 text-emerald-400" :
                                                 arg.strength === 'moderate' ? "bg-amber-500/20 text-amber-400" :
                                                 "bg-zinc-500/20 text-zinc-400"
@@ -1376,14 +1396,14 @@ const DimensionBentoCard = ({
                             <div className="rounded-xl bg-red-500/5 border border-red-500/20 p-3 space-y-2">
                                 <div className="flex items-center gap-1.5">
                                     <ShieldAlert className="w-3 h-3 text-red-400" />
-                                    <span className="text-[8px] font-black text-red-400/80 uppercase tracking-[0.15em]">Con</span>
+                                    <span className="text-[10px] font-black text-red-400/80 uppercase tracking-[0.15em]">Con</span>
                                 </div>
                                 {dimension.arguments.con.map((arg) => (
                                     <div key={arg.id} className="text-xs space-y-1">
                                         <p className="text-zinc-300 leading-relaxed">{arg.claim}</p>
                                         <div className="flex items-center gap-2">
                                             <span className={cn(
-                                                "text-[8px] font-bold uppercase px-1.5 py-0.5 rounded",
+                                                "text-[10px] font-bold uppercase px-1.5 py-0.5 rounded",
                                                 arg.strength === 'strong' ? "bg-emerald-500/20 text-emerald-400" :
                                                 arg.strength === 'moderate' ? "bg-amber-500/20 text-amber-400" :
                                                 "bg-zinc-500/20 text-zinc-400"
@@ -1398,7 +1418,7 @@ const DimensionBentoCard = ({
                             <div className="rounded-xl bg-purple-500/5 border border-purple-500/20 p-3 space-y-2">
                                 <div className="flex items-center gap-1.5">
                                     <Shield className="w-3 h-3 text-purple-400" />
-                                    <span className="text-[8px] font-black text-purple-400/80 uppercase tracking-[0.15em]">Counter-Arguments</span>
+                                    <span className="text-[10px] font-black text-purple-400/80 uppercase tracking-[0.15em]">Counter-Arguments</span>
                                 </div>
                                 {dimension.arguments.counters.map((arg) => (
                                     <div key={arg.id} className="text-xs space-y-1">
@@ -1408,7 +1428,7 @@ const DimensionBentoCard = ({
                                         )}
                                         <div className="flex items-center gap-2">
                                             <span className={cn(
-                                                "text-[8px] font-bold uppercase px-1.5 py-0.5 rounded",
+                                                "text-[10px] font-bold uppercase px-1.5 py-0.5 rounded",
                                                 arg.strength === 'strong' ? "bg-emerald-500/20 text-emerald-400" :
                                                 arg.strength === 'moderate' ? "bg-amber-500/20 text-amber-400" :
                                                 "bg-zinc-500/20 text-zinc-400"
@@ -1444,7 +1464,7 @@ const DimensionBentoCard = ({
                                     swapped ? "bg-blue-500" : "bg-red-500"
                                 )} />
                                 <span className={cn(
-                                    "text-[9px] font-black uppercase tracking-[0.2em]",
+                                    "text-[10px] font-black uppercase tracking-[0.2em]",
                                     swapped ? "text-blue-500/80" : "text-red-500/80"
                                 )}>{topicA}</span>
                             </div>
@@ -1528,7 +1548,7 @@ const DimensionBentoCard = ({
                                     swapped ? "bg-red-500" : "bg-blue-500"
                                 )} />
                                 <span className={cn(
-                                    "text-[9px] font-black uppercase tracking-[0.2em]",
+                                    "text-[10px] font-black uppercase tracking-[0.2em]",
                                     swapped ? "text-red-500/80" : "text-blue-500/80"
                                 )}>{topicB}</span>
                             </div>

@@ -188,9 +188,6 @@ jest.mock('@/lib/comparison-history', () => ({
   deleteComparison: jest.fn(),
 }));
 
-jest.mock('@/components/mind-map/compare-calculator', () => ({
-  CompareCalculator: () => <div data-testid="compare-calculator" />,
-}));
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 

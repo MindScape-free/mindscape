@@ -75,7 +75,6 @@ Click "Add Dimension" to define your own comparison axes:
 | `src/ai/compare/prompt.ts` | System and user prompt templates. Contains `AUDIENCE_DIRECTIVES` for tone control and `userPromptTemplate()` which builds the full prompt including multi-party, search context, and depth instructions. |
 | `src/ai/compare/flow.ts` | Server action `generateComparisonMapV2()` — orchestrates AI generation with retry logic (3 attempts, exponential backoff). Accepts topics, depth, audience, search contexts, images, and provider config. |
 | `src/components/mind-map/compare-view.tsx` | Main React component rendering the full compare dashboard: topic header, command deck, similarities, radar scores, dimension cards, synthesis horizon, fusion forecast, timeline, what-if scenarios, and relevant links. |
-| `src/components/mind-map/compare-calculator.tsx` | Calculator sub-component for weighted dimension scoring. |
 | `src/lib/comparison-history.ts` | Persistence layer for save/load/delete of past comparisons. |
 
 ### Data Flow

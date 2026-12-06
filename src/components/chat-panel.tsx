@@ -358,101 +358,101 @@ export function ChatPanel({
     if (!firstStreamingId) return;
     handledCompletionsRef.current.add(firstStreamingId);
 
-      // Warn if stream completed with no content (blank AI message bug)
-      if (!streamText) {
-        console.warn('[ChatPanel] Stream completed with empty content for message:', firstStreamingId);
+    // Warn if stream completed with no content (blank AI message bug)
+    if (!streamText) {
+      console.warn('[ChatPanel] Stream completed with empty content for message:', firstStreamingId);
+    }
+    
+    // Update the actual message with final content
+    const currentSession = sessions.find(s => s.id === activeSessionId);
+    if (currentSession) {
+      const messageIndex = currentSession.messages.findIndex(m => m.id === firstStreamingId);
+      if (messageIndex !== -1) {
+        const updatedMessages = [...currentSession.messages];
+        updatedMessages[messageIndex] = {
+          ...updatedMessages[messageIndex],
+          content: streamText || ''
+        };
+        if (activeSessionId) {
+          updateSession(activeSessionId, { messages: updatedMessages });
+        }
       }
-      
-      // Update the actual message with final content
-      const currentSession = sessions.find(s => s.id === activeSessionId);
-      if (currentSession) {
-        const messageIndex = currentSession.messages.findIndex(m => m.id === firstStreamingId);
-        if (messageIndex !== -1) {
-          const updatedMessages = [...currentSession.messages];
-          updatedMessages[messageIndex] = {
-            ...updatedMessages[messageIndex],
-            content: streamText || ''
-          };
-          if (activeSessionId) {
-            updateSession(activeSessionId, { messages: updatedMessages });
+    }
+    
+    // Trigger callback with latest response
+    if (onLatestResponse) {
+      onLatestResponse(streamText);
+    }
+    
+    // Generate related questions after a short delay.
+    // Uses refs to avoid stale closures if sessions/topic/etc change before the timeout fires.
+    setTimeout(() => {
+      const currentSessions = latestSessionsRef.current;
+      const currentActiveSessionId = latestActiveSessionIdRef.current;
+      const currentTopic = latestTopicRef.current;
+      const currentMindMapData = latestMindMapDataRef.current;
+      const currentUsePdfContext = latestUsePdfContextRef.current;
+      const currentProviderOptions = latestProviderOptionsRef.current;
+      const currentStreamText = latestStreamTextRef.current;
+
+      // A newer stream has started since this completion — skip.
+      if (latestStreamTextRef.current !== streamText) return;
+
+      if (!streamingCompletedRef.current) {
+        streamingCompletedRef.current = true;
+        const session = currentSessions.find(s => s.id === currentActiveSessionId);
+        if (session && session.messages.length > 0) {
+          const lastMsg = session.messages[session.messages.length - 1];
+          if (lastMsg.role === 'ai' && !currentStreamText.includes('error') && !currentStreamText.includes('Sorry')) {
+            setIsGeneratingRelated(true);
+            generateRelatedQuestionsAction({
+              topic: session.title && session.title !== 'General Conversation' ? session.title : (currentTopic || 'General Conversation'),
+              mindMapData: currentMindMapData ? toPlainObject(currentMindMapData) : undefined,
+              history: session.messages.slice(-10).map(m => ({
+                role: m.role === 'ai' ? 'assistant' : 'user',
+                content: m.content
+              })),
+              usePdfContext: currentUsePdfContext,
+              pdfContext: currentUsePdfContext && currentMindMapData?.pdfContext ? JSON.stringify(currentMindMapData.pdfContext) : undefined
+            }, currentProviderOptions).then(({ data: relatedData }) => {
+              if (relatedData?.questions) {
+                setRelatedQuestions(relatedData.questions);
+              }
+              setIsGeneratingRelated(false);
+            }).catch(() => {
+              setIsGeneratingRelated(false);
+            });
           }
         }
       }
-      
-      // Trigger callback with latest response
-      if (onLatestResponse) {
-        onLatestResponse(streamText);
-      }
-      
-      // Generate related questions after a short delay.
-      // Uses refs to avoid stale closures if sessions/topic/etc change before the timeout fires.
-      setTimeout(() => {
-        const currentSessions = latestSessionsRef.current;
-        const currentActiveSessionId = latestActiveSessionIdRef.current;
-        const currentTopic = latestTopicRef.current;
-        const currentMindMapData = latestMindMapDataRef.current;
-        const currentUsePdfContext = latestUsePdfContextRef.current;
-        const currentProviderOptions = latestProviderOptionsRef.current;
-        const currentStreamText = latestStreamTextRef.current;
+    }, 100);
+    
+    // Clear the streaming markers once this completion is committed. Held in a
+    // ref (not an effect cleanup) so re-entering this effect cannot cancel it
+    // and leave the message stuck in a streaming state.
+    if (streamingClearTimerRef.current) clearTimeout(streamingClearTimerRef.current);
+    streamingClearTimerRef.current = setTimeout(() => {
+      streamingClearTimerRef.current = null;
+      setStreamingIds(prev => {
+        const next = new Set(prev);
+        next.delete(firstStreamingId);
+        return next;
+      });
+      setStreamingMessages(prev => {
+        const next = { ...prev };
+        delete next[firstStreamingId];
+        return next;
+      });
+    }, 0);
+    
+    // Reset the completion flag after a delay
+    setTimeout(() => {
+      streamingCompletedRef.current = false;
+    }, 1000);
 
-        // A newer stream has started since this completion — skip.
-        if (latestStreamTextRef.current !== streamText) return;
-
-        if (!streamingCompletedRef.current) {
-          streamingCompletedRef.current = true;
-          const session = currentSessions.find(s => s.id === currentActiveSessionId);
-          if (session && session.messages.length > 0) {
-            const lastMsg = session.messages[session.messages.length - 1];
-            if (lastMsg.role === 'ai' && !currentStreamText.includes('error') && !currentStreamText.includes('Sorry')) {
-              setIsGeneratingRelated(true);
-              generateRelatedQuestionsAction({
-                topic: session.title && session.title !== 'General Conversation' ? session.title : (currentTopic || 'General Conversation'),
-                mindMapData: currentMindMapData ? toPlainObject(currentMindMapData) : undefined,
-                history: session.messages.slice(-10).map(m => ({
-                  role: m.role === 'ai' ? 'assistant' : 'user',
-                  content: m.content
-                })),
-                usePdfContext: currentUsePdfContext,
-                pdfContext: currentUsePdfContext && currentMindMapData?.pdfContext ? JSON.stringify(currentMindMapData.pdfContext) : undefined
-              }, currentProviderOptions).then(({ data: relatedData }) => {
-                if (relatedData?.questions) {
-                  setRelatedQuestions(relatedData.questions);
-                }
-                setIsGeneratingRelated(false);
-              }).catch(() => {
-                setIsGeneratingRelated(false);
-              });
-            }
-          }
-        }
-      }, 100);
-      
-      // Clear the streaming markers once this completion is committed. Held in a
-      // ref (not an effect cleanup) so re-entering this effect cannot cancel it
-      // and leave the message stuck in a streaming state.
-      if (streamingClearTimerRef.current) clearTimeout(streamingClearTimerRef.current);
-      streamingClearTimerRef.current = setTimeout(() => {
-        streamingClearTimerRef.current = null;
-        setStreamingIds(prev => {
-          const next = new Set(prev);
-          next.delete(firstStreamingId);
-          return next;
-        });
-        setStreamingMessages(prev => {
-          const next = { ...prev };
-          delete next[firstStreamingId];
-          return next;
-        });
-      }, 0);
-      
-      // Reset the completion flag after a delay
-      setTimeout(() => {
-        streamingCompletedRef.current = false;
-      }, 1000);
-
-      // The related-question and reset timers are deliberately not cancelled
-      // when this effect re-renders: they are guarded below, and cancelling
-      // them stranded the streaming markers on a re-entered effect.
+    // The related-question and reset timers are deliberately not cancelled
+    // when this effect re-renders: they are guarded below, and cancelling
+    // them stranded the streaming markers on a re-entered effect.
   }, [isStreaming, streamText, streamingIds, activeSessionId, sessions, topic, mindMapData, usePdfContext, providerOptions, updateSession, onLatestResponse]);
 
   // ── Auth error detection ───────────────────────────────────────────────

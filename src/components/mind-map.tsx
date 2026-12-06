@@ -271,6 +271,7 @@ export const MindMap = React.memo(({
   // Enrichment state — keyed by node name, generated once per node
   const [enrichments, setEnrichments] = useState<Record<string, NodeEnrichment>>(data.enrichments || {});
   const [isEnrichmentLoading, setIsEnrichmentLoading] = useState(false);
+  const [enrichmentErrorKey, setEnrichmentErrorKey] = useState<string | null>(null);
   const enrichmentInFlightRef = useRef<Set<string>>(new Set());
 
   // Confidence ratings — keyed by node name
@@ -988,6 +989,35 @@ export const MindMap = React.memo(({
     }
   }, [handleQuizDeepen, onQuizDeepenRef]);
 
+  const requestEnrichment = useCallback((nodeName: string, nodeDescription: string) => {
+    const enrichKey = nodeName;
+    if (enrichments[enrichKey] || enrichmentInFlightRef.current.has(enrichKey)) return;
+
+    enrichmentInFlightRef.current.add(enrichKey);
+    setEnrichmentErrorKey(prev => (prev === enrichKey ? null : prev));
+    setIsEnrichmentLoading(true);
+
+    import('@/app/actions/enrich-node').then(({ enrichNodeAction }) =>
+      enrichNodeAction(
+        { nodeName, nodeDescription, mainTopic: data.topic },
+        providerOptions
+      )
+    ).then(({ data: enrichData }) => {
+      enrichmentInFlightRef.current.delete(enrichKey);
+      if (enrichData) {
+        setEnrichments(prev => ({ ...prev, [enrichKey]: enrichData }));
+        setEnrichmentErrorKey(null);
+      } else {
+        setEnrichmentErrorKey(enrichKey);
+      }
+      setIsEnrichmentLoading(false);
+    }).catch(() => {
+      enrichmentInFlightRef.current.delete(enrichKey);
+      setEnrichmentErrorKey(enrichKey);
+      setIsEnrichmentLoading(false);
+    });
+  }, [enrichments, data.topic, providerOptions]);
+
   const handleSubCategoryClick = useCallback((subCategory: SubCategoryInfo) => {
     setActiveSubCategory(subCategory);
     setExplanationDialogContent([]);
@@ -1019,27 +1049,8 @@ export const MindMap = React.memo(({
     awardXP('EXPLANATION_OPENED', { node: subCategory.name }).catch((err) => console.error("[XP] Failed:", err));
 
     // Fire-and-forget enrichment fetch — only if not already cached or in-flight
-    const enrichKey = subCategory.name;
-    if (!enrichments[enrichKey] && !enrichmentInFlightRef.current.has(enrichKey)) {
-      enrichmentInFlightRef.current.add(enrichKey);
-      setIsEnrichmentLoading(true);
-      import('@/app/actions/enrich-node').then(({ enrichNodeAction }) => {
-        enrichNodeAction(
-          { nodeName: subCategory.name, nodeDescription: subCategory.description, mainTopic: data.topic },
-          providerOptions
-        ).then(({ data: enrichData }) => {
-          enrichmentInFlightRef.current.delete(enrichKey);
-          if (enrichData) {
-            setEnrichments(prev => ({ ...prev, [enrichKey]: enrichData }));
-          }
-          setIsEnrichmentLoading(false);
-        }).catch(() => {
-          enrichmentInFlightRef.current.delete(enrichKey);
-          setIsEnrichmentLoading(false);
-        });
-      });
-    }
-  }, [explanations, explanationMode, enrichments, data.topic, providerOptions, awardXP]);
+    requestEnrichment(subCategory.name, subCategory.description || '');
+  }, [explanations, explanationMode, requestEnrichment, awardXP]);
 
   const handleInitialLevelSelect = useCallback((mode: ExplanationMode) => {
     setExplanationMode(mode);
@@ -1889,6 +1900,12 @@ export const MindMap = React.memo(({
           microQuiz: currentMicroQuiz || enrichments[activeSubCategory.name]?.microQuiz || null
         } : null}
         isEnrichmentLoading={isEnrichmentLoading && !!(activeSubCategory && !enrichments[activeSubCategory.name])}
+        enrichmentError={!!activeSubCategory && enrichmentErrorKey === activeSubCategory.name}
+        onRetryEnrichment={() => {
+          if (activeSubCategory) {
+            requestEnrichment(activeSubCategory.name, activeSubCategory.description || '');
+          }
+        }}
         confidenceRating={activeSubCategory ? (confidenceRatings[activeSubCategory.name] || null) : null}
         onConfidenceChange={(level) => {
           if (!activeSubCategory) return;

@@ -23,6 +23,7 @@ import {
     Circle,
     ChevronRight,
     Map,
+    RefreshCw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -59,6 +60,9 @@ interface ExplanationDialogProps {
     availableModes?: ExplanationMode[];
     enrichment: NodeEnrichment | null;
     isEnrichmentLoading: boolean;
+    /** True when the deep-dive (quiz, myths, related…) request failed. */
+    enrichmentError?: boolean;
+    onRetryEnrichment?: () => void;
     confidenceRating: ConfidenceLevel | null;
     onConfidenceChange: (level: ConfidenceLevel) => void;
     quizAnswer: string | null;
@@ -716,6 +720,8 @@ export function ExplanationDialog({
     availableModes = [],
     enrichment,
     isEnrichmentLoading,
+    enrichmentError = false,
+    onRetryEnrichment,
     confidenceRating,
     onConfidenceChange,
     quizAnswer,
@@ -975,6 +981,24 @@ export function ExplanationDialog({
                                                 {isEnrichmentLoading ? 'Loading enrichment...' : 'Deep Dive'}
                                             </span>
                                         </div>
+                                    </div>
+                                )}
+
+                                {enrichmentError && !isEnrichmentLoading && (
+                                    <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3">
+                                        <p className="text-[11px] text-amber-200/80 leading-relaxed">
+                                            Deep dive couldn&apos;t load — quiz, myths and related concepts are unavailable.
+                                        </p>
+                                        {onRetryEnrichment && (
+                                            <Button
+                                                variant="ghost"
+                                                onClick={onRetryEnrichment}
+                                                className="h-7 shrink-0 rounded-lg border border-amber-500/25 text-amber-300 text-[10px] font-bold uppercase tracking-widest px-3 gap-1.5 hover:bg-amber-500/15"
+                                            >
+                                                <RefreshCw className="h-3 w-3" />
+                                                Retry
+                                            </Button>
+                                        )}
                                     </div>
                                 )}
 

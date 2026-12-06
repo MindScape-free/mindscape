@@ -336,7 +336,7 @@ export function SummaryDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-lg rounded-[2.5rem] p-0 shadow-2xl shadow-purple-900/40 overflow-hidden outline-none ring-0" showCloseButton={false}>
+      <DialogContent className="w-[95vw] sm:max-w-5xl rounded-[2rem] p-0 shadow-2xl shadow-purple-900/40 overflow-hidden outline-none ring-0 max-h-[94vh] overflow-y-auto" showCloseButton={false}>
         <DialogClose asChild>
           <Button variant="ghost" size="icon" className="rounded-full absolute top-5 right-5 z-20 hover:bg-white/10 text-zinc-400">
             <X className="h-4 w-4" />
@@ -349,7 +349,7 @@ export function SummaryDialog({
             <span className="text-[10px] font-black uppercase tracking-[0.3em] text-purple-400/80">AI Synthesis</span>
             <div className="h-[1px] w-8 bg-gradient-to-l from-transparent to-purple-500/50" />
           </div>
-          <DialogTitle className="text-3xl font-black bg-clip-text text-transparent bg-gradient-to-r from-white via-purple-200 to-white tracking-tight leading-none uppercase italic">
+          <DialogTitle className="text-2xl md:text-3xl font-black bg-clip-text text-transparent bg-gradient-to-r from-white via-purple-200 to-white tracking-tight leading-none uppercase italic">
             {title}
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -357,7 +357,7 @@ export function SummaryDialog({
           </DialogDescription>
         </div>
 
-        <div className="px-6 pb-8 space-y-6">
+        <div className="px-6 pb-6">
           {isLoading ? (
             <div className="py-20 flex flex-col items-center space-y-4">
               <div className="relative">
@@ -368,88 +368,96 @@ export function SummaryDialog({
             </div>
           ) : (
             <>
-              <div className="flex justify-center -mt-2">
-                <div className="flex p-1 bg-white/5 rounded-full border border-white/5 scale-90">
-                  <button
-                    onClick={() => setViewMode('bullets')}
-                    className={cn(
-                      "flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[10px] font-bold transition-all",
-                      viewMode === 'bullets' ? "bg-white/10 text-white shadow-lg" : "text-zinc-500 hover:text-zinc-300"
-                    )}
-                  >
-                    <List className="w-3 h-3" />
-                    Key Points
-                  </button>
-                  <button
-                    onClick={() => setViewMode('paragraph')}
-                    className={cn(
-                      "flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[10px] font-bold transition-all",
-                      viewMode === 'paragraph' ? "bg-white/10 text-white shadow-lg" : "text-zinc-500 hover:text-zinc-300"
-                    )}
-                  >
-                    <AlignLeft className="w-3 h-3" />
-                    Narrative
-                  </button>
-                </div>
-              </div>
-
-              <div className="relative group mx-1">
-                <div className="absolute inset-0 bg-gradient-to-br from-purple-500/10 to-pink-500/10 blur-xl opacity-20 group-hover:opacity-40 transition-opacity" />
-                <div className="relative w-full bg-[#0B0B12]/80 rounded-3xl border border-white/10 shadow-[inset_0_2px_20px_rgba(0,0,0,0.4)] overflow-hidden">
-                  <ScrollArea className="h-[220px] p-6 lg:p-7">
-                    {viewMode === 'bullets' ? (
-                      <ul className="space-y-4 pr-2">
-                        {bulletPoints.map((point, i) => (
-                          <li key={i} className="flex gap-3 text-zinc-300 text-[14px] leading-relaxed group/item">
-                            <div className="mt-2 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-purple-400 to-pink-500 shadow-[0_0_8px_rgba(168,85,247,0.5)] shrink-0" />
-                            <span className="group-hover/item:text-white transition-colors">{point}.</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-[15px] leading-[1.8] text-zinc-300 font-medium font-space-grotesk tracking-wide">
-                        {summary}
-                      </p>
-                    )}
-                  </ScrollArea>
-                </div>
-              </div>
-
-              <div className="bg-white/5 rounded-[2rem] p-5 border border-white/10 shadow-inner backdrop-blur-xl space-y-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-purple-400 text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-2">
-                    <Sparkles className="w-3 h-3" /> AI Audio
-                  </span>
-                  <div className="flex items-center gap-2 text-[9px]">
-                    <span className={cn("text-zinc-500", useAdvancedTTS && !isPlaying && !isGenerating ? "text-purple-400" : "", balanceExhausted && "opacity-40")}>AI Voice</span>
-                    <div
-                      className={cn("w-8 h-4 bg-black/40 rounded-full p-0.5 transition-opacity", balanceExhausted ? "opacity-40 cursor-not-allowed" : "cursor-pointer")}
-                      onClick={() => { if (!balanceExhausted) setUseAdvancedTTS(!useAdvancedTTS); }}
-                      title={balanceExhausted ? "Voice credits exhausted — add credits to unlock AI Voice" : undefined}
-                    >
-                      <div className={cn(
-                        "w-3 h-3 rounded-full bg-purple-500 transition-all shadow-lg",
-                        useAdvancedTTS ? "translate-x-4" : "translate-x-0"
-                      )} />
+              <div className="grid gap-5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                {/* LEFT — 60%: the synthesis itself */}
+                <div className="flex min-w-0 flex-col gap-3 md:h-[478px]">
+                  <div className="flex justify-start">
+                    <div className="flex p-1 bg-white/5 rounded-full border border-white/5">
+                      <button
+                        onClick={() => setViewMode('bullets')}
+                        className={cn(
+                          "flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[10px] font-bold transition-all",
+                          viewMode === 'bullets' ? "bg-white/10 text-white shadow-lg" : "text-zinc-500 hover:text-zinc-300"
+                        )}
+                      >
+                        <List className="w-3 h-3" />
+                        Key Points
+                      </button>
+                      <button
+                        onClick={() => setViewMode('paragraph')}
+                        className={cn(
+                          "flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[10px] font-bold transition-all",
+                          viewMode === 'paragraph' ? "bg-white/10 text-white shadow-lg" : "text-zinc-500 hover:text-zinc-300"
+                        )}
+                      >
+                        <AlignLeft className="w-3 h-3" />
+                        Narrative
+                      </button>
                     </div>
-                    <span className={cn("text-zinc-500", !useAdvancedTTS ? "text-purple-400" : "")}>Browser</span>
                   </div>
+
+                  <div className="relative group h-[320px] min-h-0 md:h-auto md:flex-1">
+                    <div className="absolute inset-0 bg-gradient-to-br from-purple-500/10 to-pink-500/10 blur-xl opacity-20 group-hover:opacity-40 transition-opacity" />
+                    <div className="relative h-full w-full bg-[#0B0B12]/80 rounded-3xl border border-white/10 shadow-[inset_0_2px_20px_rgba(0,0,0,0.4)] overflow-hidden">
+                      <ScrollArea className="h-full">
+                        <div className="p-6 lg:p-7">
+                          {viewMode === 'bullets' ? (
+                            <ul className="space-y-4 pr-2">
+                              {bulletPoints.map((point, i) => (
+                                <li key={i} className="flex gap-3 text-zinc-300 text-[14px] leading-relaxed group/item">
+                                  <div className="mt-2 w-1.5 h-1.5 rounded-full bg-gradient-to-br from-purple-400 to-pink-500 shadow-[0_0_8px_rgba(168,85,247,0.5)] shrink-0" />
+                                  <span className="group-hover/item:text-white transition-colors">{point}.</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-[15px] leading-[1.8] text-zinc-300 font-medium font-space-grotesk tracking-wide">
+                              {summary}
+                            </p>
+                          )}
+                        </div>
+                      </ScrollArea>
+                    </div>
+                  </div>
+                </div>
+
+                {/* RIGHT — 40%: playback + export actions */}
+                <aside className="flex flex-col gap-4 rounded-[1.75rem] bg-white/5 p-5 border border-white/10 shadow-inner backdrop-blur-xl md:h-[478px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-purple-400 text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-2">
+                      <Sparkles className="w-3 h-3" /> AI Audio
+                    </span>
+                    <div className="flex items-center gap-2 text-[9px]">
+                      <span className={cn("text-zinc-500", useAdvancedTTS && !isPlaying && !isGenerating ? "text-purple-400" : "", balanceExhausted && "opacity-40")}>AI Voice</span>
+                      <div
+                        className={cn("w-8 h-4 bg-black/40 rounded-full p-0.5 transition-opacity", balanceExhausted ? "opacity-40 cursor-not-allowed" : "cursor-pointer")}
+                        onClick={() => { if (!balanceExhausted) setUseAdvancedTTS(!useAdvancedTTS); }}
+                        title={balanceExhausted ? "Voice credits exhausted — add credits to unlock AI Voice" : undefined}
+                      >
+                        <div className={cn(
+                          "w-3 h-3 rounded-full bg-purple-500 transition-all shadow-lg",
+                          useAdvancedTTS ? "translate-x-4" : "translate-x-0"
+                        )} />
+                      </div>
+                      <span className={cn("text-zinc-500", !useAdvancedTTS ? "text-purple-400" : "")}>Browser</span>
+                    </div>
+                  </div>
+
                   {balanceExhausted && (
-                    <p className="text-[9px] text-amber-500/90 mt-1 text-center">
+                    <p className="text-[9px] text-amber-500/90 leading-relaxed">
                       Voice credits exhausted — using Browser Voice. Add credits in Profile → Lab to unlock AI Voice &amp; MP3.
                     </p>
                   )}
-                </div>
 
-                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <span className="px-1 text-purple-400 text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-2">
                       <Music className="w-3 h-3" /> Voice
                     </span>
                     <Select value={useAdvancedTTS ? selectedVoice : selectedNativeVoice} onValueChange={(v) => useAdvancedTTS ? setSelectedVoice(v) : setSelectedNativeVoice(v)}>
-                      <SelectTrigger className="h-11 bg-black/40 border-white/5 rounded-2xl text-[11px] text-zinc-300 hover:bg-black/60 transition-all border-none ring-1 ring-white/10 shadow-2xl">
+                      <SelectTrigger className="h-10 bg-black/40 border-white/5 rounded-xl text-[11px] text-zinc-300 hover:bg-black/60 transition-all border-none ring-1 ring-white/10 shadow-2xl">
                         <SelectValue placeholder="Select Voice" />
-                      </SelectTrigger>                       <SelectContent className="rounded-2xl max-h-[250px] shadow-2xl">
+                      </SelectTrigger>
+                      <SelectContent className="rounded-2xl max-h-[250px] shadow-2xl">
                         {useAdvancedTTS ? (
                           VOICE_OPTIONS.map((voice) => (
                             <SelectItem key={voice.value} value={voice.value} className="text-[11px] text-zinc-300 py-2.5 focus:bg-purple-500/20">
@@ -473,13 +481,13 @@ export function SummaryDialog({
                     <span className="px-1 text-pink-400 text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-2">
                       <FastForward className="w-3 h-3" /> Speed
                     </span>
-                    <div className="flex bg-black/40 rounded-2xl p-1 gap-1 ring-1 ring-white/10 h-11">
+                    <div className="flex bg-black/40 rounded-xl p-1 gap-1 ring-1 ring-white/10 h-10">
                       {[0.75, 1, 1.25].map(rate => (
                         <button
                           key={rate}
                           onClick={() => setSpeechRate(rate)}
                           className={cn(
-                            "flex-1 rounded-xl text-[11px] font-black transition-all",
+                            "flex-1 rounded-lg text-[11px] font-black transition-all",
                             speechRate === rate
                               ? "bg-gradient-to-br from-purple-500/20 to-pink-500/20 text-white shadow-lg ring-1 ring-white/20"
                               : "text-zinc-500 hover:text-zinc-300"
@@ -490,62 +498,63 @@ export function SummaryDialog({
                       ))}
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-3">
-                  <Button
-                    className={cn(
-                      "flex-1 h-16 rounded-[1.5rem] text-[16px] font-black uppercase tracking-[0.2em] transition-all active:scale-[0.98] shadow-2xl border-none group relative overflow-hidden",
-                      effectiveIsPlaying || isGenerating
-                        ? "bg-zinc-900 border border-white/5 text-purple-400 shadow-[0_0_20px_rgba(168,85,247,0.1)]"
-                        : "bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-[#EC4899] text-white hover:brightness-110 shadow-[0_0_30px_rgba(168,85,247,0.4)]"
-                    )}
-                    onClick={handleToggleSpeech}
-                    disabled={isLoading || isGenerating}
-                  >
-                    <div className="relative z-10 flex items-center justify-center gap-3">
-                      {isGenerating ? (
-                        <Loader2 className="h-6 w-6 animate-spin" />
-                      ) : effectiveIsPlaying ? (
-                        <Pause className="h-6 w-6 fill-current" />
-                      ) : (
-                        <Play className="h-6 w-6 fill-current" />
-                      )}
-                      <span>{isGenerating ? 'Generating...' : effectiveIsPlaying ? 'Stop' : 'Listen'}</span>
-                      {(effectiveIsPlaying || isGenerating) && <VoiceWaveform isPlaying={effectiveIsPlaying || isGenerating} />}
-                    </div>
-                    <div className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/10 to-transparent skew-x-[45deg] -translate-x-full group-hover:animate-[shine_1.5s_infinite]" />
-                  </Button>
-
-                  <div className="flex gap-2">
+                  <div className="mt-auto space-y-3">
                     <Button
-                      variant="outline"
-                      size="icon"
-                      className="w-16 h-16 rounded-[1.5rem] border-white/5 bg-black/40 hover:bg-black/60 transition-all hover:scale-105 active:scale-95 group shrink-0 shadow-xl ring-1 ring-white/10"
-                      onClick={handleDownloadMp3}
-                      disabled={isDownloading || isGenerating || balanceExhausted}
-                      title={balanceExhausted ? "MP3 download requires voice credits" : undefined}
-                    >
-                      {isDownloading ? (
-                        <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
-                      ) : (
-                        <Download className="h-5 w-5 text-zinc-400 group-hover:text-purple-400 transition-colors" />
+                      className={cn(
+                        "w-full h-14 rounded-2xl text-[13px] font-black uppercase tracking-[0.2em] transition-all active:scale-[0.98] shadow-xl border-none group relative overflow-hidden",
+                        effectiveIsPlaying || isGenerating
+                          ? "bg-zinc-900 border border-white/5 text-purple-400 shadow-[0_0_20px_rgba(168,85,247,0.1)]"
+                          : "bg-gradient-to-r from-[#9333EA] via-[#A855F7] to-[#EC4899] text-white hover:brightness-110 shadow-[0_0_30px_rgba(168,85,247,0.4)]"
                       )}
+                      onClick={handleToggleSpeech}
+                      disabled={isLoading || isGenerating}
+                    >
+                      <div className="relative z-10 flex items-center justify-center gap-2.5">
+                        {isGenerating ? (
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                        ) : effectiveIsPlaying ? (
+                          <Pause className="h-5 w-5 fill-current" />
+                        ) : (
+                          <Play className="h-5 w-5 fill-current" />
+                        )}
+                        <span>{isGenerating ? 'Generating...' : effectiveIsPlaying ? 'Stop' : 'Listen'}</span>
+                        {(effectiveIsPlaying || isGenerating) && <VoiceWaveform isPlaying={effectiveIsPlaying || isGenerating} />}
+                      </div>
+                      <div className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/10 to-transparent skew-x-[45deg] -translate-x-full group-hover:animate-[shine_1.5s_infinite]" />
                     </Button>
 
-                    {onReload && (
+                    <div className="grid grid-cols-2 gap-2">
                       <Button
                         variant="outline"
-                        size="icon"
-                        className="w-16 h-16 rounded-[1.5rem] border-white/5 bg-black/40 hover:bg-black/60 transition-all hover:scale-105 active:scale-95 group shrink-0 shadow-xl ring-1 ring-white/10"
-                        onClick={onReload}
-                        disabled={isLoading}
+                        className="h-11 rounded-xl border-white/5 bg-black/40 hover:bg-black/60 transition-all active:scale-95 text-[10px] font-bold gap-2 ring-1 ring-white/10 text-zinc-300 hover:text-purple-300"
+                        onClick={handleDownloadMp3}
+                        disabled={isDownloading || isGenerating || balanceExhausted}
+                        title={balanceExhausted ? "MP3 download requires voice credits" : undefined}
                       >
-                        <RotateCcw className={cn("h-5 w-5 text-zinc-400 group-hover:text-blue-400 transition-colors", isLoading && "animate-spin")} />
+                        {isDownloading ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        {useAdvancedTTS ? 'Save MP3' : 'Save TXT'}
                       </Button>
-                    )}
+
+                      {onReload && (
+                        <Button
+                          variant="outline"
+                          className="h-11 rounded-xl border-white/5 bg-black/40 hover:bg-black/60 transition-all active:scale-95 text-[10px] font-bold gap-2 ring-1 ring-white/10 text-zinc-300 hover:text-blue-300"
+                          onClick={onReload}
+                          disabled={isLoading}
+                          title="Regenerate summary"
+                        >
+                          <RotateCcw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+                          Regenerate
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                </aside>
               </div>
             </>
           )}

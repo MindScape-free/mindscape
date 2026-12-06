@@ -138,9 +138,6 @@ jest.mock('@/components/mind-map/topic-header', () => ({
   TopicHeader: (props: any) => <div data-testid="topic-header">{props.mindMap?.topic || 'Topic'}</div>,
 }));
 
-jest.mock('@/components/mind-map/compare-calculator', () => ({
-  CompareCalculator: () => <div data-testid="compare-calculator" />,
-}));
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -420,6 +417,16 @@ describe('6. Error States and Retry Behavior', () => {
     } as any) as CompareMindMapData;
     render(<CompareView data={data} />);
     expect(screen.getByText('Final Analysis')).toBeTruthy();
+  });
+
+  it('renders a fallback instead of empty Synthesis Horizon panels when synthesis is missing', () => {
+    const data = createMockCompareMindMap({
+      compareData: buildCompareData({ synthesisHorizon: {} as any }),
+    }) as any;
+    render(<CompareView data={data} />);
+    expect(screen.getByText('Final Analysis')).toBeTruthy();
+    expect(screen.getByText(/No expert verdict was generated/)).toBeTruthy();
+    expect(screen.getByText(/No future outlook was generated/)).toBeTruthy();
   });
 
   it('schema requires minimum unityNexus and dimensions (validates data contracts)', () => {
