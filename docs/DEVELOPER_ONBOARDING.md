@@ -113,16 +113,16 @@ The app starts at `http://localhost:3000` with Turbopack HMR.
 | **Pages** | `src/app/` — each folder = a route (`/`, `/canvas`, `/admin`, `/library`, etc.) |
 | **API Routes** | `src/app/api/` — 19 handlers (chat, images, scraping, telemetry, admin, health, catch-all) |
 | **Server Actions** | `src/app/actions/` (domain modules: `generation.ts`, `nodes.ts`, `chat.ts`, `admin.ts`, `utility.ts`, `core.ts`, `core-actions.ts`, `learning-actions.ts`, `community.ts`, `feedback.ts`, etc. + `index.ts`) and `src/app/ghost-actions.ts` |
-| **React Components** | `src/components/` — 110+ components organized by feature |
+| **React Components** | `src/components/` — 115 components organized by feature |
 | **UI Primitives** | `src/components/ui/` — Radix + Tailwind wrappers |
-| **Custom Hooks** | `src/hooks/` — 20+ hooks for data, state, streaming |
+| **Custom Hooks** | `src/hooks/` — 18 hooks for data, state, streaming |
 | **React Contexts** | `src/contexts/` — 4 providers (AIConfig, Notifications, Activity, XP; Auth lives in `src/lib/`) |
 | **AI Layer** | `src/ai/` — flows, providers, schemas, prompts, dispatcher |
 | **Knowledge Engine** | `src/knowledge-engine/` — SKEE: heading/section/keyword extraction |
 | **Types** | `src/types/` — mind-map.ts, points.ts, chat.ts, feedback.ts, admin.ts, multi-source.ts, pdfjs.d.ts |
 | **Database** | `src/lib/supabase-db.ts` (client), `src/lib/supabase-server.ts` (admin) |
 | **DB Migrations** | `supabase/migrations/` — 48 SQL files |
-| **Tests** | `src/__tests__/` + `src/lib/*.test.ts` — 61 unit & integration test suites |
+| **Tests** | `src/__tests__/` + `src/lib/*.test.ts` — 62 unit & integration test suites |
 | **Documentation** | `docs/` — 25 markdown files (20 handbooks + 5 ADRs) |
 
 ### Architecture at a Glance

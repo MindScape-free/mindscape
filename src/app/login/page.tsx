@@ -42,7 +42,7 @@ function LoginForm() {
     );
   }
 
-  return <AuthForm onSuccess={handleSuccess} />;
+  return <AuthForm onSuccess={handleSuccess} headingAs="h1" />;
 }
 
 export default function LoginPage() {

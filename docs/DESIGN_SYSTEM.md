@@ -327,15 +327,18 @@ Icons use **Lucide React** throughout. Key mappings:
 
 ## 🛠️ Custom Tailwind Classes
 
-Defined in `globals.css`:
+Defined in `src/app/globals.css`:
 
 ```css
 @layer components {
-  .glassmorphism { /* Glassmorphism surface */ }
-  .neo-convex { /* Convex gradient surface */ }
-  .neo-button { /* Interactive button surface */ }
-  .text-gradient { /* Gradient text */ }
-  .glow { /* Primary glow effect */ }
+  .neural-glass, .glassmorphism, .clay-navbar { /* Translucent navy-void frosted glass */ }
+  .neural-glass-card, .clay-card { /* Neural glass cards (+ emerald, ruby, cyan, pink, violet, amber variants) */ }
+  .neural-glass-btn-primary, .clay-btn-primary { /* Luminous Neural Violet primary action CTA */ }
+  .clay-btn, .neo-button { /* Glass control buttons */ }
+  .neural-glass-inset, .clay-inset { /* Recessed input wells & containers */ }
+  .neural-glass-pill, .clay-pill { /* Pill switchers (.clay-pill-active) */ }
+  .clay-popover, .clay-panel, .clay-field { /* Popovers, modal sheets, form fields */ }
+  .neo-convex, .neo-concave { /* Convex/concave surface helpers */ }
 }
 ```
 

@@ -49,7 +49,8 @@ function ErrorMessage({ error }: { error: string }) {
   );
 }
 
-export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
+export function AuthForm({ onSuccess, headingAs = 'h2' }: { onSuccess?: () => void; headingAs?: 'h1' | 'h2' }) {
+  const HeadingTag = headingAs;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -197,7 +198,7 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
           {isResettingPassword ? (
             <form onSubmit={handleResetPassword} className="space-y-6">
               <div className="mb-6">
-                <h2 className="text-2xl font-bold text-foreground mb-2">Reset Password</h2>
+                <HeadingTag className="text-2xl font-bold text-foreground mb-2">Reset Password</HeadingTag>
                 <p className="text-sm text-muted-foreground">Enter your email to receive a reset link</p>
               </div>
 
@@ -236,9 +237,9 @@ export function AuthForm({ onSuccess }: { onSuccess?: () => void }) {
           ) : (
             <form onSubmit={handleSubmit} className={isSignUp ? 'space-y-3' : 'space-y-5'}>
               <div className={`text-center ${isSignUp ? 'mb-1' : 'mb-6'}`}>
-                <h2 className={`font-bold text-foreground ${isSignUp ? 'text-2xl mb-1' : 'text-3xl mb-2'}`}>
+                <HeadingTag className={`font-bold text-foreground ${isSignUp ? 'text-2xl mb-1' : 'text-3xl mb-2'}`}>
                   {isSignUp ? 'Create an account' : 'Welcome back'}
-                </h2>
+                </HeadingTag>
                 <p className={`text-muted-foreground ${isSignUp ? 'text-sm' : 'text-base'}`}>
                   {isSignUp ? 'Start your knowledge journey today' : 'Sign in to access your mind maps'}
                 </p>

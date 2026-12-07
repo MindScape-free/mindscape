@@ -11,7 +11,7 @@ interface MindflowMinimapProps {
     zoom: number;
     offset: { x: number; y: number };
     setOffset: (offset: { x: number; y: number }) => void;
-    containerRef: React.RefObject<HTMLDivElement>;
+    containerRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export const MindflowMinimap = ({

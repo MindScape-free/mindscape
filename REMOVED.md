@@ -31,9 +31,13 @@ All untracked artifacts moved to `.removed/` (preserving relative paths) and con
 | `src/ai/flows/summarize-chunk.ts` (`summarizeChunk`, `summarizeChunksParallel`) | Unused exports (kept `extractConceptsParallel`) | 0 callers |
 | `src/contexts/ai-config-context.tsx` (`getProviderApiKey`) | Duplicate/unused export (duplicates `resolveActiveProviderApiKey`) | 0 callers |
 | `src/hooks/use-admin-dashboard.ts` (`refreshAllStats`) | Unused export | 0 callers |
+| `src/hooks/use-toast.ts` (`actionTypes`, `ActionType`) | Unused exports | 0 callers |
+| `src/contexts/xp-context.tsx` (`EVENT_LABELS`) | Unused export | 0 callers |
+| `src/hooks/use-universe-graph.ts` (`DOMAINS`) | Unused export | 0 callers |
 | `src/lib/listener-manager.ts` (`useListenerManager`) | Unused export | 0 callers |
 | `src/lib/comparison-history.ts` (`getComparisonById`) | Unused export | 0 callers |
 | `src/ai/flows/*` & internal symbols (`MAP_KNOWLEDGE_INDEXED_EVENT`, `waitForSpeechVoices`, `clearOldContext`, `NodeEnrichmentOutputSchema`, `RelatedTopicsSchema`) | Un-exported internal-only symbols; unused `InputSchema` constants replaced with TS interfaces | Verified 0 external callers |
+| `src/__tests__/unit/canvas-review-drawer.test.tsx`, `review-queue-map-scope.test.tsx`, `summary-dialog-listen.test.tsx` (`React` default imports) | Unused `React` imports (`TS6133`, automatic JSX runtime) | Flagged by `node scripts/check-unused.mjs`; verified removed (`check-unused.mjs` exit 0) |
 
 ### `@security-backend`
 
@@ -66,7 +70,10 @@ All untracked artifacts moved to `.removed/` (preserving relative paths) and con
 | `src/components/admin/AdminSkeletons.tsx` (`UserDetailSkeleton`, `AdminPageSkeleton`) | Unused exported skeletons | 0 callers across `src/` |
 | `src/components/error-boundary.tsx` (`AsyncErrorBoundary`) | Unused exported boundary | 0 callers across `src/` |
 | `src/components/admin/lib/admin-color-themes.ts` (`fullThemes`, `statCardThemes`) | Un-exported internal maps (used only by `getFullTheme`/`getStatCardTheme`) | 0 external callers across `src/` |
+| `src/components/chat/ChatPinsView.tsx`, `src/components/home/process-step.tsx` (`React` default imports) | Unused `React` imports (`TS6133`) | Flagged by `node scripts/check-unused.mjs`; verified removed (`check-unused.mjs` exit 0) |
+| `src/components/mind-map/compare-view.tsx` (`loadedData` -> `_loadedData`) | Unused parameter in `handleLoadComparison` (`TS6133`) | Flagged by `node scripts/check-unused.mjs`; renamed so strict unused gate passes |
 
 ### `@ui-routes`
 
 - Removed `PerformanceMonitor` usage from `src/app/layout.tsx` (replaced `katex`/`prismjs` global CSS with route/component imports; removed duplicate `<OnboardingWizard />` from `src/app/HomeClient.tsx` and missing `/grid.svg` & external `grainy-gradients.vercel.app` references).
+- Removed unused `React` default import (`TS6133`) from `src/app/feedback/FeedbackClient.tsx` (flagged by `node scripts/check-unused.mjs`; verified `check-unused.mjs` exit 0).

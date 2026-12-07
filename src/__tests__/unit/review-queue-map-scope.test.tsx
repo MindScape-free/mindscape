@@ -1,4 +1,3 @@
-import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { getUnifiedReviewQueueAction } from '@/app/actions/learning-actions';
 import { useReviewQueue } from '@/hooks/learning/useReviewQueue';

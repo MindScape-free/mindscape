@@ -25,7 +25,7 @@ export function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
         <DialogDescription className="sr-only">
           Sign in or create an account to save and sync your mind maps.
         </DialogDescription>
-        <AuthForm onSuccess={handleSuccess} />
+        <AuthForm onSuccess={handleSuccess} headingAs="h2" />
       </DialogContent>
     </Dialog>
   );

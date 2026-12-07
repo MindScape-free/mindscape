@@ -1,4 +1,3 @@
-import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CanvasReviewDrawer } from '@/components/canvas/CanvasReviewDrawer';
 import { ReviewQueueItem } from '@/lib/review-engine';

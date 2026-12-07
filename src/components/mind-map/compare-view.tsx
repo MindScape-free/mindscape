@@ -218,7 +218,7 @@ export const CompareView = ({
         }
     };
 
-    const handleLoadComparison = (loadedData: CompareMindMapData, topicA: string, topicB: string) => {
+    const handleLoadComparison = (_loadedData: CompareMindMapData, topicA: string, topicB: string) => {
         // For now, just close the dialog. The parent would need to handle loading a different comparison.
         // This is a placeholder for future integration where the parent manages state.
         setHistoryOpen(false);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { FeedbackForm } from '@/components/feedback/FeedbackForm';
 import { FeedbackCards } from '@/components/feedback/FeedbackCards';
 import { useAuth } from '@/lib/auth-context';

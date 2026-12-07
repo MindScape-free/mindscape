@@ -8,8 +8,8 @@ This document covers the testing strategy, test structure, and best practices fo
 
 | Metric | Status |
 |---|---|
-| **Test files** | 61 files (unit, integration, and `src/lib/*.test.ts`) |
-| **Unit tests** | 51 files in `src/__tests__/unit/` + `src/lib/*.test.ts` (AI providers, crypto, knowledge/learning engines, UI components, hooks, RLS regression guards) |
+| **Test files** | 62 files (unit, integration, and `src/lib/*.test.ts`) |
+| **Unit tests** | 52 files (50 in `src/__tests__/unit/` + 2 in `src/lib/*.test.ts`: AI providers, crypto, knowledge/learning engines, UI components, hooks, RLS regression guards) |
 | **Integration tests** | 10 files in `src/__tests__/integration/` (community actions, CRUD, shared maps & Phases 12–21 RLS suites) |
 | **E2E tests** | 0 ❌ (Playwright recommended) |
 | **Helpers** | `src/__tests__/helpers/` (`supabase-mock.ts`, `cheerio-mock.ts`, `test-data.ts`) |

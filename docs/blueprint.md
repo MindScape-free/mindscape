@@ -183,8 +183,8 @@ Server Action (e.g. generateMindMapAction)
     │
     ├── 3. Build prompt with persona, language, depth, context
     │
-    ├── 4. Call Pollinations.ai (text generation)
-    │   └── Models: flux-pro, flux-dev, luma, sdxl (rotated)
+    ├── 4. Call AI Provider (Pollinations primary + OpenRouter/NVIDIA/FreeLLMAPI failover)
+    │   └── Capability-routed text models (Gemini Flash, OpenAI/GPT, DeepSeek, Llama, etc.)
     │
     ├── 5. Parse JSON → MindMapData (mapToMindMapData validates)
     │
@@ -193,7 +193,7 @@ Server Action (e.g. generateMindMapAction)
     └── 7. Track analytics (trackGenerationComplete)
 ```
 
-**Files**: `src/app/actions.ts` (~1,681 lines), `src/ai/` (AI engine), `src/lib/depth-analysis.ts`
+**Files**: `src/app/actions/` (domain modules + `index.ts`), `src/ai/` (AI engine), `src/lib/depth-analysis.ts`
 
 ---
 

@@ -17,8 +17,8 @@ Following verification against the actual implementation, the status of the curr
 | [PAGE_WISE_WALKTHROUGH.md](PAGE_WISE_WALKTHROUGH.md) | ✅ Reconciled | Detailed pages walkthrough | Corrected React 18 and OpenRouter references |
 | [ONBOARDING_FLOW.md](ONBOARDING_FLOW.md) | ✅ Reconciled | Visual flow diagrams for student/sage paths | Confirmed 100% accurate |
 | [ADMIN_DATA_FLOW.md](ADMIN_DATA_FLOW.md) | ✅ Reconciled | Event pipeline, Postgres cron, dashboard | Confirmed 100% accurate |
-| [COMPONENT_INVENTORY.md](COMPONENT_INVENTORY.md) | ✅ Reconciled | Grid of all 60+ components & code sizes | Verified against actual files |
-| [API_REFERENCE.md](API_REFERENCE.md) | ✅ Reconciled | Specs for 16 endpoints & 25 actions | Verified against actual route files |
+| [COMPONENT_INVENTORY.md](COMPONENT_INVENTORY.md) | ✅ Reconciled | Inventory of 115 components & code sizes | Verified against actual files |
+| [API_REFERENCE.md](API_REFERENCE.md) | ✅ Reconciled | Specs for 19 API routes & 16 Server Action modules | Verified against actual route files |
 | [SECURITY_AUDIT.md](SECURITY_AUDIT.md) | ✅ Reconciled | Vulnerability register, RLS, CSP | Fixed out-of-date UUID vulnerability; expanded CSP/RLS; added scoring |
 | [PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md) | ✅ Reconciled | Performance profiling, caching, bottlenecks | Verified against code; minor corrections |
 | [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md) | ✅ Reconciled | Technical debt registry, linter audits | Verified against current codebase state |
@@ -57,7 +57,7 @@ Following the PRB documentation sweep, the following gaps have been closed:
 ### Closed Gaps
 | Gap | Status | Resolution |
 |---|---|---|
-| Hardcoded admin UUID vulnerability | 🟢 **Resolved** | Code uses `process.env.NEXT_PUBLIC_ADMIN_USER_IDS || ''` — no hardcoded fallback. SECURITY_AUDIT.md updated to reflect this. |
+| Hardcoded admin UUID vulnerability | 🟢 **Resolved** | Server-side admin auth checks `profiles.is_admin` plus `process.env.ADMIN_USER_IDS` (with legacy `NEXT_PUBLIC_ADMIN_USER_IDS` fallback) — no hardcoded UUID fallback. SECURITY_AUDIT.md updated to reflect this. |
 | React 19 vs React 18 | 🟢 **Resolved** | All docs consistently reflect React 18; multi-provider failover adapters (OpenRouter, NVIDIA, FreeLLMAPI) are documented alongside Pollinations.ai. |
 | Missing developer onboarding | 🟢 **Resolved** | `DEVELOPER_ONBOARDING.md` created with setup, navigation, and patterns |
 | Missing deployment guide | 🟢 **Resolved** | `DEPLOYMENT_HANDBOOK.md` created with full deployment workflow |

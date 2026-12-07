@@ -125,14 +125,14 @@ export function Navbar() {
     }
 
     return (
-      <Button className="rounded-xl clay-btn-primary px-4 py-2 text-sm text-white" onClick={() => setIsLoginOpen(true)}>
+      <Button className="rounded-xl clay-btn-primary px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm text-white shrink-0" onClick={() => setIsLoginOpen(true)}>
         Login
       </Button>
     );
   };
 
   return (
-    <header className="sticky top-0 z-[100] w-full px-4 py-3 pointer-events-none">
+    <header className="sticky top-0 z-[100] w-full px-2 sm:px-4 py-3 pointer-events-none">
       <div
         aria-hidden="true"
         data-testid="navbar-top-scrim"
@@ -140,28 +140,28 @@ export function Navbar() {
       />
       <div className="mx-auto max-w-7xl w-full pointer-events-auto">
         <div className="relative overflow-hidden rounded-3xl clay-navbar">
-          <div className="flex h-14 items-center justify-between px-4 sm:px-6">
+          <div className="flex h-14 items-center justify-between gap-1 sm:gap-2 px-2.5 sm:px-6">
             {/* Left Section: Logo & Brand */}
-            <div className="flex flex-1 items-center justify-start">
-              <Link href="/" className="group flex items-center gap-3 transition-opacity">
+            <div className="flex min-w-0 flex-1 items-center justify-start">
+              <Link href="/" className="group flex min-w-0 items-center gap-1.5 sm:gap-3 transition-opacity">
                 {/* Refined Glass Icon with Soft Glow */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   {/* External Aura Glow - Softened */}
                   <div className="absolute inset-0 rounded-full bg-primary/0 blur-[20px] transition-all duration-500 group-hover:bg-primary/15" />
 
-                  <div className="relative h-10 w-10 flex items-center justify-center rounded-2xl clay-btn transition-all duration-500 group-hover:border-primary/50 overflow-hidden">
+                  <div className="relative h-8 w-8 sm:h-10 sm:w-10 flex items-center justify-center rounded-xl sm:rounded-2xl clay-btn transition-all duration-500 group-hover:border-primary/50 overflow-hidden">
                     {/* Inner Content Tint */}
                     <div className="absolute inset-0 bg-primary/0 transition-all duration-500 group-hover:bg-primary/5" />
 
                     {/* Icon */}
-                    <div className="relative z-10 p-1.5">
-                      <Icons.logo className="h-6 w-6 transition-all duration-500 group-hover:drop-shadow-[0_0_10px_rgba(139,92,246,0.8)]" />
+                    <div className="relative z-10 p-1 sm:p-1.5">
+                      <Icons.logo className="h-5 w-5 sm:h-6 sm:w-6 transition-all duration-500 group-hover:drop-shadow-[0_0_10px_rgba(139,92,246,0.8)]" />
                     </div>
                   </div>
                 </div>
 
                 {/* Brand Name */}
-                <span className="text-xl font-black text-white tracking-widest font-orbitron">
+                <span className="text-base sm:text-xl font-black text-white tracking-wider sm:tracking-widest font-orbitron truncate">
                   Mind<span className="text-primary group-hover:text-accent transition-colors duration-500">Scape</span>
                 </span>
               </Link>
@@ -198,7 +198,7 @@ export function Navbar() {
             </nav>
 
             {/* Right Section: Auth & Profile */}
-            <div className="flex flex-1 items-center justify-end gap-2 xl:gap-3">
+            <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2 xl:gap-3">
               {user && config.provider === 'pollinations' && (
                 <div className="hidden sm:flex items-center gap-1 p-1 rounded-2xl clay-inset">
                   <Link
@@ -230,7 +230,7 @@ export function Navbar() {
                       variant="ghost"
                       size="icon"
                       aria-label="Open navigation menu"
-                      className="h-10 w-10 rounded-xl clay-btn text-white"
+                      className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl clay-btn text-white"
                     >
                       <Menu className="h-5 w-5" />
                     </Button>

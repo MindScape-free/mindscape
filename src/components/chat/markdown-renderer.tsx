@@ -733,8 +733,8 @@ export function MarkdownRenderer({ content, className, onEntityClick, onEntityAc
           },
 
           // Images
-          img({ src = '', alt }) {
-            return <ImageBlock src={src} alt={alt} />;
+          img({ src, alt }) {
+            return <ImageBlock src={typeof src === 'string' ? src : ''} alt={alt} />;
           },
 
           // Typography

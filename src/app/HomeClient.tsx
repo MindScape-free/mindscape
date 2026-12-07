@@ -163,7 +163,7 @@ function Hero({
   lang: string;
   setLang: (lang: string) => void;
   isGenerating: boolean;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   depth: string;
   setDepth: (depth: string) => void;
   persona: string;

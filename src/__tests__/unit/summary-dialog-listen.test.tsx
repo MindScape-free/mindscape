@@ -10,7 +10,6 @@
  * cleanup after EVERY render — calling speechSynthesis.cancel() + stop()
  * and killing the utterance the moment it started.
  */
-import React from 'react';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { SummaryDialog } from '@/components/summary-dialog';
 

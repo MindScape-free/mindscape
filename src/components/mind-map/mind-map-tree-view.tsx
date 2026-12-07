@@ -389,7 +389,7 @@ export const MindMapTreeView = React.memo(({
     onCollapsedNodesChange,
 }: MindMapTreeViewProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
-    const zoomTimerRef = useRef<ReturnType<typeof setTimeout>>();
+    const zoomTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const nodesRef = useRef<NodePosition[]>([]);
     const zoomRef = useRef(1);
     const offsetRef = useRef({ x: 50, y: 100 });
@@ -400,7 +400,7 @@ export const MindMapTreeView = React.memo(({
     const [isAnimatingZoom, setIsAnimatingZoom] = useState(false);
     const [isDragging, setIsDragging] = useState(false);
     const [isWheelScrolling, setIsWheelScrolling] = useState(false);
-    const wheelDebounceRef = useRef<ReturnType<typeof setTimeout>>();
+    const wheelDebounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
     const [internalCollapsedNodes, setInternalCollapsedNodes] = useState<Set<string>>(() => getInitialTreeCollapsed(data));
