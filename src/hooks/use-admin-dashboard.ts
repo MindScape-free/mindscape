@@ -189,7 +189,3 @@ export function useAdminDashboard() {
     refreshBundle,
   };
 }
-
-export async function refreshAllStats() {
-  await mutate((key: any) => typeof key === 'string' && key.startsWith(API_BASE));
-}

@@ -162,7 +162,7 @@ apiCache.get(cacheKey)
 
 ## Tier 2: apiKeyCache — API Key Resolution
 
-### Implementation (`src/app/actions.ts`)
+### Implementation (`src/app/actions/core-actions.ts`)
 
 ```typescript
 const apiKeyCache = new Map<string, { key: string | undefined; timestamp: number }>();
@@ -181,7 +181,7 @@ if (typeof setInterval !== 'undefined') {
 
 ### Purpose
 
-`resolveApiKey()` is called at the start of **every server action** that makes an AI call — 18+ action functions in `src/app/actions.ts`. Each call previously required a Supabase service-role query on `user_settings` to retrieve the user's Pollinations API key. The cache eliminates this round-trip for 5 minutes after the first lookup.
+`resolveApiKey()` is called at the start of server actions that make AI calls (in `src/app/actions/generation.ts`, `nodes.ts`, `chat.ts`, `utility.ts`, `community.ts`). Each call previously required a Supabase service-role query on `user_settings` to retrieve the user's API key. The cache eliminates this round-trip for 5 minutes after the first lookup.
 
 ### Cache Hit Flow
 
@@ -218,7 +218,7 @@ if (userSettings?.pollinationsApiKey) {
 
 ## Tier 3: balanceCache — Pollen Balance
 
-### Implementation (`src/app/actions.ts`)
+### Implementation (`src/app/actions/core.ts` & `core-actions.ts`)
 
 ```typescript
 const balanceCache = new Map<string, { balance: number | null; error: string | null; timestamp: number }>();
@@ -255,7 +255,7 @@ The 15-second TTL is a deliberate trade-off:
 | **Different TTL** | 15 seconds vs 1 hour. Same class with custom TTL would work but mixing concerns is confusing. |
 | **Different sweep cadence** | Balance cache sweeps every 60s. apiCache sweeps every 60min. |
 | **Error state caching** | Balance cache stores and returns error states (e.g., "Authorization failed"). apiCache does not cache errors. |
-| **Module boundary** | apiCache is in `src/lib/cache.ts` (reusable), balanceCache is local to `actions.ts`. Keeping it local makes it clear this is an internal optimization. |
+| **Module boundary** | apiCache is in `src/lib/cache.ts` (reusable), balanceCache is in `src/app/actions/core.ts`. Keeping it separate makes cache boundaries explicit. |
 
 ---
 
@@ -395,7 +395,7 @@ Each cached entry stores the full AI output (serialized `MindMapData`). Estimate
 
 ## Cached Action Reference
 
-Every server action in `src/app/actions.ts` that uses caching:
+Every server action in `src/app/actions/` that uses caching:
 
 | Action | Cache Used | Cache Key | Notes |
 |---|---|---|---|
@@ -416,9 +416,9 @@ Every server action in `src/app/actions.ts` that uses caching:
 | File | Role |
 |---|---|
 | `src/lib/cache.ts` | `InMemoryCache` class with `set`, `get`, `delete`, `sweep`, `startSweep`, `stopSweep` |
-| `src/app/actions.ts` — `resolveApiKey()` | `apiKeyCache` (Map), 5min TTL, caches misses |
-| `src/app/actions.ts` — `checkPollenBalanceAction()` | `balanceCache` (Map), 15s read-through TTL, 60s sweep |
-| `src/app/actions.ts` — various generation actions | `apiCache` usage for mind maps, explanations, examples, summaries |
+| `src/app/actions/core-actions.ts` — `resolveApiKey()` | `apiKeyCache` (Map), 5min TTL, caches misses |
+| `src/app/actions/core-actions.ts` — `checkPollenBalanceAction()` | `balanceCache` (Map), 15s read-through TTL, 60s sweep |
+| `src/app/actions/` (`generation.ts`, `nodes.ts`, `chat.ts`) | `apiCache` usage for mind maps, explanations, examples, summaries |
 | `src/app/actions/enrich-node.ts` | `apiCache` with 2hr TTL for node enrichment |
 | `src/lib/rate-limit.ts` | `InMemoryRateLimiter` class with per-endpoint configs |
 | `src/lib/env.ts` | Environment variable validation (no cache-specific vars needed) |

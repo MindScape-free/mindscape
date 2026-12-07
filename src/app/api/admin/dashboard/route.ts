@@ -1,40 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
+import { getSupabaseAdmin, verifyAdminRequest } from '@/lib/supabase-server';
 import { DEFAULT_MAP_ANALYTICS } from '@/types/admin';
 import { mapUserRow } from '@/lib/map-mappers';
 import { jsonSafe } from '@/lib/api-wrapper';
 
-async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return { authorized: false, error: 'Missing or invalid Authorization header' };
-    }
-
-    const idToken = authHeader.substring(7);
-    const supabase = getSupabaseAdmin();
-    
-    // Verify the user via their access token
-    const { data: { user }, error: authError } = await supabase.auth.getUser(idToken);
-    
-    if (authError || !user) {
-      return { authorized: false, error: authError?.message || 'Token verification failed' };
-    }
-
-    const isAdmin = await isUserAdminServer(user.id);
-    if (!isAdmin) {
-      return { authorized: false, uid: user.id, error: 'Unauthorized: Not an admin' };
-    }
-
-    return { authorized: true, uid: user.id };
-  } catch (error: any) {
-    console.error('RBAC verification failed:', error.message);
-    return { authorized: false, error: error.message || 'Token verification failed' };
-  }
-}
-
 export const GET = jsonSafe(async (request: Request) => {
-    const authCheck = await verifyAdmin(request);
+    const authCheck = await verifyAdminRequest(request);
     if (!authCheck.authorized) {
       console.warn(`🚫 [DashboardAPI] Unauthorized access attempt from UID: ${authCheck.uid || 'unknown'}`);
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { Feedback } from '@/types/feedback';
 import { AdminActivityLogEntry } from '@/ai/schemas/feedback-schema';
 import { FeedbackBadge } from './FeedbackBadge';
@@ -86,7 +87,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
 
     const newLog = {
       ...log,
-      id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+      id: `log-${crypto.randomUUID()}`,
       timestamp: new Date().toISOString(),
     };
     
@@ -149,9 +150,9 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
           return updated;
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error updating status:', error);
-      toast({ variant: "destructive", title: "Update Failed", description: error.message || "Failed to update status." });
+      toast({ variant: "destructive", title: "Update Failed", description: "Could not update status. Please try again." });
     } finally {
       setIsUpdating(false);
     }
@@ -193,9 +194,9 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
           return updated;
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error updating priority:', error);
-      toast({ variant: "destructive", title: "Update Failed", description: error.message || "Failed to update priority." });
+      toast({ variant: "destructive", title: "Update Failed", description: "Could not update priority. Please try again." });
     } finally {
       setIsUpdating(false);
     }
@@ -239,9 +240,9 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
       });
       
       onRefresh();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error saving notes:', error);
-      toast({ variant: "destructive", title: "Failed to save", description: error.message || "An error occurred." });
+      toast({ variant: "destructive", title: "Failed to Save", description: "Could not save your notes. Please try again." });
     } finally {
       setIsUpdating(false);
     }
@@ -515,7 +516,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
                       <div className="grid grid-cols-2 gap-2">
                         {selectedFeedback.attachments.map((url, i) => (
                           <div key={i} className="aspect-square rounded-lg bg-zinc-900 border border-zinc-800 overflow-hidden group relative">
-                            <img src={url} alt="Attachment" className="w-full h-full object-cover" />
+                            <Image src={url} alt={`Attachment ${i + 1}`} fill unoptimized className="object-cover" />
                           </div>
                         ))}
                       </div>

@@ -80,19 +80,20 @@ export function FAQSection({
               {title}
             </h2>
             {subtitle && (
-              <p className="text-zinc-500 text-sm max-w-xl mx-auto">{subtitle}</p>
+              <p className="text-zinc-400 text-sm max-w-xl mx-auto">{subtitle}</p>
             )}
           </div>
         )}
 
         {showSearch && allItems.length > 6 && (
           <div className="relative mb-8">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
             <Input
+              aria-label="Search FAQs"
               placeholder="Search FAQs..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 h-12 bg-zinc-900/50 border-white/10 text-white placeholder:text-zinc-600 rounded-xl"
+              className="pl-10 h-12 bg-zinc-900/50 border-white/10 text-white placeholder:text-zinc-400 rounded-xl"
             />
           </div>
         )}
@@ -108,7 +109,7 @@ export function FAQSection({
                       {category.title}
                     </h3>
                     {category.description && (
-                      <p className="text-xs text-zinc-500 mt-0.5">
+                      <p className="text-xs text-zinc-400 mt-0.5">
                         {category.description}
                       </p>
                     )}
@@ -157,7 +158,7 @@ export function FAQSection({
         {searchQuery && (
           <div className="text-center mt-8">
             {(categories ? filteredCategories?.every((c) => c.items.length === 0) : filteredItems?.length === 0) && (
-              <p className="text-sm text-zinc-600">
+              <p className="text-sm text-zinc-400">
                 No FAQs match your search. Try different keywords.
               </p>
             )}

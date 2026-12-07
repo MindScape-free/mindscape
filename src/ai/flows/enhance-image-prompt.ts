@@ -1,21 +1,20 @@
 
 'use server';
 
-import { z } from 'zod';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 
-const EnhanceImagePromptInputSchema = z.object({
-    prompt: z.string(),
-    style: z.string().optional(),
-    composition: z.string().optional(),
-    mood: z.string().optional(),
-    colorPalette: z.string().optional(),
-    lighting: z.string().optional(),
-});
-export type EnhanceImagePromptInput = z.infer<typeof EnhanceImagePromptInputSchema>;
+export interface EnhanceImagePromptInput {
+    prompt: string;
+    style?: string;
+    composition?: string;
+    mood?: string;
+    colorPalette?: string;
+    lighting?: string;
+}
 
-const EnhanceImagePromptOutputSchema = z.object({ enhancedPrompt: z.string() });
-export type EnhanceImagePromptOutput = z.infer<typeof EnhanceImagePromptOutputSchema>;
+export interface EnhanceImagePromptOutput {
+    enhancedPrompt: string;
+}
 
 const STYLE_MAP: Record<string, string> = {
     'cinematic':    'movie-like lighting, dramatic shadows, anamorphic lens flares, high-budget film aesthetic',
@@ -89,9 +88,9 @@ Topic: "Black Holes"
 
     try {
         const result = await generateContent({
-            provider: input.provider || 'pollinations',
+            provider: input.provider,
             apiKey: input.apiKey,
-            model: input.model || 'openai',
+            model: input.model,
             systemPrompt,
             userPrompt,
         });

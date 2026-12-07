@@ -51,7 +51,7 @@ export class ErrorBoundary extends Component<Props, State> {
           </h2>
           
           <p className="text-muted-foreground mb-6 max-w-md">
-            {this.state.error?.message || 'An unexpected error occurred. Please try again.'}
+            Something didn&apos;t load properly. Please try again or return home.
           </p>
           
           <div className="flex gap-3">
@@ -69,41 +69,5 @@ export class ErrorBoundary extends Component<Props, State> {
     }
 
     return this.props.children;
-  }
-}
-
-interface AsyncErrorProps {
-  children: (handleError: (error: Error) => void) => ReactNode;
-}
-
-interface AsyncErrorState {
-  error: Error | null;
-}
-
-export class AsyncErrorBoundary extends Component<AsyncErrorProps, AsyncErrorState> {
-  constructor(props: AsyncErrorProps) {
-    super(props);
-    this.state = { error: null };
-  }
-
-  static getDerivedStateFromError(error: Error): AsyncErrorState {
-    return { error };
-  }
-
-  handleError = (error: Error) => {
-    this.setState({ error });
-  };
-
-  render() {
-    if (this.state.error) {
-      return (
-        <div className="flex flex-col items-center justify-center p-4 text-center">
-          <AlertTriangle className="w-6 h-6 text-destructive mb-2" />
-          <p className="text-sm text-muted-foreground">{this.state.error.message}</p>
-        </div>
-      );
-    }
-
-    return this.props.children(this.handleError);
   }
 }

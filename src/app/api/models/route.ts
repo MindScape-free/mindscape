@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { jsonSafe } from '@/lib/api-wrapper';
 import { getEnv } from '@/lib/env';
+import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
+
+const ALLOWED_TYPES = new Set(['text', 'image', 'all']);
+const ALLOWED_PROVIDERS = new Set(['pollinations', 'openrouter', 'freellmapi']);
 
 // In-memory cache
 let pollinationsTextCache: any = null;
@@ -17,9 +21,19 @@ const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 const LOCAL_CACHE_TTL = 5 * 60 * 1000; // 5 minutes for local FreeLLMAPI
 
 export const GET = jsonSafe(async (req: Request) => {
+  const clientId = getClientIdentifier(req);
+  const rateLimitResult = await rateLimit(clientId, 'default');
+  const rateLimitResponse = createRateLimitResponse(rateLimitResult);
+  if (rateLimitResponse) return rateLimitResponse;
+
   const { searchParams } = new URL(req.url);
-  const type = searchParams.get('type') || 'all'; // 'text' | 'image' | 'all'
-  const provider = searchParams.get('provider') || 'pollinations'; // 'pollinations' | 'openrouter' | 'freellmapi'
+  const rawType = searchParams.get('type') || 'all';
+  const rawProvider = searchParams.get('provider') || 'pollinations';
+  if (!ALLOWED_TYPES.has(rawType) || !ALLOWED_PROVIDERS.has(rawProvider)) {
+    return NextResponse.json({ error: 'Invalid query parameter' }, { status: 400 });
+  }
+  const type = rawType;
+  const provider = rawProvider;
 
   const now = Date.now();
 
@@ -89,7 +103,9 @@ export const GET = jsonSafe(async (req: Request) => {
     if (isExpired || !openrouterTextCache) {
       try {
         console.log('🌐 Fetching latest models from OpenRouter...');
-        const response = await fetch('https://openrouter.ai/api/v1/models');
+        const response = await fetch('https://openrouter.ai/api/v1/models', {
+          signal: AbortSignal.timeout(10000),
+        });
         if (!response.ok) throw new Error(`OpenRouter returned ${response.status}`);
         
         const data = await response.json();
@@ -134,7 +150,9 @@ export const GET = jsonSafe(async (req: Request) => {
       console.log('🌐 Fetching latest models from Pollinations...');
       
       // Fetch unified models list
-      const response = await fetch('https://gen.pollinations.ai/models');
+      const response = await fetch('https://gen.pollinations.ai/models', {
+        signal: AbortSignal.timeout(10000),
+      });
       if (!response.ok) throw new Error(`Pollinations returned ${response.status}`);
       
       const allModelsRes = await response.json();

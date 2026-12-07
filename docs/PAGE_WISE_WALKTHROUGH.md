@@ -289,7 +289,7 @@ This ensures **zero hallucinated headings** and **structural accuracy** before A
 
 The structured content plus user configuration is sent to:
 
-- **Pollinations.ai** (sole provider, with OpenRouter fallback planned in future)
+- **Pollinations.ai** (primary provider, with OpenRouter, NVIDIA, and FreeLLMAPI failover adapters)
 - Multiple AI flows depending on source type:
   - `generate-mind-map` — general topic-to-map
   - `generate-mind-map-from-pdf` — PDF-specific
@@ -363,7 +363,7 @@ Users don't just view — they **interact**:
 Frontend:  Next.js 16 (App Router) + React 18 + TypeScript + Tailwind CSS
 UI:        Framer Motion + Radix UI + Lucide Icons + shadcn/ui
 Backend:   Next.js Server Actions + Supabase (Postgres + Auth)
-AI:        Pollinations.ai (sole provider)
+AI:        Pollinations.ai (primary) + OpenRouter / NVIDIA / FreeLLMAPI adapters
            Models: Flux (images), Qwen (text), Gemini Search
 Storage:   Supabase DB + Session Storage (client cache)
 Auth:      Supabase Auth (email/password + Google OAuth)
@@ -385,5 +385,5 @@ State:     React Contexts + Custom Hooks + Local Storage
 | **Library** | Library components | `src/app/library/page.tsx` |
 | **Auth** | `AuthForm`, `LoginDialog` | `src/components/auth-form.tsx`, `src/components/login-dialog.tsx` |
 | **Onboarding** | `OnboardingWizard` | `src/components/onboarding-wizard.tsx` |
-| **Server Actions** | All `Action` exports | `src/app/actions.ts` |
+| **Server Actions** | All `Action` exports | `src/app/actions/` (`index.ts` + domain modules) |
 | **AI Flows** | All flow files | `src/ai/flows/` |

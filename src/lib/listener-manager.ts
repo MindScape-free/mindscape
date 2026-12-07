@@ -67,7 +67,3 @@ class ListenerManager {
 }
 
 export const globalListenerManager = new ListenerManager();
-
-export function useListenerManager() {
-  return globalListenerManager;
-}

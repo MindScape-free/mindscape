@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +40,46 @@ const DEPTH_OPTIONS = [
   { id: 'deep', label: 'Deep Dive', icon: Network, sublabel: '3-4 levels' },
 ] as const;
 
+function extractTopicFromContent(userMsg: string, aiResp: string): string {
+  const patterns = [
+    /\*\*\[(.*?)\]\*\*/i,
+    /\[\[(.*?)\]\]/i,
+    /\*\*(.*?)\*\*/i,
+    /^# (.*)/m,
+    /cover the (.*?)—/i,
+    /discuss the (.*?)—/i,
+    /dive into (.*?)—/i,
+  ];
+
+  for (const pattern of patterns) {
+    const match = aiResp.match(pattern);
+    if (match && match[1]) {
+      const subject = match[1]
+        .trim()
+        .replace(/[*_#\[\]]/g, '')
+        .replace(/^(the|a|an) /i, '');
+      if (subject.length > 2 && subject.length < 60) {
+        return subject.charAt(0).toUpperCase() + subject.slice(1);
+      }
+    }
+  }
+
+  const isGeneric = /random|something|surprise|interesting|anything|tell me|explain/i.test(userMsg);
+  const textToUse = (isGeneric && aiResp.length > 20) ? aiResp : (userMsg || aiResp);
+
+  const clean = textToUse.replace(/[*_`#>\[\]]/g, '').replace(/\s+/g, ' ').trim();
+  const withoutPrefix = clean
+    .replace(/^(tell me (about|more about)|explain|what (is|are|do you know about)|how (does|do|to)|give me (a|an)?|describe|define|summarize|write (a|an)?|create (a|an)?|generate (a|an)?|comprehensive deep dive into (a|an)?)/i, '')
+    .trim();
+  const base = (withoutPrefix && withoutPrefix.length > 3) ? withoutPrefix : clean;
+
+  if (base.length <= 60) {
+    return base.charAt(0).toUpperCase() + base.slice(1).replace(/[?.!,]+$/, '');
+  }
+  const truncated = base.substring(0, 60).replace(/\s+\S*$/, '').replace(/[?.!,]+$/, '');
+  return truncated.charAt(0).toUpperCase() + truncated.slice(1);
+}
+
 export function CreateMindmapDialog({
   open,
   onOpenChange,
@@ -56,66 +96,25 @@ export function CreateMindmapDialog({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasContext, setHasContext] = useState(false);
+  const [prevSyncKey, setPrevSyncKey] = useState('');
 
   const { setStatus: setActivityStatus, setActiveTaskName } = useActivity();
   const { addNotification, updateNotification } = useNotifications();
 
-  useEffect(() => {
-    if (open && content) {
-      deriveTopic(userMessage || '', content);
-      const contextContent = userMessage 
-        ? `User: ${userMessage}\n\nAI Response: ${content}`
-        : content;
-      setHasContext(contextContent.length > 50);
-      setError(null);
-      setIsLoading(false);
-      setStatus('idle');
-    }
-  }, [open, content, userMessage]);
-
-  const deriveTopic = (userMsg: string, aiResp: string) => {
-    // 1. Check for explicit subject markers in AI response
-    // Matches: **[Topic]**, [[Topic]], **Topic**, # Topic, etc.
-    const patterns = [
-      /\*\*\[(.*?)\]\*\*/i,     // **[Topic]**
-      /\[\[(.*?)\]\]/i,         // [[Topic]]
-      /\*\*(.*?)\*\*/i,         // **Topic**
-      /^# (.*)/m,               // # Topic (at start of line)
-      /cover the (.*?)—/i,      // ...cover the Topic—...
-      /discuss the (.*?)—/i,    // ...discuss the Topic—...
-      /dive into (.*?)—/i       // ...dive into Topic—...
-    ];
-
-    for (const pattern of patterns) {
-      const match = aiResp.match(pattern);
-      if (match && match[1]) {
-        const subject = match[1].trim()
-          .replace(/[*_#\[\]]/g, '')
-          .replace(/^(the|a|an) /i, '');
-        if (subject.length > 2 && subject.length < 60) {
-          setTopic(subject.charAt(0).toUpperCase() + subject.slice(1));
-          return;
-        }
-      }
-    }
-
-    // 2. Fallback to user message, but filter out generic "random" requests
-    const isGeneric = /random|something|surprise|interesting|anything|tell me|explain/i.test(userMsg);
-    const textToUse = (isGeneric && aiResp.length > 20) ? aiResp : (userMsg || aiResp);
-
-    const clean = textToUse.replace(/[*_`#>\[\]]/g, '').replace(/\s+/g, ' ').trim();
-    const withoutPrefix = clean
-      .replace(/^(tell me (about|more about)|explain|what (is|are|do you know about)|how (does|do|to)|give me (a|an)?|describe|define|summarize|write (a|an)?|create (a|an)?|generate (a|an)?|comprehensive deep dive into (a|an)?)/i, '')
-      .trim();
-    const base = (withoutPrefix && withoutPrefix.length > 3) ? withoutPrefix : clean;
-    
-    if (base.length <= 60) {
-      setTopic(base.charAt(0).toUpperCase() + base.slice(1).replace(/[?.!,]+$/, ''));
-      return;
-    }
-    const truncated = base.substring(0, 60).replace(/\s+\S*$/, '').replace(/[?.!,]+$/, '');
-    setTopic(truncated.charAt(0).toUpperCase() + truncated.slice(1));
-  };
+  const syncKey = open && content ? `${open}:${userMessage || ''}:${content}` : '';
+  if (syncKey && syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
+    setTopic(extractTopicFromContent(userMessage || '', content));
+    const contextContent = userMessage
+      ? `User: ${userMessage}\n\nAI Response: ${content}`
+      : content;
+    setHasContext(contextContent.length > 50);
+    setError(null);
+    setIsLoading(false);
+    setStatus('idle');
+  } else if (!open && prevSyncKey !== '') {
+    setPrevSyncKey('');
+  }
 
   const buildContext = () => {
     if (!userMessage && !content) return undefined;
@@ -184,13 +183,13 @@ export function CreateMindmapDialog({
       setStatus('success');
       setActivityStatus('idle');
       setActiveTaskName(null);
-    } catch (err: any) {
+    } catch {
       updateNotification(notificationId, {
         message: `Failed to create: ${topic}`,
         type: 'error',
-        details: err.message || 'An unexpected error occurred',
+        details: 'Please try again in a moment.',
       });
-      setError(err.message || 'Failed to create mind map');
+      setError('Could not create your mind map right now. Please try again.');
       setStatus('idle');
       setActiveTaskName(null);
     } finally {
@@ -218,7 +217,7 @@ export function CreateMindmapDialog({
               <h3 className="text-2xl font-black text-white tracking-tight">Map Generated!</h3>
               <p className="text-zinc-400 text-sm max-w-[280px] mx-auto leading-relaxed">
                 Your visual knowledge graph for 
-                <span className="text-primary font-bold ml-1">"{topic}"</span> 
+                <span className="text-violet-400 font-bold ml-1">&ldquo;{topic}&rdquo;</span> 
                 is ready.
               </p>
             </div>
@@ -271,12 +270,13 @@ export function CreateMindmapDialog({
                 )}
 
                 <div className="space-y-2.5">
-                  <Label className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">Topic</Label>
+                  <Label htmlFor="create-mindmap-topic" className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Topic</Label>
                   <Input
+                    id="create-mindmap-topic"
                     value={topic}
                     onChange={(e) => setTopic(e.target.value)}
                     placeholder="Enter topic for mind map..."
-                    className="bg-white/[0.04] border-white/10 focus:border-primary/50 rounded-xl h-12 text-sm placeholder:text-zinc-600"
+                    className="bg-white/[0.04] border-white/10 focus:border-primary/50 rounded-xl h-12 text-sm placeholder:text-muted-foreground"
                   />
                 </div>
 

@@ -195,7 +195,7 @@ export function SourceTypeCards({ onSourceSelect, onScrollToInput }: SourceTypeC
 
         {/* 3D Floating Claymation Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-4.5 max-w-7xl mx-auto items-stretch [perspective:1000px]">
-          {SOURCE_TYPES.map((type, index) => {
+          {SOURCE_TYPES.map((type) => {
             const Icon = type.icon;
             const ActionIcon = type.actionIcon;
 
@@ -297,10 +297,10 @@ export function SourceTypeCards({ onSourceSelect, onScrollToInput }: SourceTypeC
           whileInView={{ opacity: 1 }}
           viewport={{ once: true }}
           transition={{ duration: 0.45, delay: 0.25 }}
-          className="text-center text-zinc-500 text-xs mt-12 flex items-center justify-center gap-2 font-sans"
+          className="text-center text-zinc-400 text-xs mt-12 flex items-center justify-center gap-2 font-sans"
         >
           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>Deterministic client-side processing &bull; Zero model training on your private files</span>
+          <span>Processed safely in your browser &bull; Your private files are never used to train AI</span>
         </motion.div>
       </div>
     </section>

@@ -201,6 +201,13 @@ function hasKeyForProvider(
   return '';
 }
 
+const ADAPTER_SINGLETONS = {
+  freellmapi: new FreeLlmApiAdapter(),
+  openrouter: new OpenRouterAdapter(),
+  pollinations: new PollinationsAdapter(),
+  nvidia: new NvidiaAdapter(),
+};
+
 /**
  * Build the adapter sequence based on provider override AND key availability.
  * If the primary provider has no key configured, skip it — don't waste time
@@ -220,10 +227,10 @@ function buildAdapterSequence(
   const hasPollinations = !!pollinationsKey;
   const hasNvidia = !!nvidiaKey;
 
-  const freellmapiEntry = { adapter: new FreeLlmApiAdapter(), name: 'freellmapi' };
-  const openRouterEntry = { adapter: new OpenRouterAdapter(), name: 'openrouter' };
-  const pollinationsEntry = { adapter: new PollinationsAdapter(), name: 'pollinations' };
-  const nvidiaEntry = { adapter: new NvidiaAdapter(), name: 'nvidia' };
+  const freellmapiEntry = { adapter: ADAPTER_SINGLETONS.freellmapi, name: 'freellmapi' };
+  const openRouterEntry = { adapter: ADAPTER_SINGLETONS.openrouter, name: 'openrouter' };
+  const pollinationsEntry = { adapter: ADAPTER_SINGLETONS.pollinations, name: 'pollinations' };
+  const nvidiaEntry = { adapter: ADAPTER_SINGLETONS.nvidia, name: 'nvidia' };
 
   const configuredOthers = (exclude: string) => [
     ...(exclude !== 'freellmapi' && hasFreeLlmApi ? [freellmapiEntry] : []),

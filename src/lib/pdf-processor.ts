@@ -78,38 +78,51 @@ export async function parsePdfContent(
     const totalPages = pdf.numPages;
     const pageTexts: string[] = [];
     const seenLines = new Map<string, number>();
+    let approxLength = 0;
+    const overshootLimit = maxChars + Math.max(1000, maxChars * 0.2);
 
-    for (let i = 1; i <= totalPages; i++) {
-        onProgress?.({ current: i, total: totalPages });
-        const page = await pdf.getPage(i);
-        const textContent = await page.getTextContent();
+    try {
+        for (let i = 1; i <= totalPages; i++) {
+            onProgress?.({ current: i, total: totalPages });
+            const page = await pdf.getPage(i);
+            let lines: string[] = [];
+            try {
+                const textContent = await page.getTextContent();
 
-        // Extract text items, filter and trim
-        const lines = (textContent.items as TextItem[])
-            .map((item: TextItem) => item.str.trim())
-            .filter((str: string) => str.length > 0);
-
-        // Heuristic for headers/footers: if a line appears in the exact same position/content across pages
-        const filteredLines = lines.filter((line: string, index: number) => {
-            // Strip standalone page numbers (e.g., "1", "2", "Page 1")
-            if (/^(page\s+)?\d+(\s+of\s+\d+)?$/i.test(line)) return false;
-
-            // Count occurrences of lines across pages to detect headers/footers
-            // Check top 3 and bottom 3 lines
-            if (index < 3 || index > lines.length - 3) {
-                const count = (seenLines.get(line) || 0) + 1;
-                seenLines.set(line, count);
-                // If it appears on every page or most pages at top/bottom, it's likely a header/footer
-                if (count > 2 && totalPages > 3) return false;
+                // Extract text items, filter and trim
+                lines = (textContent.items as TextItem[])
+                    .map((item: TextItem) => item.str.trim())
+                    .filter((str: string) => str.length > 0);
+            } finally {
+                page.cleanup?.();
             }
 
-            return true;
-        });
+            // Heuristic for headers/footers: if a line appears in the exact same position/content across pages
+            const filteredLines = lines.filter((line: string, index: number) => {
+                // Strip standalone page numbers (e.g., "1", "2", "Page 1")
+                if (/^(page\s+)?\d+(\s+of\s+\d+)?$/i.test(line)) return false;
 
-        pageTexts.push(filteredLines.join(' '));
+                // Count occurrences of lines across pages to detect headers/footers
+                // Check top 3 and bottom 3 lines
+                if (index < 3 || index > lines.length - 3) {
+                    const count = (seenLines.get(line) || 0) + 1;
+                    seenLines.set(line, count);
+                    // If it appears on every page or most pages at top/bottom, it's likely a header/footer
+                    if (count > 2 && totalPages > 3) return false;
+                }
 
-        // Stop early if we exceed the limit with a proportional buffer (20% overshoot)
-        if (pageTexts.join('\n\n').length > maxChars + Math.max(1000, maxChars * 0.2)) break;
+                return true;
+            });
+
+            const pageText = filteredLines.join(' ');
+            pageTexts.push(pageText);
+            approxLength += pageText.length + (pageTexts.length > 1 ? 2 : 0);
+
+            // Stop early if we exceed the limit with a proportional buffer (20% overshoot)
+            if (approxLength > overshootLimit) break;
+        }
+    } finally {
+        await pdf.destroy?.().catch(() => {});
     }
 
     // Join pages with double newlines

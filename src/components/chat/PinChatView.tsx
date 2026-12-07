@@ -28,7 +28,7 @@ export interface PinChatViewProps {
 }
 
 export function PinChatView({
-  activeChatPin,
+  activeChatPin: _activeChatPin,
   pinChatMessages,
   isPinChatLoading,
   pinChatInput,

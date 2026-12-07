@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import Image from 'next/image';
+import dynamic from 'next/dynamic';
+import 'katex/dist/katex.min.css';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
-import mermaid from 'mermaid';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { Copy, Play, Check, Code, ExternalLink, Image as ImageIcon, Maximize2, Download, X, Quote } from 'lucide-react';
 import { RecallChallenge } from './recall-challenge';
 import { toast } from '@/hooks/use-toast';
@@ -17,41 +17,42 @@ import { QuizCard } from './quiz-card';
 import { EntityActionMenu, EntityAction } from './entity-action-menu';
 import { motion, AnimatePresence } from 'framer-motion';
 
-// Initialize Mermaid once globally
-if (typeof window !== 'undefined') {
-  mermaid.initialize({
-    startOnLoad: false,
-    theme: 'base',
-    themeVariables: {
-      primaryColor: '#18181b', // zinc-900
-      primaryTextColor: '#f4f4f5', // zinc-100
-      primaryBorderColor: '#3f3f46', // zinc-700
-      lineColor: '#52525b', // zinc-600
-      secondaryColor: '#27272a', // zinc-800
-      tertiaryColor: '#09090b', // zinc-950
-      mainBkg: '#09090b',
-      nodeBorder: '#3f3f46',
-      clusterBkg: '#18181b',
-      clusterBorder: '#3f3f46',
-      defaultLinkColor: '#71717a',
-      titleColor: '#ffffff',
-      edgeLabelBackground: '#18181b',
-      nodeRadius: '6px', // Slight rounding, mostly flat
-      fontSize: '14px',
-      fontFamily: 'sans-serif', // Use standard sans-serif for perfect width calculation
-    },
-    securityLevel: 'loose',
-    fontFamily: 'sans-serif',
-    flowchart: {
-      htmlLabels: true, // Enable HTML labels for natural text wrapping
-      curve: 'basis',
-      padding: 20,
-      nodeSpacing: 50,
-      rankSpacing: 60,
-    },
-    suppressErrorRendering: true,
-  });
-}
+let mermaidInitialized = false;
+
+const DynamicSyntaxHighlighter = dynamic(
+  async () => {
+    const [{ Prism }, { vscDarkPlus }] = await Promise.all([
+      import('react-syntax-highlighter'),
+      import('react-syntax-highlighter/dist/esm/styles/prism'),
+    ]);
+    const HighlightedCode = ({ code, language }: { code: string; language: string }) => (
+      <Prism
+        language={language || 'text'}
+        style={vscDarkPlus}
+        customStyle={{
+          margin: 0,
+          padding: '2rem',
+          background: 'transparent',
+          fontSize: '13px',
+          lineHeight: '1.7',
+          fontFamily: 'var(--font-mono)',
+        }}
+      >
+        {code}
+      </Prism>
+    );
+    HighlightedCode.displayName = 'DynamicSyntaxHighlighter';
+    return HighlightedCode;
+  },
+  {
+    ssr: false,
+    loading: () => (
+      <div className="p-8 text-xs font-mono text-muted-foreground animate-pulse">
+        Loading code view...
+      </div>
+    ),
+  }
+);
 
 /**
  * Mermaid Diagram Block
@@ -66,6 +67,7 @@ function MermaidBlock({ code }: { code: string }) {
   const id = React.useMemo(() => `mermaid-${crypto.randomUUID()}`, []);
 
   useEffect(() => {
+    let cancelled = false;
     const renderDiagram = async () => {
       if (!ref.current || !code) return;
       setIsRendering(true);
@@ -74,29 +76,74 @@ function MermaidBlock({ code }: { code: string }) {
       if (cleanCode.startsWith('```mermaid')) cleanCode = cleanCode.replace(/^```mermaid\n?/, '').replace(/\n?```$/, '');
       if (cleanCode.startsWith('```')) cleanCode = cleanCode.replace(/^```\n?/, '').replace(/\n?```$/, '');
 
-      cleanCode = cleanCode.replace(/(\w+)(\[|\(|\{\{|\{|\(\(|\>)([^"'][^\]\)\}]*)([\]\)\}]+\>|\]|\)\)|\)|\}\}|\})/g, (match, id, open, content, close) => {
+      cleanCode = cleanCode.replace(/(\w+)(\[|\(|\{\{|\{|\(\(|\>)([^"'][^\]\)\}]*)([\]\)\}]+\>|\]|\)\)|\)|\}\}|\})/g, (match, nodeId, open, content, close) => {
         const trimmed = content.trim();
         if (!trimmed) return match;
         const escaped = trimmed.replace(/"/g, '#quot;');
         if (/[:+&?|]/.test(escaped) || escaped.includes(' ') || escaped.includes('#quot;')) {
-          return `${id}${open}"${escaped}"${close}`;
+          return `${nodeId}${open}"${escaped}"${close}`;
         }
         return match;
       });
 
       try {
-        const { svg } = await mermaid.render(id, cleanCode);
-        setSvg(svg);
-        setError(null);
+        const { default: mermaid } = await import('mermaid');
+        if (!mermaidInitialized) {
+          mermaid.initialize({
+            startOnLoad: false,
+            theme: 'base',
+            themeVariables: {
+              primaryColor: '#18181b',
+              primaryTextColor: '#f4f4f5',
+              primaryBorderColor: '#3f3f46',
+              lineColor: '#52525b',
+              secondaryColor: '#27272a',
+              tertiaryColor: '#09090b',
+              mainBkg: '#09090b',
+              nodeBorder: '#3f3f46',
+              clusterBkg: '#18181b',
+              clusterBorder: '#3f3f46',
+              defaultLinkColor: '#71717a',
+              titleColor: '#ffffff',
+              edgeLabelBackground: '#18181b',
+              nodeRadius: '6px',
+              fontSize: '14px',
+              fontFamily: 'sans-serif',
+            },
+            securityLevel: 'loose',
+            fontFamily: 'sans-serif',
+            flowchart: {
+              htmlLabels: true,
+              curve: 'basis',
+              padding: 20,
+              nodeSpacing: 50,
+              rankSpacing: 60,
+            },
+            suppressErrorRendering: true,
+          });
+          mermaidInitialized = true;
+        }
+        const { svg: renderedSvg } = await mermaid.render(id, cleanCode);
+        if (!cancelled) {
+          setSvg(renderedSvg);
+          setError(null);
+        }
       } catch (err) {
         console.error('Mermaid render error:', err);
-        setError('Mermaid Syntax Error: Check diagram code for missing quotes or invalid structure.');
+        if (!cancelled) {
+          setError('Could not display this diagram. Check the diagram syntax.');
+        }
       } finally {
-        setIsRendering(false);
+        if (!cancelled) {
+          setIsRendering(false);
+        }
       }
     };
 
     renderDiagram();
+    return () => {
+      cancelled = true;
+    };
   }, [code, id]);
 
   const downloadSvg = () => {
@@ -160,10 +207,10 @@ function MermaidBlock({ code }: { code: string }) {
       <div className={containerClasses}>
         
         {/* Simple Action Bar */}
-        <div className="absolute top-3 right-3 flex items-center gap-2 z-30 opacity-0 group-hover/container:opacity-100 transition-opacity duration-200">
-           <button onClick={() => setShowSource(!showSource)} className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors" title="View Source"><Code className="w-4 h-4" /></button>
-           <button onClick={downloadSvg} className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors" title="Download SVG"><Download className="w-4 h-4" /></button>
-           <button onClick={() => setIsFullscreen(!isFullscreen)} className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors" title={isFullscreen ? "Close Fullscreen" : "Fullscreen"}>
+        <div className="absolute top-3 right-3 flex items-center gap-2 z-30 opacity-0 group-hover/container:opacity-100 group-focus-within/container:opacity-100 transition-opacity duration-200">
+           <button type="button" onClick={() => setShowSource(!showSource)} aria-label="View diagram source" className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="View Source"><Code className="w-4 h-4" /></button>
+           <button type="button" onClick={downloadSvg} aria-label="Download diagram SVG" className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Download SVG"><Download className="w-4 h-4" /></button>
+           <button type="button" onClick={() => setIsFullscreen(!isFullscreen)} aria-label={isFullscreen ? "Exit fullscreen" : "View diagram fullscreen"} className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" title={isFullscreen ? "Close Fullscreen" : "Fullscreen"}>
              {isFullscreen ? <X className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
            </button>
         </div>
@@ -265,37 +312,27 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
           </div>
           <span className="text-xs font-bold tracking-widest text-zinc-400 uppercase">{language || 'text'}</span>
         </div>
-        <div className="flex items-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+        <div className="flex items-center gap-3 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300">
           <button
+            type="button"
             onClick={handleCopy}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-all"
+            aria-label="Copy code"
+            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title="Copy code"
           >
             {copied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
           </button>
           <button
+            type="button"
             onClick={handleRun}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/10 border border-primary/20 text-[10px] font-bold text-primary hover:bg-primary/20 transition-all active:scale-95"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/15 border border-primary/30 text-[10px] font-bold text-violet-300 hover:bg-primary/25 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             RUN
           </button>
         </div>
       </div>
-      <SyntaxHighlighter
-        language={language || 'text'}
-        style={vscDarkPlus}
-        customStyle={{
-          margin: 0,
-          padding: '2rem',
-          background: 'transparent',
-          fontSize: '13px',
-          lineHeight: '1.7',
-          fontFamily: 'var(--font-mono)',
-        }}
-      >
-        {code.trim()}
-      </SyntaxHighlighter>
+      <DynamicSyntaxHighlighter code={code.trim()} language={language || 'text'} />
     </div>
   );
 }
@@ -402,9 +439,9 @@ function ImageBlock({ src, alt }: { src: string; alt?: string }) {
         <div className="w-12 h-12 rounded-2xl bg-red-500/10 flex items-center justify-center mx-auto mb-3">
           <ImageIcon className="w-5 h-5 text-red-400/60" />
         </div>
-        <p className="text-xs text-zinc-500 font-medium">Image failed to load — the link may be broken or unavailable.</p>
+        <p className="text-xs text-zinc-400 font-medium">Image failed to load — the link may be broken or unavailable.</p>
         <a href={src} target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 mt-3 text-[10px] text-zinc-600 hover:text-zinc-400 uppercase tracking-wider font-bold transition-colors"
+          className="inline-flex items-center gap-1.5 mt-3 text-[10px] text-zinc-400 hover:text-zinc-200 uppercase tracking-wider font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
         >
           <ExternalLink className="w-3 h-3" />
           Open original URL
@@ -443,11 +480,14 @@ function ImageBlock({ src, alt }: { src: string; alt?: string }) {
           )}
 
           {!hasError && (
-            <img
+            <Image
               src={src}
-              alt={alt}
+              alt={alt || 'Visual reference'}
+              width={800}
+              height={500}
+              unoptimized
               className={cn(
-                "w-full max-h-[500px] object-contain transition-all duration-700",
+                "w-full h-auto max-h-[500px] object-contain transition-all duration-700",
                 isLoading ? "hidden" : "block group-hover:scale-[1.03] group-hover:brightness-110"
               )}
               loading="lazy"
@@ -460,17 +500,21 @@ function ImageBlock({ src, alt }: { src: string; alt?: string }) {
           {/* Hover Toolbar — actions on image */}
           {!isLoading && !hasError && (
             <>
-              <div className="absolute top-3 right-3 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200 translate-y-1 group-hover:translate-y-0">
+              <div className="absolute top-3 right-3 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all duration-200 translate-y-1 group-hover:translate-y-0">
                 <button
+                  type="button"
                   onClick={handleDownload}
-                  className="p-2 rounded-lg bg-zinc-900/80 backdrop-blur-sm border border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-all shadow-lg"
+                  aria-label="Download image"
+                  className="p-2 rounded-lg bg-zinc-900/80 backdrop-blur-sm border border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-all shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   title="Download image"
                 >
                   <Download className="w-3.5 h-3.5" />
                 </button>
                 <button
+                  type="button"
                   onClick={(e) => { e.stopPropagation(); setIsLightboxOpen(true); }}
-                  className="p-2 rounded-lg bg-zinc-900/80 backdrop-blur-sm border border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-all shadow-lg"
+                  aria-label="View image fullscreen"
+                  className="p-2 rounded-lg bg-zinc-900/80 backdrop-blur-sm border border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-all shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   title="View fullscreen"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
@@ -496,7 +540,7 @@ function ImageBlock({ src, alt }: { src: string; alt?: string }) {
         {alt && (
           <div className="flex items-center justify-center gap-3 px-4 pt-1">
             <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-zinc-700/30 to-transparent max-w-[80px]" />
-            <span className="text-[11px] text-zinc-500 italic font-medium tracking-wide">{alt}</span>
+            <span className="text-[11px] text-zinc-400 italic font-medium tracking-wide">{alt}</span>
             <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-zinc-700/30 to-transparent max-w-[80px]" />
           </div>
         )}
@@ -506,6 +550,9 @@ function ImageBlock({ src, alt }: { src: string; alt?: string }) {
       <AnimatePresence>
         {isLightboxOpen && (
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={alt || 'Image preview'}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -516,19 +563,23 @@ function ImageBlock({ src, alt }: { src: string; alt?: string }) {
             {/* Lightbox top bar */}
             <div className="absolute top-0 left-0 right-0 flex items-center justify-between p-4 bg-gradient-to-b from-black/40 to-transparent z-10">
               {alt && (
-                <span className="text-xs text-zinc-400 font-medium tracking-wide px-2">{alt}</span>
+                <span className="text-xs text-zinc-300 font-medium tracking-wide px-2">{alt}</span>
               )}
               <div className="flex items-center gap-2 ml-auto">
                 <button
+                  type="button"
                   onClick={handleDownload}
-                  className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-400 hover:text-white transition-all"
+                  aria-label="Download image"
+                  className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   title="Download"
                 >
                   <Download className="w-4 h-4" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setIsLightboxOpen(false)}
-                  className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-400 hover:text-white transition-all"
+                  aria-label="Close image preview"
+                  className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 hover:text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   title="Close"
                 >
                   <X className="w-4 h-4" />
@@ -536,17 +587,24 @@ function ImageBlock({ src, alt }: { src: string; alt?: string }) {
               </div>
             </div>
 
-            <motion.img
+            <motion.div
               key={src}
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.92, opacity: 0 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              src={src}
-              alt={alt || 'Visual reference'}
-              className="max-w-full max-h-full object-contain rounded-2xl shadow-2xl shadow-black/60"
+              className="max-w-full max-h-[85vh] flex items-center justify-center"
               onClick={(e) => e.stopPropagation()}
-            />
+            >
+              <Image
+                src={src}
+                alt={alt || 'Visual reference'}
+                width={1600}
+                height={1000}
+                unoptimized
+                className="max-w-full max-h-[85vh] w-auto h-auto object-contain rounded-2xl shadow-2xl shadow-black/60"
+              />
+            </motion.div>
 
             {/* Bottom caption badge */}
             {alt && (
@@ -652,7 +710,7 @@ export function MarkdownRenderer({ content, className, onEntityClick, onEntityAc
           // Tables
           table: TableBlock,
           thead: ({ children }) => <thead className="bg-white/[0.03] border-b border-white/5">{children}</thead>,
-          th: ({ children }) => <th className="px-6 py-4 font-bold uppercase tracking-tight text-zinc-500 text-[11px] whitespace-nowrap">{children}</th>,
+          th: ({ children }) => <th className="px-6 py-4 font-bold uppercase tracking-tight text-zinc-400 text-[11px] whitespace-nowrap">{children}</th>,
           td: ({ children }) => <td className="px-6 py-4 text-zinc-300 border-b border-white/[0.02] leading-relaxed align-top min-w-[120px] break-words">{children}</td>,
           tr: ({ children }) => <tr className="hover:bg-white/[0.01] transition-colors">{children}</tr>,
 
@@ -666,7 +724,7 @@ export function MarkdownRenderer({ content, className, onEntityClick, onEntityAc
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-zinc-300 underline underline-offset-4 decoration-dotted decoration-zinc-600 hover:text-primary hover:decoration-primary inline break-all transition-all duration-200"
+                className="text-zinc-300 underline underline-offset-4 decoration-dotted decoration-zinc-500 hover:text-accent hover:decoration-accent inline break-all transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
               >
                 {children}
                 <ExternalLink className="inline-block w-3 h-3 opacity-50 ml-1 align-middle" />
@@ -733,7 +791,7 @@ export function MarkdownRenderer({ content, className, onEntityClick, onEntityAc
 
                 return (
                   <li className="flex items-start gap-4 group">
-                    <span className="mt-1 flex items-center justify-center w-5 h-5 rounded-md bg-white/5 border border-white/10 text-[10px] font-bold text-zinc-500 group-hover:text-primary group-hover:border-primary/30 transition-all shrink-0">
+                    <span className="mt-1 flex items-center justify-center w-5 h-5 rounded-md bg-white/5 border border-white/10 text-[10px] font-bold text-zinc-400 group-hover:text-accent group-hover:border-accent/30 transition-all shrink-0">
                       {i + 1}
                     </span>
                     <span className="text-zinc-300 group-hover:text-white transition-colors leading-relaxed">

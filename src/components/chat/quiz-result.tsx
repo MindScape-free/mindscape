@@ -135,8 +135,8 @@ export function QuizResultCard({ result, quiz, onRegenerate, isRegenerating, onD
                                     </div>
                                 </AccordionTrigger>
                                 <AccordionContent className="px-3 pb-3 space-y-3">
-                                    <p className="text-[10px] leading-snug text-zinc-500 italic mb-2">
-                                        We'll focus the next quiz on {tag}. Review these specific mistakes:
+                                    <p className="text-[10px] leading-snug text-zinc-400 italic mb-2">
+                                        We&apos;ll focus the next quiz on {tag}. Review these specific mistakes:
                                     </p>
                                     <div className="space-y-3">
                                         {quiz?.questions

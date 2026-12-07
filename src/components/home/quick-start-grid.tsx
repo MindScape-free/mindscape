@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
+import { usePrefersReducedMotion } from '@/components/ui/use-reduced-motion';
 import {
   Sparkles,
   Atom,
@@ -350,8 +351,10 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
   const [canScrollRight, setCanScrollRight] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [visibleCount, setVisibleCount] = useState(8);
-  // Deterministic initial set for SSR to avoid hydration mismatch.
-  const [shuffled, setShuffled] = useState(() => QUICK_START_TOPICS);
+  const shouldReduceMotion = usePrefersReducedMotion();
+  const topics = selectedCategory === 'All'
+    ? QUICK_START_TOPICS
+    : QUICK_START_TOPICS.filter(t => t.category === selectedCategory);
 
   const checkScroll = () => {
     if (scrollRef.current) {
@@ -367,18 +370,6 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
     return () => window.removeEventListener('resize', checkScroll);
   }, []);
 
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      let filtered = QUICK_START_TOPICS;
-      if (selectedCategory !== 'All') {
-        filtered = QUICK_START_TOPICS.filter(t => t.category === selectedCategory);
-      }
-      setShuffled([...filtered].sort(() => 0.5 - Math.random()));
-      setVisibleCount(8);
-    }, 0);
-    return () => clearTimeout(timeoutId);
-  }, [selectedCategory]);
-
   if (!visible) return null;
 
   return (
@@ -393,7 +384,7 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
           <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
             Try one of these — just click and go
           </h2>
-          <p className="text-zinc-500 text-sm mt-2 max-w-md mx-auto">
+          <p className="text-zinc-400 text-sm mt-2 max-w-md mx-auto">
             No typing needed. Pick a topic and we&apos;ll generate a mind map instantly.
           </p>
         </div>
@@ -427,9 +418,14 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
             {CATEGORIES.map(category => (
               <button
                 key={category}
-                onClick={() => setSelectedCategory(category)}
+                type="button"
+                aria-pressed={selectedCategory === category}
+                onClick={() => {
+                  setSelectedCategory(category);
+                  setVisibleCount(8);
+                }}
                 className={cn(
-                  "clay-pill px-4 py-2 rounded-full text-xs font-bold tracking-tight transition-all whitespace-nowrap shrink-0 cursor-pointer select-none",
+                  "clay-pill px-4 py-2 rounded-full text-xs font-bold tracking-tight transition-all whitespace-nowrap shrink-0 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   selectedCategory === category 
                     ? "clay-pill-active text-white" 
                     : "text-zinc-400 hover:text-zinc-100 hover:border-white/15"
@@ -442,15 +438,16 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 max-w-5xl mx-auto">
-          {shuffled.slice(0, visibleCount).map((topic, index) => (
+          {topics.slice(0, visibleCount).map((topic, index) => (
             <motion.button
               key={topic.label}
-              initial={{ opacity: 0, y: 16 }}
+              type="button"
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: (index % 8) * 0.04 }}
+              transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.3, delay: (index % 8) * 0.04 }}
               onClick={() => onSelectTopic(topic.label)}
               className={cn(
-                "clay-card group relative flex items-center gap-3.5 p-4 rounded-[1.5rem]",
+                "clay-card group relative flex items-center gap-3.5 p-4 rounded-[1.5rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 "cursor-pointer text-left select-none",
                 "active:scale-[0.97] active:translate-y-1"
               )}
@@ -472,11 +469,12 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
           ))}
         </div>
         
-        {visibleCount < shuffled.length && (
+        {visibleCount < topics.length && (
           <div className="mt-10 flex justify-center">
             <button 
+              type="button"
               onClick={() => setVisibleCount(prev => prev + 8)} 
-              className="clay-btn px-7 py-3 rounded-full text-xs font-bold uppercase tracking-wider text-zinc-300 hover:text-white transition-all cursor-pointer select-none"
+              className="clay-btn px-7 py-3 rounded-full text-xs font-bold uppercase tracking-wider text-zinc-300 hover:text-white transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               View More Topics
             </button>

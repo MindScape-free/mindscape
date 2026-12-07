@@ -59,7 +59,7 @@ Edit `.env.local` with your values:
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase Dashboard → Settings → API → Project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase Dashboard → Settings → API → anon/public key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase Dashboard → Settings → API → service_role key |
-| `NEXT_PUBLIC_ADMIN_USER_IDS` | Supabase Dashboard → Authentication → Users → copy your user UUID |
+| `ADMIN_USER_IDS` | Supabase Dashboard → Authentication → Users → copy your user UUID (server-only; preferred over legacy `NEXT_PUBLIC_ADMIN_USER_IDS`) |
 | `POLLINATIONS_API_KEY` | [https://pollinations.ai](https://pollinations.ai) — sign up for a free key |
 | `YOUTUBE_API_KEY` | Google Cloud Console → APIs & Services → Credentials |
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` (dev) or your production URL |
@@ -82,7 +82,7 @@ npx supabase start    # Starts PostgreSQL + other services
 npx supabase db reset # Applies all migrations
 ```
 
-> Running `npx supabase db reset` applies all 27 migrations in `supabase/migrations/` in order.
+> Running `npx supabase db reset` applies all 48 migrations in `supabase/migrations/` in order.
 
 ### Step 4: Start Development
 
@@ -111,19 +111,19 @@ The app starts at `http://localhost:3000` with Turbopack HMR.
 | What You Need | Where to Look |
 |---|---|
 | **Pages** | `src/app/` — each folder = a route (`/`, `/canvas`, `/admin`, `/library`, etc.) |
-| **API Routes** | `src/app/api/` — 17 handlers (chat, images, scraping, telemetry) |
-| **Server Actions** | `src/app/actions.ts` (~1,681 lines) + `src/app/actions/` (domain-specific) |
+| **API Routes** | `src/app/api/` — 19 handlers (chat, images, scraping, telemetry, admin, health, catch-all) |
+| **Server Actions** | `src/app/actions/` (domain modules: `generation.ts`, `nodes.ts`, `chat.ts`, `admin.ts`, `utility.ts`, `core.ts`, `core-actions.ts`, `learning-actions.ts`, `community.ts`, `feedback.ts`, etc. + `index.ts`) and `src/app/ghost-actions.ts` |
 | **React Components** | `src/components/` — 110+ components organized by feature |
-| **UI Primitives** | `src/components/ui/` — 25 Radix + Tailwind wrappers |
-| **Custom Hooks** | `src/hooks/` — 21 hooks for data, state, streaming |
+| **UI Primitives** | `src/components/ui/` — Radix + Tailwind wrappers |
+| **Custom Hooks** | `src/hooks/` — 20+ hooks for data, state, streaming |
 | **React Contexts** | `src/contexts/` — 4 providers (AIConfig, Notifications, Activity, XP; Auth lives in `src/lib/`) |
 | **AI Layer** | `src/ai/` — flows, providers, schemas, prompts, dispatcher |
 | **Knowledge Engine** | `src/knowledge-engine/` — SKEE: heading/section/keyword extraction |
-| **Types** | `src/types/` — mind-map.ts, points.ts, chat.ts, admin.ts, multi-source.ts, pdfjs.d.ts |
+| **Types** | `src/types/` — mind-map.ts, points.ts, chat.ts, feedback.ts, admin.ts, multi-source.ts, pdfjs.d.ts |
 | **Database** | `src/lib/supabase-db.ts` (client), `src/lib/supabase-server.ts` (admin) |
-| **DB Migrations** | `supabase/migrations/` — 27 SQL files |
-| **Tests** | `src/__tests__/` — unit + integration tests |
-| **Documentation** | `docs/` — 24 markdown files (19 handbooks + 5 ADRs) |
+| **DB Migrations** | `supabase/migrations/` — 48 SQL files |
+| **Tests** | `src/__tests__/` + `src/lib/*.test.ts` — 61 unit & integration test suites |
+| **Documentation** | `docs/` — 25 markdown files (20 handbooks + 5 ADRs) |
 
 ### Architecture at a Glance
 
@@ -190,7 +190,7 @@ Components follow this pattern:
 
 1. Create a flow file in `src/ai/flows/generate-something.ts`
 2. Define input/output Zod schemas in `src/ai/schemas/`
-3. Create a server action in `src/app/actions.ts`
+3. Create or update a server action in the appropriate `src/app/actions/*.ts` module (and re-export from `src/app/actions/index.ts`)
 4. Register in the AI dispatcher if needed
 5. Add the prompt template
 6. Wire up the XP award and analytics tracking
@@ -221,16 +221,9 @@ npm run test:coverage # With coverage report
 
 ### Current Test Coverage
 
-| Suite | Type | Files | Status |
-|---|---|---|---|
-| `depth-analysis.test.ts` | Lib unit | 1 | ✅ Passing |
-| `points-engine.test.ts` | Lib unit | 1 | ✅ Passing |
-| `map-mappers.test.ts` | Unit | 1 | ✅ Passing |
-| `mind-map-render.test.tsx` | Unit | 1 | ✅ Passing |
-| `community-actions.test.ts` | Integration | 1 | ✅ Passing |
-| `mind-map-crud.test.ts` | Integration | 1 | ✅ Passing |
+There are 61 test suites across `src/__tests__/unit/` (49 files), `src/__tests__/integration/` (10 files), and `src/lib/*.test.ts` (2 files), covering knowledge/learning engines, AI providers, cryptography, RLS isolation, security, hooks, and UI components.
 
-**Critical gaps**: No tests for server actions (`actions.ts`), AI flows, hooks, or E2E flows.
+**Remaining gaps**: End-to-end browser tests (Playwright) and unit tests for the map-generation server actions in `src/app/actions/generation.ts`.
 
 ---
 

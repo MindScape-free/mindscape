@@ -62,6 +62,7 @@ export function NotificationCenter() {
                 <Button
                     variant="ghost"
                     size="icon"
+                    aria-label="Notifications and updates"
                     className="relative rounded-xl hover:bg-white/5 transition-colors"
                 >
                     <Bell className={cn("h-5 w-5", mounted && unreadCount > 0 && !isBusy ? "text-primary" : "text-zinc-400")} />
@@ -100,14 +101,14 @@ export function NotificationCenter() {
 
                     <TabsContent value="activities" className="m-0 focus:outline-none">
                         <div className="flex items-center justify-between px-5 py-4 border-b border-white/5 bg-white/[0.01]">
-                            <DropdownMenuLabel className="p-0 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500/70">Activity Log</DropdownMenuLabel>
+                            <DropdownMenuLabel className="p-0 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400">Activity Log</DropdownMenuLabel>
                             <div className="flex gap-1.5">
                                 {mounted && notifications.length > 0 && (
                                     <>
                                         <Button
                                             variant="ghost"
                                             size="sm"
-                                            className="h-7 px-2.5 text-[9px] font-black uppercase tracking-wider text-zinc-500 hover:text-primary transition-colors hover:bg-white/5 rounded-lg"
+                                            className="h-7 px-2.5 text-[9px] font-black uppercase tracking-wider text-zinc-400 hover:text-violet-300 transition-colors hover:bg-white/5 rounded-lg"
                                             onClick={markAllAsRead}
                                         >
                                             Mark All Read
@@ -115,7 +116,8 @@ export function NotificationCenter() {
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            className="h-7 w-7 text-zinc-500 hover:text-red-400 hover:bg-red-500/5 rounded-lg transition-colors"
+                                            aria-label="Clear all notifications"
+                                            className="h-7 w-7 text-zinc-400 hover:text-red-400 hover:bg-red-500/5 rounded-lg transition-colors"
                                             onClick={clearNotifications}
                                         >
                                             <Trash2 className="h-3.5 w-3.5" />
@@ -129,11 +131,11 @@ export function NotificationCenter() {
                             <div className="p-4 border-b border-white/5 bg-amber-500/5">
                                 <div className="flex items-center gap-2 mb-3">
                                     <div className="h-2 w-2 rounded-full bg-amber-400 animate-pulse" />
-                                    <span className="text-[10px] font-black text-amber-500 tracking-widest uppercase italic">Quantum Materializing</span>
+                                    <span className="text-[10px] font-black text-amber-400 tracking-widest uppercase">Generating</span>
                                 </div>
                                 <div className="space-y-2">
                                     <div className="flex justify-between items-center text-[9px] uppercase font-mono gap-4 pl-4 border-l-2 border-white/10">
-                                        <span className="text-zinc-500 truncate max-w-[150px]" title={activeTaskName ? `Generating Submap: ${activeTaskName}` : "Mind Map Generation"}>
+                                        <span className="text-zinc-400 truncate max-w-[150px]" title={activeTaskName ? `Generating Submap: ${activeTaskName}` : "Mind Map Generation"}>
                                             {activeTaskName ? `Map: ${activeTaskName}` : "AI Core Activity"}
                                         </span>
                                         <span className="text-amber-400 animate-pulse">Running</span>
@@ -146,9 +148,9 @@ export function NotificationCenter() {
                             {!mounted ? null : notifications.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center h-full py-16 text-center">
                                     <div className="h-12 w-12 rounded-full bg-white/5 flex items-center justify-center mb-3">
-                                        <BellOff className="h-6 w-6 text-zinc-700" />
+                                        <BellOff className="h-6 w-6 text-zinc-500" />
                                     </div>
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-zinc-600">No recent activity</p>
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-zinc-400">No recent activity</p>
                                 </div>
                             ) : (
                                 <div className="flex flex-col p-2 space-y-1">

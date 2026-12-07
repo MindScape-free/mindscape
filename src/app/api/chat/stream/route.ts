@@ -7,35 +7,61 @@ import { orchestrateStream } from '@/ai/providers/orchestrator';
 import { rateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { getEnv } from '@/lib/env';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { assertSafeFreeLlmBaseUrl } from '@/lib/ssrf-guard';
+
+const MAX_BODY_BYTES = 12 * 1024 * 1024; // 12 MB cap
+
+const ChatAttachmentSchema = z.object({
+  type: z.string().max(50),
+  name: z.string().max(255).optional(),
+  content: z.string().max(5_000_000),
+});
 
 const ChatStreamInputSchema = z.object({
-  question: z.string(),
-  topic: z.string().optional().default('General Conversation'),
+  question: z.string().trim().min(1, 'Question is required').max(10_000, 'Question is too long'),
+  topic: z.string().max(300).optional().default('General Conversation'),
   history: z.array(z.object({ 
     role: z.enum(['user', 'assistant', 'ai', 'system']), 
-    content: z.string() 
-  })).optional(),
-  persona: z.string().optional().default('Teacher'),
-  attachments: z.array(z.any()).optional(),
+    content: z.string().max(15_000) 
+  })).max(50).optional(),
+  persona: z.string().max(64).optional().default('Teacher'),
+  attachments: z.array(ChatAttachmentSchema).max(10).optional(),
   pdfContext: z.object({ 
-    summary: z.string(), 
-    concepts: z.array(z.object({ title: z.string(), description: z.string() })) 
+    summary: z.string().max(20_000), 
+    concepts: z.array(z.object({ title: z.string().max(300), description: z.string().max(2000) })).max(100) 
   }).optional(),
   usePdfContext: z.boolean().optional(),
-  sessionId: z.string().optional(),
-  apiKey: z.string().optional(),
-  baseUrl: z.string().optional(),
-  model: z.string().optional(),
-  provider: z.string().optional(),
+  sessionId: z.string().max(200).optional(),
+  apiKey: z.string().max(512).optional(),
+  baseUrl: z.string().max(2048).optional(),
+  model: z.string().max(200).optional(),
+  provider: z.string().max(64).optional(),
   mindMapData: z.any().optional(),
 });
 
 export const POST = jsonSafe(async (req: NextRequest) => {
   console.log('🚀 [ChatStream] POST request received');
   const startTime = Date.now();
-    const body = await req.json();
+    const contentLength = Number(req.headers.get('content-length') || 0);
+    if (contentLength > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Request payload too large' }, { status: 413 });
+    }
+
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     console.log('📦 [ChatStream] Request body parsed');
-    const input = ChatStreamInputSchema.parse(body);
+    const parsedInput = ChatStreamInputSchema.safeParse(body);
+    if (!parsedInput.success) {
+      return NextResponse.json(
+        { error: parsedInput.error.issues[0]?.message || 'Invalid chat request' },
+        { status: 400 }
+      );
+    }
+    const input = parsedInput.data;
     console.log('✅ [ChatStream] Input validated');
     const { apiKey: effectiveApiKey, baseUrl: requestedBaseUrl, provider, topic, persona, history, question, attachments, pdfContext, model: requestedModel, mindMapData } = input;
 
@@ -54,7 +80,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
         currentUserId = user.id;
 
         // Rate limit by authenticated user ID (after auth to prevent token consumption by unauthenticated requests)
-        const rateLimitResult = rateLimit(currentUserId, 'chat');
+        const rateLimitResult = await rateLimit(currentUserId, 'chat');
         const rateLimitResponse = createRateLimitResponse(rateLimitResult);
         if (rateLimitResponse) {
           return rateLimitResponse;
@@ -93,6 +119,14 @@ export const POST = jsonSafe(async (req: NextRequest) => {
         }
       } catch (err) {
         console.warn('[ChatStream] Failed to fetch user API settings:', err);
+      }
+    }
+
+    if (freellmapiBaseUrl) {
+      try {
+        freellmapiBaseUrl = await assertSafeFreeLlmBaseUrl(freellmapiBaseUrl);
+      } catch {
+        return NextResponse.json({ error: 'Invalid or restricted FreeLLMAPI base URL.' }, { status: 400 });
       }
     }
 
@@ -336,7 +370,10 @@ Provide your response as plain text (no JSON wrapper). Stream the response word 
           try { controller.close(); } catch { /* already closed */ }
         } catch (error: any) {
           console.error('Stream error:', error);
-          controller.enqueue(encoder.encode(`[ERROR] ${error.message || 'Stream failed'}`));
+          const safeMsg = process.env.NODE_ENV === 'development'
+            ? (error.message || 'Stream failed')
+            : 'Unable to complete response. Please try again.';
+          controller.enqueue(encoder.encode(`[ERROR] ${safeMsg}`));
           try { controller.close(); } catch { /* already closed */ }
         }
       }

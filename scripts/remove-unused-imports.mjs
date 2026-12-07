@@ -36,10 +36,19 @@ const { errorsFile, dryRun, scanFlag } = parseArgs();
 // still written even though tsc 'fails'.
 if (scanFlag) {
   fs.mkdirSync('tmp', { recursive: true });
+  const existingNodeOptions = process.env.NODE_OPTIONS || '';
+  const nodeOptions = existingNodeOptions.includes('--max-old-space-size')
+    ? existingNodeOptions
+    : `${existingNodeOptions} --max-old-space-size=4096`.trim();
+
   const result = spawnSync(
     'npx',
     ['--no-install', 'tsc', '--noEmit', '--noUnusedLocals', '--noUnusedParameters'],
-    { encoding: 'utf8', shell: process.platform === 'win32' },
+    {
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+      env: { ...process.env, NODE_OPTIONS: nodeOptions },
+    },
   );
   if (result.error) {
     console.error('✖ Could not run tsc:', result.error.message);

@@ -27,8 +27,8 @@ import { generateMindMapFromText } from '@/ai/flows/generate-mind-map-from-text'
 import { generateYouTubeMindMap } from '@/ai/flows/youtube-mindmap';
 import { generateMindMapFromImage } from '@/ai/flows/generate-mind-map-from-image';
 import { generateMindMapFromWebsite } from '@/ai/flows/generate-mind-map-from-website';
-import { extractWebsiteContent } from './actions/website';
 import { mapToMindMapData } from './actions';
+import { assertSafeOutboundUrl } from '@/lib/ssrf-guard';
 import type { MindMapData } from '@/types/mind-map';
 import type { GenerateMindMapFromTextInput } from '@/ai/schemas/generate-mind-map-from-text-schema';
 
@@ -39,6 +39,8 @@ const GHOST_DEPTH_LABEL = 'quick' as const;
 const GHOST_PERSONA = 'concise';
 const GHOST_MAX_TOPIC_LENGTH = 200;
 const GHOST_MAX_TEXT_LENGTH = 50000; // 50KB text input limit for ghost
+const GHOST_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const GHOST_IMAGE_DATA_URI_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 
 // ── IP Extraction ───────────────────────────────────────────────────
 
@@ -55,7 +57,7 @@ async function getClientIP(): Promise<string> {
 
 async function checkGhostRateLimit(): Promise<{ allowed: boolean; remaining: number; error?: string }> {
   const ip = await getClientIP();
-  const result = rateLimit(`ghost-${ip}`, 'ghost');
+  const result = await rateLimit(`ghost-${ip}`, 'ghost');
   
   if (!result.success) {
     return {
@@ -222,8 +224,14 @@ export async function ghostGenerateFromImage(
   input: { imageDataUri: string; topic?: string }
 ): Promise<GhostGenerationResult> {
   try {
-    if (!input.imageDataUri) {
+    if (!input.imageDataUri || typeof input.imageDataUri !== 'string') {
       return { data: null, error: 'Image data is required.', remaining: -1, isGhost: true };
+    }
+    if (input.imageDataUri.length > GHOST_MAX_IMAGE_BYTES) {
+      return { data: null, error: 'Image exceeds maximum allowed size (10 MB).', remaining: -1, isGhost: true };
+    }
+    if (!GHOST_IMAGE_DATA_URI_REGEX.test(input.imageDataUri)) {
+      return { data: null, error: 'Unsupported image format. Please use PNG, JPEG, WebP, or GIF.', remaining: -1, isGhost: true };
     }
 
     const limit = await checkGhostRateLimit();
@@ -261,8 +269,8 @@ export async function ghostGenerateFromYouTube(
   input: { url: string; topic?: string }
 ): Promise<GhostGenerationResult> {
   try {
-    if (!input.url) {
-      return { data: null, error: 'YouTube URL is required.', remaining: -1, isGhost: true };
+    if (!input.url || typeof input.url !== 'string' || input.url.length > 2048) {
+      return { data: null, error: 'Valid YouTube URL is required.', remaining: -1, isGhost: true };
     }
 
     const limit = await checkGhostRateLimit();
@@ -303,8 +311,18 @@ export async function ghostGenerateFromWebsite(
   input: { url: string; topic?: string }
 ): Promise<GhostGenerationResult> {
   try {
-    if (!input.url) {
-      return { data: null, error: 'Website URL is required.', remaining: -1, isGhost: true };
+    if (!input.url || typeof input.url !== 'string' || input.url.length > 2048) {
+      return { data: null, error: 'Valid website URL is required.', remaining: -1, isGhost: true };
+    }
+
+    let targetUrl = input.url.trim();
+    if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
+      targetUrl = `https://${targetUrl}`;
+    }
+    try {
+      await assertSafeOutboundUrl(targetUrl);
+    } catch {
+      return { data: null, error: 'Invalid or restricted destination URL.', remaining: -1, isGhost: true };
     }
 
     const limit = await checkGhostRateLimit();
@@ -330,21 +348,6 @@ export async function ghostGenerateFromWebsite(
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
     console.error('[Ghost] Error in ghostGenerateFromWebsite:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return { data: null, error: `Failed to generate from website: ${errorMessage}`, remaining: -1, isGhost: true };
+    return { data: null, error: 'Failed to generate from website. Please try again.', remaining: -1, isGhost: true };
   }
-}
-
-// ── Ghost Rate Limit Status Check ───────────────────────────────────
-
-export async function checkGhostRateLimitStatus(): Promise<{
-  allowed: boolean;
-  remaining: number;
-}> {
-  const ip = await getClientIP();
-  const result = rateLimit(`ghost-check-${ip}`, 'ghost');
-  // This is a peek — doesn't consume a request. But in-memory limiter
-  // doesn't support peek, so we use a separate key prefix for checking.
-  // The actual generation uses 'ghost-{ip}' key.
-  return { allowed: result.success, remaining: result.remaining };
 }

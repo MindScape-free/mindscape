@@ -7,8 +7,8 @@
 │                    Next.js 16 (App Router)                  │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
 │  │  Pages   │  │  API     │  │ Actions   │  │ Layout   │   │
-│  │  (17)    │  │  Routes  │  │ (Server)  │  │ Providers│   │
-│  └──────────┘  │  (17)    │  └──────────┘  └──────────┘   │
+│  │  (16)    │  │  Routes  │  │ (Server)  │  │ Providers│   │
+│  └──────────┘  │  (19)    │  └──────────┘  └──────────┘   │
 │                └──────────┘                                │
 ├─────────────────────────────────────────────────────────────┤
 │  Contexts: Auth → AIConfig → Notifications → Activity → XP │
@@ -19,7 +19,7 @@
 ```
 
 - **Stack**: Next.js 16 + TypeScript + Tailwind CSS 3.4 + shadcn/ui + Framer Motion 11
-- **State**: Context providers (5 nested: Auth → AIConfig → Notifications → Activity → XP) + Custom hooks (21) + localStorage/sessionStorage
+- **State**: Context providers (5 nested: Auth → AIConfig → Notifications → Activity → XP) + Custom hooks (18) + localStorage/sessionStorage
 - **Database**: Supabase PostgreSQL with 10+ tables
 - **AI**: Pollinations.ai for text & image generation
 
@@ -43,7 +43,7 @@ Click "Generate" → Server Action → Pollinations.ai API
 Redirect to /canvas with ?topic=... → Map renders
 ```
 
-**Key files**: `src/app/page.tsx` → `HomeClient.tsx`, `src/app/actions.ts` → `generateMindMapAction`, `src/app/canvas/page.tsx` → `CanvasClient.tsx`, `src/components/mind-map.tsx`
+**Key files**: `src/app/page.tsx` → `HomeClient.tsx`, `src/app/actions/generation.ts` → `generateMindMapAction`, `src/app/canvas/page.tsx` → `CanvasClient.tsx`, `src/components/mind-map.tsx`
 
 ### Flow B: Source-Based Generation
 
@@ -103,13 +103,13 @@ useMultiSource hook collects items → AI synthesizes into one unified map
 
 ## 4. Canvas Experience (Core — `/canvas`)
 
-`CanvasClient.tsx` (~1200 lines) is the orchestrator:
+`CanvasClient.tsx` (~2,100 lines) is the orchestrator:
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │  CanvasClient.tsx (orchestrator)                        │
 │                                                         │
-│  ├── MindMap component (~2000 lines)                    │
+│  ├── MindMap component (~2,050 lines)                   │
 │  │   ├── Accordion hierarchy (parent → children →       │
 │  │   │   nested children)                               │
 │  │   ├── Node actions: Explain, Example, Quiz, Image   │
@@ -139,12 +139,12 @@ useMultiSource hook collects items → AI synthesizes into one unified map
 
 | Button | Action | Implementation |
 |---|---|---|
-| Regenerate | Dialog → new persona/depth → regenerates | `actions.ts:generateMindMapAction` |
+| Regenerate | Dialog → new persona/depth → regenerates | `actions/generation.ts:generateMindMapAction` |
 | Save | Persists to `mindmaps` table | `use-mind-map-persistence.ts` |
 | Load | Opens library of saved maps | `use-mind-map-persistence.ts` |
-| Share | Generates share link, copies to clipboard | `use-map-sharing.ts` |
+| Share | Generates share link, copies to clipboard | `mind-map.tsx` (`shared_mindmaps`) |
 | Compare | Toggles side-by-side comparison | `CanvasClient.tsx` |
-| Translate | Translates entire map via AI | `actions.ts:translateMindMapAction` |
+| Translate | Translates entire map via AI | `actions/chat.ts:translateMindMapAction` |
 | Audio | TTS summary | `/api/generate-audio` |
 | Export | Export as data | `mind-map.tsx` |
 | Expand All | Max depth | `mind-map.tsx` |
@@ -212,7 +212,7 @@ XPProvider (wraps entire app)
     │
     ├── Daily caps per event type
     ├── Level-up overlay animation on rank up
-    └── Points page at /points explains all rules
+    └── PointsDrawer (`src/components/points/points-drawer.tsx`) displays ranks & history
 ```
 
 **Files**: `src/contexts/xp-context.tsx`, `src/lib/points-engine.ts`, `src/app/actions/award-points.ts`
@@ -253,7 +253,7 @@ XPProvider (wraps entire app)
 ## 9. Profile & Settings
 
 ```
-/profile → Profile page (2064 lines)
+/profile → Profile page (~2,580 lines)
     │
     ├── User info display
     ├── API Key management (user_settings table)
@@ -290,12 +290,13 @@ XPProvider (wraps entire app)
 
 | Page | Purpose |
 |---|---|
+| `/about` | About MindScape page |
+| `/faq` | Frequently asked questions |
 | `/feedback` | Submit feedback (stored in `feedback` table) |
 | `/changelog` | Version history (from `src/lib/changelog-data.ts`) |
-| `/points` | Explains XP system, ranks, earning rules |
 | `/use-cases/visual-learning-tool` | SEO landing page |
 | `/use-cases/ai-mind-map-generator` | SEO landing page |
-| `/signup` | Registration form |
+| `/login` + `/signup` | Authentication pages |
 
 ---
 
@@ -372,7 +373,7 @@ admin_activity_log
   Admin audit trail
 ```
 
-**Migrations**: `supabase/migrations/` (27 migration files)
+**Migrations**: `supabase/migrations/` (48 migration files)
 
 ---
 
@@ -383,16 +384,15 @@ RootLayout (src/app/layout.tsx)
   ├── AuthProvider → AIConfigProvider → PollinationsAuthHandler
   │   → OnboardingWizard → NotificationProvider → ActivityProvider
   │   → XPProvider → TooltipProvider
-  │   ├── PerformanceMonitor (wraps all children)
-  │   │   ├── BackgroundGlow
-  │   │   ├── Navbar (global)
-  │   │   │   ├── Logo, Links (Canvas, Community, Library, Changelog)
-  │   │   │   ├── Points display (if logged in)
-  │   │   │   └── Auth buttons (Login / User menu)
-  │   │   ├── Page Content (varies by route)
-  │   │   ├── Toaster (notification stack)
-  │   │   ├── ChangelogDialog
-  │   │   └── ChatPanel (floating, lazy-loaded)
+  │   ├── BackgroundGlow
+  │   ├── Navbar (global)
+  │   │   ├── Logo, Links (Canvas, Community, Library, Changelog)
+  │   │   ├── Points display (if logged in)
+  │   │   └── Auth buttons (Login / User menu)
+  │   ├── <main id="main-content"> (varies by route)
+  │   ├── Toaster (notification stack)
+  │   ├── ChangelogDialog
+  │   └── ChatPanel (floating, lazy-loaded on Home & Canvas)
 ```
 
 ---
@@ -426,12 +426,12 @@ RootLayout (src/app/layout.tsx)
 
 | Pattern | Where |
 |---|---|
-| Server Actions | All mind map generation (`actions.ts`) |
+| Server Actions | All mind map generation (`src/app/actions/`) |
 | Streaming (SSE) | `/api/chat/stream` for real-time chat |
-| Dynamic Import | ChatPanel loaded lazily |
+| Dynamic Import | ChatPanel & heavy dialogs loaded lazily |
 | Error Boundary | Canvas wrapped in `ErrorBoundary` |
 | In-Memory Cache | API responses, user API keys, balances |
-| Rate Limiting | Image generation endpoint |
+| Rate Limiting | Unified sliding-window + Postgres RPC rate limiting across API routes & AI actions |
 | Supabase Realtime | Activity log, user_settings sync |
 | CSP | Strict policy via `next.config.ts` |
 | Cron (Vercel) | Daily admin sync at midnight UTC |
@@ -447,7 +447,7 @@ Copy `.env.example` to `.env.local` and configure:
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key (server-only) |
-| `NEXT_PUBLIC_ADMIN_USER_IDS` | Comma-separated admin user UUIDs |
+| `ADMIN_USER_IDS` | Server-only comma-separated admin user UUIDs (legacy fallback: `NEXT_PUBLIC_ADMIN_USER_IDS`) |
 | `POLLINATIONS_API_KEY` | System fallback Pollinations API key |
 | `YOUTUBE_API_KEY` | Google YouTube Data API key |
 | `NEXT_PUBLIC_APP_URL` | App URL (e.g. http://localhost:3000) |

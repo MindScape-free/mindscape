@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
  */
 export default function ProfileLoading() {
     return (
-        <div className="container mx-auto max-w-7xl px-4 py-32 space-y-8">
+        <div className="container mx-auto max-w-7xl px-4 py-20 sm:py-28 space-y-8 bg-background text-foreground">
             {/* Header / Avatar Skeleton */}
             <div className="flex flex-col md:flex-row items-center gap-8 mb-12">
                 <Skeleton className="h-32 w-32 rounded-full bg-white/5 ring-4 ring-primary/20" />

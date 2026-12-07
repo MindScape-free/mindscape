@@ -24,11 +24,11 @@ A strategic development plan detailing recommended steps for refactoring technic
 
 The focus of this phase is resolving immediate security concerns, structural debt, and developer friction.
 
-- [ ] **Secure Admin endpoints**: Add server-side validation using `isUserAdminServer()` inside all `/api/admin/*` handlers to block client-side bypass attempts.
-- [ ] **Refactor `actions.ts`**: Split the 1,440-line monolithic file into domain-specific actions (e.g. `actions/maps.ts`, `actions/chat.ts`, `actions/admin.ts`).
-- [ ] **Refactor `chat-panel.tsx`**: Decompose the 152KB chatbot interface into individual sub-components (e.g. `chat-input.tsx`, `quiz-module.tsx`, `history-sidebar.tsx`).
-- [ ] **Dependency cleanup**: Move `@testing-library/dom` and unused development assets out of production dependencies in `package.json`.
-- [ ] **Add server tests**: Write unit tests for core server actions (`actions.ts`) to enable safe refactoring in later phases.
+- [x] **Secure Admin endpoints**: Server-side validation using `isUserAdminServer()` / `requireAdmin()` inside `/api/admin/*` handlers blocks client-side bypass attempts.
+- [x] **Refactor `actions.ts`**: Split the monolithic file into domain-specific modules under `src/app/actions/` (`core.ts`, `core-actions.ts`, `generation.ts`, `nodes.ts`, `chat.ts`, `admin.ts`, `utility.ts`, `index.ts`).
+- [ ] **Refactor `chat-panel.tsx`**: Finish decomposing the chatbot interface into smaller sub-components (beyond `ChatComposer`, `ChatHistoryView`, `ChatPinsView`, `PinChatView`).
+- [x] **Dependency cleanup**: Pruned unused direct dependencies (`three`, `@types/three`, `pg`, `@types/pg`, unused remark/rehype direct entries) from `package.json`.
+- [ ] **Expand server action tests**: Add unit/integration tests for core map-generation server actions in `src/app/actions/generation.ts` (beyond `learning-actions.test.ts` and `community-actions.test.ts`).
 
 ---
 
@@ -37,9 +37,9 @@ The focus of this phase is resolving immediate security concerns, structural deb
 This phase aims to upgrade underlying dependencies, optimize rendering performance, and establish redundancy.
 
 - [ ] **Upgrade to React 19**: Clean up the current package version mismatch. Resolve package discrepancies to officially support React 19's rendering enhancements and async transitions.
-- [ ] **Implement OpenRouter fallback**: Write the planned OpenRouter client integration to ensure automatic fallback routes if Pollinations.ai experiences latency or downtime.
+- [x] **Implement multi-provider fallback**: OpenRouter, NVIDIA, and FreeLLMAPI adapters (`src/ai/providers/`) provide automatic failover when configured alongside Pollinations.ai.
 - [ ] **HTML5 Canvas migration**: Upgrade the visual tree renderer in `mind-map-tree-view.tsx` from SVG to HTML5 Canvas to support high-density mind maps (>200 nodes) without frame rate drops.
-- [ ] **Action Rate-Limiting**: Implement IP-based rate limiting on server generation actions using Redis to protect against bot spamming and balance depletion.
+- [x] **Action Rate-Limiting**: Per-user sliding-window rate limiting (`src/lib/rate-limit.ts`) protects AI server actions and API routes (distributed Redis/KV remains a future scale option).
 
 ---
 

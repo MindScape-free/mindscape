@@ -20,7 +20,7 @@
 import { LearningEventRecord } from '@/lib/learning-events';
 import { aggregatePerformanceFromEvents } from '@/lib/concept-performance';
 import { calculateMasteryFromEvents, explainMasteryFromEvents } from '@/lib/mastery-engine';
-import { calculateScheduleFromEvents, LEITNER_BOX_INTERVALS } from '@/lib/review-engine';
+import { calculateScheduleFromEvents } from '@/lib/review-engine';
 import { generateLearningRecommendations } from '@/lib/recommendation-engine';
 import { assembleStudySession } from '@/lib/study-session-orchestrator';
 

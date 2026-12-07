@@ -542,7 +542,7 @@ export interface CompleteCardReviewActionResult {
 export async function completeCardReviewAction(
   conceptId: string,
   rating: number,
-  responseTimeMs?: number
+  _responseTimeMs?: number
 ): Promise<CompleteCardReviewActionResult> {
   try {
     const userId = await requireAuth();

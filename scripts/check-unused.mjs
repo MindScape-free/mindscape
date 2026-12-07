@@ -29,10 +29,16 @@ const ALLOWLIST = [
 ];
 
 function main() {
+  const existingNodeOptions = process.env.NODE_OPTIONS || '';
+  const nodeOptions = existingNodeOptions.includes('--max-old-space-size')
+    ? existingNodeOptions
+    : `${existingNodeOptions} --max-old-space-size=4096`.trim();
+
   const result = spawnSync('npx', ['--no-install', 'tsc', '-p', 'tsconfig.strict.json'], {
     cwd: process.cwd(),
     encoding: 'utf8',
     shell: process.platform === 'win32',
+    env: { ...process.env, NODE_OPTIONS: nodeOptions },
   });
 
   if (result.error) {

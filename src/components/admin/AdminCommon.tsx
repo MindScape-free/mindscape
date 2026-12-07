@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 export function ActivityIcon({ className }: { className?: string }) {
   return (
@@ -35,47 +35,7 @@ export function StatCard({ title, value, icon: Icon, color, isLoading }: {
         <p className="text-3xl font-black text-white tracking-tighter leading-none mb-1">
           {isLoading ? <Loader2 className="h-6 w-6 animate-spin text-violet-400 inline" /> : value}
         </p>
-        <p className="text-[9px] text-zinc-500 font-black uppercase tracking-[0.2em]">{title}</p>
-      </div>
-    </div>
-  );
-}
-
-export function ChangeCard({ title, value, previousValue, icon: Icon, color, isLoading, showChange = true }: {
-  title: string;
-  value: number;
-  previousValue: number;
-  icon: any;
-  color: 'blue' | 'violet';
-  isLoading?: boolean;
-  showChange?: boolean;
-}) {
-  const colorMap = {
-    blue: { bg: 'bg-blue-500/10', border: 'border-blue-500/20', text: 'text-blue-400' },
-    violet: { bg: 'bg-violet-500/10', border: 'border-violet-500/20', text: 'text-violet-400' },
-  };
-  
-  const change = previousValue > 0 ? ((value - previousValue) / previousValue * 100).toFixed(0) : '0';
-  const isPositive = parseInt(change as string) >= 0;
-
-  return (
-    <div className="flex items-center gap-5 p-6 rounded-3xl bg-white/5 border border-white/10 hover:border-white/20 transition-all backdrop-blur-xl group">
-      <div className={`p-3.5 rounded-2xl border ${colorMap[color].bg} ${colorMap[color].border} shrink-0 group-hover:scale-110 transition-transform duration-500`}>
-        <Icon className={`h-5 w-5 ${colorMap[color].text}`} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2 mb-1">
-          <p className="text-3xl font-black text-white tracking-tighter leading-none">
-            {isLoading ? <Loader2 className="h-6 w-6 animate-spin text-violet-400 inline" /> : value}
-          </p>
-          {showChange && !isLoading && (
-            <span className={`text-[11px] font-black flex items-center gap-0.5 ${isPositive ? 'text-emerald-400' : 'text-red-400'}`}>
-              {isPositive ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-              {Math.abs(parseInt(change as string))}%
-            </span>
-          )}
-        </div>
-        <p className="text-[9px] text-zinc-500 font-black uppercase tracking-[0.2em]">{title}</p>
+        <p className="text-[9px] text-zinc-400 font-black uppercase tracking-[0.2em]">{title}</p>
       </div>
     </div>
   );

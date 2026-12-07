@@ -24,11 +24,17 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from './ui/skeleton';
 import { motion } from 'framer-motion';
+import { usePrefersReducedMotion } from './ui/use-reduced-motion';
 import { Icons } from './icons';
 import { cn } from '@/lib/utils';
+import dynamic from 'next/dynamic';
 import { NotificationCenter } from './notification-center';
 import { useAIConfig } from '@/contexts/ai-config-context';
-import { LoginDialog } from './login-dialog';
+
+const LoginDialog = dynamic(
+  () => import('./login-dialog').then((m) => m.LoginDialog),
+  { ssr: false }
+);
 
 export function Navbar() {
   const { user, isUserLoading, isAdmin, signOut } = useAuth();
@@ -37,6 +43,7 @@ export function Navbar() {
   const { config, resetConfig, pollenBalance, isBalanceLoading } = useAIConfig();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const shouldReduceMotion = usePrefersReducedMotion();
 
   useEffect(() => {
     const openLogin = () => setIsLoginOpen(true);
@@ -72,6 +79,7 @@ export function Navbar() {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
+              aria-label="Account menu"
               className="relative h-10 w-10 rounded-full"
             >
               <Avatar className="h-10 w-10 border-2 border-primary/50">
@@ -160,24 +168,29 @@ export function Navbar() {
             </div>
 
             {/* Center Section: Navigation */}
-            <nav className="hidden lg:flex items-center gap-1 rounded-2xl bg-white/[0.04] border border-white/[0.09] shadow-inner p-1">
+            <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1 rounded-2xl bg-white/[0.04] border border-white/[0.09] shadow-inner p-1">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={pathname === item.href ? 'page' : undefined}
                   className={cn(
-                    "relative rounded-xl px-3 py-1.5 text-xs font-medium transition-colors",
+                    "relative rounded-xl px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     pathname === item.href
                       ? "text-white"
                       : "text-zinc-400 hover:text-zinc-100"
                   )}
                 >
                   {pathname === item.href && (
-                    <motion.span
-                      layoutId="navbar-highlight"
-                      className="absolute inset-0 z-0 rounded-xl bg-white/[0.11] backdrop-blur-md border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-                      transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-                    />
+                    shouldReduceMotion ? (
+                      <span className="absolute inset-0 z-0 rounded-xl bg-white/[0.11] backdrop-blur-md border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]" />
+                    ) : (
+                      <motion.span
+                        layoutId="navbar-highlight"
+                        className="absolute inset-0 z-0 rounded-xl bg-white/[0.11] backdrop-blur-md border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                        transition={{ type: 'spring', stiffness: 350, damping: 30 }}
+                      />
+                    )
                   )}
                   <span className="relative z-10">{item.label}</span>
                 </Link>
@@ -190,9 +203,10 @@ export function Navbar() {
                 <div className="hidden sm:flex items-center gap-1 p-1 rounded-2xl clay-inset">
                   <Link
                     href="/profile?tab=lab"
-                    className="flex items-center gap-2 px-2.5 py-1 rounded-xl text-violet-400 hover:bg-violet-500/10 transition-all group min-w-[70px] justify-center"
+                    aria-label={pollenBalance !== null ? `Pollen balance: ${pollenBalance.toLocaleString()}` : 'Pollen balance'}
+                    className="flex items-center gap-2 px-2.5 py-1 rounded-xl text-violet-400 hover:bg-violet-500/10 transition-all group min-w-[70px] justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="text-base group-hover:scale-110 transition-transform inline-block">🍄</span>
+                    <span aria-hidden="true" className="text-base group-hover:scale-110 transition-transform inline-block">🍄</span>
                     {isBalanceLoading ? (
                       <div className="h-4 w-10 bg-violet-500/20 animate-pulse rounded" />
                     ) : pollenBalance !== null ? (
@@ -200,7 +214,7 @@ export function Navbar() {
                         {pollenBalance.toLocaleString()}
                       </span>
                     ) : (
-                      <span className="text-[10px] font-black text-violet-400/50">--</span>
+                      <span className="text-[10px] font-black text-violet-300/70">--</span>
                     )}
                   </Link>
                 </div>
@@ -215,12 +229,13 @@ export function Navbar() {
                     <Button
                       variant="ghost"
                       size="icon"
+                      aria-label="Open navigation menu"
                       className="h-10 w-10 rounded-xl clay-btn text-white"
                     >
                       <Menu className="h-5 w-5" />
                     </Button>
                   </SheetTrigger>
-                  <SheetContent side="right" className="w-[300px] p-0">
+                  <SheetContent side="right" className="w-[min(300px,85vw)] p-0">
                     <SheetHeader className="p-6 border-b border-white/5">
                       <SheetTitle className="text-left">
                         <div className="flex items-center gap-3">
@@ -228,7 +243,7 @@ export function Navbar() {
                             <Icons.logo className="h-5 w-5" />
                           </div>
                           <span className="text-lg font-black text-white tracking-widest font-orbitron">
-                            Mind<span className="text-primary">Scape</span>
+                            Mind<span className="text-violet-400">Scape</span>
                           </span>
                         </div>
                       </SheetTitle>
@@ -238,11 +253,12 @@ export function Navbar() {
                           <Link
                             key={item.href}
                             href={item.href}
+                            aria-current={pathname === item.href ? 'page' : undefined}
                             onClick={() => setIsMobileMenuOpen(false)}
                             className={cn(
-                              "flex items-center px-6 py-3.5 text-sm font-medium transition-all",
+                              "flex items-center px-6 py-3.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               pathname === item.href
-                                ? "bg-primary/10 text-violet-300 border-r-2 border-primary"
+                                ? "bg-primary/15 text-violet-300 border-r-2 border-primary"
                                 : "text-zinc-400 hover:bg-white/5 hover:text-white"
                             )}
                           >
@@ -254,7 +270,7 @@ export function Navbar() {
                       </div>
 
                     <div className="absolute bottom-0 left-0 right-0 p-6 border-t border-white/5">
-                      <p className="text-[10px] font-medium text-zinc-500 uppercase tracking-[0.2em]">
+                      <p className="text-[10px] font-medium text-zinc-400 uppercase tracking-[0.2em]">
                         &copy; 2026 MindScape AI
                       </p>
                     </div>

@@ -748,25 +748,28 @@ export function ExplanationDialog({
     // Auto-open all enrichment sections when enrichment data first arrives
     const hasEnrichment = !!(enrichment?.relatedNodes?.length || enrichment?.timeline?.length || enrichment?.microQuiz || enrichment?.learningPath);
     const prevHasEnrichmentRef = React.useRef(false);
-    if (hasEnrichment && !prevHasEnrichmentRef.current) {
-        prevHasEnrichmentRef.current = true;
-        // Reactively open all sections when enrichment finishes loading
-        setTimeout(() => {
-            setOpenSections(prev => ({
-                ...prev,
-                learningPath: true,
-                related: true,
-                applications: true,
-                timeline: true,
-                myths: true,
-                quiz: true,
-                confidence: false,
-            }));
-        }, 200);
-    }
-    if (!hasEnrichment) {
-        prevHasEnrichmentRef.current = false;
-    }
+    React.useEffect(() => {
+        if (hasEnrichment && !prevHasEnrichmentRef.current) {
+            prevHasEnrichmentRef.current = true;
+            // Reactively open all sections when enrichment finishes loading
+            const timer = setTimeout(() => {
+                setOpenSections(prev => ({
+                    ...prev,
+                    learningPath: true,
+                    related: true,
+                    applications: true,
+                    timeline: true,
+                    myths: true,
+                    quiz: true,
+                    confidence: false,
+                }));
+            }, 200);
+            return () => clearTimeout(timer);
+        }
+        if (!hasEnrichment) {
+            prevHasEnrichmentRef.current = false;
+        }
+    }, [hasEnrichment]);
     const toggleSection = (key: string) => setOpenSections(prev => {
         const isCurrentlyOpen = prev[key];
         // Close all, then open the clicked one (unless it was already open)

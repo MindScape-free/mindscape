@@ -1,6 +1,5 @@
 import {
   computeConceptContentHash,
-  computeEmbeddingCacheKey,
   isEmbeddingCached,
   generateMockEmbedding,
   generateEmbedding,
@@ -10,7 +9,6 @@ import {
   queueConceptEmbeddingsBatch,
   DEFAULT_EMBEDDING_MODEL,
   DEFAULT_EMBEDDING_DIMENSIONS,
-  SUPPORTED_DIMENSIONS,
   ConceptEmbeddingRecord,
 } from '@/lib/embedding-engine';
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { SupabaseClient, Session, AuthChangeEvent } from '@supabase/supabase-js';
 import { createClient } from '@/lib/client';
 
@@ -72,24 +72,35 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     };
 
-    supabase.auth.getSession().then(async ({ data: { session } }: { data: { session: Session | null } }) => {
-      if (cancelled) return;
-      if (session?.user) {
-        const userData = session.user;
-        setUser({
-          id: userData.id,
-          uid: userData.id,
-          email: userData.email || null,
-          displayName: userData.user_metadata?.username as string | null || userData.email?.split('@')[0] || null,
-          photoURL: userData.user_metadata?.avatar_url as string | null || null,
-        });
-        setSession(session);
+    const initializeAuth = async () => {
+      try {
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (cancelled) return;
+        if (error) {
+          console.error('Failed to get auth session:', error);
+        }
+        if (session?.user) {
+          const userData = session.user;
+          setUser({
+            id: userData.id,
+            uid: userData.id,
+            email: userData.email || null,
+            displayName: userData.user_metadata?.username as string | null || userData.email?.split('@')[0] || null,
+            photoURL: userData.user_metadata?.avatar_url as string | null || null,
+          });
+          setSession(session);
 
-        const isSystemAdmin = await checkAdminStatus(userData.id);
-        if (!cancelled) setIsAdmin(isSystemAdmin);
+          const isSystemAdmin = await checkAdminStatus(userData.id);
+          if (!cancelled) setIsAdmin(isSystemAdmin);
+        }
+      } catch (err) {
+        console.error('Failed to get auth session:', err);
+      } finally {
+        if (!cancelled) setIsUserLoading(false);
       }
-      if (!cancelled) setIsUserLoading(false);
-    });
+    };
+
+    initializeAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event: AuthChangeEvent, session: Session | null) => {
       if (cancelled) return;
@@ -120,13 +131,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
   }, [supabase]);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error: error as Error | null };
-  };
+  }, [supabase]);
 
-  const signUp = async (email: string, password: string, username?: string) => {
+  const signUp = useCallback(async (email: string, password: string, username?: string) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
     const { error } = await supabase.auth.signUp({
       email,
@@ -134,13 +145,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
       options: { data: { username: username || email.split('@')[0] } },
     });
     return { error: error as Error | null };
-  };
+  }, [supabase]);
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     if (supabase) await supabase.auth.signOut();
-  };
+  }, [supabase]);
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = useCallback(async () => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
     const origin = typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
     const redirectUrl = `${origin}/auth/callback`;
@@ -155,30 +166,32 @@ export function AuthProvider({ children }: AuthProviderProps) {
       },
     });
     return { error: error as Error | null };
-  };
+  }, [supabase]);
 
-  const resetPassword = async (email: string) => {
+  const resetPassword = useCallback(async (email: string) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
     const origin = typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${origin}/auth/reset-password`,
     });
     return { error: error as Error | null };
-  };
+  }, [supabase]);
+
+  const value = useMemo(() => ({
+    supabase,
+    user,
+    session,
+    isUserLoading,
+    signIn,
+    signUp,
+    signOut,
+    signInWithGoogle,
+    resetPassword,
+    isAdmin,
+  }), [supabase, user, session, isUserLoading, signIn, signUp, signOut, signInWithGoogle, resetPassword, isAdmin]);
 
   return (
-    <AuthContext.Provider value={{ 
-      supabase, 
-      user, 
-      session,
-      isUserLoading, 
-      signIn, 
-      signUp, 
-      signOut, 
-      signInWithGoogle, 
-      resetPassword,
-      isAdmin 
-    }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

@@ -139,8 +139,9 @@ jest.mock('framer-motion', () => {
 jest.mock('next/image', () => ({
   __esModule: true,
   default: (props: any) => {
-    const { fill, priority, sizes, ...rest } = props;
-    return <img {...rest} />;
+    const { fill, priority, sizes, alt, ...rest } = props;
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img alt={alt ?? ''} {...rest} />;
   },
 }));
 
@@ -215,7 +216,7 @@ describe('MindMap React.memo optimization', () => {
     };
 
     // Use a tracking wrapper to count renders
-    const TrackedMindMap = React.memo((props: typeof stableProps) => {
+    const TrackedMindMap = React.memo(function TrackedMindMap(props: typeof stableProps) {
       renderTracker.count++;
       return <MindMap {...props} />;
     });
@@ -256,7 +257,7 @@ describe('MindMap React.memo optimization', () => {
       status: 'idle' as const,
     };
 
-    const TrackedMindMap = React.memo((props: typeof props1) => {
+    const TrackedMindMap = React.memo(function TrackedMindMap(props: typeof props1) {
       renderTracker.count++;
       return <MindMap {...props} />;
     });
@@ -305,7 +306,7 @@ describe('MindMap React.memo optimization', () => {
       status: 'idle' as const,
     };
 
-    const TrackedMindMap = React.memo((props: typeof baseProps) => {
+    const TrackedMindMap = React.memo(function TrackedMindMap(props: typeof baseProps) {
       renderTracker.count++;
       return <MindMap {...props} />;
     });

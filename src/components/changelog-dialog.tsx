@@ -19,7 +19,6 @@ import Link from 'next/link';
 
 export function ChangelogDialog() {
     const [isOpen, setIsOpen] = useState(false);
-    const [, setHasChecked] = useState(false);
 
     useEffect(() => {
         // Check local storage on mount
@@ -32,8 +31,6 @@ export function ChangelogDialog() {
             }, 1500);
             return () => clearTimeout(timer);
         }
-
-        setHasChecked(true);
     }, []);
 
     const handleClose = () => {
@@ -49,7 +46,7 @@ export function ChangelogDialog() {
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-            <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden bg-[#0a0a0b] border-zinc-800 text-white gap-0 shadow-2xl">
+            <DialogContent className="sm:max-w-[500px] p-0 overflow-hidden bg-card border-border text-foreground gap-0 shadow-2xl">
 
                 {/* Header with Gradient Background */}
                 <div className="relative p-6 overflow-hidden">
@@ -63,13 +60,13 @@ export function ChangelogDialog() {
                             <Badge variant="outline" className="bg-purple-500/10 text-purple-300 border-purple-500/30 backdrop-blur-md px-2 py-0.5 text-[10px] uppercase tracking-widest font-bold">
                                 New Update
                             </Badge>
-                            <span className="text-xs text-zinc-500 font-mono tracking-tight">v{latest.version}</span>
+                            <span className="text-xs text-muted-foreground font-mono tracking-tight">v{latest.version}</span>
                         </div>
-                        <DialogTitle className="text-2xl font-black tracking-tight text-white">
+                        <DialogTitle className="text-2xl font-black tracking-tight text-foreground">
                             {latest.title}
                         </DialogTitle>
-                        <DialogDescription className="text-zinc-400 text-sm">
-                            We've just pushed some updates to improve your experience. Here's what's new.
+                        <DialogDescription className="text-muted-foreground text-sm">
+                            We&apos;ve just pushed some updates to improve your experience. Here&apos;s what&apos;s new.
                         </DialogDescription>
                     </DialogHeader>
                 </div>

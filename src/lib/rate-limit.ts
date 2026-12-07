@@ -99,7 +99,10 @@ export async function checkRateLimit(
   const config = rateLimits[type] || rateLimits.default;
   const windowSeconds = Math.ceil(config.windowMs / 1000);
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (supabaseUrl && supabaseKey) {
     try {
@@ -180,17 +183,9 @@ export function createRateLimitResponse(result: RateLimitResult): Response | nul
   return null;
 }
 
-export function getRateLimitHeaders(result: RateLimitResult): Record<string, string> {
-  return {
-    'X-RateLimit-Remaining': String(result.remaining),
-    'X-RateLimit-Reset': String(result.reset),
-  };
-}
-
 export function getClientIdentifier(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for');
-  const ip = forwarded ? forwarded.split(',')[0].trim() : 'unknown';
-  return ip;
+  const realIp = request.headers.get('x-real-ip');
+  const raw = forwarded ? forwarded.split(',')[0].trim() : (realIp ? realIp.trim() : 'unknown');
+  return raw.slice(0, 128) || 'unknown';
 }
-
-export const RATE_LIMITS = rateLimits;

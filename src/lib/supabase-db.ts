@@ -1,6 +1,5 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { SupabaseClient } from '@supabase/supabase-js';
 import { createClient as createBrowserClient } from './client';
-import { getEnv } from './env';
 
 let clientInstance: SupabaseClient | null = null;
 
@@ -8,21 +7,6 @@ export function getSupabaseClient(): SupabaseClient {
   if (clientInstance) return clientInstance;
   clientInstance = createBrowserClient();
   return clientInstance;
-}
-
-export function getSupabaseClientWithOptions(options?: { persistSession?: boolean }) {
-  if (!options) {
-    if (clientInstance) return clientInstance;
-    clientInstance = createBrowserClient();
-    return clientInstance;
-  }
-  const { supabaseUrl, supabaseAnonKey } = getEnv();
-  return createClient(supabaseUrl, supabaseAnonKey, {
-    auth: {
-      persistSession: options.persistSession ?? true,
-      autoRefreshToken: true,
-    }
-  });
 }
 
 
@@ -197,10 +181,6 @@ export async function saveUserProvider(
 export async function getUserProfile(supabase: SupabaseClient, userId: string) {
   const { data } = await supabase.from('users').select('*').eq('id', userId).single();
   return data;
-}
-
-export async function upsertUserProfile(supabase: SupabaseClient, userId: string, profile: Record<string, any>) {
-  await supabase.from('users').upsert({ id: userId, ...profile }, { onConflict: 'id' });
 }
 
 export async function updateUserField(supabase: SupabaseClient, userId: string, updates: Record<string, any>) {
@@ -417,17 +397,4 @@ export async function getPublicMap(supabase: SupabaseClient, mapId: string) {
     throw error;
   }
   return data;
-}
-
-// ── Admin Activity Log ─────────────────────────────────────────────────────
-
-export async function logActivity(supabase: SupabaseClient, entry: Record<string, any>) {
-  await supabase.from('admin_activity_log').insert({
-    ...entry,
-    timestamp: entry.timestamp || new Date().toISOString(),
-  });
-}
-
-export async function incrementAdminStat(supabase: SupabaseClient, field: string, value: number = 1) {
-  await supabase.rpc('increment_stat', { stat_field: field, increment_by: value });
 }

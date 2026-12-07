@@ -39,6 +39,10 @@ const config = [
       'scripts/**',
       'supabase/**',
       'public/**',
+      'coverage/**',
+      '.next/**',
+      'out/**',
+      '.removed/**',
     ],
   },
 ];

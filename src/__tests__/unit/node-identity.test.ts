@@ -1,15 +1,15 @@
+/**
+ * @jest-environment node
+ */
 import {
   isUUIDv4,
-  generateNodeUuid,
   sanitizeAiNodeId,
-  preserveOrAssignNodeUuid,
   normalizeMindMapNodeIds,
   backfillLegacyContent,
   backfillMapInDatabaseWithCas,
-  UUIDV4_REGEX,
 } from '@/lib/node-identity';
 import { mapToMindMapData } from '@/app/actions';
-import { MindMapData, SingleMindMapData } from '@/types/mind-map';
+import { SingleMindMapData } from '@/types/mind-map';
 
 describe('Phase 1 — Node Identity Foundation', () => {
   // ── 1. Strict UUIDv4 Validation ──────────────────────────────────────────

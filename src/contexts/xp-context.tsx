@@ -1,45 +1,12 @@
 'use client';
 
-import React, { createContext, useContext, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useCallback, useMemo, useRef } from 'react';
 import { useUser } from '@/lib/auth-context';
 import { awardPointsAction } from '@/app/actions/award-points';
 import { PointEventType } from '@/types/points';
 import { AwardResult } from '@/lib/points-engine';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import { trackLogin } from '@/lib/tracker';
-
-const EVENT_LABELS: Record<PointEventType, string> = {
-  MAP_CREATED:           'Mind Map Created',
-  SUB_MAP_CREATED:       'Sub-Map Created',
-  MAP_COMPARE:           'Comparison Map Created',
-  MAP_MULTI_SOURCE:      'Multi-Source Map Created',
-  EXPLANATION_OPENED:    'Explanation Opened',
-  EXPLANATION_COMPLETED: 'Explanation Completed',
-  CONFIDENCE_RATED:      'Confidence Rated',
-  CHAT_MESSAGE:          'Chat Message Sent',
-  CHAT_PINNED:           'Message Pinned',
-  QUIZ_COMPLETED:        'Quiz Completed',
-  QUIZ_BONUS_80:         'High Score Bonus',
-  QUIZ_PERFECT:          'Perfect Score!',
-  IMAGE_GENERATED:       'AI Image Generated',
-  AUDIO_GENERATED:       'Audio Summary Created',
-  MAP_TRANSLATED:        'Map Translated',
-  MAP_PUBLISHED:         'Map Published',
-  MAP_VIEWS_10:          '10 Map Views',
-  MAP_CLONED:            'Map Cloned',
-  DAILY_LOGIN:           'Daily Login',
-  DAILY_CHALLENGE:       'Daily Challenge',
-  STREAK_3:              '3-Day Streak!',
-  STREAK_7:              '7-Day Streak!',
-  STREAK_30:             '30-Day Streak!',
-  STUDY_TIME_CANVAS:     '10 Min Study Time',
-  STUDY_TIME_CHAT:       '10 Min Chat Time',
-  ALCHEMY_FUSION:        'Knowledge Fused',
-  ACHIEVEMENT_BRONZE:    'Achievement Unlocked',
-  ACHIEVEMENT_SILVER:    'Achievement Unlocked',
-  ACHIEVEMENT_GOLD:      'Achievement Unlocked',
-  ACHIEVEMENT_PLATINUM:  'Achievement Unlocked',
-};
 
 interface XPContextType {
   awardXP: (eventType: PointEventType, metadata?: Record<string, any>) => Promise<AwardResult | null>;
@@ -93,8 +60,10 @@ export function XPProvider({ children }: { children: React.ReactNode }) {
   // `supabase` is created fresh via getSupabaseClient() — not a stale closure.
   // The `user` object itself is intentionally excluded: only `user.id` triggers refresh.
 
+  const value = useMemo(() => ({ awardXP }), [awardXP]);
+
   return (
-    <XPContext.Provider value={{ awardXP }}>
+    <XPContext.Provider value={value}>
       {children}
     </XPContext.Provider>
   );

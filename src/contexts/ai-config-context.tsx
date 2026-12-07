@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { AIProvider } from '@/ai/client-dispatcher';
 import { useUser } from '@/lib/auth-context';
@@ -22,19 +22,6 @@ export interface AIConfig {
     pollinationsModel?: string; // Legacy
     pollenBalance?: number | null;
     manualProvider?: AIProvider; // Set when user explicitly chooses a provider via the UI
-}
-
-export function getProviderApiKey(config: Partial<AIConfig>): string {
-    if (config.provider === 'pollinations') {
-        return config.pollinationsApiKey || '';
-    }
-    if (config.provider === 'nvidia') {
-        return config.nvidiaApiKey || config.apiKey || '';
-    }
-    if (config.provider === 'freellmapi') {
-        return config.freellmapiApiKey || config.apiKey || '';
-    }
-    return config.openrouterApiKey || config.apiKey || '';
 }
 
 interface AIConfigContextType {
@@ -134,6 +121,8 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
     const resetConfig = useCallback(() => {
         setConfig(DEFAULT_CONFIG);
         setStoredConfig(DEFAULT_CONFIG);
+        setPollenBalance(null);
+        lastStoredConfigRef.current = '';
     }, [setStoredConfig]);
 
     const lastRefreshRef = React.useRef<number>(0);
@@ -235,10 +224,12 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         if (!user) return;
 
+        let cancelled = false;
         const supabase = getSupabaseClient();
         console.log('🔄 Setting up AI config listener for user:', user.id);
 
         const applyRemoteConfig = (remoteConfig: Partial<AIConfig>) => {
+            if (cancelled) return;
             const merged = {
                 ...configRef.current,
                 ...remoteConfig,
@@ -283,37 +274,44 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
 
         // 1. Initial fetch (uses safe helper with fallback for unmigrated freellmapi columns)
         const fetchSettings = async () => {
-            const [settings, providerRes] = await Promise.all([
-                getUserImageSettings(supabase, user.id),
-                supabase
-                    .from('user_settings')
-                    .select('provider')
-                    .eq('user_id', user.id)
-                    .single(),
-            ]);
+            try {
+                const [settings, providerRes] = await Promise.all([
+                    getUserImageSettings(supabase, user.id),
+                    supabase
+                        .from('user_settings')
+                        .select('provider')
+                        .eq('user_id', user.id)
+                        .single(),
+                ]);
 
-            if (settings) {
-                const remoteUpdates: Partial<AIConfig> = {
-                    pollinationsApiKey: settings.pollinationsApiKey || '',
-                    openrouterApiKey: settings.openrouterApiKey || '',
-                    nvidiaApiKey: settings.nvidiaApiKey || '',
-                    imageModel: settings.imageModel || '',
-                    textModel: settings.textModel || '',
-                };
-                if (settings.freellmapiApiKey !== undefined) {
-                    remoteUpdates.freellmapiApiKey = settings.freellmapiApiKey || '';
+                if (cancelled) return;
+
+                if (settings) {
+                    const remoteUpdates: Partial<AIConfig> = {
+                        pollinationsApiKey: settings.pollinationsApiKey || '',
+                        openrouterApiKey: settings.openrouterApiKey || '',
+                        nvidiaApiKey: settings.nvidiaApiKey || '',
+                        imageModel: settings.imageModel || '',
+                        textModel: settings.textModel || '',
+                    };
+                    if (settings.freellmapiApiKey !== undefined) {
+                        remoteUpdates.freellmapiApiKey = settings.freellmapiApiKey || '';
+                    }
+                    if (settings.freellmapiBaseUrl) {
+                        remoteUpdates.freellmapiBaseUrl = settings.freellmapiBaseUrl;
+                    }
+                    if (providerRes.data?.provider) {
+                        remoteUpdates.provider = providerRes.data.provider as AIProvider;
+                    }
+                    applyRemoteConfig(remoteUpdates);
+                } else if (providerRes.data?.provider) {
+                    applyRemoteConfig({ provider: providerRes.data.provider as AIProvider });
                 }
-                if (settings.freellmapiBaseUrl) {
-                    remoteUpdates.freellmapiBaseUrl = settings.freellmapiBaseUrl;
-                }
-                if (providerRes.data?.provider) {
-                    remoteUpdates.provider = providerRes.data.provider as AIProvider;
-                }
-                applyRemoteConfig(remoteUpdates);
-            } else if (providerRes.data?.provider) {
-                applyRemoteConfig({ provider: providerRes.data.provider as AIProvider });
+            } catch (err) {
+                console.warn('Failed to fetch AI config settings:', err);
+            } finally {
+                if (!cancelled) setHydrated(true);
             }
-            setHydrated(true);
         };
 
         fetchSettings();
@@ -352,13 +350,19 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
             .subscribe();
 
         return () => {
+            cancelled = true;
             console.log('🔄 Cleaning up AI config listener');
             supabase.removeChannel(channel);
         };
     }, [user]);
 
+    const value = useMemo(
+        () => ({ config, updateConfig, resetConfig, pollenBalance, isBalanceLoading, refreshBalance }),
+        [config, updateConfig, resetConfig, pollenBalance, isBalanceLoading, refreshBalance]
+    );
+
     return (
-        <AIConfigContext.Provider value={{ config, updateConfig, resetConfig, pollenBalance, isBalanceLoading, refreshBalance }}>
+        <AIConfigContext.Provider value={value}>
             {children}
         </AIConfigContext.Provider>
     );

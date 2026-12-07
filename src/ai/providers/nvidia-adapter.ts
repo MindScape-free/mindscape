@@ -120,35 +120,49 @@ export class NvidiaAdapter implements IAIProvider {
       const decoder = new TextDecoder();
       let fullText = '';
       let buffer = '';
+      let emittedDone = false;
+
+      const processLine = (line: string): boolean => {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith('data: ')) return false;
+
+        const data = trimmed.slice(6).trim();
+        if (data === '[DONE]') {
+          emittedDone = true;
+          onChunk({ text: '', done: true, model });
+          return true;
+        }
+        try {
+          const parsed = JSON.parse(data);
+          const delta = parsed.choices?.[0]?.delta?.content || '';
+          if (delta) {
+            fullText += delta;
+            onChunk({ text: delta, done: false, model });
+          }
+        } catch { /* skip */ }
+        return false;
+      };
 
       while (true) {
         const { done, value } = await reader.read();
         const chunk = decoder.decode(value || new Uint8Array(), { stream: !done });
         buffer += chunk;
-        
+
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
 
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith('data: ')) continue;
-          
-          const data = trimmed.slice(6).trim();
-          if (data === '[DONE]') {
-            onChunk({ text: '', done: true, model });
-            break;
-          }
-          try {
-            const parsed = JSON.parse(data);
-            const delta = parsed.choices?.[0]?.delta?.content || '';
-            if (delta) {
-              fullText += delta;
-              onChunk({ text: delta, done: false, model });
-            }
-          } catch { /* skip */ }
+          if (processLine(line)) break;
         }
 
         if (done) break;
+      }
+
+      if (buffer.trim()) {
+        processLine(buffer);
+      }
+      if (!emittedDone) {
+        onChunk({ text: '', done: true, model });
       }
 
       const latencyMs = Date.now() - startTime;

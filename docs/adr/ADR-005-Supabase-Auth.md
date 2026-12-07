@@ -175,8 +175,7 @@ useEffect (mount):
      if session exists:
        setUser({ id, email, displayName, photoURL })
        checkAdminStatus(userId):
-         a. NEXT_PUBLIC_ADMIN_USER_IDS.includes(userId)  ← Fast path (env var)
-         b. SELECT is_admin FROM users WHERE id = userId ← Slow path (DB)
+         SELECT is_admin FROM users WHERE id = userId
        setIsAdmin(result)
      setIsUserLoading(false)
   
@@ -278,8 +277,9 @@ This allows streaming API routes to authenticate via access tokens when cookie-b
 ```typescript
 // src/lib/supabase-server.ts
 export async function isUserAdminServer(userId: string): Promise<boolean> {
-  // 1. Check Env Variable (Master override — fast path)
-  const adminIds = process.env.NEXT_PUBLIC_ADMIN_USER_IDS?.split(',').map(s => s.trim()).filter(Boolean) || []
+  // 1. Check Env Variable (Master override — server-only preferred)
+  const rawIds = process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS || ''
+  const adminIds = rawIds.split(',').map(s => s.trim()).filter(Boolean)
   if (adminIds.includes(userId)) return true
 
   // 2. Check Database column (auditable — can be managed via Supabase dashboard)
@@ -343,9 +343,9 @@ export function getSupabaseAdmin(): SupabaseClient {
 | Operation | Code Path | Tables Accessed |
 |---|---|---|
 | AI generation & telemetry | `src/ai/providers/orchestrator.ts` | `ai_calls` |
-| API key resolution | `src/app/actions.ts` — `resolveApiKey()` | `user_settings` |
+| API key resolution | `src/app/actions/core-actions.ts` — `resolveApiKey()` | `user_settings` |
 | Map fetching (admin) | `src/lib/supabase-server.ts` — `getMindMapAdmin()` | `mindmaps` |
-| Admin activity logging | `src/app/actions.ts` — `logAdminActivityAction()` | `admin_activity_log` |
+| Admin activity logging | `src/app/actions/admin.ts` — `logAdminActivityAction()` | `admin_activity_log` |
 | Points/awards | `src/lib/points-engine.ts` | `user_profiles` |
 | Community operations | `src/app/actions/community.ts` | `public_mindmaps` |
 | Feedback operations | `src/app/actions/feedback.ts` | `feedback` |
@@ -402,7 +402,7 @@ The decision to minimize RLS is based on the project's architecture:
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | `client.ts`, `proxy.ts`, `supabase-server.ts` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Anon key (public, safe for client) | `client.ts`, `proxy.ts` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role key (secret, server-only) | `supabase-server.ts` |
-| `NEXT_PUBLIC_ADMIN_USER_IDS` | Comma-separated admin user IDs (master override) | `auth-context.tsx`, `supabase-server.ts` |
+| `ADMIN_USER_IDS` | Comma-separated server-only admin user IDs (legacy fallback: `NEXT_PUBLIC_ADMIN_USER_IDS`) | `supabase-server.ts` |
 | `NEXT_PUBLIC_APP_URL` | Application URL (for OAuth redirects) | `auth-context.tsx` |
 
 ### Configuration from `supabase/config.toml`
@@ -468,8 +468,7 @@ onAuthStateChange fires in AuthProvider
   ↓
 setUser({ id, email, displayName, ...
 checkAdminStatus(userId)
-  ├─ Check NEXT_PUBLIC_ADMIN_USER_IDS → fast path
-  └─ SELECT is_admin FROM users → slow path
+  └─ SELECT is_admin FROM users
 setIsAdmin(result)
 setIsUserLoading(false)
   ↓

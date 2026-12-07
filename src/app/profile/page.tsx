@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useRef } from 'react';
+import ProfileLoading from './loading';
 import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { mapMindMapRows, mapUserProfileRow } from '@/lib/map-mappers';
@@ -35,7 +36,7 @@ import {
     checkPollenBalanceAction,
 } from '@/app/actions';
 import { CompactModelSelector } from '@/components/model-selector';
-import { Eye, EyeOff, Menu } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { getUserImageSettings, saveUserApiKey, deleteUserApiKey, saveUserOpenRouterKey, deleteUserOpenRouterKey, saveUserNvidiaKey, deleteUserNvidiaKey, saveUserFreeLlmApiConfig, deleteUserFreeLlmApiConfig } from '@/lib/supabase-db';
 import { useAIConfig } from '@/contexts/ai-config-context';
 import { AIProvider } from '@/ai/client-dispatcher';
@@ -129,54 +130,57 @@ function ProfileContent() {
     const [freellmapiBaseUrlInput, setFreellmapiBaseUrlInput] = useState('http://127.0.0.1:31415/v1');
     const [showFreellmapiKey, setShowFreellmapiKey] = useState(false);
     const [isTestingFreellmapi, setIsTestingFreellmapi] = useState(false);
-    const [, setIsLoadingBalance] = useState(false);
-    const [, setBalanceError] = useState<string | null>(null);
-    const [, setLastBalanceCheck] = useState<Date | null>(null);
     const [userHeatmapMonth, setUserHeatmapMonth] = useState<Date>(new Date());
     const [selectedSourceMap, setSelectedSourceMap] = useState<any | null>(null);
+    const configRef = useRef(config);
+    useEffect(() => {
+        configRef.current = config;
+    }, [config]);
 
     // Capture Pollinations ENTER token redirect from URL query parameters
     useEffect(() => {
         const token = searchParams.get('token');
-        if (token && user) {
+        if (!token || !user) return;
+        let active = true;
+        (async () => {
+            await Promise.resolve();
+            if (!active) return;
             setIsSavingKey(true);
-            saveUserApiKey(supabase, user.id, token, preferredModel, preferredTextModel)
-                .then(() => {
-                    updateConfig({ pollinationsApiKey: token });
-                    setApiKeyInput(token);
-                    setProfile(prev => {
-                        if (!prev) return null;
-                        return {
-                            ...prev,
-                            apiSettings: {
-                                ...prev?.apiSettings,
-                                pollinationsApiKey: token,
-                            }
-                        };
-                    });
-                    toast({ title: 'Success', description: 'Pollinations key connected successfully.' });
-                    
-                    // Cleanup query param from URL bar
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete('token');
-                    window.history.replaceState({}, '', url.toString());
-                })
-                .catch(err => {
-                    console.error('Error saving Pollinations token:', err);
-                    toast({ variant: 'destructive', title: 'Connection Error', description: 'Failed to save Pollinations token.' });
-                })
-                .finally(() => {
-                    setIsSavingKey(false);
+            try {
+                await saveUserApiKey(supabase, user.id, token, preferredModel, preferredTextModel);
+                if (!active) return;
+                updateConfig({ pollinationsApiKey: token });
+                setApiKeyInput(token);
+                setProfile(prev => {
+                    if (!prev) return null;
+                    return {
+                        ...prev,
+                        apiSettings: {
+                            ...prev?.apiSettings,
+                            pollinationsApiKey: token,
+                        }
+                    };
                 });
-        }
+                toast({ title: 'Success', description: 'Pollinations key connected successfully.' });
+                const url = new URL(window.location.href);
+                url.searchParams.delete('token');
+                window.history.replaceState({}, '', url.toString());
+            } catch (err) {
+                console.error('Error saving Pollinations token:', err);
+                toast({ variant: 'destructive', title: 'Connection Error', description: 'Failed to save Pollinations token.' });
+            } finally {
+                if (active) setIsSavingKey(false);
+            }
+        })();
+        return () => { active = false; };
     }, [searchParams, user, supabase, preferredModel, preferredTextModel, updateConfig, toast]);
 
     // Load profile data
     useEffect(() => {
         if (!user) {
-            setLoading(false);
             return;
         }
+        let active = true;
 
         const setupListeners = async () => {
             try {
@@ -187,12 +191,12 @@ function ProfileContent() {
                     .eq('user_id', user.id)
                     .single();
 
+                if (!active) return;
+
                 if (profileError && profileError.code !== 'PGRST116') {
-                    console.error("📊 [Profile] Fetch Error Detail:", {
+                    console.error('📊 [Profile] Fetch Error Detail:', {
                         message: profileError.message,
                         code: profileError.code,
-                        details: profileError.details,
-                        hint: profileError.hint
                     });
                 }
 
@@ -202,7 +206,7 @@ function ProfileContent() {
                     setEditName(mappedData.displayName as string);
                 } else {
                     const defaultData: UserProfile = {
-                        displayName: user.displayName || 'ADMIN',
+                        displayName: user.displayName || 'Explorer',
                         email: user.email || '',
                         photoURL: undefined,
                         createdAt: undefined,
@@ -234,40 +238,37 @@ function ProfileContent() {
                     setEditName(defaultData.displayName);
                 }
 
-                // 2. API settings are now embedded in user_profiles.api_settings, but still
-                //    fetch from user_settings to keep form state in sync if user manages keys
+                const currentConfig = configRef.current;
                 getUserImageSettings(supabase, user.id).then(settings => {
-                    if (settings) {
-                        setApiKeyInput(settings.pollinationsApiKey || '');
-                        setOpenRouterKeyInput(settings.openrouterApiKey || '');
-                        setNvidiaKeyInput(settings.nvidiaApiKey || '');
-                        setFreellmapiKeyInput(settings.freellmapiApiKey || config.freellmapiApiKey || '');
-                        setFreellmapiBaseUrlInput(settings.freellmapiBaseUrl || config.freellmapiBaseUrl || 'http://127.0.0.1:31415/v1');
-                        
-                        let prefModel = settings.preferredModel || 'flux';
-                        if (prefModel === 'flux-pro' || prefModel === 'klein-large') prefModel = 'flux';
-                        setPreferredModel(prefModel);
-                        
-                        setPreferredTextModel(settings.textModel || 'openai');
-                        
-                        setProfile(prev => {
-                            if (!prev) return null;
-                            return {
-                                ...prev,
-                                apiSettings: {
-                                    provider: config.provider,
-                                    imageProvider: 'pollinations',
-                                    pollinationsApiKey: settings.pollinationsApiKey || '',
-                                    openrouterApiKey: settings.openrouterApiKey || '',
-                                    nvidiaApiKey: settings.nvidiaApiKey || '',
-                                    freellmapiApiKey: settings.freellmapiApiKey || config.freellmapiApiKey || '',
-                                    freellmapiBaseUrl: settings.freellmapiBaseUrl || config.freellmapiBaseUrl || 'http://127.0.0.1:31415/v1',
-                                    imageModel: prefModel,
-                                    textModel: settings.textModel || 'openai',
-                                }
-                            };
-                        });
-                    }
+                    if (!active || !settings) return;
+                    setApiKeyInput(settings.pollinationsApiKey || '');
+                    setOpenRouterKeyInput(settings.openrouterApiKey || '');
+                    setNvidiaKeyInput(settings.nvidiaApiKey || '');
+                    setFreellmapiKeyInput(settings.freellmapiApiKey || currentConfig.freellmapiApiKey || '');
+                    setFreellmapiBaseUrlInput(settings.freellmapiBaseUrl || currentConfig.freellmapiBaseUrl || 'http://127.0.0.1:31415/v1');
+
+                    let prefModel = settings.preferredModel || 'flux';
+                    if (prefModel === 'flux-pro' || prefModel === 'klein-large') prefModel = 'flux';
+                    setPreferredModel(prefModel);
+                    setPreferredTextModel(settings.textModel || 'openai');
+
+                    setProfile(prev => {
+                        if (!prev) return null;
+                        return {
+                            ...prev,
+                            apiSettings: {
+                                provider: currentConfig.provider,
+                                imageProvider: 'pollinations',
+                                pollinationsApiKey: settings.pollinationsApiKey || '',
+                                openrouterApiKey: settings.openrouterApiKey || '',
+                                nvidiaApiKey: settings.nvidiaApiKey || '',
+                                freellmapiApiKey: settings.freellmapiApiKey || currentConfig.freellmapiApiKey || '',
+                                freellmapiBaseUrl: settings.freellmapiBaseUrl || currentConfig.freellmapiBaseUrl || 'http://127.0.0.1:31415/v1',
+                                imageModel: prefModel,
+                                textModel: settings.textModel || 'openai',
+                            }
+                        };
+                    });
                 });
 
                 const { data: mapsData } = await supabase
@@ -276,35 +277,33 @@ function ProfileContent() {
                     .eq('user_id', user.id)
                     .order('updated_at', { ascending: false });
 
+                if (!active) return;
+
                 if (mapsData) {
                     const maps = mapMindMapRows(mapsData);
-                    
-                    // Active Maps = Root maps only
                     const rootMaps = maps.filter(m => !m.isSubMap);
                     setActiveMapsCount(rootMaps.length);
                     setUserMaps(maps);
                 }
 
-                // Fetch chat count
                 const { count: chatCount } = await supabase
                     .from('chat_sessions')
                     .select('id', { count: 'exact', head: true })
                     .eq('user_id', user.id);
-                setChatCount(chatCount || 0);
-
-                setLoading(false);
-
+                if (active) {
+                    setChatCount(chatCount || 0);
+                    setLoading(false);
+                }
             } catch {
-                toast({ variant: 'destructive', title: 'Error', description: 'Failed to load profile' });
-                setLoading(false);
+                if (active) {
+                    toast({ variant: 'destructive', title: 'Error', description: 'Could not load your profile.' });
+                    setLoading(false);
+                }
             }
         };
 
         setupListeners();
-
-
-
-        return () => {};
+        return () => { active = false; };
     }, [user, supabase, toast]);
 
     const savePreference = async (key: string, value: string) => {
@@ -349,30 +348,13 @@ function ProfileContent() {
     };
 
 
-    const fetchPollenBalance = async (keyOverride?: string) => {
-        if (!user) return;
-        setIsLoadingBalance(true);
-        setBalanceError(null);
-        try {
-            await refreshBalance(keyOverride);
-            setLastBalanceCheck(new Date());
-        } catch {
-            setBalanceError('Network error. Try again.');
-        } finally {
-            setIsLoadingBalance(false);
-        }
-    };
-
     // Auto-fetch balance when profile loads with an existing key
     useEffect(() => {
-        if (profile?.apiSettings?.pollinationsApiKey && user) {
-            fetchPollenBalance(profile.apiSettings.pollinationsApiKey);
+        const key = profile?.apiSettings?.pollinationsApiKey;
+        if (key && user?.id) {
+            refreshBalance(key).catch(() => {});
         }
-    // `fetchPollenBalance` and `user` intentionally omitted: fetchPollenBalance is a regular
-    // function defined in the component body and would change reference on every
-    // render. Only `user?.id` is needed to trigger refresh on identity change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [profile?.apiSettings?.pollinationsApiKey, user?.id]);
+    }, [profile?.apiSettings?.pollinationsApiKey, user?.id, refreshBalance]);
 
     const handleSaveApiKey = async () => {
         if (!user || !apiKeyInput.trim()) {
@@ -402,7 +384,6 @@ function ProfileContent() {
             
             // 3. Update global balance state immediately
             await refreshBalance(apiKeyInput.trim());
-            setLastBalanceCheck(new Date());
 
             // 4. Update local profile state
             setProfile(prev => {
@@ -437,7 +418,6 @@ function ProfileContent() {
             setApiKeyInput('');
             updateConfig({ pollinationsApiKey: '' });
             await refreshBalance('');
-            setLastBalanceCheck(new Date());
             
             setProfile(prev => {
                 if (!prev) return null;
@@ -761,8 +741,8 @@ function ProfileContent() {
                 }
 
                 toast({
-                    title: "Neural Core Synced",
-                    description: "Your statistics have been successfully recalculated.",
+                    title: "Stats Updated",
+                    description: "Your learning statistics have been recalculated.",
                 });
             } else {
                 throw new Error(result.error || "Failed to sync");
@@ -779,45 +759,44 @@ function ProfileContent() {
         }
     };
 
-    if (loading) {
+    if (user && loading) {
         return (
-            <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
+            <div role="status" aria-live="polite" className="min-h-screen bg-background flex items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-accent" aria-hidden="true" />
+                <span className="sr-only">Loading your profile...</span>
             </div>
         );
     }
 
     if (!user || !profile) {
         return (
-            <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 relative overflow-hidden">
-                <div className="absolute inset-0 bg-primary/5 blur-[120px] -z-10" />
-                <motion.div 
-                    initial={{ opacity: 0, y: 20 }}
+            <div className="min-h-[calc(100dvh-var(--navbar-height))] bg-background flex items-center justify-center p-4 relative overflow-hidden">
+                <motion.div
+                    initial={{ opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="max-w-md w-full"
-                >                     <Card className="rounded-[2.5rem] p-8 text-center overflow-hidden relative">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 blur-3xl rounded-full -translate-y-16 translate-x-16" />
-                        
-                        <div className="h-20 w-20 bg-primary/10 rounded-3xl flex items-center justify-center mx-auto mb-8 shadow-inner ring-1 ring-white/10">
-                            <Lock className="h-10 w-10 text-primary" />
+                >
+                    <Card className="clay-card rounded-3xl p-6 sm:p-8 text-center overflow-hidden relative">
+                        <div className="h-16 w-16 bg-primary/15 border border-primary/25 rounded-2xl flex items-center justify-center mx-auto mb-6">
+                            <Lock className="h-8 w-8 text-accent" aria-hidden="true" />
                         </div>
-                        
-                        <h2 className="text-3xl font-black text-white mb-4 tracking-tight">Identity Required</h2>
-                        <p className="text-zinc-400 mb-10 leading-relaxed">
-                            Your profile, learning statistics, and custom preferences are protected. Sign in to access your personal workspace.
+
+                        <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-3 tracking-tight">Sign in to view your profile</h1>
+                        <p className="text-muted-foreground mb-8 leading-relaxed text-sm sm:text-base">
+                            Your learning stats, saved settings, and AI keys are tied to your account.
                         </p>
-                        
-                        <div className="grid grid-cols-1 gap-4">
-                            <Button 
-                                onClick={() => window.dispatchEvent(new CustomEvent('mindscape:trigger-login'))} 
-                                className="h-14 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold text-lg shadow-lg shadow-primary/20 transition-all hover:scale-[1.02] active:scale-95"
+
+                        <div className="grid grid-cols-1 gap-3">
+                            <Button
+                                onClick={() => window.dispatchEvent(new CustomEvent('mindscape:trigger-login'))}
+                                className="h-12 rounded-xl font-bold text-base"
                             >
                                 Sign In to MindScape
                             </Button>
-                            <Button 
+                            <Button
                                 variant="ghost"
-                                onClick={() => router.push('/')} 
-                                className="h-12 rounded-xl text-zinc-500 hover:text-white hover:bg-white/5 font-bold uppercase tracking-widest text-xs"
+                                onClick={() => router.push('/')}
+                                className="h-11 rounded-xl text-muted-foreground hover:text-foreground font-semibold text-sm"
                             >
                                 Back to Home
                             </Button>
@@ -871,28 +850,29 @@ function ProfileContent() {
     ] as const;
 
     return (
-        <div className="h-[calc(100dvh-var(--navbar-height))] bg-zinc-950 text-zinc-100 flex overflow-hidden selection:bg-violet-500/30 font-sans">
+        <div className="min-h-[calc(100dvh-var(--navbar-height))] lg:h-[calc(100dvh-var(--navbar-height))] bg-background text-foreground flex flex-col lg:flex-row lg:overflow-hidden selection:bg-primary/30 font-sans">
             {/* Welcome Setup Dialog for New Users */}
             {isSetupMode && !profile?.displayName && !isEditing && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
-                    <div className="relative w-full max-w-md mx-4 rounded-2xl border border-white/10 bg-zinc-900 p-8 shadow-2xl">
+                    <div className="relative w-full max-w-md mx-4 rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-2xl">
                         <div className="text-center mb-8">
-                            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 mb-4">
-                                <Sparkles className="w-8 h-8 text-white" />
+                            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-purple-600 to-violet-500 mb-4">
+                                <Sparkles className="w-8 h-8 text-white" aria-hidden="true" />
                             </div>
-                            <h2 className="text-2xl font-bold text-white mb-2">Welcome to MindScape!</h2>
-                            <p className="text-muted-foreground">Let's set up your profile. What should we call you?</p>
+                            <h2 className="text-2xl font-bold text-foreground mb-2">Welcome to MindScape!</h2>
+                            <p className="text-muted-foreground">Let&apos;s set up your profile. What should we call you?</p>
                         </div>
                         
                         <div className="space-y-4">
                             <div>
-                                <label className="text-sm font-medium text-white mb-2 block">Your Name</label>
+                                <label htmlFor="setup-display-name" className="text-sm font-medium text-foreground mb-2 block">Your Name</label>
                                 <Input
+                                    id="setup-display-name"
                                     type="text"
                                     value={editName}
                                     onChange={(e) => setEditName(e.target.value)}
                                     placeholder="Enter your name"
-                                    className="h-12 bg-zinc-800 border-white/10 text-white placeholder:text-zinc-500"
+                                    className="h-12 bg-background/60 border-border text-foreground placeholder:text-muted-foreground"
                                     autoFocus
                                 />
                             </div>
@@ -937,88 +917,83 @@ function ProfileContent() {
                 </div>
             )}
             
-            {/* Professional Background Layer */}
-            <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
-                <div className="absolute top-[10%] left-[10%] w-[40%] h-[40%] bg-violet-600/10 blur-[120px] rounded-full animate-pulse" style={{ animationDuration: '10s' }} />
-                <div className="absolute bottom-[10%] right-[10%] w-[40%] h-[40%] bg-blue-600/10 blur-[120px] rounded-full animate-pulse" style={{ animationDuration: '15s' }} />
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.02)_0%,transparent_70%)] opacity-50" />
-                <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 mix-blend-overlay pointer-events-none" />
-            </div>
-
-            {/* Sidebar Navigation */}
-            <aside className="hidden lg:flex w-85 border-r border-white/5 bg-zinc-950/40 backdrop-blur-3xl flex-col z-20 relative h-full">
+            {/* Sidebar Navigation (Desktop) */}
+            <aside aria-label="Profile sections" className="hidden lg:flex w-80 border-r border-border bg-background/60 backdrop-blur-xl flex-col z-20 relative h-full">
                 <div className="p-8 flex flex-col h-full overflow-hidden">
-                    {/* Glassmorphic Identity Card */}
+                    {/* Identity Card */}
                     <div className="mb-10 shrink-0">
-                        <div className="relative group clay-card rounded-[2.5rem] p-6 overflow-hidden active:scale-[0.98] transition-all duration-300">
-                            <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/10 blur-2xl rounded-full -translate-y-8 translate-x-8" />
-                            
-                            <div className="flex items-center gap-5 mb-6 relative z-10">
-                                <div className="relative group/avatar cursor-pointer">
-                                    <div className="absolute inset-0 bg-gradient-to-tr from-violet-500 to-fuchsia-500 rounded-2xl blur-md opacity-40 group-hover/avatar:opacity-80 transition-opacity" />
-                                    <Avatar className="h-16 w-16 rounded-2xl border-2 border-white/10 p-0.5 relative z-10">
-                                        <AvatarImage src={profile.photoURL} className="rounded-[14px] object-cover" />
-                                        <AvatarFallback className="bg-zinc-950 text-xl font-black text-violet-400 rounded-[14px]">
+                        <div className="relative group clay-card rounded-3xl p-6 overflow-hidden transition-all duration-300">
+                            <div className="flex items-center gap-4 mb-5 relative z-10">
+                                <div className="relative group/avatar">
+                                    <Avatar className="h-16 w-16 rounded-2xl border-2 border-white/15 p-0.5 relative z-10">
+                                        <AvatarImage src={profile.photoURL} alt={profile.displayName} className="rounded-[14px] object-cover" />
+                                        <AvatarFallback className="bg-background text-xl font-black text-accent rounded-[14px]">
                                             {profile.displayName?.charAt(0)?.toUpperCase()}
                                         </AvatarFallback>
                                     </Avatar>
                                     <button
+                                        type="button"
                                         onClick={() => fileInputRef.current?.click()}
-                                        className="absolute -bottom-2 -right-2 p-1.5 bg-zinc-900 border border-white/10 rounded-xl text-violet-400 hover:text-white hover:bg-violet-600 transition-all shadow-xl z-20"
+                                        aria-label="Change profile picture"
+                                        className="absolute -bottom-2 -right-2 p-1.5 bg-card border border-border rounded-xl text-accent hover:text-white hover:bg-primary transition-colors shadow-md z-20"
                                     >
-                                        <Pencil className="h-3 w-3" />
+                                        <Pencil className="h-3 w-3" aria-hidden="true" />
                                     </button>
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     {isEditing ? (
-                                        <div className="flex items-center gap-1.5 bg-black/40 backdrop-blur-md p-1.5 rounded-xl border border-white/10">
+                                        <div className="flex items-center gap-1.5 bg-black/40 p-1.5 rounded-xl border border-border">
                                             <Input
                                                 value={editName}
                                                 onChange={(e) => setEditName(e.target.value)}
-                                                className="h-7 text-xs font-bold bg-transparent border-none focus-visible:ring-0 text-white p-0 px-1"
+                                                aria-label="Display name"
+                                                className="h-7 text-xs font-bold bg-transparent border-none focus-visible:ring-0 text-foreground p-0 px-1"
                                                 autoFocus
                                             />
                                             <div className="flex items-center gap-1 shrink-0">
-                                                <button onClick={saveDisplayName} className="p-1 text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors">
-                                                    <Check className="h-3 w-3" />
+                                                <button type="button" onClick={saveDisplayName} aria-label="Save name" className="p-1 text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors">
+                                                    <Check className="h-3 w-3" aria-hidden="true" />
                                                 </button>
-                                                <button onClick={() => setIsEditing(false)} className="p-1 text-zinc-500 hover:bg-white/5 rounded-lg transition-colors">
-                                                    <X className="h-3 w-3" />
+                                                <button type="button" onClick={() => setIsEditing(false)} aria-label="Cancel editing name" className="p-1 text-muted-foreground hover:bg-white/5 rounded-lg transition-colors">
+                                                    <X className="h-3 w-3" aria-hidden="true" />
                                                 </button>
                                             </div>
                                         </div>
                                     ) : (
-                                        <div
-                                            className="group/name flex items-center gap-2 cursor-pointer"
+                                        <button
+                                            type="button"
+                                            className="group/name flex items-center gap-2 text-left max-w-full"
                                             onClick={() => setIsEditing(true)}
+                                            aria-label="Edit display name"
                                         >
-                                            <p className="text-xl font-black text-white truncate tracking-tight">{profile.displayName}</p>
-                                            <Edit2 className="h-3 w-3 text-violet-400 opacity-0 group-hover/name:opacity-100 transition-opacity shrink-0" />
-                                        </div>
+                                            <span className="text-xl font-bold text-foreground truncate tracking-tight">{profile.displayName}</span>
+                                            <Edit2 className="h-3 w-3 text-accent opacity-60 group-hover/name:opacity-100 transition-opacity shrink-0" aria-hidden="true" />
+                                        </button>
                                     )}
-                                    <p className="text-[10px] text-zinc-500 truncate font-bold uppercase tracking-wider mt-0.5">{profile.email}</p>
+                                    <p className="text-[11px] text-muted-foreground truncate font-medium mt-0.5">{profile.email}</p>
                                 </div>
                             </div>
 
                             <div className="space-y-3 relative z-10">
                                 <div className="flex items-center px-1">
-                                    <p className="text-[9px] font-black text-violet-400/60 uppercase tracking-[0.2em]">{memberSince}</p>
+                                    <p className="text-[10px] font-bold text-accent uppercase tracking-[0.2em]">Joined {memberSince}</p>
                                 </div>
-                                <div className="p-3 bg-black/30 rounded-2xl border border-white/5 flex items-center justify-between group/id">
+                                <div className="p-3 bg-black/30 rounded-2xl border border-border flex items-center justify-between gap-2">
                                     <div className="min-w-0">
-                                        <p className="text-[8px] font-black text-zinc-600 uppercase tracking-widest mb-0.5">Explorer Hash</p>
-                                        <p className="text-[9px] font-mono text-zinc-400 truncate w-32">{user.id}</p>
+                                        <p className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest mb-0.5">User ID</p>
+                                        <p className="text-[10px] font-mono text-foreground/80 truncate w-32">{user.id}</p>
                                     </div>
                                     <Button
                                         size="icon"
                                         variant="ghost"
-                                        className="h-8 w-8 rounded-xl hover:bg-white/10 text-zinc-500 hover:text-white transition-all shrink-0"
+                                        aria-label="Copy user ID"
+                                        className="h-8 w-8 rounded-xl hover:bg-white/10 text-muted-foreground hover:text-foreground transition-colors shrink-0"
                                         onClick={() => {
                                             navigator.clipboard.writeText(user.id);
-                                            toast({ title: "Copied", description: "Explorer ID copied." });
+                                            toast({ title: "Copied", description: "User ID copied." });
                                         }}
                                     >
-                                        <Copy className="h-3.5 w-3.5" />
+                                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                                     </Button>
                                 </div>
                             </div>
@@ -1026,97 +1001,119 @@ function ProfileContent() {
                     </div>
 
                     {/* Navigation Items */}
-                    <nav className="space-y-2.5 flex-1 pr-2 custom-scrollbar">
+                    <nav className="space-y-2 flex-1 pr-2 custom-scrollbar">
                         {navItems.map((item) => {
                             const Icon = item.icon;
                             const isActive = activeTab === item.id;
                             return (
                                 <button
                                     key={item.id}
+                                    type="button"
                                     onClick={() => setActiveTab(item.id)}
+                                    aria-current={isActive ? 'page' : undefined}
                                     className={`
-                                        w-full flex items-center gap-4 p-4 rounded-2xl transition-all duration-300 relative group
+                                        w-full flex items-center gap-4 p-4 rounded-2xl transition-colors duration-200 relative group
                                         ${isActive
-                                            ? 'bg-white/5 text-white border border-white/10 shadow-xl'
-                                            : 'text-zinc-500 hover:text-zinc-300 hover:bg-white/5'}
+                                            ? 'bg-white/5 text-foreground border border-border'
+                                            : 'text-muted-foreground hover:text-foreground hover:bg-white/5'}
                                     `}
                                 >
                                     {isActive && (
-                                        <div className="absolute left-0 w-1.5 h-6 bg-violet-500 rounded-r-full shadow-[0_0_15px_rgba(139,92,246,0.5)]" />
+                                        <div className="absolute left-0 w-1.5 h-6 bg-primary rounded-r-full" />
                                     )}
                                     <div className={`
-                                        p-2.5 rounded-xl transition-all duration-500
-                                        ${isActive ? 'bg-violet-500/20 text-violet-400 shadow-inner' : 'bg-transparent'}
+                                        p-2.5 rounded-xl transition-colors
+                                        ${isActive ? 'bg-primary/20 text-accent' : 'bg-transparent'}
                                     `}>
-                                        <Icon className={`h-5 w-5 ${isActive ? 'scale-110' : 'group-hover:text-zinc-300'}`} />
+                                        <Icon className="h-5 w-5" aria-hidden="true" />
                                     </div>
                                     <div className="text-left">
-                                        <p className={`text-sm font-black tracking-tight ${isActive ? 'text-white' : 'text-zinc-500 group-hover:text-zinc-300'}`}>
+                                        <p className={`text-sm font-bold tracking-tight ${isActive ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'}`}>
                                             {item.label}
                                         </p>
                                     </div>
-                                    {isActive && <ChevronRight className="h-4 w-4 ml-auto text-violet-500/50" />}
+                                    {isActive && <ChevronRight className="h-4 w-4 ml-auto text-accent" aria-hidden="true" />}
                                 </button>
                             );
                         })}
                     </nav>
 
                     {/* Footer Actions */}
-                    <div className="pt-8 border-t border-white/5">
+                    <div className="pt-6 border-t border-border">
                         <button
+                            type="button"
                             onClick={handleLogout}
-                            className="w-full flex items-center gap-4 p-4 rounded-2xl transition-all duration-300 group text-red-400/70 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20"
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl transition-colors group text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20"
                         >
-                            <div className="p-2.5 rounded-xl transition-all bg-red-500/10 text-red-500/60 group-hover:text-red-500 shadow-sm">
-                                <LogOut className="h-5 w-5" />
+                            <div className="p-2.5 rounded-xl bg-red-500/10 text-red-400">
+                                <LogOut className="h-5 w-5" aria-hidden="true" />
                             </div>
-                            <p className="text-sm font-black tracking-tight uppercase">Sign Out</p>
+                            <p className="text-sm font-bold tracking-tight uppercase">Sign Out</p>
                         </button>
                     </div>
                 </div>
             </aside>
 
             {/* Main Content Area */}
-            <main className="flex-1 overflow-y-auto relative z-10 custom-scrollbar">
-                <div className="max-w-6xl mx-auto px-6 py-8 lg:px-10">
+            <div className="flex-1 overflow-y-auto relative z-10 custom-scrollbar">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 lg:px-10">
+                    {/* Mobile Tab Switcher */}
+                    <nav aria-label="Profile sections" className="lg:hidden flex flex-wrap items-center gap-2 mb-6">
+                        {navItems.map((item) => {
+                            const Icon = item.icon;
+                            const isActive = activeTab === item.id;
+                            return (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => setActiveTab(item.id)}
+                                    aria-current={isActive ? 'page' : undefined}
+                                    className={`flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-semibold transition-colors ${
+                                        isActive
+                                            ? 'clay-pill-active text-white'
+                                            : 'clay-btn text-muted-foreground hover:text-foreground'
+                                    }`}
+                                >
+                                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>{item.label}</span>
+                                </button>
+                            );
+                        })}
+                    </nav>
+
                     {/* Header Stage */}
-                    <header className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6 relative z-20">
-                        <div className="flex items-center justify-between md:block w-full md:w-auto">
-                            <div className="md:hidden">
-                                <Button variant="ghost" size="icon" className="h-10 w-10 rounded-xl bg-white/5 border border-white/10 text-zinc-400">
-                                    <Menu className="h-5 w-5" />
-                                </Button>
-                            </div>
+                    <header className="mb-8 sm:mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 relative z-20">
+                        <div>
                             <div className="hidden md:block">
-                                <div className="flex items-center gap-2 text-violet-400 font-black text-[9px] uppercase tracking-[0.3em] mb-3">
-                                    <span className="opacity-50">Profile Core</span>
-                                    <ChevronRight className="h-2.5 w-2.5 opacity-30" />
-                                    <span className="px-2 py-0.5 bg-violet-500/10 rounded-full border border-violet-500/20 text-violet-300">
+                                <div className="flex items-center gap-2 text-accent font-bold text-[10px] uppercase tracking-[0.25em] mb-3">
+                                    <span className="opacity-70">Profile</span>
+                                    <ChevronRight className="h-2.5 w-2.5 opacity-50" aria-hidden="true" />
+                                    <span className="px-2 py-0.5 bg-primary/15 rounded-full border border-primary/30 text-accent">
                                         {activeTab === 'overview' ? 'DASHBOARD' : navItems.find(i => i.id === activeTab)?.label?.toUpperCase()}
                                     </span>
                                 </div>
                             </div>
-                            <h1 className="text-4xl md:text-5xl font-black tracking-tighter text-white mb-2 leading-none">
+                            <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-foreground mb-2 leading-none">
                                 {navItems.find(i => i.id === activeTab)?.label}
                             </h1>
-                            <p className="hidden md:block text-zinc-500 font-bold text-xs max-w-md leading-relaxed">
+                            <p className="text-muted-foreground font-medium text-xs sm:text-sm max-w-md leading-relaxed">
                                 {navItems.find(i => i.id === activeTab)?.desc}
                             </p>
                         </div>
 
                         <div className="flex gap-3">
-
                             <Button
-                                className="group h-11 px-6 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white transition-all shadow-xl font-black text-[9px] uppercase tracking-[0.15em]"
+                                variant="outline"
+                                className="group h-10 sm:h-11 px-5 rounded-xl font-bold text-xs uppercase tracking-wider"
                                 onClick={handleSyncStatus}
                                 disabled={isSyncing}
                             >
                                 {isSyncing ? (
-                                    <Loader2 className="h-4 w-4 animate-spin text-violet-400" />
+                                    <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
                                 ) : (
-                                    <RefreshCw className="h-3.5 w-3.5 group-hover:rotate-180 transition-transform duration-700" />
+                                    <RefreshCw className="h-3.5 w-3.5 group-hover:rotate-180 transition-transform duration-700" aria-hidden="true" />
                                 )}
-                                <span className="ml-2">Sync Neural Core</span>
+                                <span className="ml-2">Refresh Stats</span>
                             </Button>
                         </div>
                     </header>
@@ -1171,19 +1168,21 @@ function ProfileContent() {
                                             <div className="flex items-center gap-3 bg-zinc-950/50 p-1.5 rounded-xl border border-white/5">
                                                 <Button
                                                     variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-white/5"
+                                                    aria-label="Previous month"
                                                     onClick={() => setUserHeatmapMonth(new Date(userHeatmapMonth.getFullYear(), userHeatmapMonth.getMonth() - 1, 1))}
                                                 >
-                                                    <ChevronLeft className="h-4 w-4 text-zinc-400" />
+                                                    <ChevronLeft className="h-4 w-4 text-muted-foreground" />
                                                 </Button>
-                                                <span className="text-[10px] font-black text-white min-w-[120px] text-center uppercase tracking-widest">
+                                                <span className="text-[10px] font-black text-foreground min-w-[110px] text-center uppercase tracking-widest">
                                                     {format(userHeatmapMonth, 'MMMM yyyy')}
                                                 </span>
                                                 <Button
                                                     variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-white/5"
+                                                    aria-label="Next month"
                                                     onClick={() => setUserHeatmapMonth(new Date(userHeatmapMonth.getFullYear(), userHeatmapMonth.getMonth() + 1, 1))}
                                                     disabled={new Date(userHeatmapMonth.getFullYear(), userHeatmapMonth.getMonth() + 1, 1) > new Date()}
                                                 >
-                                                    <ChevronRight className="h-4 w-4 text-zinc-400" />
+                                                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
                                                 </Button>
                                             </div>
                                         </div>
@@ -1344,10 +1343,11 @@ function ProfileContent() {
                                                                 <td className="py-4 text-right pr-2">
                                                                     <Button 
                                                                         variant="ghost" size="icon"
-                                                                        className="h-8 w-8 rounded-lg hover:bg-violet-500/10 text-zinc-500 hover:text-violet-400 transition-all"
+                                                                        aria-label={`Open ${m.shortTitle || m.topic || 'mind map'}`}
+                                                                        className="h-8 w-8 rounded-lg hover:bg-primary/10 text-muted-foreground hover:text-accent transition-colors"
                                                                         onClick={() => window.open(`/canvas?mapId=${m.id}&ownerId=${user.id}`, '_blank')}
                                                                     >
-                                                                        <ExternalLink className="h-4 w-4" />
+                                                                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
                                                                     </Button>
                                                                 </td>
                                                             </tr>
@@ -1357,9 +1357,9 @@ function ProfileContent() {
                                             </div>
                                         ) : (
                                             <div className="py-16 text-center">
-                                                <Map className="h-10 w-10 text-zinc-800 mx-auto mb-4" />
-                                                <p className="text-sm font-black text-zinc-500 uppercase tracking-widest">No neural index found</p>
-                                                <p className="text-[9px] text-zinc-600 font-bold mt-1">Start generating mindmaps to see them here.</p>
+                                                <Map className="h-10 w-10 text-muted-foreground mx-auto mb-4" aria-hidden="true" />
+                                                <p className="text-sm font-bold text-foreground uppercase tracking-wider">No mind maps yet</p>
+                                                <p className="text-xs text-muted-foreground mt-1">Create a mind map on the home page to see it here.</p>
                                             </div>
                                         )}
                                     </div>
@@ -1803,29 +1803,29 @@ function ProfileContent() {
                             <div className="max-w-6xl mx-auto space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
                                 {/* Settings List: Localization, AI Soul, Vision Engine */}
                                 <div className="max-w-3xl mx-auto">
-                                    <div className="rounded-2xl bg-zinc-900/60 border border-white/5 overflow-hidden">
-                                        <div className="px-6 py-4 border-b border-white/5">
-                                            <p className="text-sm font-black text-white">System Preferences</p>
-                                            <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest mt-0.5">Manage your neural interface settings</p>
+                                    <div className="rounded-2xl bg-card border border-border overflow-hidden">
+                                        <div className="px-5 sm:px-6 py-4 border-b border-border">
+                                            <p className="text-sm font-bold text-foreground">Preferences</p>
+                                            <p className="text-xs text-muted-foreground mt-0.5">Choose your default language, AI style, and models</p>
                                         </div>
-                                        <div className="divide-y divide-white/5">
+                                        <div className="divide-y divide-border">
                                             {/* Localization */}
-                                            <div className="flex items-center justify-between p-5 hover:bg-white/[0.02] transition-colors">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 hover:bg-white/[0.02] transition-colors">
                                                 <div className="flex items-center gap-4">
                                                     <div className="p-2.5 bg-blue-500/10 rounded-xl border border-blue-500/15">
-                                                        <Globe className="h-4 w-4 text-blue-400" />
+                                                        <Globe className="h-4 w-4 text-blue-400" aria-hidden="true" />
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-black text-white">Localization</p>
-                                                        <p className="text-[10px] text-zinc-500 font-bold">Interface Culture</p>
+                                                        <p className="text-sm font-bold text-foreground">Language</p>
+                                                        <p className="text-xs text-muted-foreground">Default map language</p>
                                                     </div>
                                                 </div>
-                                                <div className="w-56">
+                                                <div className="w-full sm:w-56">
                                                     <Select value={profile.preferences.preferredLanguage} onValueChange={(v) => savePreference('preferredLanguage', v)}>
-                                                        <SelectTrigger className="w-full h-9 bg-black/40 border-white/5 rounded-lg px-3 text-xs font-bold transition-colors">
+                                                        <SelectTrigger aria-label="Default language" className="w-full h-9 bg-background/60 border-border rounded-lg px-3 text-xs font-semibold transition-colors">
                                                             <SelectValue />
                                                         </SelectTrigger>
-                                                        <SelectContent className="bg-zinc-900 border-zinc-800 rounded-xl">
+                                                        <SelectContent className="bg-popover border-border rounded-xl">
                                                             {languages.map(l => (
                                                                 <SelectItem key={l.code} value={l.code} className="py-2.5 text-xs font-bold">{l.name}</SelectItem>
                                                             ))}
@@ -1835,22 +1835,22 @@ function ProfileContent() {
                                             </div>
 
                                             {/* AI Personality */}
-                                            <div className="flex items-center justify-between p-5 hover:bg-white/[0.02] transition-colors">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 hover:bg-white/[0.02] transition-colors">
                                                 <div className="flex items-center gap-4">
-                                                    <div className="p-2.5 bg-violet-500/10 rounded-xl border border-violet-500/15">
-                                                        <Brain className="h-4 w-4 text-violet-400" />
+                                                    <div className="p-2.5 bg-primary/15 rounded-xl border border-primary/25">
+                                                        <Brain className="h-4 w-4 text-accent" aria-hidden="true" />
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-black text-white">AI Personality</p>
-                                                        <p className="text-[10px] text-zinc-500 font-bold">Cognitive Flow</p>
+                                                        <p className="text-sm font-bold text-foreground">AI Style</p>
+                                                        <p className="text-xs text-muted-foreground">Default explanation tone</p>
                                                     </div>
                                                 </div>
-                                                <div className="w-56">
+                                                <div className="w-full sm:w-56">
                                                     <Select value={profile.preferences.defaultAIPersona?.toLowerCase() || 'concise'} onValueChange={(v) => savePreference('defaultAIPersona', v)}>
-                                                        <SelectTrigger className="w-full h-9 bg-black/40 border-white/5 rounded-lg px-3 text-xs font-bold transition-colors">
+                                                        <SelectTrigger aria-label="Default AI style" className="w-full h-9 bg-background/60 border-border rounded-lg px-3 text-xs font-semibold transition-colors">
                                                             <SelectValue />
                                                         </SelectTrigger>
-                                                        <SelectContent className="bg-zinc-900 border-zinc-800 rounded-xl">
+                                                        <SelectContent className="bg-popover border-border rounded-xl">
                                                             {[
                                                                 { id: 'teacher', label: 'Teacher' },
                                                                 { id: 'concise', label: 'Concise' },
@@ -1865,17 +1865,17 @@ function ProfileContent() {
                                             </div>
 
                                             {/* Intelligence Engine */}
-                                            <div className="flex items-center justify-between p-5 hover:bg-white/[0.02] transition-colors">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 hover:bg-white/[0.02] transition-colors">
                                                 <div className="flex items-center gap-4">
                                                     <div className="p-2.5 bg-indigo-500/10 rounded-xl border border-indigo-500/15">
-                                                        <BrainCircuit className="h-4 w-4 text-indigo-400" />
+                                                        <BrainCircuit className="h-4 w-4 text-indigo-400" aria-hidden="true" />
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-black text-white">Intelligence Engine</p>
-                                                        <p className="text-[10px] text-zinc-500 font-bold">Reasoning Model</p>
+                                                        <p className="text-sm font-bold text-foreground">Text Model</p>
+                                                        <p className="text-xs text-muted-foreground">Reasoning model</p>
                                                     </div>
                                                 </div>
-                                                <div className="w-56 flex justify-end">
+                                                <div className="w-full sm:w-56 flex justify-end">
                                                     {config.provider === 'freellmapi' ? (
                                                         <CompactModelSelector
                                                             type="text"
@@ -1925,17 +1925,17 @@ function ProfileContent() {
                                             </div>
 
                                             {/* Vision Engine */}
-                                            <div className="flex items-center justify-between p-5 hover:bg-white/[0.02] transition-colors">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 hover:bg-white/[0.02] transition-colors">
                                                 <div className="flex items-center gap-4">
                                                     <div className="p-2.5 bg-pink-500/10 rounded-xl border border-pink-500/15">
-                                                        <Wand2 className="h-4 w-4 text-pink-400" />
+                                                        <Wand2 className="h-4 w-4 text-pink-400" aria-hidden="true" />
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-black text-white">Vision Engine</p>
-                                                        <p className="text-[10px] text-zinc-500 font-bold">Image Model</p>
+                                                        <p className="text-sm font-bold text-foreground">Image Model</p>
+                                                        <p className="text-xs text-muted-foreground">Thumbnail &amp; node art</p>
                                                     </div>
                                                 </div>
-                                                <div className="w-56 flex justify-end">
+                                                <div className="w-full sm:w-56 flex justify-end">
                                                     <CompactModelSelector
                                                         type="image"
                                                         value={preferredModel}
@@ -1962,45 +1962,45 @@ function ProfileContent() {
                                         <p className="text-sm font-black text-white">Password & Access</p>
                                         <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-widest mt-0.5">Manage how you sign in</p>
                                     </div>
-                                    <div className="divide-y divide-white/5">
-                                        <div className="flex items-center justify-between p-5">
+                                    <div className="divide-y divide-border">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5">
                                             <div className="flex items-center gap-4">
                                                 <div className="p-2.5 bg-blue-500/10 rounded-xl border border-blue-500/15">
-                                                    <Key className="h-4 w-4 text-blue-400" />
+                                                    <Key className="h-4 w-4 text-blue-400" aria-hidden="true" />
                                                 </div>
                                                 <div>
-                                                    <p className="text-sm font-black text-white">Change Password</p>
-                                                    <p className="text-[10px] text-zinc-500 font-bold">Send a reset link to {profile.email}</p>
+                                                    <p className="text-sm font-bold text-foreground">Change Password</p>
+                                                    <p className="text-xs text-muted-foreground break-all">Send a reset link to {profile.email}</p>
                                                 </div>
                                             </div>
                                             <Button
                                                 variant="ghost"
-                                                className="h-9 px-4 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 hover:bg-blue-500/20 text-[9px] font-black uppercase tracking-widest transition-all"
+                                                className="h-9 px-4 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-300 hover:bg-blue-500/20 text-xs font-bold uppercase tracking-wider transition-all shrink-0"
                                                 onClick={async () => {
                                                     try {
                                                         await authResetPassword(profile.email);
                                                         toast({ title: 'Reset Email Sent', description: 'Check your inbox for the password reset link.' });
-                                                    } catch (err: any) {
-                                                        toast({ variant: 'destructive', description: err.message });
+                                                    } catch {
+                                                        toast({ variant: 'destructive', description: 'Could not send reset email. Please try again.' });
                                                     }
                                                 }}
                                             >
                                                 Send Link
                                             </Button>
                                         </div>
-                                        <div className="flex items-center justify-between p-5">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5">
                                             <div className="flex items-center gap-4">
                                                 <div className="p-2.5 bg-orange-500/10 rounded-xl border border-orange-500/15">
-                                                    <LogOut className="h-4 w-4 text-orange-400" />
+                                                    <LogOut className="h-4 w-4 text-orange-400" aria-hidden="true" />
                                                 </div>
                                                 <div>
-                                                    <p className="text-sm font-black text-white">Sign Out</p>
-                                                    <p className="text-[10px] text-zinc-500 font-bold">End your current session</p>
+                                                    <p className="text-sm font-bold text-foreground">Sign Out</p>
+                                                    <p className="text-xs text-muted-foreground">End your current session</p>
                                                 </div>
                                             </div>
                                             <Button
                                                 variant="ghost"
-                                                className="h-9 px-4 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 hover:bg-orange-500/20 text-[9px] font-black uppercase tracking-widest transition-all"
+                                                className="h-9 px-4 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-300 hover:bg-orange-500/20 text-xs font-bold uppercase tracking-wider transition-all shrink-0"
                                                 onClick={handleLogout}
                                             >
                                                 Sign Out
@@ -2010,19 +2010,19 @@ function ProfileContent() {
                                 </div>
 
                                 {/* Danger Zone */}
-                                <div className="rounded-2xl bg-red-950/20 border border-red-500/15 overflow-hidden">
-                                    <div className="px-6 py-4 border-b border-red-500/10">
-                                        <p className="text-sm font-black text-red-400">Danger Zone</p>
-                                        <p className="text-[9px] text-red-400/50 font-bold uppercase tracking-widest mt-0.5">Irreversible actions</p>
+                                <div className="rounded-2xl bg-red-950/20 border border-red-500/20 overflow-hidden">
+                                    <div className="px-6 py-4 border-b border-red-500/15">
+                                        <p className="text-sm font-bold text-red-400">Danger Zone</p>
+                                        <p className="text-xs text-red-300/75 mt-0.5">Permanent actions</p>
                                     </div>
-                                    <div className="p-5 flex items-center justify-between">
+                                    <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                         <div>
-                                            <p className="text-sm font-black text-white">Delete Account</p>
-                                            <p className="text-[10px] text-zinc-500 font-bold mt-0.5">Permanently remove your account and all data. This cannot be undone.</p>
+                                            <p className="text-sm font-bold text-foreground">Delete Account</p>
+                                            <p className="text-xs text-muted-foreground mt-0.5">Permanently remove your account and all data. This cannot be undone.</p>
                                         </div>
                                         <Button
                                             variant="ghost"
-                                            className="shrink-0 h-9 px-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 text-[9px] font-black uppercase tracking-widest transition-all"
+                                            className="shrink-0 h-9 px-4 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 hover:bg-red-500/25 text-xs font-bold uppercase tracking-wider transition-all"
                                             onClick={() => toast({ variant: 'destructive', title: 'Contact Support', description: 'To delete your account, please contact support.' })}
                                         >
                                             Delete
@@ -2035,7 +2035,7 @@ function ProfileContent() {
                     </div>
                 </div>
 
-            </main>
+            </div>
         </div>
     );
 }
@@ -2464,10 +2464,12 @@ function SourceViewerDialog({ map: m, onClose }: { map: any; onClose: () => void
                         </div>
                     </div>
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="p-2.5 rounded-xl hover:bg-white/5 text-zinc-400 hover:text-white transition-all"
+                        aria-label="Close source viewer"
+                        className="p-2.5 rounded-xl hover:bg-white/5 text-muted-foreground hover:text-foreground transition-colors"
                     >
-                        <X className="h-5 w-5" />
+                        <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -2597,7 +2599,9 @@ function SourceViewerDialog({ map: m, onClose }: { map: any; onClose: () => void
 
 export default function ProfilePage() {
     return (
+        <Suspense fallback={<ProfileLoading />}>
             <ProfileContent />
+        </Suspense>
     );
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback, memo } from 'react';
+import React, { useState, useRef, useCallback, useEffect, memo } from 'react';
 import { 
   Users, 
   Map as MapIcon, 
@@ -47,13 +47,15 @@ const UsersTabInner: React.FC<UsersTabProps> = ({
 }) => {
   const [page, setPage] = useState(1);
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: VIRTUALIZATION_THRESHOLD });
+  const [prevSortBy, setPrevSortBy] = useState(sortBy);
   const containerRef = useRef<HTMLDivElement>(null);
   const itemsPerPage = 20;
 
-  useEffect(() => {
+  if (sortBy !== prevSortBy) {
+    setPrevSortBy(sortBy);
     setPage(1);
     setVisibleRange({ start: 0, end: VIRTUALIZATION_THRESHOLD });
-  }, [sortBy]);
+  }
 
   const paginatedUsers = filteredUsers.slice(0, page * itemsPerPage);
   const hasMoreLocal = paginatedUsers.length < filteredUsers.length;
@@ -260,9 +262,10 @@ const UserCardInner = ({ user: u, onSelect }: UserCardProps) => {
   const studyMins = u.statistics?.totalStudyTimeMinutes || 0;
   const lastActiveStr = u.statistics?.lastActiveDate || u.lastActive;
   
+  const [mountTimeMs] = useState(() => Date.now());
   const lastActiveDate = lastActiveStr ? new Date(lastActiveStr) : null;
   const isLastActiveValid = lastActiveDate && !isNaN(lastActiveDate.getTime());
-  const isActiveRecent = isLastActiveValid && (Date.now() - lastActiveDate.getTime() < 7 * 24 * 60 * 60 * 1000);
+  const isActiveRecent = isLastActiveValid && (mountTimeMs - lastActiveDate.getTime() < 7 * 24 * 60 * 60 * 1000);
 
   const createdDate = u.createdAt ? new Date(u.createdAt) : null;
   const isCreatedValid = createdDate && !isNaN(createdDate.getTime());

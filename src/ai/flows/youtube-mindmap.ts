@@ -4,6 +4,7 @@ import { fetchTranscriptParts, normalizeTranscript, getVideoMetadata, Transcript
 import { generateContent } from '@/ai/client-dispatcher';
 import { AIGeneratedMindMapSchema } from '@/ai/mind-map-schema';
 import { MindMapData } from '@/types/mind-map';
+import { buildPersonaInstruction, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 export interface GenerateYouTubeMindMapInput {
   url: string;
@@ -19,33 +20,13 @@ export interface GenerateYouTubeMindMapOutput {
   error: string | null;
 }
 
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style
+const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
 
 GLOBAL RULES:
 - Descriptions: exactly 1 sentence, ≤20 words
 - Avoid vague words (important, various, many)
 - Prefer concrete, specific terms
 - Optional fields (thought, insight, tags, timestamp): omit if not adding value — never fabricate`;
-
-function buildPersona(persona: string): string {
-  const p = (persona || 'teacher').toLowerCase().trim();
-  if (p === 'concise') return `PERSONA: Concise — remove all explanations, use keywords only.`;
-  if (p === 'creative') return `PERSONA: Creative — allow metaphors and non-obvious angles.`;
-  if (p === 'sage') return `PERSONA: Cognitive Sage — reveal patterns, cross-domain links, philosophical depth.`;
-  return `PERSONA: Structured Expert — clear, specific, curriculum-style.`;
-}
 
 export async function generateYouTubeMindMap(
   input: GenerateYouTubeMindMapInput,
@@ -94,7 +75,7 @@ ${truncatedTranscript.trim() ? truncatedTranscript : `Key topics and summary of 
 
 You are a professional YouTube Mind Map Generator.
 
-${buildPersona(persona)}
+${buildPersonaInstruction(persona)}
 LANGUAGE: ${targetLang}
 DENSITY: ${density}
 
@@ -143,7 +124,7 @@ VALIDATION:
       : `Generate a comprehensive mind map for this YouTube video:\n\n${contextSource}`;
 
     const result = await generateContent({
-      provider: (options.provider as any) || 'pollinations',
+      provider: options.provider as any,
       apiKey: options.apiKey,
       systemPrompt,
       userPrompt,

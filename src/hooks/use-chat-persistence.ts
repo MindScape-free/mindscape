@@ -13,13 +13,28 @@ export function useChatPersistence() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const sessionsRef = useRef<ChatSession[]>([]);
 
-  // Keep ref in sync without violating rules of hooks
+  // Keep refs in sync without violating rules of hooks
   useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isUserLoading) return;
     if (!user) {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
       const id = setTimeout(() => {
         setSessions([]);
         setIsLoading(false);
@@ -27,10 +42,10 @@ export function useChatPersistence() {
       return () => clearTimeout(id);
     }
 
+    let isCancelled = false;
     const supabase = getSupabaseClient();
-
-    getChatSessions(supabase, user.id).then(data => {
-      setSessions(data.map(row => ({
+    const mapRows = (data: any[]): ChatSession[] =>
+      data.map(row => ({
         id: row.id,
         mapId: row.map_id,
         mapTitle: row.map_title,
@@ -40,25 +55,32 @@ export function useChatPersistence() {
         quizHistory: row.quiz_history || [],
         createdAt: new Date(row.created_at).getTime(),
         updatedAt: new Date(row.updated_at).getTime(),
-      })));
+      }));
+
+    getChatSessions(supabase, user.id).then(data => {
+      if (isCancelled) return;
+      setSessions(mapRows(data));
       setIsLoading(false);
-    }).catch(() => setIsLoading(false));
+    }).catch(() => {
+      if (!isCancelled) setIsLoading(false);
+    });
 
     // Realtime subscription
     const channel = supabase
       .channel(`chat-sessions-${user.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_sessions', filter: `user_id=eq.${user.id}` }, () => {
-        getChatSessions(supabase, user.id).then(data => {
-          setSessions(data.map(row => ({
-            id: row.id, mapId: row.map_id, mapTitle: row.map_title, title: row.title,
-            messages: row.messages || [], weakTags: row.weak_tags || [], quizHistory: row.quiz_history || [],
-            createdAt: new Date(row.created_at).getTime(), updatedAt: new Date(row.updated_at).getTime(),
-          })));
-        });
+        getChatSessions(supabase, user.id)
+          .then(data => {
+            if (!isCancelled) setSessions(mapRows(data));
+          })
+          .catch(err => console.warn('Realtime chat sessions refresh failed:', err));
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      isCancelled = true;
+      supabase.removeChannel(channel);
+    };
   }, [user, isUserLoading]);
 
   const saveSession = useCallback((session: ChatSession) => {
@@ -100,12 +122,15 @@ export function useChatPersistence() {
   }, [user]);
 
   const updateSession = useCallback((sessionId: string, updates: Partial<ChatSession>) => {
+    const existing = sessionsRef.current.find(s => s.id === sessionId);
+    const updatedForSave = existing ? { ...existing, ...updates, updatedAt: Date.now() } : null;
     setSessions(prev => prev.map(s => {
       if (s.id !== sessionId) return s;
-      const updated = { ...s, ...updates, updatedAt: Date.now() };
-      saveSession(updated);
-      return updated;
+      return updatedForSave ?? { ...s, ...updates, updatedAt: Date.now() };
     }));
+    if (updatedForSave) {
+      saveSession(updatedForSave);
+    }
   }, [saveSession]);
 
   const deleteSession = useCallback(async (sessionId: string) => {

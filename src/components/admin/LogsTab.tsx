@@ -91,8 +91,8 @@ const LogsTabInner: React.FC<LogsTabProps> = ({
                   <div className="absolute -inset-4 rounded-[2.5rem] border-2 border-dashed border-white/5 animate-[spin_20s_linear_infinite]" />
                 </motion.div>
                 <p className="text-xl font-black text-white mb-2">Clean Slate</p>
-                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-[0.2em] text-center max-w-sm">
-                  No activity matching <span className="text-amber-500">"{logFilter}"</span> category has been detected yet.
+                <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-[0.2em] text-center max-w-sm">
+                  No activity matching <span className="text-amber-400">&ldquo;{logFilter}&rdquo;</span> category has been detected yet.
                 </p>
               </div>
             );

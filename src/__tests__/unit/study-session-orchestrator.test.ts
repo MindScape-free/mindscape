@@ -8,7 +8,6 @@
 import {
   assembleStudySession,
   AssembleSessionInput,
-  ACTIVITY_DURATION_MINUTES,
   DEFAULT_BUDGET_MINUTES,
   MAX_SESSION_ACTIVITIES,
 } from '@/lib/study-session-orchestrator';

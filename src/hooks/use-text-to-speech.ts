@@ -28,7 +28,7 @@ function isQuotaTtsError(message: string): boolean {
  *
  * Any existing `onvoiceschanged` handler is chained, not replaced.
  */
-export function waitForSpeechVoices(synth: SpeechSynthesis): Promise<void> {
+function waitForSpeechVoices(synth: SpeechSynthesis): Promise<void> {
   if (!synth.getVoices || synth.getVoices().length > 0) {
     return Promise.resolve();
   }
@@ -85,6 +85,7 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const isStoppingRef = useRef(false);
+  const isMountedRef = useRef(true);
   const speakTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Keep the latest options/config in refs so the returned callbacks stay
@@ -100,14 +101,26 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
     configRef.current = config;
   });
 
-  // Clear any pending deferred speak on unmount so audio never fires after
-  // the consuming component is gone (defensive; consumers should also stop()).
+  // Clear any pending deferred speak and active audio on unmount so audio
+  // never fires or leaks after the consuming component is gone.
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       isStoppingRef.current = true;
       if (speakTimeoutRef.current) {
         clearTimeout(speakTimeoutRef.current);
         speakTimeoutRef.current = null;
+      }
+      if (audioRef.current) {
+        audioRef.current.pause();
+        if (audioRef.current.src && audioRef.current.src.startsWith('blob:')) {
+          URL.revokeObjectURL(audioRef.current.src);
+        }
+        audioRef.current = null;
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
       }
     };
   }, []);
@@ -258,7 +271,9 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
 
       optionsRef.current.onError?.(isQuota ? TTS_QUOTA_MESSAGE : message, false, isQuota);
     } finally {
-      setIsGenerating(false);
+      if (isMountedRef.current) {
+        setIsGenerating(false);
+      }
     }
   }, [playBrowserSpeech]);
 
@@ -330,7 +345,9 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
       optionsRef.current.onError?.(isQuota ? TTS_QUOTA_MESSAGE : message, false, isQuota);
       return false;
     } finally {
-      setIsGenerating(false);
+      if (isMountedRef.current) {
+        setIsGenerating(false);
+      }
     }
   }, []);
 

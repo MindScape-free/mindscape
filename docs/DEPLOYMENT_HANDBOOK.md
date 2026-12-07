@@ -55,7 +55,7 @@ npx supabase link --project-ref <your-production-ref>
 npx supabase db push
 ```
 
-This applies all 27 migrations from `supabase/migrations/`.
+This applies all 48 migrations from `supabase/migrations/`.
 
 ### Configure Authentication
 
@@ -104,7 +104,7 @@ vercel link
 vercel env add NEXT_PUBLIC_SUPABASE_URL
 vercel env add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 vercel env add SUPABASE_SERVICE_ROLE_KEY
-vercel env add NEXT_PUBLIC_ADMIN_USER_IDS
+vercel env add ADMIN_USER_IDS
 vercel env add POLLINATIONS_API_KEY
 vercel env add YOUTUBE_API_KEY
 vercel env add NEXT_PUBLIC_APP_URL
@@ -118,7 +118,8 @@ vercel --prod
 | `NEXT_PUBLIC_SUPABASE_URL` | Vercel env | Project URL from Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel env | Anon key from Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | Vercel env (encrypted) | Service role key from Supabase |
-| `NEXT_PUBLIC_ADMIN_USER_IDS` | Vercel env | Comma-separated admin UUIDs |
+| `ADMIN_USER_IDS` | Vercel env | Comma-separated server-only admin UUIDs (preferred over legacy `NEXT_PUBLIC_ADMIN_USER_IDS`) |
+| `CRON_SECRET` | Vercel env (encrypted) | Secret Bearer token for authenticating Vercel Cron `/api/admin-sync` calls |
 | `POLLINATIONS_API_KEY` | Vercel env (encrypted) | System Pollinations key |
 | `YOUTUBE_API_KEY` | Vercel env (encrypted) | Google Cloud API key |
 | `NEXT_PUBLIC_APP_URL` | Vercel env | `https://your-domain.vercel.app` |
@@ -139,15 +140,13 @@ vercel --prod
 
 ### Vercel Cron Jobs (for admin-sync)
 
-Configure a cron job via the **Vercel Dashboard → Project → Cron Jobs** tab:
+Configured in `vercel.json` at the project root (and manageable in **Vercel Dashboard → Project → Cron Jobs**):
 
 | Setting | Value |
 |---|---|
 | **Path** | `/api/admin-sync` |
 | **Schedule** | Daily at midnight UTC (`0 0 * * *`) |
 | **Method** | POST |
-
-> Note: No `vercel.json` file exists in this project. Cron jobs must be configured through the Vercel Dashboard UI. Alternatively, create a `vercel.json` with a `crons` array if you prefer infrastructure-as-code.
 
 ### Supabase Cron Jobs (pg_cron)
 
@@ -166,7 +165,7 @@ Managed by migration `20260621000002_recompute_cron.sql`:
 ### Pre-Deployment Checklist
 
 - [ ] All secrets rotated from development defaults
-- [ ] `NEXT_PUBLIC_ADMIN_USER_IDS` set to actual admin UUIDs (not empty)
+- [ ] `ADMIN_USER_IDS` set to actual admin UUIDs (or `is_admin` column in `users`)
 - [ ] `.env` and `.env.local` in `.gitignore`
 - [ ] Supabase RLS enabled on all tables
 - [ ] Service role key only used server-side
@@ -177,10 +176,10 @@ Managed by migration `20260621000002_recompute_cron.sql`:
 | Concern | Mitigation |
 |---|---|
 | **Cold starts** | AI generation actions may take 2-5s on first call after inactivity |
-| **API key abuse** | Only `/api/generate-image` is rate-limited; other endpoints are not |
+| **Serverless rate limiting** | API routes and AI server actions use in-memory + Supabase RPC rate limiting; Redis/KV can be added at higher scale |
 | **No Redis cache** | In-memory caches reset on every function cold start |
-| **No OpenRouter fallback** | If Pollinations.ai is down, the app loses AI capabilities |
-| **User API keys in plaintext** | `user_settings.pollinations_api_key` is not encrypted |
+| **Failover keys** | Pollinations.ai is primary; configure `OPENROUTER_API_KEY` or `NVIDIA_API_KEY` for automatic failover |
+| **User API keys in DB** | `user_settings` provider keys are stored server-side; consider encrypting at rest with Vault / `pgcrypto` |
 
 ---
 
@@ -236,7 +235,7 @@ Managed by migration `20260621000002_recompute_cron.sql`:
 
 ### If Pollinations.ai is down:
 
-The app will show generation errors. Users with their own API keys can still use the app. No automatic failover to OpenRouter exists yet.
+The app falls back to configured secondary providers (OpenRouter, NVIDIA, or FreeLLMAPI) if keys are set; otherwise users see a provider error and can switch providers or keys in settings.
 
 ---
 

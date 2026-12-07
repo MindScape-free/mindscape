@@ -4,7 +4,7 @@
  * Creates the ai_calls table for AI provider telemetry.
  * Run this once to set up the table.
  * 
- * Usage: npx tsx src/ai/providers/migrate-ai-calls.ts
+ * Usage: npx tsx scripts/migrate-ai-calls.ts
  */
 
 import { createClient } from '@supabase/supabase-js';

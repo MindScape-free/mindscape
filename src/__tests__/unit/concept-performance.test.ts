@@ -1,14 +1,12 @@
 import {
   aggregatePerformanceFromEvents,
   getUserConceptPerformance,
-  ConceptPerformanceRecord,
 } from '@/lib/concept-performance';
 import { LearningEventRecord } from '@/lib/learning-events';
 
 describe('Phase 2 — Concept Performance Aggregation', () => {
   const conceptId = '550e8400-e29b-41d4-a716-446655440000';
   const userIdA = 'user-aaa-111';
-  const userIdB = 'user-bbb-222';
 
   const makeEvent = (
     overrides: Partial<LearningEventRecord> = {}

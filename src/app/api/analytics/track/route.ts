@@ -1,9 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase-server';
+import { getSupabaseAdmin, verifyApiUser } from '@/lib/supabase-server';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 import { jsonSafe } from '@/lib/api-wrapper';
-
-export const runtime = 'nodejs';
 
 const ALLOWED_CATEGORIES = new Set(['page', 'ai', 'map', 'chat', 'engagement', 'performance', 'error']);
 const MAX_EVENTS_PER_REQUEST = 50;
@@ -46,9 +44,13 @@ export const POST = jsonSafe(async (request: Request) => {
     // P0: Rate-limit anonymous + authenticated clients alike to prevent
     // unbounded flooding of the analytics_events table.
     const clientId = getClientIdentifier(request);
-    const rateLimitResult = rateLimit(clientId, 'analytics');
+    const rateLimitResult = await rateLimit(clientId, 'analytics');
     const rateLimitResponse = createRateLimitResponse(rateLimitResult);
     if (rateLimitResponse) return rateLimitResponse;
+
+    // Derive authenticated user from session/token — never trust client-supplied userId
+    const auth = await verifyApiUser(request);
+    const verifiedUserId = auth.authorized && auth.uid ? auth.uid : null;
 
     // Payload size cap before parsing.
     const contentLength = Number(request.headers.get('content-length') || 0);
@@ -108,8 +110,8 @@ export const POST = jsonSafe(async (request: Request) => {
       const timestamp = typeof event.timestamp === 'number' && Number.isFinite(event.timestamp)
         ? event.timestamp
         : Date.now();
-      const userId = typeof event.userId === 'string' && event.userId.length <= MAX_USER_ID_LENGTH
-        ? event.userId
+      const userId = verifiedUserId && typeof verifiedUserId === 'string' && verifiedUserId.length <= MAX_USER_ID_LENGTH
+        ? verifiedUserId
         : null;
       const duration = typeof event.duration === 'number' && Number.isFinite(event.duration) && event.duration >= 0
         ? event.duration
@@ -142,7 +144,7 @@ export const POST = jsonSafe(async (request: Request) => {
 
     if (error) {
       console.warn('[AnalyticsAPI] Database insert warning:', error.message || error);
-      return NextResponse.json({ success: false, warning: error.message || 'Database write skipped' });
+      return NextResponse.json({ success: false, warning: 'Database write skipped' });
     }
 
     return NextResponse.json({ success: true, processed: eventsToInsert.length });

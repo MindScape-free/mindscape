@@ -20,7 +20,7 @@ flowchart TB
 
     subgraph PROVIDERS["AI Providers"]
         POLL["Pollinations.ai<br/>Image: Flux<br/>Text: Qwen<br/>Search: Gemini"]
-        OR["OpenRouter<br/>(Planned — not yet implemented)"]
+        OR["Failover Adapters<br/>(OpenRouter, NVIDIA, FreeLLMAPI)"]
     end
 
     subgraph SUPABASE["Supabase"]
@@ -159,7 +159,7 @@ flowchart LR
     AI_FLOWS --> DISPATCH[<b>AI Dispatcher</b><br/>Routes to provider]
 
     DISPATCH --> POLL_A["Pollinations Client<br/>Primary provider"]
-    DISPATCH -.->|Planned| OR_A["OpenRouter Client<br/>Not yet implemented"]
+    DISPATCH -.->|Failover| OR_A["OpenRouter / NVIDIA / FreeLLMAPI<br/>Adapters in src/ai/providers/"]
 
     POLL_A --> POLL_API{External APIs}
     OR_A -.-> POLL_API
@@ -299,7 +299,7 @@ flowchart TD
     REQ[AI Request] --> DISPATCHER{AIDispatcher}
 
     DISPATCHER -->|Primary Route| POLL["Pollinations.ai"]
-    DISPATCHER -.->|"Planned Fallback<br/>(not yet implemented)"| OR["OpenRouter"]
+    DISPATCHER -.->|"Failover Adapters<br/>(OpenRouter, NVIDIA, FreeLLMAPI)"| OR["OpenRouter / NVIDIA / FreeLLMAPI"]
 
     POLL --> MODELS{Model Selection by Task}
 
@@ -591,6 +591,8 @@ erDiagram
 | `20260624000001_telemetry_tables.sql` | Adds telemetry tables |
 | `20260705000001_forking_and_challenges.sql` | Adds forking + daily challenge tables |
 
+> **Total migrations**: `supabase/migrations/` contains 48 SQL migration files (including `20260712000001`–`20261205000001` for `map_cache`, provider keys, RLS hardening, atomic points RPC, learning/mastery/review tables, assessments, credentials, and stateless rate limiting).
+
 ---
 
 ## Layer 6: Key AI Flows Detail
@@ -647,8 +649,7 @@ flowchart TD
     NOTIFY --> ACTIVITY[ActivityProvider<br/>User activity tracking]
     ACTIVITY --> XP[XPProvider<br/>Points engine + ranking]
     XP --> TOOLTIP[TooltipProvider<br/>UI tooltip delay config]
-    TOOLTIP --> PERF[PerformanceMonitor<br/>Render timing wrapper]
-    PERF --> CHILD[Child Components<br/>Navbar + Main Content + Toaster]
+    TOOLTIP --> CHILD[Child Components<br/>Navbar + Main Content + Toaster]
 
     subgraph HOOKS["Custom Hooks (Data Layer)"]
         H1["useMindMapPersistence<br/>Load/save mind maps from DB"]
@@ -720,7 +721,7 @@ flowchart TB
 
     SA --> SUPABASE_DB[Supabase<br/>PostgreSQL]
     SA --> POLLINATIONS[Pollinations.ai<br/>Image + Text APIs]
-    SA -.-> OPENROUTER[OpenRouter<br/>Fallback AI (Planned)]
+    SA -.-> OPENROUTER[OpenRouter / NVIDIA / FreeLLMAPI<br/>Failover Adapters]
     SA --> GOOGLE[Google APIs<br/>YouTube transcripts]
     SA --> WEB_SCRAPE[Web Scraping<br/>URL content extraction]
 
@@ -742,7 +743,7 @@ flowchart TB
 | **Explicit field mapping in `mapToMindMapData()`** | No `...raw` spread — prevents AI property injection |
 | **In-memory server caches with sweep intervals** | Avoids repeated Supabase reads without unbounded memory growth |
 | **Session Storage for client-side nav** | Survives page navigation without SSR/API round-trips |
-| **Pollinations.ai as sole provider** | Zero-cost for images (Flux). OpenRouter fallback is planned but not yet implemented |
+| **Pollinations.ai as primary provider** | Zero-cost default for images (Flux) & text, with OpenRouter, NVIDIA, and FreeLLMAPI failover adapters in `src/ai/providers/` |
 | **React Contexts for app-wide state** | Auth + Config + Notifications + Activity + XP need global access |
 | **Supabase RLS for data access** | Every DB query is user-scoped at the database level |
 | **BYOP (Bring Your Own Pollen)** | Users bring their own API key — no platform cost for AI |

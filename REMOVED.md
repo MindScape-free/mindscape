@@ -1,0 +1,72 @@
+# Removed & Archived Artifacts
+
+All untracked artifacts moved to `.removed/` (preserving relative paths) and confirmed dead code/dependencies removed across the codebase are logged below with path, reason, and verification evidence.
+
+## Untracked Artifacts Moved to `.removed/`
+
+| Original Path | Archived Path | Reason | Evidence |
+|---|---|---|---|
+| `jest-results.json` | `.removed/jest-results.json` | Stale generated Jest `--json` output artifact (untracked, gitignored via `*.json`) | `git ls-files jest-results.json` empty; 0 references in `src/`, `scripts/`, or `docs/` |
+| `jest-results-phase1.json` | `.removed/jest-results-phase1.json` | Stale historical Phase 1 Jest `--json` output artifact (untracked, gitignored via `*.json`) | `git ls-files jest-results-phase1.json` empty; 0 references in `src/`, `scripts/`, or `docs/` |
+| `tmp/unused-imports.txt` | `.removed/tmp/unused-imports.txt` | Stale generated `tsc` unused-imports scan artifact (untracked, gitignored via `tmp/`) | `git ls-files tmp/unused-imports.txt` empty; regenerated on demand by `scripts/remove-unused-imports.mjs --scan` |
+
+## Dead Code & Unused Dependencies Removed by Owners
+
+### `@bugs-ai-lib`
+
+| Path / Symbol | Reason | Evidence |
+|---|---|---|
+| `src/ai/tools.ts` | Unused AI tool stubs (`webSearchTool`, `calculatorTool`, `timeTool`, `defaultTools`) | 0 imports across `src/` & `scripts/` (verified static, dynamic, tests) |
+| `src/hooks/learning/useConceptMastery.ts` | Unused hook | 0 imports across `src/` & `scripts/` |
+| `src/hooks/learning/useLearningPlan.ts` | Unused hook | 0 imports across `src/` & `scripts/` |
+| `src/hooks/learning/useMapMastery.ts` | Unused hook | 0 imports across `src/` & `scripts/` |
+| `src/lib/learning/learning-formatters.ts` | Unused learning formatters | 0 external callers |
+| `src/lib/learning/learning-ui-types.ts` | Only imported by `learning-formatters.ts` | 0 external callers |
+| `src/hooks/use-admin-stats.ts` | Unused admin hook (replaced by `use-admin-dashboard.ts`) | 0 imports across `src/` & `scripts/` |
+| `src/hooks/use-map-sharing.ts` | Unused hook | 0 imports across `src/` & `scripts/` |
+| `src/hooks/use-session-storage.ts` | Unused hook | 0 imports across `src/` & `scripts/` |
+| `src/lib/qr-generator.ts` | Unused QR SVG generator (`generateQrSvg`) | 0 imports across `src/` & `scripts/` |
+| `src/lib/tracking/index.ts` | Unused barrel re-export | 0 imports across `src/` & `scripts/` |
+| `src/types/phase19.ts` | Unused Phase 19 types | 0 imports across `src/` & `scripts/` |
+| `src/ai/flows/summarize-chunk.ts` (`summarizeChunk`, `summarizeChunksParallel`) | Unused exports (kept `extractConceptsParallel`) | 0 callers |
+| `src/contexts/ai-config-context.tsx` (`getProviderApiKey`) | Duplicate/unused export (duplicates `resolveActiveProviderApiKey`) | 0 callers |
+| `src/hooks/use-admin-dashboard.ts` (`refreshAllStats`) | Unused export | 0 callers |
+| `src/lib/listener-manager.ts` (`useListenerManager`) | Unused export | 0 callers |
+| `src/lib/comparison-history.ts` (`getComparisonById`) | Unused export | 0 callers |
+| `src/ai/flows/*` & internal symbols (`MAP_KNOWLEDGE_INDEXED_EVENT`, `waitForSpeechVoices`, `clearOldContext`, `NodeEnrichmentOutputSchema`, `RelatedTopicsSchema`) | Un-exported internal-only symbols; unused `InputSchema` constants replaced with TS interfaces | Verified 0 external callers |
+
+### `@security-backend`
+
+| Path / Symbol | Reason | Evidence |
+|---|---|---|
+| `cors.json` | Unused Firebase/GCS CORS config | 0 references across repo (noted in `docs/TECHNICAL_DEBT.md`) |
+| `src/lib/rate-limiter.ts` | Unused rate-limit wrapper | 0 imports across `src/` & `scripts/` |
+| `src/server/admin/activity.service.ts` | Unused activity service duplicate | 0 imports across `src/` & `scripts/` |
+| `src/app/actions/community.ts` (`checkIsAdminAction`) | Unused server action export | 0 callers across `src/` & `scripts/` |
+| `src/app/ghost-actions.ts` (`checkGhostRateLimitStatus`, unused `extractWebsiteContent` import) | Unused export & import | 0 callers across `src/` & `scripts/` |
+| `src/server/admin/admin.service.ts` (`getMindmapsByUser`) | Unused export | 0 callers across `src/` & `scripts/` |
+| `src/server/cache/admin.cache.ts` (`getCached`, `getCacheAge`, `isCacheValid`) | Unused cache helpers (kept `getOrSetCache`, `invalidateCache`) | 0 callers across `src/` & `scripts/` |
+| `src/lib/rate-limit.ts` (`getRateLimitHeaders`, `RATE_LIMITS`) | Unused exports | 0 external callers across `src/` & `scripts/` |
+| `src/lib/supabase-db.ts` (`incrementAdminStat`, `upsertUserProfile`, `logActivity`, `getSupabaseClientWithOptions`) | Unused/deprecated exports (`increment_stat` RPC / `admin_stats` dropped) | 0 callers across `src/` & `scripts/` |
+| `package.json` (`three`, `@types/three`, `pg`, `@types/pg`, `rehype-raw`, `rehype-stringify`, `remark-parse`, `remark-rehype`, `unified`) | Unused direct dependencies | 0 direct imports across `src/` & `scripts/` |
+
+### `@ui-components`
+
+| Path / Symbol | Reason | Evidence |
+|---|---|---|
+| `src/components/admin/ModerationCards.tsx` | Unused moderation card component | 0 imports across `src/` & `scripts/` |
+| `src/components/chat/PinnedMessagesBar.tsx` | Unused pinned messages bar component | 0 imports across `src/` & `scripts/` |
+| `src/components/chat/PinnedMessagesDialog.tsx` | Only imported by removed `GlobalPinnedMessagesDialog.tsx` | 0 active callers in `src/` |
+| `src/components/home/community-showcase.tsx` | Unused home showcase component | 0 imports across `src/` & `scripts/` |
+| `src/components/home/feature-block.tsx` | Unused home feature block component | 0 imports across `src/` & `scripts/` |
+| `src/components/mind-map/GlobalPinnedMessagesDialog.tsx` | Unused global pinned messages dialog | 0 imports across `src/` & `scripts/` |
+| `src/components/ui/switch.tsx` | Unused Radix switch UI primitive | 0 imports across `src/` |
+| `src/components/compare/` | Empty directory | 0 files |
+| `src/components/admin/AdminCommon.tsx` (`ChangeCard`) | Unused exported component | 0 callers across `src/` |
+| `src/components/admin/AdminSkeletons.tsx` (`UserDetailSkeleton`, `AdminPageSkeleton`) | Unused exported skeletons | 0 callers across `src/` |
+| `src/components/error-boundary.tsx` (`AsyncErrorBoundary`) | Unused exported boundary | 0 callers across `src/` |
+| `src/components/admin/lib/admin-color-themes.ts` (`fullThemes`, `statCardThemes`) | Un-exported internal maps (used only by `getFullTheme`/`getStatCardTheme`) | 0 external callers across `src/` |
+
+### `@ui-routes`
+
+- Removed `PerformanceMonitor` usage from `src/app/layout.tsx` (replaced `katex`/`prismjs` global CSS with route/component imports; removed duplicate `<OnboardingWizard />` from `src/app/HomeClient.tsx` and missing `/grid.svg` & external `grainy-gradients.vercel.app` references).

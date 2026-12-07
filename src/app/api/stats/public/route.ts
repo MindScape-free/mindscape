@@ -1,10 +1,16 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = jsonSafe(async () => {
+export const GET = jsonSafe(async (req: NextRequest) => {
+  const clientId = getClientIdentifier(req);
+  const rateLimitResult = await rateLimit(clientId, 'default');
+  const rateLimitResponse = createRateLimitResponse(rateLimitResult);
+  if (rateLimitResponse) return rateLimitResponse;
+
   const supabase = getSupabaseAdmin();
 
   const [mapsResult, usersResult, nodesResult, studyResult] = await Promise.allSettled([

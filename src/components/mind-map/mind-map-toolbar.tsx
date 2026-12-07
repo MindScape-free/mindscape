@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import {
     Zap,
     Minimize2,
@@ -95,7 +96,7 @@ interface MindMapToolbarProps {
     onOpenReviewDrawer?: () => void;
 }
 
-export const MindMapToolbar = ({
+export const MindMapToolbar = memo(({
     languageUI,
     onLanguageChange,
     isTranslating,
@@ -148,11 +149,11 @@ export const MindMapToolbar = ({
     const isSyncing = status === 'syncing';
 
     return (
-        <div className="fixed top-[78px] left-0 right-0 z-50 transition-all duration-300 px-4 flex justify-center pointer-events-none">
+        <div className="fixed top-[78px] left-0 right-0 z-50 transition-all duration-300 px-2 sm:px-4 flex justify-center pointer-events-none">
             <div
                 role="toolbar"
                 aria-label="Mind map toolbar"
-                className="pointer-events-auto neural-glass p-1.5 rounded-2xl inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-2xl border border-white/[0.12] ring-1 ring-black/45"
+                className="pointer-events-auto neural-glass p-1.5 rounded-2xl inline-flex max-w-[calc(100vw-1rem)] overflow-x-auto no-scrollbar items-center justify-start sm:justify-center gap-1 sm:gap-1.5 shadow-2xl border border-white/[0.12] ring-1 ring-black/45"
             >
 
                 {/* 1. LEFT SECTION: View & Navigation */}
@@ -167,6 +168,7 @@ export const MindMapToolbar = ({
                                         variant="ghost"
                                         size="icon"
                                         aria-label="Explore View"
+                                        aria-pressed={viewMode === 'accordion'}
                                         onClick={() => onViewModeChange('accordion')}
                                         className={cn(
                                             "h-8 w-8 rounded-lg transition-all",
@@ -186,6 +188,7 @@ export const MindMapToolbar = ({
                                             variant="ghost"
                                             size="icon"
                                             aria-label="Map View"
+                                            aria-pressed={viewMode === 'map'}
                                             onClick={() => onViewModeChange('map')}
                                             className={cn(
                                                 "h-8 w-8 rounded-lg transition-all",
@@ -401,7 +404,7 @@ export const MindMapToolbar = ({
                                 {viewMode === 'accordion' && (
                                     <Tooltip>
                                         <TooltipTrigger asChild>
-                                            <Button variant="ghost" size="icon" onClick={onOpenAiContent} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-blue-400">
+                                            <Button variant="ghost" size="icon" aria-label="Data View" onClick={onOpenAiContent} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-blue-400">
                                                 <Library className="h-4 w-4" />
                                             </Button>
                                         </TooltipTrigger>
@@ -411,10 +414,10 @@ export const MindMapToolbar = ({
 
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" onClick={onOpenNestedMaps} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-purple-400 relative">
+                                        <Button variant="ghost" size="icon" aria-label={`Nested Maps${nestedExpansionsCount > 0 ? ` (${nestedExpansionsCount})` : ''}`} onClick={onOpenNestedMaps} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-purple-400 relative">
                                             <Network className="h-4 w-4" />
                                             {nestedExpansionsCount > 0 && (
-                                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-purple-500 text-[10px] font-bold text-white">
+                                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-purple-600 text-[10px] font-bold text-white">
                                                     {nestedExpansionsCount}
                                                 </span>
                                             )}
@@ -426,10 +429,10 @@ export const MindMapToolbar = ({
                                 {viewMode === 'accordion' && (
                                     <Tooltip>
                                         <TooltipTrigger asChild>
-                                            <Button variant="ghost" size="icon" onClick={onOpenGallery} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-pink-400 relative">
+                                            <Button variant="ghost" size="icon" aria-label={`Image Gallery${imagesCount > 0 ? ` (${imagesCount})` : ''}`} onClick={onOpenGallery} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-pink-400 relative">
                                                 <ImageIcon className="h-4 w-4" />
                                                 {imagesCount > 0 && (
-                                                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-pink-500 text-[10px] font-bold text-white">
+                                                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-pink-600 text-[10px] font-bold text-white">
                                                         {imagesCount}
                                                     </span>
                                                 )}
@@ -452,6 +455,7 @@ export const MindMapToolbar = ({
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label={isCopied ? 'Link copied' : 'Share Link'}
                                     onClick={onCopyPath}
                                     className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-emerald-400"
                                 >
@@ -468,6 +472,7 @@ export const MindMapToolbar = ({
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label={isSyncing ? 'Saving map' : 'Save Map'}
                                     onClick={onSave}
                                     disabled={isBusy}
                                     className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white"
@@ -485,6 +490,7 @@ export const MindMapToolbar = ({
                                 <Button
                                     variant="default"
                                     size="icon"
+                                    aria-label={isSyncing ? 'Saving map' : 'Save Map'}
                                     onClick={onSave}
                                     disabled={isBusy}
                                     className="h-9 w-9 rounded-xl bg-primary hover:bg-primary/90 text-white shadow-lg shadow-primary/20"
@@ -502,6 +508,7 @@ export const MindMapToolbar = ({
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label={isPublic ? 'Fork Map' : 'Duplicate Map'}
                                     onClick={onDuplicate}
                                     disabled={isBusy || isDuplicating}
                                     className={cn(
@@ -526,6 +533,7 @@ export const MindMapToolbar = ({
                                         <Button
                                             variant="ghost"
                                             size="icon"
+                                            aria-label="Community publication options"
                                             disabled={isBusy || isPublishing}
                                             className="h-9 w-9 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20"
                                         >
@@ -558,6 +566,7 @@ export const MindMapToolbar = ({
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label={isPublic ? 'View in Community' : 'Publish to Community'}
                                     onClick={isPublic ? (onViewInCommunity || onPublish) : onPublish}
                                     disabled={isBusy || isPublishing || !isSaved || (isReadOnlyPublicView && !isPublic)}
                                     className={cn(
@@ -580,12 +589,13 @@ export const MindMapToolbar = ({
                             <Button
                                 variant="ghost"
                                 size="icon"
+                                aria-label={`Pinned Messages${pinnedMessagesCount > 0 ? ` (${pinnedMessagesCount})` : ''}`}
                                 onClick={onOpenPinnedMessages}
                                 className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-amber-400 relative"
                             >
                                 <Pin className="h-4 w-4" />
                                 {pinnedMessagesCount > 0 && (
-                                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-white">
+                                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-600 text-[10px] font-bold text-white">
                                         {pinnedMessagesCount > 99 ? '99+' : pinnedMessagesCount}
                                     </span>
                                 )}
@@ -603,9 +613,10 @@ export const MindMapToolbar = ({
                                     <Button
                                         variant="ghost"
                                         size="icon"
+                                        aria-label="Regenerate mind map"
                                         onClick={onRegenerate}
                                         disabled={isRegenerating || isBusy}
-                                        className="h-8 w-8 rounded-lg hover:bg-white/10 text-zinc-500 hover:text-red-400 disabled:opacity-50"
+                                        className="h-8 w-8 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-red-400 disabled:opacity-50"
                                     >
                                         {isRegenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                                     </Button>
@@ -619,4 +630,5 @@ export const MindMapToolbar = ({
             </div>
         </div>
     );
-};
+});
+MindMapToolbar.displayName = 'MindMapToolbar';

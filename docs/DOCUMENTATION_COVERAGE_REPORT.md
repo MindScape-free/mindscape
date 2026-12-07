@@ -58,7 +58,7 @@ Following the PRB documentation sweep, the following gaps have been closed:
 | Gap | Status | Resolution |
 |---|---|---|
 | Hardcoded admin UUID vulnerability | 🟢 **Resolved** | Code uses `process.env.NEXT_PUBLIC_ADMIN_USER_IDS || ''` — no hardcoded fallback. SECURITY_AUDIT.md updated to reflect this. |
-| React 19 vs React 18 | 🟢 **Resolved** | All docs now consistently say React 18. OpenRouter status corrected to "planned". |
+| React 19 vs React 18 | 🟢 **Resolved** | All docs consistently reflect React 18; multi-provider failover adapters (OpenRouter, NVIDIA, FreeLLMAPI) are documented alongside Pollinations.ai. |
 | Missing developer onboarding | 🟢 **Resolved** | `DEVELOPER_ONBOARDING.md` created with setup, navigation, and patterns |
 | Missing deployment guide | 🟢 **Resolved** | `DEPLOYMENT_HANDBOOK.md` created with full deployment workflow |
 | Missing testing guide | 🟢 **Resolved** | `TESTING_GUIDE.md` created with strategy and examples |

@@ -52,11 +52,7 @@ export default function AdminDashboard() {
 
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
-  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  const [stats, setStats] = useState<AdminStats | null>(null);
-  const [totalMindmapsEver, setTotalMindmapsEver] = useState(0);
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const [calculatedHealthScore, setCalculatedHealthScore] = useState(0);
+  const [manualSyncedAt, setManualSyncedAt] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isRecomputing, setIsRecomputing] = useState(false);
   
@@ -69,7 +65,6 @@ export default function AdminDashboard() {
   const [topContributorsStatFilter, setTopContributorsStatFilter] = useState<string>('totalMapsCreated');
   const [liveLogs, setLiveLogs] = useState<any[]>([]);
   const [liveUsers] = useState<any[]>([]);
-  const [extraUsers] = useState<any[]>([]);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
 
   // logAdminActivity and subscribeToAdminActivityLogs are imported directly from @/lib/tracker
@@ -138,94 +133,91 @@ export default function AdminDashboard() {
     const userMap = new Map<string, any>();
     (bundle?.users || []).forEach((u: any) => userMap.set(u.id, u));
     liveUsers.forEach(u => userMap.set(u.id, { ...userMap.get(u.id), ...u }));
-    const result = sortByTimestamp(Array.from(userMap.values()), u => u.createdAt, 'desc');
-    console.log('[Admin] Users computed:', {
-      bundleUsers: bundle?.users?.length || 0,
-      extraUsers: extraUsers.length,
-      liveUsers: liveUsers.length,
-      finalUsers: result.length,
-    });
-    return result;
-  }, [bundle?.users, extraUsers, liveUsers]);
+    return sortByTimestamp(Array.from(userMap.values()), u => u.createdAt, 'desc');
+  }, [bundle?.users, liveUsers]);
 
-  useEffect(() => {
-    if (dashboardData) {
-      const { platform, metrics } = dashboardData;
-      
-      console.log('📊 [Admin] Unified Dashboard Data Arrived:', {
-        platform,
-        mapAnalytics: metrics?.mapAnalytics,
-        totalProfiles: dashboardData.meta?.totalProfiles,
-      });
-
-      const platformP = platform || {};
-      const mapAnalytics = metrics?.mapAnalytics || { ...DEFAULT_MAP_ANALYTICS };
-      const dailySnapshot = platformP.daily_snapshot || [];
-
-      setStats({
-        date: format(new Date(), 'yyyy-MM-dd'),
-        totalUsers: platformP.total_users || 0,
-        totalMaps: platformP.total_maps || 0,
-        totalMindmaps: platformP.total_maps || 0,
-        totalMindmapsEver: platformP.total_maps_ever || 0,
-        totalChats: platformP.total_chats || 0,
-        totalNodes: platformP.total_nodes || 0,
-        totalNodesActive: platformP.total_nodes_active || platformP.total_nodes || 0,
-        totalImages: platformP.total_images || 0,
-        dailyActiveUsers: platformP.active_users_24h || 0,
-      });
-
-      // Map daily_snapshot to heatmapDays format
-      const heatmapDays = dailySnapshot.map((d: any) => {
-        const normalizedDate = d.date ? d.date.substring(0, 10) : '';
-        // Calculate new users created on this day from user list in bundle
-        const newUsersCount = (bundle?.users || []).filter((u: any) => {
-          if (!u.createdAt) return false;
-          return u.createdAt.substring(0, 10) === normalizedDate;
-        }).length;
-
-        return {
-          date: normalizedDate,
-          newUsers: newUsersCount,
-          newMaps: d.new_maps || d.newMaps || 0,
-          newSubMaps: 0,
-          activeUsers: d.active_users || 0,
-          publicMaps: 0,
-          privateMaps: 0,
-          totalActions: d.new_events || 0,
-        };
-      });
-
-      setMetrics({
-        newUsersToday: platformP.new_users_24h || 0,
-        newUsersYesterday: 0,
-        newMapsToday: platformP.new_maps_24h || 0,
-        newMapsYesterday: 0,
-        activeUsers24h: platformP.active_users_24h || 0,
-        activeUsers48h: 0,
-        engagementRate: platformP.engagement_rate || 0,
-        totalMindmapsEver: platformP.total_maps_ever || 0,
-        usersThisWeek: platformP.new_users_7d || 0,
-        usersLastWeek: 0,
-        mapsThisWeek: platformP.new_maps_7d || 0,
-        mapsLastWeek: 0,
-        avgMapsPerUser: platformP.avg_maps_per_user || 0,
-        avgChatsPerUser: platformP.total_users > 0 ? (platformP.total_chats / platformP.total_users) : 0,
-        latestUsers: metrics?.latestUsers || [],
-        latestMaps: [],
-        heatmapDays,
-        usersLast7Days: dailySnapshot.slice(-7).map((d: any) => ({ date: d.date ? d.date.substring(0, 10) : '', count: (d.active_users || 0) })),
-        mapsLast7Days: dailySnapshot.slice(-7).map((d: any) => ({ date: d.date ? d.date.substring(0, 10) : '', count: (d.new_maps || 0) })),
-        topUsers: metrics?.topUsers || [],
-        topMaps: [],
-        mapAnalytics,
-      });
-
-      setTotalMindmapsEver(platformP.total_maps_ever || 0);
-      setLastSyncedAt(platformP.updated_at || new Date().toISOString());
-      setCalculatedHealthScore(platformP.health_score || 100);
+  const { stats, metrics, totalMindmapsEver, calculatedHealthScore, platformUpdatedAt } = useMemo(() => {
+    if (!dashboardData) {
+      return {
+        stats: null as AdminStats | null,
+        metrics: null as DashboardMetrics | null,
+        totalMindmapsEver: 0,
+        calculatedHealthScore: 0,
+        platformUpdatedAt: null as string | null,
+      };
     }
+    const { platform, metrics: rawMetrics } = dashboardData;
+    const platformP = platform || {};
+    const mapAnalytics = rawMetrics?.mapAnalytics || { ...DEFAULT_MAP_ANALYTICS };
+    const dailySnapshot = platformP.daily_snapshot || [];
+
+    const derivedStats: AdminStats = {
+      date: format(new Date(), 'yyyy-MM-dd'),
+      totalUsers: platformP.total_users || 0,
+      totalMaps: platformP.total_maps || 0,
+      totalMindmaps: platformP.total_maps || 0,
+      totalMindmapsEver: platformP.total_maps_ever || 0,
+      totalChats: platformP.total_chats || 0,
+      totalNodes: platformP.total_nodes || 0,
+      totalNodesActive: platformP.total_nodes_active || platformP.total_nodes || 0,
+      totalImages: platformP.total_images || 0,
+      dailyActiveUsers: platformP.active_users_24h || 0,
+    };
+
+    const heatmapDays = dailySnapshot.map((d: any) => {
+      const normalizedDate = d.date ? d.date.substring(0, 10) : '';
+      const newUsersCount = (bundle?.users || []).filter((u: any) => {
+        if (!u.createdAt) return false;
+        return u.createdAt.substring(0, 10) === normalizedDate;
+      }).length;
+
+      return {
+        date: normalizedDate,
+        newUsers: newUsersCount,
+        newMaps: d.new_maps || d.newMaps || 0,
+        newSubMaps: 0,
+        activeUsers: d.active_users || 0,
+        publicMaps: 0,
+        privateMaps: 0,
+        totalActions: d.new_events || 0,
+      };
+    });
+
+    const derivedMetrics: DashboardMetrics = {
+      newUsersToday: platformP.new_users_24h || 0,
+      newUsersYesterday: 0,
+      newMapsToday: platformP.new_maps_24h || 0,
+      newMapsYesterday: 0,
+      activeUsers24h: platformP.active_users_24h || 0,
+      activeUsers48h: 0,
+      engagementRate: platformP.engagement_rate || 0,
+      totalMindmapsEver: platformP.total_maps_ever || 0,
+      usersThisWeek: platformP.new_users_7d || 0,
+      usersLastWeek: 0,
+      mapsThisWeek: platformP.new_maps_7d || 0,
+      mapsLastWeek: 0,
+      avgMapsPerUser: platformP.avg_maps_per_user || 0,
+      avgChatsPerUser: platformP.total_users > 0 ? (platformP.total_chats / platformP.total_users) : 0,
+      latestUsers: rawMetrics?.latestUsers || [],
+      latestMaps: [],
+      heatmapDays,
+      usersLast7Days: dailySnapshot.slice(-7).map((d: any) => ({ date: d.date ? d.date.substring(0, 10) : '', count: (d.active_users || 0) })),
+      mapsLast7Days: dailySnapshot.slice(-7).map((d: any) => ({ date: d.date ? d.date.substring(0, 10) : '', count: (d.new_maps || 0) })),
+      topUsers: rawMetrics?.topUsers || [],
+      topMaps: [],
+      mapAnalytics,
+    };
+
+    return {
+      stats: derivedStats,
+      metrics: derivedMetrics,
+      totalMindmapsEver: platformP.total_maps_ever || 0,
+      calculatedHealthScore: platformP.health_score || 100,
+      platformUpdatedAt: platformP.updated_at || null,
+    };
   }, [dashboardData, bundle]);
+
+  const lastSyncedAt = manualSyncedAt || platformUpdatedAt;
 
   useEffect(() => {
     if (!isUserLoading && !isAdmin) router.push('/');
@@ -270,7 +262,7 @@ export default function AdminDashboard() {
       }
       if (syncRes.status === 403) return;
       if (!syncRes.ok) throw new Error(syncJson.error || `Sync failed with status ${syncRes.status}`);
-      setLastSyncedAt(syncJson.timestamp || new Date().toISOString());
+      setManualSyncedAt(syncJson.timestamp || new Date().toISOString());
       
       const elapsed = Date.now() - startTime;
       await logAdminActivity({
@@ -361,24 +353,25 @@ export default function AdminDashboard() {
   // 1. Auth & Admin Guard
   if (isUserLoading) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
+      <div role="status" aria-live="polite" className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-accent" aria-hidden="true" />
+        <span className="sr-only">Checking permissions...</span>
       </div>
     );
   }
 
   if (!isAdmin && !isUserLoading) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-6 text-center">
-        <div className="h-20 w-20 rounded-3xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-6">
-          <ShieldAlert className="h-10 w-10 text-red-400" />
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
+        <div className="h-16 w-16 rounded-2xl bg-destructive/15 border border-destructive/30 flex items-center justify-center mb-6">
+          <ShieldAlert className="h-8 w-8 text-destructive" aria-hidden="true" />
         </div>
-        <h1 className="text-2xl font-black text-white mb-2">Access Restricted</h1>
-        <p className="text-zinc-500 max-w-md mb-8">
-          This command center is reserved for MindScape architects. Your ID is not registered in the administrative directory.
+        <h1 className="text-2xl font-bold text-foreground mb-2">Access Restricted</h1>
+        <p className="text-muted-foreground max-w-md mb-8 text-sm sm:text-base">
+          You don&apos;t have permission to view the admin dashboard.
         </p>
-        <Button onClick={() => window.location.href = '/'} variant="outline" className="border-white/10 hover:bg-white/5">
-          Return to Base
+        <Button onClick={() => router.push('/')} variant="outline">
+          Back to Home
         </Button>
       </div>
     );
@@ -387,74 +380,55 @@ export default function AdminDashboard() {
   // 2. Loading State with Timeout Fallback
   if (isDashboardLoading && !dashboardData) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center gap-4">
+      <div role="status" aria-live="polite" className="min-h-screen bg-background flex flex-col items-center justify-center gap-4">
         <div className="relative">
-          <div className="h-24 w-24 rounded-full border-t-2 border-r-2 border-violet-500 animate-spin" />
+          <div className="h-20 w-20 rounded-full border-2 border-primary/25 border-t-primary animate-spin" />
           <div className="absolute inset-0 flex items-center justify-center">
-            <BrainCircuit className="h-8 w-8 text-violet-400 animate-pulse" />
+            <BrainCircuit className="h-7 w-7 text-accent" aria-hidden="true" />
           </div>
         </div>
-        <p className="text-zinc-400 font-bold uppercase tracking-[0.2em] text-[10px]">Synchronizing Neural Network...</p>
+        <p className="text-muted-foreground font-semibold uppercase tracking-[0.2em] text-xs">Loading admin dashboard...</p>
       </div>
     );
   }
 
   // 3. Main Render
   return (
-    <div className="min-h-screen bg-zinc-950 flex flex-col relative overflow-hidden selection:bg-violet-500/30 selection:text-violet-200">
-      {/* Dynamic Background */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="absolute inset-0 bg-gradient-to-br from-violet-900/10 via-transparent to-rose-900/5" 
-        />
-        <motion.div 
-          animate={{ 
-            x: [0, -80, 0], 
-            y: [0, 120, 0],
-            scale: [1.2, 1, 1.2] 
-          }}
-          transition={{ duration: 25, repeat: Infinity, ease: "linear" }}
-          className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-blue-600/10 blur-[150px] rounded-full" 
-        />
-        <div className="absolute inset-0 bg-[url('/noise.svg')] opacity-[0.03] mix-blend-overlay" />
-      </div>
-
-      <main className="flex-1 relative z-10 w-full max-w-7xl mx-auto px-6 py-12 lg:px-10 pb-32">
-        <header className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-8">
+    <div className="min-h-screen bg-background flex flex-col relative overflow-hidden selection:bg-primary/30">
+      <div className="flex-1 relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 lg:px-10 pb-32">
+        <header className="mb-10 sm:mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6 sm:gap-8">
           <div>
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="flex items-center gap-4 mb-3"
+              className="flex items-center gap-4 mb-2"
             >
-              <div className="clay-icon-bubble h-12 w-12 rounded-2xl flex items-center justify-center shadow-2xl">
-                <ShieldAlert className="h-6 w-6 text-violet-400" />
+              <div className="clay-icon-bubble h-12 w-12 rounded-2xl flex items-center justify-center">
+                <ShieldAlert className="h-6 w-6 text-accent" aria-hidden="true" />
               </div>
               <div>
-                <h1 className="text-sm font-black uppercase tracking-[0.2em] text-violet-400">Admin Command</h1>
-                <p className="text-4xl font-black tracking-tight text-white leading-none mt-1">Management</p>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Admin</p>
+                <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground leading-none mt-1">Dashboard</h1>
               </div>
             </motion.div>
           </div>
 
-          <div className="flex items-center gap-6">
-            <div className="clay-card flex items-center gap-4 px-5 py-2.5 rounded-2xl">
+          <div className="flex items-center gap-4">
+            <div className="clay-card flex items-center gap-4 px-4 sm:px-5 py-2.5 rounded-2xl">
               <div className="flex flex-col items-end">
-                <span className="text-[8px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-1">Central Sync</span>
+                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">Sync Status</span>
                 <div className="flex items-center gap-2">
                   {isDashboardLoading || isSyncing ? (
-                    <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-400">
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                      <span className="text-[9px] font-black uppercase tracking-widest">SYNCING...</span>
+                    <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-accent">
+                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                      <span className="text-[10px] font-bold uppercase tracking-wider">Syncing...</span>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-1.5 text-zinc-400">
-                      <Clock className="h-3 w-3 text-zinc-500" />
-                      <span className="text-[9px] font-bold uppercase tracking-tighter text-zinc-400">
-                        {lastSyncedAt 
-                          ? `Updated ${formatDistanceToNow(new Date(lastSyncedAt), { addSuffix: true })}` 
+                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                      <Clock className="h-3 w-3" aria-hidden="true" />
+                      <span className="text-[11px] font-semibold">
+                        {lastSyncedAt
+                          ? `Updated ${formatDistanceToNow(new Date(lastSyncedAt), { addSuffix: true })}`
                           : 'Synced'}
                       </span>
                     </div>
@@ -469,17 +443,19 @@ export default function AdminDashboard() {
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button
+                          type="button"
                           onClick={handleForceRefresh}
                           disabled={isSyncing || isDashboardLoading}
+                          aria-label="Refresh and sync dashboard data"
                           className={cn(
-                            "clay-btn p-2.5 rounded-l-xl text-zinc-400 hover:text-white transition-all group focus:outline-none",
+                            "clay-btn p-2.5 rounded-l-xl text-muted-foreground hover:text-foreground transition-all group",
                             (isSyncing || isDashboardLoading) && "opacity-50 cursor-not-allowed"
                           )}
                         >
                           <RefreshCw className={cn("h-4 w-4 group-hover:rotate-180 transition-transform duration-700", (isSyncing || isDashboardLoading) && "animate-spin")} />
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent className="bg-zinc-950 border-white/10 text-[11px]">
+                      <TooltipContent className="bg-popover border-border text-xs">
                         Full refresh: recompute + sync source tables
                       </TooltipContent>
                     </Tooltip>
@@ -487,9 +463,11 @@ export default function AdminDashboard() {
 
                   <DropdownMenuTrigger asChild>
                     <button
+                      type="button"
                       disabled={isSyncing || isDashboardLoading}
+                      aria-label="More sync actions"
                       className={cn(
-                        "clay-btn p-2.5 rounded-r-xl text-zinc-400 hover:text-white transition-all focus:outline-none",
+                        "clay-btn p-2.5 rounded-r-xl text-muted-foreground hover:text-foreground transition-all",
                         (isSyncing || isDashboardLoading) && "opacity-50 cursor-not-allowed"
                       )}
                     >
@@ -501,17 +479,17 @@ export default function AdminDashboard() {
                 <DropdownMenuContent
                   align="end"
                   sideOffset={6}
-                  className="bg-zinc-900 border-white/10 text-zinc-300 min-w-[180px]"
+                  className="bg-popover border-border text-foreground min-w-[180px]"
                 >
                   <DropdownMenuItem
                     onClick={handleRecompute}
                     disabled={isRecomputing || isSyncing}
-                    className="cursor-pointer hover:bg-white/10 hover:text-white focus:bg-white/10 focus:text-white gap-3 py-2.5"
+                    className="cursor-pointer gap-3 py-2.5"
                   >
-                    <RefreshCw className={cn("h-4 w-4 text-violet-400", isRecomputing && "animate-spin")} />
+                    <RefreshCw className={cn("h-4 w-4 text-accent", isRecomputing && "animate-spin")} />
                     <div className="flex flex-col">
                       <span className="text-sm font-semibold">Recompute Only</span>
-                      <span className="text-[10px] text-zinc-500">Rebuild stats from raw events</span>
+                      <span className="text-xs text-muted-foreground">Rebuild stats from raw events</span>
                     </div>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -575,15 +553,15 @@ export default function AdminDashboard() {
               )}
           </motion.div>
         </AnimatePresence>
-      </main>
+      </div>
 
       {/* Floating Bottom Dock */}
-      <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-50">
+      <nav aria-label="Admin sections" className="fixed bottom-4 sm:bottom-8 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-1.5rem)]">
         <motion.div 
-          initial={{ y: 100, opacity: 0 }}
+          initial={{ y: 60, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          transition={{ type: "spring", damping: 20, stiffness: 100 }}
-          className="clay-navbar flex items-center gap-2 p-2 rounded-[2.5rem]"
+          transition={{ duration: 0.35 }}
+          className="clay-navbar flex items-center gap-1 sm:gap-2 p-1.5 sm:p-2 rounded-full overflow-x-auto no-scrollbar"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -591,39 +569,44 @@ export default function AdminDashboard() {
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`group relative flex items-center gap-3 px-6 py-4 rounded-[2rem] transition-all duration-500 ${isActive ? 'bg-white/10 text-white shadow-2xl' : 'text-zinc-500 hover:text-white hover:bg-white/5'}`}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={item.label}
+                className={`group relative flex items-center gap-2 sm:gap-3 px-3.5 sm:px-5 py-2.5 sm:py-3.5 rounded-full transition-colors duration-200 shrink-0 ${isActive ? 'bg-white/10 text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-white/5'}`}
               >
-                <Icon className={`h-5 w-5 transition-transform duration-500 ${isActive ? 'scale-110' : 'group-hover:scale-110'}`} />
-                <span className={`text-xs font-black tracking-widest uppercase transition-all duration-500 overflow-hidden ${isActive ? 'max-w-[100px] opacity-100' : 'max-w-0 opacity-0 group-hover:max-w-[100px] group-hover:opacity-100'}`}>
+                <Icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
+                <span className={`text-xs font-bold tracking-wider uppercase overflow-hidden ${isActive ? 'inline-block' : 'hidden md:inline-block'}`}>
                   {item.label}
                 </span>
                 {isActive && (
                   <motion.div 
                     layoutId="dock-active"
-                    className="absolute inset-0 rounded-[2rem] border border-white/20 select-none pointer-events-none"
-                    transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                    className="absolute inset-0 rounded-full border border-white/20 select-none pointer-events-none"
+                    transition={{ type: "spring", bounce: 0.2, duration: 0.5 }}
                   />
                 )}
               </button>
             );
           })}
-          <div className="w-px h-8 bg-white/10 mx-2" />
+          <div className="w-px h-7 bg-border mx-1 shrink-0" />
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
                 <button 
+                  type="button"
                   onClick={() => router.push('/')}
-                  className="p-4 rounded-full text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-all duration-300"
+                  aria-label="Exit Admin"
+                  className="p-2.5 sm:p-3.5 rounded-full text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
                 >
-                  <LogOut className="h-5 w-5" />
+                  <LogOut className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent className="bg-zinc-950 border-white/10 text-[10px]">Exit Admin</TooltipContent>
+              <TooltipContent className="bg-popover border-border text-xs">Exit Admin</TooltipContent>
             </Tooltip>
           </TooltipProvider>
         </motion.div>
-      </div>
+      </nav>
 
       <AnimatePresence>
         {isUserDetailOpen && selectedUser && (

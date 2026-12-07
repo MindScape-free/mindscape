@@ -8,14 +8,11 @@ This document covers the testing strategy, test structure, and best practices fo
 
 | Metric | Status |
 |---|---|
-| **Test files** | 6 files |
-| **Unit tests** | 4 (depth-analysis, points-engine, map-mappers, mind-map-render) |
-| **Integration tests** | 2 (community-actions, mind-map-crud) |
-| **E2E tests** | 0 ❌ |
-| **AI flow tests** | 0 ❌ |
-| **Hook tests** | 0 ❌ |
-| **Server action tests** | 0 ❌ |
-| **Coverage** | ~5% of total codebase |
+| **Test files** | 61 files (unit, integration, and `src/lib/*.test.ts`) |
+| **Unit tests** | 51 files in `src/__tests__/unit/` + `src/lib/*.test.ts` (AI providers, crypto, knowledge/learning engines, UI components, hooks, RLS regression guards) |
+| **Integration tests** | 10 files in `src/__tests__/integration/` (community actions, CRUD, shared maps & Phases 12–21 RLS suites) |
+| **E2E tests** | 0 ❌ (Playwright recommended) |
+| **Helpers** | `src/__tests__/helpers/` (`supabase-mock.ts`, `cheerio-mock.ts`, `test-data.ts`) |
 
 ---
 
@@ -53,7 +50,7 @@ The Jest configuration lives in `jest.config.ts` at the project root. See that f
 ```bash
 npm test                  # Run all tests
 npm run test:watch        # Watch mode
-npm run test:coverage     # With coverage report (~5% currently)
+npm run test:coverage     # With coverage report
 ```
 
 ---
@@ -150,7 +147,7 @@ describe('MindMap component', () => {
 | **E2E (Playwright)** | E2E | 5 days | No end-to-end test coverage at all |
 | **Accessibility** | Automated | 2 days | aXe / Lighthouse CI integration |
 | **Performance** | Benchmark | 1 day | Lighthouse budgets |
-| **API route handlers** | Integration | 2 days | 17 API routes with minimal tests |
+| **API route handlers** | Integration | 2 days | 19 API routes with partial test coverage |
 
 ---
 

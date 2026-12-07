@@ -44,8 +44,8 @@ export function RecallChallenge({ topicA, topicB, question, onAccept }: RecallCh
           <p className="text-lg font-medium text-zinc-200 leading-tight">
             {question}
           </p>
-          <p className="text-xs text-zinc-500 leading-relaxed italic">
-            "Explaining the connection yourself strengthens your neural pathways for this topic."
+          <p className="text-xs text-zinc-400 leading-relaxed italic">
+            &ldquo;Explaining the connection yourself strengthens your neural pathways for this topic.&rdquo;
           </p>
         </div>
 

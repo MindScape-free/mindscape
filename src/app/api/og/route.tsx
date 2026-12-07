@@ -1,12 +1,11 @@
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
 
-export const runtime = 'edge';
-
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const topic = searchParams.get('topic') || 'MindScape AI';
+    const rawTopic = searchParams.get('topic') || 'MindScape AI';
+    const topic = rawTopic.trim().slice(0, 120) || 'MindScape AI';
 
     return new ImageResponse(
       (
@@ -26,8 +25,10 @@ export async function GET(req: NextRequest) {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', marginBottom: '20px' }}>
+             {/* eslint-disable-next-line @next/next/no-img-element */}
              <img 
                src="https://mindscape-free.vercel.app/MindScape-Logo.png" 
+               alt="MindScape logo"
                width="80" 
                height="80" 
                style={{ marginRight: '20px' }}

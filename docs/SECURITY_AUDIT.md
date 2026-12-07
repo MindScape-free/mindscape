@@ -20,11 +20,11 @@ This report documents the security posture of the MindScape codebase, identifies
 - **Status**: **✅ RESOLVED** — All admin routes (`/api/admin/unified`, `/api/admin/dashboard`, `/api/admin/stats`, `/api/admin/debug`, `/api/admin/recompute-stats`) invoke `isUserAdminServer()` before serving requests.
 
 ### 4. Rate Limiting on Server Actions & AI Generation (Severity: 🟢 RESOLVED)
-- **Status**: **✅ RESOLVED** — `resolveApiKey` in `src/app/actions.ts` enforces per-user sliding window rate limiting (`ai` tier) on all authenticated server actions.
+- **Status**: **✅ RESOLVED** — `resolveApiKey` in `src/app/actions/core-actions.ts` enforces per-user sliding window rate limiting (`ai` tier) on all authenticated server actions.
 - **Impact**: Signed-in scripts and automated attacks can no longer spam server actions to exhaust provider quotas (Pollinations / OpenRouter / NVIDIA).
 
-### 5. Static HMAC Salt in Verification Telemetry (Severity: 🟢 RESOLVED)
-- **Status**: **✅ RESOLVED** — `src/lib/credential-telemetry.ts` fails closed in production (`NODE_ENV === 'production'`) if `AUDIT_HMAC_SALT` is missing, preventing static fallback hash leakage.
+### 5. Credential & Assessment Cryptography (Severity: 🟢 RESOLVED)
+- **Status**: **✅ RESOLVED** — `src/lib/credential-crypto.ts` (Ed25519 signing/verification) and `src/lib/assessment-crypto.ts` (HKDF + AES-256-GCM) fail closed in production (`NODE_ENV === 'production'`) if required keys/secrets (`MINDSCAPE_CREDENTIAL_PRIVATE_KEY_V1`, `MINDSCAPE_ASSESSMENT_SESSION_SECRET`) are missing.
 
 ---
 
@@ -32,10 +32,12 @@ This report documents the security posture of the MindScape codebase, identifies
 
 ### Content Security Policy (CSP)
 MindScape implements a strict Content Security Policy defined in `next.config.ts`.
-- **Allowed Script Sources**: `'self'`, `'unsafe-eval'` (needed for Next.js dev server), `'unsafe-inline'`, `https://cdn.pollinations.ai`, `https://cdnjs.cloudflare.com`, `https://apis.google.com`
-- **Allowed Image Sources**: `'self'`, `data:`, `blob:`, `https://gen.pollinations.ai`, `https://image.pollinations.ai`, `https://*.pollinations.ai`, `https://*.googleusercontent.com`, `https://placehold.co`, `https://picsum.photos`, `https://grainy-gradients.vercel.app`
-- **Allowed Connect Sources**: `'self'`, `https://text.pollinations.ai`, `https://gen.pollinations.ai`, `https://*.supabase.co` (with WebSocket for Realtime), `https://r.jina.ai`, `https://*.googleapis.com`, `https://apis.google.com`
-- **Frame Ancestors**: `'none'` (prevents clickjacking)
+- **Allowed Script Sources**: `'self'`, `'unsafe-inline'` (plus `'unsafe-eval'` in development only)
+- **Allowed Style Sources**: `'self'`, `'unsafe-inline'`, `https://fonts.googleapis.com`
+- **Allowed Font Sources**: `'self'`, `https://fonts.gstatic.com`
+- **Allowed Image Sources**: `'self'`, `data:`, `blob:`, `https://placehold.co`, `https://picsum.photos`, `https://image.pollinations.ai`, `https://gen.pollinations.ai`, `https://pollinations.ai`, `https://*.pollinations.ai`, `https://*.googleusercontent.com`, `https://grainy-gradients.vercel.app`
+- **Allowed Connect Sources**: `'self'`, configured Supabase HTTP/WebSocket origin (`getSupabaseCspOrigins()`), `https://gen.pollinations.ai`, `https://image.pollinations.ai`, `https://pollinations.ai`, `https://*.pollinations.ai`, `https://r.jina.ai`
+- **Object / Frame Ancestors**: `object-src 'none'`, `frame-ancestors 'none'` (prevents clickjacking)
 - **Form Action**: `'self'`
 - **Base URI**: `'self'`
 
@@ -62,12 +64,10 @@ A fully functional `src/proxy.ts` (Next.js 16 proxy, formerly `middleware.ts`) p
 
 ## 🔒 Action Plan & Guidelines
 
-1. **Rotate Keys**: Immediately rotate all database service keys and Pollinations API keys. They were previously exposed in `.env` files.
-2. **Admin Endpoint Validation**: Audit all API routes in `src/app/api/admin/` and ensure they call `isUserAdminServer()` explicitly. The proxy only checks authentication, not admin role.
-3. **Rate Limit Server Actions**: Extend the existing rate limiter from `/api/generate-image` to cover all AI generation server actions.
-4. **Encrypt User API Keys**: User API keys stored in `user_settings.pollinations_api_key` are plaintext. Consider encryption at rest using Supabase Vault or `pgcrypto`.
-5. **Input Sanitization**: Maintain the sanitization pattern in `mapToMindMapData()` which strips out arbitrary attributes to block prompt injection payload attacks.
-6. **Secret Scanning**: Add a pre-commit hook to detect accidental secret commits using tools like `git-secrets` or `talisman`.
+1. **Rotate Keys**: Rotate database service keys and Pollinations API keys periodically and keep secrets only in `.env.local` / vault (never committed).
+2. **Encrypt User API Keys**: User provider keys stored in `user_settings` are stored as text; consider encryption at rest using Supabase Vault or `pgcrypto`.
+3. **Input Sanitization**: Maintain the sanitization pattern in `mapToMindMapData()` which strips out arbitrary attributes to block prompt injection payload attacks.
+4. **Secret Scanning**: Consider adding a pre-commit hook to detect accidental secret commits using tools like `gitleaks` or `talisman`.
 
 ---
 
@@ -81,6 +81,6 @@ A fully functional `src/proxy.ts` (Next.js 16 proxy, formerly `middleware.ts`) p
 | **Authorization (RBAC)** | 90 | Admin check enforced on all admin API routes via `isUserAdminServer()`; admin UUIDs kept server-only |
 | **Data Protection (RLS)** | 85 | Strong RLS on user data; Phase 12-19 learning and credential tables strictly guarded |
 | **Input Sanitization** | 90 | `mapToMindMapData()` is exemplary — no raw spreads from AI output |
-| **Secrets Management** | 75 | Static HMAC audit fallback removed; admin IDs server-only; rotating legacy keys |
+| **Secrets Management** | 80 | Fail-closed production key checks enforced; admin IDs server-only (`ADMIN_USER_IDS`) |
 | **Rate Limiting** | 85 | Unified in-memory rate limiting across API routes, public verification, and authenticated AI server actions |
 | **CSP & Headers** | 85 | Strict CSP; X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy configured |

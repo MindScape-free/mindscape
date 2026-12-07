@@ -18,7 +18,7 @@
  * 7. Bounded computation: max 90d history, 14d forecast, top 50 concepts, top 20 domains.
  */
 
-import { DEFAULT_HALF_LIFE_DAYS, DEFAULT_LAMBDA } from '@/lib/mastery-engine';
+import { DEFAULT_LAMBDA } from '@/lib/mastery-engine';
 import { KnowledgeGap, KnowledgeGapType } from '@/lib/learning-paths';
 
 // ==========================================

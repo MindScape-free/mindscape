@@ -3,31 +3,17 @@
 
 import { z } from 'zod';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-const ExplainWithExampleInputSchema = z.object({
-  mainTopic: z.string(),
-  topicName: z.string(),
-  explanationMode: z.enum(['Beginner', 'Intermediate', 'Expert']),
-  pdfContext: z.string().optional(),
-});
-export type ExplainWithExampleInput = z.infer<typeof ExplainWithExampleInputSchema>;
+export interface ExplainWithExampleInput {
+  mainTopic: string;
+  topicName: string;
+  explanationMode: 'Beginner' | 'Intermediate' | 'Expert';
+  pdfContext?: string;
+}
 
 const ExplainWithExampleOutputSchema = z.object({ example: z.string() });
 export type ExplainWithExampleOutput = z.infer<typeof ExplainWithExampleOutputSchema>;
-
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style`;
 
 export async function explainWithExample(
   input: ExplainWithExampleInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }

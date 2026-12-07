@@ -19,7 +19,6 @@ import { Badge } from '@/components/ui/badge';
 import {
     Tooltip,
     TooltipContent,
-    TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { cn, toPascalCase, cleanCitations } from '@/lib/utils';
@@ -122,8 +121,10 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
     return (
         <Card
+            role="button"
+            tabIndex={0}
             className={cn(
-                "group/item relative h-full cursor-pointer rounded-2xl bg-[rgba(15,18,31,0.68)] backdrop-blur-md border hover:bg-[rgba(22,27,45,0.82)] hover:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7),0_0_28px_-8px_rgba(139,92,246,0.16)] transition-all duration-300 overflow-hidden flex flex-col",
+                "group/item relative h-full cursor-pointer rounded-2xl bg-[rgba(15,18,31,0.68)] backdrop-blur-md border hover:bg-[rgba(22,27,45,0.82)] hover:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7),0_0_28px_-8px_rgba(139,92,246,0.16)] transition-all duration-300 overflow-hidden flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 node.source === 'quiz'
                     ? "border-amber-500/35 border-l-2 border-l-amber-400/75 hover:border-amber-500/55"
                     : "border-white/[0.08] hover:border-primary/40",
@@ -134,6 +135,17 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                     onToggleSelection(node.name);
                 } else {
                     onSubCategoryClick(node);
+                }
+            }}
+            onKeyDown={(e) => {
+                if ((e.target as HTMLElement).closest('button, a')) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (isSynthesisMode && onToggleSelection) {
+                        onToggleSelection(node.name);
+                    } else {
+                        onSubCategoryClick(node);
+                    }
                 }
             }}
         >
@@ -243,15 +255,15 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                 {!isSynthesisMode && (
                     <div className="flex items-center justify-between mt-auto pt-4 border-t border-white/5 w-full">
                         <div className="flex items-center gap-0.5 shrink-0">
-                            <TooltipProvider>
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
                                             variant="ghost"
                                             size="icon"
+                                            aria-label={existingExpansion ? `Open sub-map for ${cleanCitations(node.name)}` : `Generate sub-map for ${cleanCitations(node.name)}`}
                                             className={cn(
                                                 "h-8 w-8 rounded-lg transition-all relative shrink-0",
-                                                existingExpansion ? 'text-emerald-400 bg-emerald-500/10' : 'text-zinc-500 hover:text-primary hover:bg-primary/10'
+                                                existingExpansion ? 'text-emerald-400 bg-emerald-500/10' : 'text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
                                             )}
                                             onClick={(e) => {
                                                 if (existingExpansion?.fullData && onOpenMap) {
@@ -279,7 +291,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                 {false && (
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-zinc-500 hover:text-pink-400 hover:bg-pink-400/10 transition-all shrink-0" onClick={handleImageClick}>
+                                        <Button variant="ghost" size="icon" aria-label={`Generate image for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-pink-400 hover:bg-pink-400/10 transition-all shrink-0" onClick={handleImageClick}>
                                             <ImageIcon className="h-4 w-4" />
                                         </Button>
                                     </TooltipTrigger>
@@ -289,7 +301,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-zinc-500 hover:text-emerald-400 hover:bg-emerald-400/10 transition-all shrink-0" onClick={handleQuizClick}>
+                                        <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-all shrink-0" onClick={handleQuizClick}>
                                             <BrainCircuit className="h-4 w-4" />
                                         </Button>
                                     </TooltipTrigger>
@@ -298,19 +310,19 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-zinc-500 hover:text-orange-400 hover:bg-orange-400/10 transition-all shrink-0" onClick={(e) => {
+                                        <Button variant="ghost" size="icon" aria-label={`Practice questions for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-all shrink-0" onClick={(e) => {
                                             e.stopPropagation();
                                             onPracticeClick(node.name);
                                         }}>
                                             <LucideIcons.Swords className="h-4 w-4" />
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent><p>Practice Arena</p></TooltipContent>
+                                    <TooltipContent><p>Practice Questions</p></TooltipContent>
                                 </Tooltip>
 
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-zinc-500 hover:text-blue-400 hover:bg-blue-400/10 transition-all shrink-0" onClick={handleChatClick}>
+                                        <Button variant="ghost" size="icon" aria-label={`Ask AI about ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-blue-400 hover:bg-blue-400/10 transition-all shrink-0" onClick={handleChatClick}>
                                             <MessageCircle className="h-4 w-4" />
                                         </Button>
                                     </TooltipTrigger>
@@ -319,13 +331,12 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-zinc-500 hover:text-amber-400 hover:bg-amber-400/10 transition-all shrink-0" onClick={handleCopy}>
+                                        <Button variant="ghost" size="icon" aria-label={isCopied ? 'Copied' : `Copy ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-amber-400 hover:bg-amber-400/10 transition-all shrink-0" onClick={handleCopy}>
                                             {isCopied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
                                         </Button>
                                     </TooltipTrigger>
                                     <TooltipContent><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
                                 </Tooltip>
-                            </TooltipProvider>
                         </div>
 
                         <Button
@@ -334,7 +345,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                 onSubCategoryClick(node);
                             }}
                             variant="ghost"
-                            className="h-8 py-0 px-3 text-xs font-bold text-zinc-400 hover:text-white hover:bg-white/5 rounded-full group-hover/item:bg-primary/20 group-hover/item:text-primary transition-all flex items-center gap-1 shrink-0"
+                            className="h-8 py-0 px-3 text-xs font-bold text-zinc-400 hover:text-white hover:bg-white/5 rounded-full group-hover/item:bg-primary/20 group-hover/item:text-violet-300 transition-all flex items-center gap-1 shrink-0"
                         >
                             More <ArrowRight className="w-3 h-3 group-hover/item:translate-x-1 transition-transform" />
                         </Button>

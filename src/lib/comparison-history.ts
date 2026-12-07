@@ -41,7 +41,3 @@ export function deleteComparison(id: string): boolean {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   return true;
 }
-
-export function getComparisonById(id: string): SavedComparison | undefined {
-  return loadComparisonHistory().find((e) => e.id === id);
-}

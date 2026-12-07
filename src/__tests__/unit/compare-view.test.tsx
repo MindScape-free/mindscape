@@ -21,7 +21,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { CompareView } from '@/components/mind-map/compare-view';
 import { createMockCompareMindMap } from '../helpers/test-data';
 import { CompareMindMapSchema } from '@/ai/compare/schema';
-import type { CompareMindMapData, ComparisonDimension, RadarScore } from '@/types/mind-map';
+import type { CompareMindMapData, ComparisonDimension } from '@/types/mind-map';
 
 // ── Shared Mocks ─────────────────────────────────────────────────────────────
 
@@ -101,8 +101,9 @@ jest.mock('framer-motion', () => {
 jest.mock('next/image', () => ({
   __esModule: true,
   default: (props: any) => {
-    const { fill, priority, sizes, ...rest } = props;
-    return <img {...rest} />;
+    const { fill, priority, sizes, alt, ...rest } = props;
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img alt={alt ?? ''} {...rest} />;
   },
 }));
 

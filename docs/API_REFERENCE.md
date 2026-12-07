@@ -4,9 +4,9 @@ This document serves as the technical reference for all API routes and Next.js S
 
 ---
 
-## ⚡ Server Actions (`src/app/actions.ts` & `src/app/actions/`)
+## ⚡ Server Actions (`src/app/actions/` & `src/app/ghost-actions.ts`)
 
-All AI-generation and mutation actions are run server-side as Next.js Server Actions. They automatically resolve API keys from database/settings, call appropriate AI flows, validate schema outputs, log events, and award XP.
+All AI-generation and mutation actions run server-side as Next.js Server Actions, organized into domain modules under `src/app/actions/` (`core.ts`, `core-actions.ts`, `generation.ts`, `nodes.ts`, `chat.ts`, `admin.ts`, `utility.ts`, `learning-actions.ts`, `community.ts`, `feedback.ts`, `award-points.ts`, `enrich-node.ts`, `generateSearchContext.ts`, `knowledge-search.ts`, `website.ts`, with barrel re-exports in `src/app/actions/index.ts`) plus `src/app/ghost-actions.ts` for anonymous Ghost Mode generation. They automatically resolve API keys from `user_settings`/env, enforce rate limiting, call AI flows, validate schema outputs, log events, and award XP.
 
 ### Core Map Generation Actions
 
@@ -172,21 +172,32 @@ These endpoints handle streaming chat sessions, external integrations (scraping,
 - **Payload**: `{ "events": [ { "eventName": "...", "properties": {} } ] }`
 - **Response**: `{ "status": "success", "processed": N }`
 
+### 8. Direct Quiz Generation (`POST /api/generate-quiz-direct`)
+- **Purpose**: Authenticated direct quiz generation endpoint.
+
+### 9. Models & Health (`GET /api/models`, `GET /api/health/ai`)
+- **Purpose**: Returns available AI models/tiers (`GET /api/models`) and probes Pollinations/FreeLLMAPI health (`GET /api/health/ai`).
+
+### 10. Public Stats & Open Graph (`GET /api/stats/public`, `GET /api/og`)
+- **Purpose**: Public platform counters (`GET /api/stats/public`) and dynamic Open Graph image rendering (`GET /api/og`).
+
+### 11. Catch-All 404 Handler (`src/app/api/[[...slug]]/route.ts`)
+- **Purpose**: Returns a structured JSON 404 for unmatched `/api/*` paths instead of an HTML error page.
+
 ---
 
 ## 🔒 Admin API Routes (`src/app/api/admin/`)
 
-*All requests must be accompanied by a Supabase JWT Bearer token verifying the user's Admin status in the custom admin UUID list.*
+*All requests must be accompanied by an authenticated session / Supabase JWT Bearer token verifying admin status via `isUserAdminServer()` / `requireAdmin()`.*
 
 ### 1. Admin Dashboard Metrics (`GET /api/admin/unified`)
 - **Purpose**: Aggregates users list, activity logs, public feedback lists, health logs, and platform counters in one unified response.
 - **Query Params**: `scope=full` or `userId=<uuid>`
 - **Response**: Combined dashboard payload (cached with 60s TTL).
 
-### 2. Manual Recompute (`POST /api/admin/recompute`)
-- **Purpose**: Triggers database execution of `recompute_all_user_profiles()` and/or `recompute_platform_stats()`.
-- **Response**: `{ "status": "success", "message": "recompute completed" }`
-
-### 3. Realtime Stats Sync (`POST /api/admin-sync`)
-- **Purpose**: Target for Cron execution to sync stats metrics every 24h.
-- **Response**: `{ "status": "success" }`
+### 2. Additional Admin Endpoints
+- `GET /api/admin/dashboard` — Dashboard bundle endpoint
+- `GET /api/admin/stats` — Admin statistics endpoint
+- `GET /api/admin/debug` — Admin diagnostic endpoint
+- `POST /api/admin/recompute` — Triggers database execution of `recompute_all_user_profiles()` and/or `recompute_platform_stats()`.
+- `POST /api/admin-sync` — Cron / admin trigger for `recompute_platform_stats()`.

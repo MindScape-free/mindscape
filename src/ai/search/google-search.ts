@@ -86,6 +86,7 @@ Identify and provide direct image URLs (jpg, png, webp) for visual reference.`
                 ...(effectiveApiKey ? { 'Authorization': `Bearer ${effectiveApiKey}` } : {})
             },
             body: JSON.stringify(body),
+            signal: AbortSignal.timeout(30_000),
         });
 
         if (!response.ok) {

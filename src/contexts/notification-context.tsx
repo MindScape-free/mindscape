@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, ReactNode } from 'react';
 
 export type NotificationType = 'info' | 'success' | 'error' | 'loading';
 
@@ -115,20 +115,26 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         setNotifications([]);
     }, []);
 
-    const unreadCount = notifications.filter((n) => !n.read).length;
+    const unreadCount = useMemo(
+        () => notifications.filter((n) => !n.read).length,
+        [notifications]
+    );
+
+    const value = useMemo(
+        () => ({
+            notifications,
+            addNotification,
+            updateNotification,
+            markAsRead,
+            markAllAsRead,
+            clearNotifications,
+            unreadCount,
+        }),
+        [notifications, addNotification, updateNotification, markAsRead, markAllAsRead, clearNotifications, unreadCount]
+    );
 
     return (
-        <NotificationContext.Provider
-            value={{
-                notifications,
-                addNotification,
-                updateNotification,
-                markAsRead,
-                markAllAsRead,
-                clearNotifications,
-                unreadCount,
-            }}
-        >
+        <NotificationContext.Provider value={value}>
             {children}
         </NotificationContext.Provider>
     );

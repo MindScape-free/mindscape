@@ -21,43 +21,45 @@ This document catalogs the visual design tokens, component patterns, and interac
 Colors are defined as CSS custom properties in `globals.css` using HSL values for dynamic theme support.
 
 ```css
-:root {
-  /* Background & Surfaces */
-  --background: 240 10% 3.9%;       /* Near-black: #09090B */
-  --foreground: 0 0% 98%;            /* Near-white: #FAFAFA */
-  --card: 240 10% 5.9%;             /* Dark card: #0F0F12 */
-  --card-foreground: 0 0% 98%;
-  --popover: 240 10% 5.9%;
-  --popover-foreground: 0 0% 98%;
+:root,
+.dark {
+  /* Background & Surfaces (Dark-Only Token System) */
+  --background: 230 36% 4%;
+  --foreground: 220 20% 96%;
+  --card: 228 32% 8%;
+  --card-foreground: 220 20% 96%;
+  --popover: 228 32% 9%;
+  --popover-foreground: 220 20% 96%;
 
   /* Primary — The MindScape signature */
-  --primary: 267 75% 60%;            /* Vivid purple: #8B5CF6 */
-  --primary-foreground: 0 0% 98%;
-  --primary-dark: 267 60% 45%;
+  --primary: 262 83% 58%;            /* #7c3aed (5.70:1 with white text) */
+  --primary-foreground: 0 0% 100%;
+  --primary-dark: 262 72% 45%;
 
   /* Secondary */
-  --secondary: 240 3.7% 15.9%;
-  --secondary-foreground: 0 0% 98%;
+  --secondary: 228 22% 14%;
+  --secondary-foreground: 220 18% 92%;
 
   /* Muted — Secondary text & borders */
-  --muted: 240 3.7% 15.9%;
-  --muted-foreground: 240 5% 64.9%;
+  --muted: 228 20% 13%;
+  --muted-foreground: 226 14% 66%;
 
   /* Accent — Highlights & interactive elements */
-  --accent: 240 3.7% 15.9%;
-  --accent-foreground: 0 0% 98%;
+  --accent: 268 88% 72%;
+  --accent-foreground: 230 36% 6%;
 
   /* Destructive — Errors & warnings */
-  --destructive: 0 62.8% 30.6%;
+  --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 98%;
 
   /* Borders & Inputs */
-  --border: 240 3.7% 15.9%;
-  --input: 240 3.7% 15.9%;
-  --ring: 267 75% 60%;              /* Focus ring matches primary */
+  --border: 226 24% 16%;
+  --input: 226 24% 14%;
+  --ring: 262 83% 58%;              /* Focus ring matches primary */
 
-  /* Radius */
-  --radius: 0.75rem;
+  /* Radius & Layout */
+  --radius: 1rem;
+  --navbar-height: calc(5rem + 2px);
 }
 ```
 
@@ -65,10 +67,11 @@ Colors are defined as CSS custom properties in `globals.css` using HSL values fo
 
 | Token | Value | Usage |
 |---|---|---|
-| `--primary` | `hsl(267 75% 60%)` | Buttons, links, active states, focus rings |
-| `--primary-dark` | `hsl(267 60% 45%)` | Hover states on primary backgrounds |
-| `--destructive` | `hsl(0 62.8% 30.6%)` | Delete buttons, error messages |
-| `--muted-foreground` | `hsl(240 5% 64.9%)` | Secondary text, labels, placeholders |
+| `--primary` | `hsl(262 83% 58%)` | Primary buttons, active states, focus rings (WCAG AA >=4.5:1 with white text) |
+| `--primary-dark` | `hsl(262 72% 45%)` | Hover/gradient stops on primary backgrounds |
+| `--accent` | `hsl(268 88% 72%)` | Bright violet highlights & text accents on dark surfaces |
+| `--destructive` | `hsl(0 72% 51%)` | Delete buttons, error messages |
+| `--muted-foreground` | `hsl(226 14% 66%)` | Secondary text, labels, placeholders |
 
 ### Mind Map Depth Colors
 
@@ -101,8 +104,8 @@ Colors are defined as CSS custom properties in `globals.css` using HSL values fo
 
 | Font | Weight | Usage | Source |
 |---|---|---|---|
-| **Space Grotesk** | 400, 500, 700 | Body text, UI labels, paragraphs | Google Fonts (preloaded) |
-| **Orbitron** | 700, 900 | Headlines, logo, hero titles | Google Fonts (preloaded) |
+| **Space Grotesk** | 400, 500, 700 | Body text, UI labels, paragraphs | Self-hosted `next/font/local` (`public/fonts/space-grotesk-v22-latin-*.woff2`) |
+| **Orbitron** | 700, 900 | Headlines, logo, hero titles | Self-hosted `next/font/local` (`public/fonts/orbitron-v35-latin-*.woff2`) |
 | **Monospace** | 400 | Code blocks, inline code | System default |
 
 ### Font Sizes (Tailwind Scale)
@@ -316,9 +319,9 @@ Icons use **Lucide React** throughout. Key mappings:
 
 ### Reduced Motion
 
-- Check `prefers-reduced-motion` media query
-- Disable parallax and complex animations
-- Use `motion.safe` variant in Framer Motion (not yet implemented — planned)
+- `html` respects `@media (prefers-reduced-motion: reduce)` (`scroll-behavior: auto`) in `src/app/globals.css`
+- Global `:focus-visible` ring uses `2px solid hsl(var(--ring))`
+- Contrast ratios across design tokens and key surface/text pairs are verified with `node scripts/contrast-check.mjs`
 
 ---
 

@@ -4,12 +4,12 @@
 
 | Field            | Value                                              |
 | ---------------- | -------------------------------------------------- |
-| **Status**       | Rev4 — Resolves Y-B20 through Y-B37               |
+| **Status**       | Design Specification (Not yet implemented in `supabase/migrations/` or `src/`) — Rev4 (Resolves Y-B20 through Y-B37) |
 | **Date**         | 2026-09-20                                         |
 | **Gate**         | Gate Y                                             |
-| **Migration**    | 41 (`20260921000001_p20_external_verification.sql`) |
-| **Upstream**     | Phase 18 (Gate W, Migration 39) — Locked           |
-|                  | Phase 19 (Gate X, Migration 40) — Locked           |
+| **Planned Migration** | 41 (`20260921000001_p20_external_verification.sql` — planned, not yet created) |
+| **Upstream**     | Phase 18 (Gate W, Migration 39) — Implemented      |
+|                  | Phase 19 (Gate X, Migration 40) — Implemented      |
 | **Downstream**   | None                                               |
 | **Invariants**   | Phase 20 is downstream-only. Zero ALTER TABLE or DROP on Migration 39 or 40 objects. |
 
@@ -18,7 +18,7 @@
 ## Table of Contents
 
 1. [Authority Separation](#1-authority-separation)
-2. [Migration 41 Schema — 7 Tables](#2-migration-41-schema--7-tables)
+2. [Migration 41 Schema — 9 Tables](#2-migration-41-schema--9-tables)
 3. [Holder Binding Model (Y-B20 Resolution)](#3-holder-binding-model-y-b20-resolution)
 4. [Presentation Challenge Protocol](#4-presentation-challenge-protocol)
 5. [Proof-of-Possession Verification Algorithm](#5-proof-of-possession-verification-algorithm)

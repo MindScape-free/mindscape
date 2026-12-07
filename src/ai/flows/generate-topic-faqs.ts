@@ -1,26 +1,20 @@
 'use server';
 
-import { z } from 'zod';
 import { TopicFAQsOutputSchema, TopicFAQsOutput } from '@/ai/schemas/faq-schema';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { COMPACT_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-const TopicFAQsInputSchema = z.object({
-  topic: z.string(),
-  summary: z.string().optional(),
-});
-export type TopicFAQsInput = z.infer<typeof TopicFAQsInputSchema>;
-
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate`;
+export interface TopicFAQsInput {
+  topic: string;
+  summary?: string;
+}
 
 export async function generateTopicFAQs(
   input: TopicFAQsInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }
 ): Promise<TopicFAQsOutput> {
   const { topic, summary, provider, apiKey, model, strict } = input;
 
-  const systemPrompt = `${SYSTEM_GUARANTEES}
+  const systemPrompt = `${COMPACT_SYSTEM_GUARANTEES}
 
 You are an expert FAQ writer.
 

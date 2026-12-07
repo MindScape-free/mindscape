@@ -11,7 +11,7 @@ import { getEnv } from '@/lib/env';
  */
 export async function GET(request: Request) {
   const clientId = getClientIdentifier(request);
-  const rateLimitResult = rateLimit(clientId, 'health');
+  const rateLimitResult = await rateLimit(clientId, 'health');
   const rateLimitResponse = createRateLimitResponse(rateLimitResult);
   if (rateLimitResponse) {
     return new NextResponse(rateLimitResponse.body, {
@@ -21,7 +21,11 @@ export async function GET(request: Request) {
   }
 
   const { searchParams } = new URL(request.url);
-  const requestedProvider = searchParams.get('provider') || 'pollinations';
+  const rawProvider = searchParams.get('provider') || 'pollinations';
+  if (rawProvider !== 'pollinations' && rawProvider !== 'freellmapi') {
+    return NextResponse.json({ error: 'Unsupported provider' }, { status: 400 });
+  }
+  const requestedProvider = rawProvider;
   const startTime = Date.now();
 
   if (requestedProvider === 'freellmapi') {
@@ -44,7 +48,6 @@ export async function GET(request: Request) {
         return NextResponse.json({
           status: 'degraded',
           provider: 'freellmapi',
-          baseUrl: freellmapiBaseUrl,
           latencyMs,
           error: `HTTP ${response.status}`,
           timestamp: new Date().toISOString(),
@@ -59,7 +62,6 @@ export async function GET(request: Request) {
       return NextResponse.json({
         status: 'healthy',
         provider: 'freellmapi',
-        baseUrl: freellmapiBaseUrl,
         availableModels: availableCount,
         latencyMs,
         timestamp: new Date().toISOString(),
@@ -71,7 +73,7 @@ export async function GET(request: Request) {
         status: 'down',
         provider: 'freellmapi',
         latencyMs,
-        error: isTimeout ? 'timeout (5s)' : (error?.message || 'Unknown error'),
+        error: isTimeout ? 'timeout (5s)' : 'Provider unavailable',
         timestamp: new Date().toISOString(),
       });
     }
@@ -127,12 +129,10 @@ export async function GET(request: Request) {
         status: 'down',
         provider: 'pollinations',
         latencyMs,
-        error: isTimeout ? 'timeout (10s)' : (error?.message || 'Unknown error'),
+        error: isTimeout ? 'timeout (10s)' : 'Provider unavailable',
         timestamp: new Date().toISOString(),
       },
       { status: 200 }
     );
   }
 }
-
-export const runtime = 'edge';

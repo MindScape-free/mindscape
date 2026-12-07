@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { Globe, ExternalLink, FileText, Video, BookOpen, GraduationCap, Sigma, Image as ImageIcon } from 'lucide-react';
 import type { SearchSource, SearchImage } from '@/types/mind-map';
 import { motion } from 'framer-motion';
@@ -10,11 +11,19 @@ interface SearchReferencesPanelProps {
     timestamp?: string;
 }
 
+function getSafeHostname(url: string): string {
+    try {
+        return new URL(url).hostname.toLowerCase();
+    } catch {
+        return '';
+    }
+}
+
 /**
  * Gets a brand-specific icon and color for common research domains
  */
 function getDomainMeta(url: string) {
-    const hostname = new URL(url).hostname.toLowerCase();
+    const hostname = getSafeHostname(url);
 
     if (hostname.includes('youtube.com') || hostname.includes('youtu.be')) {
         return { icon: Video, color: 'text-red-500', bgColor: 'bg-red-500/10', borderColor: 'border-red-500/20' };
@@ -89,10 +98,12 @@ export function SearchReferencesPanel({ sources, images, timestamp }: SearchRefe
                                 rel="noopener noreferrer"
                                 className="group relative aspect-square rounded-xl overflow-hidden bg-zinc-900/50 border border-white/5 hover:border-purple-500/40 transition-all duration-300"
                             >
-                                <img
+                                <Image
                                     src={image.url}
                                     alt={image.title || 'Research visual'}
-                                    className="w-full h-full object-cover opacity-60 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500"
+                                    fill
+                                    unoptimized
+                                    className="object-cover opacity-60 group-hover:opacity-100 group-hover:scale-110 transition-all duration-500"
                                     loading="lazy"
                                 />
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-2">
@@ -106,10 +117,10 @@ export function SearchReferencesPanel({ sources, images, timestamp }: SearchRefe
                 </div>
             )}
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 px-1">
                 {sources?.map((source, index) => {
                     const { icon: DomainIcon, color, bgColor, borderColor } = getDomainMeta(source.url);
-                    const hostname = new URL(source.url).hostname.replace('www.', '');
+                    const hostname = getSafeHostname(source.url).replace('www.', '') || 'source';
                     const faviconUrl = `https://www.google.com/s2/favicons?domain=${hostname}&sz=32`;
 
                     return (
@@ -121,13 +132,16 @@ export function SearchReferencesPanel({ sources, images, timestamp }: SearchRefe
                             href={source.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="group block relative"
+                            className="group block relative rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             <div className="flex items-center gap-3 p-3 rounded-xl bg-zinc-900/40 border border-white/5 backdrop-blur-md group-hover:bg-zinc-800/60 group-hover:border-primary/40 transition-all duration-300">
                                 <div className="relative flex-shrink-0">
-                                    <img
+                                    <Image
                                         src={faviconUrl}
                                         alt=""
+                                        width={24}
+                                        height={24}
+                                        unoptimized
                                         className="w-6 h-6 rounded-lg px-0.5 bg-white/5 border border-white/10"
                                         onError={(e) => (e.currentTarget.style.display = 'none')}
                                     />
@@ -137,15 +151,15 @@ export function SearchReferencesPanel({ sources, images, timestamp }: SearchRefe
                                 </div>
 
                                 <div className="min-w-0 flex-1">
-                                    <h4 className="text-[12px] font-bold text-white group-hover:text-primary transition-colors truncate">
+                                    <h4 className="text-[12px] font-bold text-white group-hover:text-violet-300 transition-colors truncate">
                                         {source.title}
                                     </h4>
-                                    <p className="text-[10px] font-medium text-zinc-500 truncate uppercase tracking-tight">
+                                    <p className="text-[10px] font-medium text-zinc-400 truncate uppercase tracking-tight">
                                         {hostname}
                                     </p>
                                 </div>
 
-                                <ExternalLink className="w-3 h-3 text-zinc-700 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                                <ExternalLink className="w-3 h-3 text-zinc-400 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity flex-shrink-0" />
                             </div>
                         </motion.a>
                     );

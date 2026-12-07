@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 
 import { parseStreamChunk } from '@/lib/stream-parser';
 
@@ -52,6 +52,17 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
   
   const abortControllerRef = useRef<AbortController | null>(null);
   const fullTextRef = useRef('');
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    optionsRef.current = options;
+  });
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    };
+  }, []);
 
   const startStream = useCallback((input: StreamInput) => {
     // Clean up any existing stream
@@ -69,6 +80,8 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    const isCurrentStream = () =>
+      abortControllerRef.current === controller && !controller.signal.aborted;
 
     // Separate auth concerns: token goes in Authorization header (Supabase JWT),
     // apiKey stays in the request body (Pollinations API key for AI calls).
@@ -87,6 +100,7 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
       signal: controller.signal,
     })
     .then(async (response) => {
+      if (!isCurrentStream()) return;
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: 'Stream failed' }));
         throw new Error(errorData.error || `HTTP ${response.status}`);
@@ -100,17 +114,8 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
       const decoder = new TextDecoder();
       let accumulatedText = '';
 
-      while (true) {
-        if (controller.signal.aborted) {
-          break;
-        }
-
-        const { done, value } = await reader.read();
-        
-        if (done) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        
+      const processChunk = (chunk: string) => {
+        if (!chunk) return;
         // Check for error markers
         if (chunk.startsWith('[ERROR]')) {
           throw new Error(chunk.replace('[ERROR]', '').trim());
@@ -124,7 +129,7 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
             accumulatedText += delta;
             fullTextRef.current = accumulatedText;
             setText(accumulatedText);
-            options.onChunk?.(delta);
+            optionsRef.current.onChunk?.(delta);
           },
           onReasoning: (rText) => {
             setReasoning(prev => prev + rText);
@@ -142,24 +147,55 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
             });
           },
         });
+      };
+
+      try {
+        while (true) {
+          if (!isCurrentStream()) {
+            await reader.cancel().catch(() => {});
+            return;
+          }
+
+          const { done, value } = await reader.read();
+
+          if (!isCurrentStream()) {
+            await reader.cancel().catch(() => {});
+            return;
+          }
+
+          if (done) {
+            const tail = decoder.decode();
+            if (tail) processChunk(tail);
+            break;
+          }
+
+          const chunk = decoder.decode(value, { stream: true });
+          processChunk(chunk);
+        }
+      } finally {
+        reader.releaseLock();
       }
 
+      if (!isCurrentStream()) return;
       setIsStreaming(false);
-      options.onComplete?.(accumulatedText);
+      optionsRef.current.onComplete?.(accumulatedText);
     })
     .catch((err) => {
-      if (err.name === 'AbortError') {
-        // User cancelled, don't show error
-        setIsStreaming(false);
+      if (err.name === 'AbortError' || !isCurrentStream()) {
+        // User cancelled or superseded by a newer stream; only clear streaming
+        // flag if this stream is still the active one.
+        if (abortControllerRef.current === controller) {
+          setIsStreaming(false);
+        }
         return;
       }
 
       const errorMessage = err.message || 'Stream failed';
       setError(errorMessage);
       setIsStreaming(false);
-      options.onError?.(errorMessage);
+      optionsRef.current.onError?.(errorMessage);
     });
-  }, [options]);
+  }, []);
 
   const stopStream = useCallback(() => {
     if (abortControllerRef.current) {

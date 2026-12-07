@@ -23,7 +23,11 @@ export async function requireAuth(): Promise<string> {
       setAll(cookiesToSet) {
         try {
           cookiesToSet.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options)
+            cookieStore.set(name, value, {
+              ...options,
+              sameSite: options?.sameSite ?? 'lax',
+              secure: process.env.NODE_ENV === 'production' ? true : options?.secure,
+            })
           );
         } catch {
           // Called from a Server Action where the response is not yet mutable.

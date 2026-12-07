@@ -2,7 +2,7 @@
 
 import { getSupabaseClient } from '@/lib/supabase-db';
 import React, { useState, useRef } from 'react';
-import { useForm, SubmitHandler } from 'react-hook-form';
+import { useForm, useWatch, SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { FeedbackSchema, FeedbackInput } from '@/ai/schemas/feedback-schema';
 import { useToast } from '@/hooks/use-toast';
@@ -53,7 +53,7 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
         register,
         handleSubmit,
         setValue,
-        watch,
+        control,
         reset,
         trigger,
         formState: { errors }
@@ -73,11 +73,13 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
         }
     });
 
-    const selectedType = watch('type');
-    const title = watch('title') || '';
-    const description = watch('description') || '';
-    const priority = watch('priority');
-    const affectedArea = watch('affectedArea') || '';
+    const [selectedType, rawTitle, rawDescription, priority, rawAffectedArea] = useWatch({
+        control,
+        name: ['type', 'title', 'description', 'priority', 'affectedArea'],
+    });
+    const title = rawTitle || '';
+    const description = rawDescription || '';
+    const affectedArea = rawAffectedArea || '';
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
@@ -154,9 +156,9 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
             } else {
                 throw new Error(result.error || 'Submission failed');
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error('Feedback submission error:', error);
-            toast({ variant: "destructive", title: "Error", description: error.message || "Something went wrong. Please try again." });
+            toast({ variant: "destructive", title: "Error", description: "Something went wrong sending your feedback. Please try again." });
         } finally {
             setIsSubmitting(false);
         }
@@ -188,8 +190,8 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
                         <span className="text-primary font-black font-mono text-sm tracking-wider">{submittedId}</span>
                     </div>
                 </div>
-                <p className="text-zinc-500 text-xs font-semibold leading-relaxed max-w-xs mx-auto font-sans">
-                    We've received your feedback and will look at it soon. Keep this ID for reference.
+                <p className="text-zinc-400 text-xs font-semibold leading-relaxed max-w-xs mx-auto font-sans">
+                    We&apos;ve received your feedback and will look at it soon. Keep this ID for reference.
                 </p>
                 <Button 
                     variant="outline" 
@@ -488,7 +490,7 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
 
                                             <div className="space-y-2">
                                                 <p className="text-[9px] font-black text-zinc-600 uppercase tracking-widest px-0.5 font-sans">Your Message</p>
-                                                <p className="text-zinc-400 text-xs leading-relaxed line-clamp-6 font-sans italic opacity-80">"{description}"</p>
+                                                <p className="text-zinc-400 text-xs leading-relaxed line-clamp-6 font-sans italic opacity-90">&ldquo;{description}&rdquo;</p>
                                             </div>
 
                                             {files.length > 0 && (

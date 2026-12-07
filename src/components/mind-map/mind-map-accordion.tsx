@@ -21,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import {
     Tooltip,
     TooltipContent,
-    TooltipProvider,
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { LeafNodeCard } from './leaf-node-card';
@@ -108,9 +107,19 @@ const MindMapAccordionComponent = ({
                         className="border-none rounded-3xl bg-zinc-900/40 backdrop-blur-xl border border-white/5 overflow-hidden shadow-2xl transition-all duration-500 hover:bg-zinc-900/60"
                     >
                         <div 
-                            className="group/subtopic px-8 py-7 flex items-center justify-between cursor-pointer relative"
+                            role="button"
+                            tabIndex={0}
+                            aria-expanded={openSubTopics.includes(subTopicId)}
+                            className="group/subtopic px-4 sm:px-8 py-5 sm:py-7 flex items-center justify-between gap-3 cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset rounded-3xl"
                             onClick={() => {
                                 setOpenSubTopics(prev => prev.includes(subTopicId) ? prev.filter(x => x !== subTopicId) : [...prev, subTopicId]);
+                            }}
+                            onKeyDown={(e) => {
+                                if ((e.target as HTMLElement).closest('button, a')) return;
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    setOpenSubTopics(prev => prev.includes(subTopicId) ? prev.filter(x => x !== subTopicId) : [...prev, subTopicId]);
+                                }
                             }}
                         >
                             {/* #10 — Shimmer overlay while quiz-deepening this branch */}
@@ -154,7 +163,7 @@ const MindMapAccordionComponent = ({
                                                 Merging Knowledge...
                                             </span>
                                         ) : (
-                                            <span className="text-xs font-medium text-zinc-500 uppercase tracking-widest flex items-center gap-1.5">
+                                            <span className="text-xs font-medium text-zinc-400 uppercase tracking-widest flex items-center gap-1.5">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-primary/40" />
                                                 {subTopic.categories?.length || 0} Concept Categories
                                             </span>
@@ -163,34 +172,36 @@ const MindMapAccordionComponent = ({
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                                 {!isSynthesisMode && subTopic.insight && (
-                                    <TooltipProvider>
-                                        <Tooltip>
-                                            <TooltipTrigger asChild>
-                                                <button 
-                                                    onClick={(e) => toggleInsight(subTopicId, e)}
-                                                    className={cn(
-                                                        "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300",
-                                                        showInsight === subTopicId 
-                                                            ? "bg-primary text-white shadow-[0_0_15px_rgba(139,92,246,0.3)]" 
-                                                            : "bg-white/5 text-zinc-500 hover:bg-white/10 hover:text-primary"
-                                                    )}
-                                                >
-                                                    <Info className="h-4 w-4" />
-                                                </button>
-                                            </TooltipTrigger>
-                                            <TooltipContent><p>Branch Insights</p></TooltipContent>
-                                        </Tooltip>
-                                    </TooltipProvider>
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <button 
+                                                type="button"
+                                                aria-label={`Toggle insights for ${cleanCitations(subTopic.name)}`}
+                                                aria-pressed={showInsight === subTopicId}
+                                                onClick={(e) => toggleInsight(subTopicId, e)}
+                                                className={cn(
+                                                    "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                                    showInsight === subTopicId 
+                                                        ? "bg-primary text-white shadow-[0_0_15px_rgba(139,92,246,0.3)]" 
+                                                        : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-violet-300"
+                                                )}
+                                            >
+                                                <Info className="h-4 w-4" />
+                                            </button>
+                                        </TooltipTrigger>
+                                        <TooltipContent><p>Branch Insights</p></TooltipContent>
+                                    </Tooltip>
                                 )}
 
                                 {!isSynthesisMode && (
-                                    <div className="flex items-center gap-1.5">
-                                        <TooltipProvider>
+                                    <div className="hidden sm:flex items-center gap-1.5">
                                             <Tooltip>
                                                 <TooltipTrigger asChild>
                                                     <button
+                                                        type="button"
+                                                        aria-label={nestedExpansions.some(exp => exp.topic === subTopic.name) ? `Open sub-map for ${cleanCitations(subTopic.name)}` : `Generate sub-map for ${cleanCitations(subTopic.name)}`}
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             const existing = nestedExpansions.find(exp => exp.topic === subTopic.name);
@@ -201,10 +212,10 @@ const MindMapAccordionComponent = ({
                                                             }
                                                         }}
                                                         className={cn(
-                                                            "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 relative",
+                                                            "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                                             nestedExpansions.some(exp => exp.topic === subTopic.name)
                                                                 ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300'
-                                                                : 'bg-white/5 text-zinc-500 hover:bg-primary hover:text-white'
+                                                                : 'bg-white/5 text-zinc-400 hover:bg-primary hover:text-white'
                                                         )}
                                                     >
                                                         <Network className="w-4 h-4" />
@@ -219,11 +230,13 @@ const MindMapAccordionComponent = ({
                                             <Tooltip>
                                                 <TooltipTrigger asChild>
                                                     <button
+                                                        type="button"
+                                                        aria-label={`Deep dive into ${cleanCitations(subTopic.name)}`}
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             onExplainInChat(`Deep dive into ${subTopic.name} from the map ${mainTopic}.`);
                                                         }}
-                                                        className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-500 hover:bg-primary hover:text-white transition-all duration-300"
+                                                        className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 hover:bg-primary hover:text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                                     >
                                                         <BrainCircuit className="w-4 h-4" />
                                                     </button>
@@ -234,39 +247,42 @@ const MindMapAccordionComponent = ({
                                             <Tooltip>
                                                 <TooltipTrigger asChild>
                                                     <button
+                                                        type="button"
+                                                        aria-label={`Practice questions for ${cleanCitations(subTopic.name)}`}
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             onPracticeClick(subTopic.name);
                                                         }}
-                                                        className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-500 hover:bg-primary hover:text-white transition-all duration-300"
+                                                        className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 hover:bg-primary hover:text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                                     >
                                                         <LucideIcons.Swords className="w-4 h-4" />
                                                     </button>
                                                 </TooltipTrigger>
-                                                <TooltipContent><p>Cognitive Duel</p></TooltipContent>
+                                                <TooltipContent><p>Practice Questions</p></TooltipContent>
                                             </Tooltip>
 
                                             <Tooltip>
                                                 <TooltipTrigger asChild>
                                                     <button
+                                                        type="button"
+                                                        aria-label={`Summarize ${cleanCitations(subTopic.name)} in chat`}
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             onExplainInChat(`Summarize ${subTopic.name}.`);
                                                         }}
-                                                        className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-500 hover:bg-primary hover:text-white transition-all duration-300"
+                                                        className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 hover:bg-primary hover:text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                                     >
                                                         <MessageCircle className="w-4 h-4" />
                                                     </button>
                                                 </TooltipTrigger>
                                                 <TooltipContent><p>Contextual Chat</p></TooltipContent>
                                             </Tooltip>
-                                        </TooltipProvider>
                                     </div>
                                 )}
 
                                 <div className={cn(
-                                    "w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-500 transition-transform duration-500",
-                                    openSubTopics.includes(subTopicId) && "rotate-180 bg-primary/10 text-primary"
+                                    "w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 transition-transform duration-500",
+                                    openSubTopics.includes(subTopicId) && "rotate-180 bg-primary/15 text-violet-300"
                                 )}>
                                     <ChevronDown className="w-5 h-5" />
                                 </div>
@@ -288,9 +304,19 @@ const MindMapAccordionComponent = ({
                                     return (
                                         <div key={catId} className="rounded-2xl bg-white/[0.02] border border-white/5 overflow-hidden shadow-inner">
                                             <div
-                                                className="group/cat px-6 py-5 flex items-center justify-between hover:bg-white/[0.04] transition-colors cursor-pointer"
+                                                role="button"
+                                                tabIndex={0}
+                                                aria-expanded={openCategories.includes(catId)}
+                                                className="group/cat px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-2 hover:bg-white/[0.04] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset rounded-2xl"
                                                 onClick={() => {
                                                     setOpenCategories(prev => prev.includes(catId) ? prev.filter(x => x !== catId) : [...prev, catId]);
+                                                }}
+                                                onKeyDown={(e) => {
+                                                    if ((e.target as HTMLElement).closest('button, a')) return;
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        setOpenCategories(prev => prev.includes(catId) ? prev.filter(x => x !== catId) : [...prev, catId]);
+                                                    }
                                                 }}
                                             >
                                                 <div className="flex items-center gap-5 flex-1">
@@ -319,16 +345,18 @@ const MindMapAccordionComponent = ({
 
                                                 <div className="flex items-center gap-3">
                                                     {!isSynthesisMode && category.insight && (
-                                                        <TooltipProvider>
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
                                                                     <button 
+                                                                        type="button"
+                                                                        aria-label={`Toggle insights for ${cleanCitations(category.name)}`}
+                                                                        aria-pressed={showInsight === catId}
                                                                         onClick={(e) => toggleInsight(catId, e)}
                                                                         className={cn(
-                                                                            "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300",
+                                                                            "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                                                             showInsight === catId 
                                                                                 ? "bg-primary text-white shadow-[0_0_15px_rgba(139,92,246,0.3)]" 
-                                                                                : "bg-white/5 text-zinc-500 hover:bg-white/10 hover:text-primary"
+                                                                                : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-violet-300"
                                                                         )}
                                                                     >
                                                                         <Info className="h-4 w-4" />
@@ -336,19 +364,17 @@ const MindMapAccordionComponent = ({
                                                                 </TooltipTrigger>
                                                                 <TooltipContent><p>Conceptual Insights</p></TooltipContent>
                                                             </Tooltip>
-                                                        </TooltipProvider>
                                                     )}
 
                                                     {!isSynthesisMode && (
-                                                        <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                                                            <TooltipProvider>
+                                                        <div className="hidden sm:flex items-center gap-1" onClick={e => e.stopPropagation()}>
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
-                                                                        <Button variant="ghost" size="icon" className={cn(
+                                                                        <Button variant="ghost" size="icon" aria-label={nestedExpansions.some(exp => exp.topic === category.name) ? `Open sub-map for ${cleanCitations(category.name)}` : `Generate sub-map for ${cleanCitations(category.name)}`} className={cn(
                                                                             "h-8 w-8 transition-all rounded-lg relative",
                                                                             nestedExpansions.some(exp => exp.topic === category.name)
                                                                                 ? 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 hover:text-emerald-300'
-                                                                                : 'text-zinc-500 hover:text-primary hover:bg-primary/10'
+                                                                                : 'text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
                                                                         )} onClick={() => {
                                                                             const existing = nestedExpansions.find(exp => exp.topic === category.name);
                                                                             if (existing?.fullData && onOpenNestedMap) {
@@ -367,7 +393,7 @@ const MindMapAccordionComponent = ({
                                                                 </Tooltip>
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
-                                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-500 hover:text-emerald-400 hover:bg-emerald-400/10 transition-all rounded-lg" onClick={() => onStartQuiz(category.name)}>
+                                                                        <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(category.name)}`} className="h-8 w-8 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-all rounded-lg" onClick={() => onStartQuiz(category.name)}>
                                                                             <BrainCircuit className="h-4 w-4" />
                                                                         </Button>
                                                                     </TooltipTrigger>
@@ -375,27 +401,26 @@ const MindMapAccordionComponent = ({
                                                                 </Tooltip>
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
-                                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-500 hover:text-orange-400 hover:bg-orange-400/10 transition-all rounded-lg" onClick={(e) => { e.stopPropagation(); onPracticeClick(category.name); }}>
+                                                                        <Button variant="ghost" size="icon" aria-label={`Practice ${cleanCitations(category.name)}`} className="h-8 w-8 text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-all rounded-lg" onClick={(e) => { e.stopPropagation(); onPracticeClick(category.name); }}>
                                                                             <LucideIcons.Swords className="h-4 w-4" />
                                                                         </Button>
                                                                     </TooltipTrigger>
-                                                                    <TooltipContent><p>Practice Arena</p></TooltipContent>
+                                                                    <TooltipContent><p>Practice Questions</p></TooltipContent>
                                                                 </Tooltip>
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
-                                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-500 hover:text-blue-400 hover:bg-blue-400/10 transition-all rounded-lg" onClick={() => onExplainInChat(`Detail ${category.name || ''}.`)}>
+                                                                        <Button variant="ghost" size="icon" aria-label={`Ask AI about ${cleanCitations(category.name)}`} className="h-8 w-8 text-zinc-400 hover:text-blue-400 hover:bg-blue-400/10 transition-all rounded-lg" onClick={() => onExplainInChat(`Detail ${category.name || ''}.`)}>
                                                                             <MessageCircle className="h-4 w-4" />
                                                                         </Button>
                                                                     </TooltipTrigger>
                                                                     <TooltipContent><p>Ask AI Assistant</p></TooltipContent>
                                                                 </Tooltip>
-                                                            </TooltipProvider>
                                                         </div>
                                                     )}
 
                                                     <div className={cn(
-                                                        "w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-500 transition-transform duration-300",
-                                                        openCategories.includes(catId) && "rotate-180 bg-primary/10 text-primary"
+                                                        "w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 transition-transform duration-300",
+                                                        openCategories.includes(catId) && "rotate-180 bg-primary/15 text-violet-300"
                                                     )}>
                                                         <ChevronDown className="w-4 h-4" />
                                                     </div>

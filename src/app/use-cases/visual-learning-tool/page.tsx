@@ -7,48 +7,46 @@ import { StructuredData } from '@/components/seo/structured-data';
 
 export const metadata: Metadata = {
   title: 'Visual Learning Tool - Master Any Subject with AI Mind Maps',
-  description: 'MindScape is the ultimate visual learning tool. Convert complex textbooks and lectures into structured knowledge maps that help you retain information 2x faster.',
+  description: 'MindScape is a visual learning tool that converts textbooks, PDFs, and lectures into clear, interactive mind maps.',
   keywords: ['visual learning tool', 'educational mind map', 'AI study assistant', 'visual knowledge base'],
 };
 
 export default function VisualLearningTool() {
   return (
-    <div className="min-h-screen bg-[#0D0D0D] text-white">
-      <StructuredData 
-        type="SoftwareApplication" 
-        data={{ 
-          name: 'MindScape Visual Learning Tool', 
-          description: 'Educational platform for visual learners using AI mind maps.' 
-        }} 
+    <div className="min-h-screen bg-background text-foreground">
+      <StructuredData
+        type="SoftwareApplication"
+        data={{
+          name: 'MindScape Visual Learning Tool',
+          description: 'Educational platform for visual learners using AI mind maps.'
+        }}
       />
-      
+
       {/* Hero Section */}
-      <section className="relative max-w-7xl mx-auto px-6 pt-32 pb-24 text-center overflow-hidden">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[500px] bg-emerald-500/5 blur-[120px] rounded-full pointer-events-none" />
-        
-        <Badge variant="outline" className="mb-6 border-emerald-500/30 bg-emerald-500/5 text-emerald-400 py-1 px-4 animate-fade-in">
-          <GraduationCap className="w-4 h-4 mr-2" />
-          Optimized for Education
+      <section className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-24 sm:pt-32 pb-16 sm:pb-24 text-center overflow-hidden">
+        <Badge variant="outline" className="mb-6 border-emerald-500/30 bg-emerald-500/10 text-emerald-300 py-1 px-4">
+          <GraduationCap className="w-4 h-4 mr-2" aria-hidden="true" />
+          Built for Visual Learners
         </Badge>
-        
-        <h1 className="text-5xl md:text-7xl font-black tracking-tight leading-[1.1] mb-8 bg-clip-text text-transparent bg-gradient-to-b from-white to-white/60">
-          The Ultimate <br />
-          <span className="text-emerald-400">Visual Learning Tool.</span>
+
+        <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.1] mb-6 sm:mb-8 bg-clip-text text-transparent bg-gradient-to-b from-foreground to-foreground/75">
+          Learn Any Subject <br />
+          <span className="text-emerald-400">Visually with AI.</span>
         </h1>
-        
-        <p className="text-zinc-400 text-xl max-w-3xl mx-auto leading-relaxed mb-12">
-          Say goodbye to linear notes. MindScape helps visual learners master complex subjects by revealing the hidden connections between ideas.
+
+        <p className="text-muted-foreground text-base sm:text-xl max-w-3xl mx-auto leading-relaxed mb-10 sm:mb-12">
+          Move beyond walls of plain text. MindScape turns textbooks, notes, and lectures into clear visual maps so you can spot connections fast.
         </p>
-        
+
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <Link href="/">
-            <Button size="lg" className="rounded-full px-8 h-14 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-lg gap-2 shadow-lg shadow-emerald-500/20 hover:scale-105 transition-all">
+          <Link href="/" className="w-full sm:w-auto">
+            <Button size="lg" className="w-full sm:w-auto rounded-full px-8 h-12 sm:h-14 font-bold text-base sm:text-lg gap-2">
               Try It Free
-              <ArrowRight className="w-5 h-5" />
+              <ArrowRight className="w-5 h-5" aria-hidden="true" />
             </Button>
           </Link>
-          <Link href="/about">
-            <Button size="lg" variant="outline" className="rounded-full px-8 h-14 font-bold text-lg">
+          <Link href="/about" className="w-full sm:w-auto">
+            <Button size="lg" variant="outline" className="w-full sm:w-auto rounded-full px-8 h-12 sm:h-14 font-bold text-base sm:text-lg">
               How It Works
             </Button>
           </Link>
@@ -56,71 +54,70 @@ export default function VisualLearningTool() {
       </section>
 
       {/* Benefits Section */}
-      <section className="max-w-6xl mx-auto px-6 py-24 border-t border-white/5">
-        <div className="grid md:grid-cols-2 gap-16 items-center">
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24 border-t border-border">
+        <div className="grid md:grid-cols-2 gap-10 sm:gap-16 items-center">
           <div>
-            <h2 className="text-4xl font-black mb-6">Designed for the <br />modern student.</h2>
-            <p className="text-zinc-400 text-lg mb-8 leading-relaxed">
-              We know that 65% of people are visual learners. Yet, most educational tools are text-heavy. MindScape bridges that gap with AI that builds diagrams for you.
+            <h2 className="text-3xl sm:text-4xl font-black mb-6">Made for students <br />and self-learners.</h2>
+            <p className="text-muted-foreground text-base sm:text-lg mb-8 leading-relaxed">
+              Most study tools give you long walls of text. MindScape builds interactive diagrams automatically so key ideas stand out right away.
             </p>
             <div className="space-y-4">
               {[
-                'Convert textbooks into hierarchical maps',
-                'Generate quizzes from your visual structures',
-                'Identify knowledge gaps with AI analysis',
-                'Export maps for collaborative study sessions'
+                'Turn chapters and PDFs into clear topic trees',
+                'Practice what you learned with AI quizzes',
+                'Find weak spots and expand them with one click',
+                'Export PDF study packs or share links with classmates'
               ].map((benefit, i) => (
                 <div key={i} className="flex items-center gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                  <span className="text-zinc-200 font-medium">{benefit}</span>
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span className="text-foreground font-medium">{benefit}</span>
                 </div>
               ))}
             </div>
           </div>
           <div className="relative">
-             <div className="aspect-square rounded-[3rem] bg-gradient-to-tr from-emerald-500/20 to-primary/20 border border-white/10 flex items-center justify-center relative overflow-hidden">
-                <Layout className="w-32 h-32 text-emerald-400/20 absolute -top-10 -left-10" />
-                <MousePointer2 className="w-24 h-24 text-primary/20 absolute -bottom-10 -right-10" />
-                <BookOpen className="w-48 h-48 text-white/10" />
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_transparent_0%,_#0D0D0D_100%)]" />
-             </div>
+            <div className="aspect-square rounded-3xl clay-card border-border flex items-center justify-center relative overflow-hidden">
+              <Layout className="w-28 h-28 text-emerald-400/20 absolute -top-6 -left-6" aria-hidden="true" />
+              <MousePointer2 className="w-20 h-20 text-accent/20 absolute -bottom-6 -right-6" aria-hidden="true" />
+              <BookOpen className="w-36 h-36 text-foreground/15" aria-hidden="true" />
+            </div>
           </div>
         </div>
       </section>
 
       {/* Methods Section */}
-      <section className="max-w-7xl mx-auto px-6 py-24 bg-white/[0.01]">
-        <div className="text-center mb-16">
-          <Badge variant="secondary" className="mb-4">Methods</Badge>
-          <h2 className="text-3xl md:text-5xl font-black">Learn Smarter, Not Harder.</h2>
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24 bg-white/[0.01]">
+        <div className="text-center mb-12 sm:mb-16">
+          <Badge variant="secondary" className="mb-4">Study Methods</Badge>
+          <h2 className="text-2xl sm:text-3xl md:text-5xl font-black">Learn Smarter, Not Harder.</h2>
         </div>
-        <div className="grid md:grid-cols-3 gap-8">
-          <div className="p-10 rounded-[2rem] border border-white/5 bg-black/40">
-            <Lightbulb className="w-10 h-10 text-amber-400 mb-6" />
-            <h3 className="text-xl font-bold mb-4">First Principles</h3>
-            <p className="text-zinc-500 text-sm leading-relaxed">Deconstruct complex topics into their fundamental truths using our AI's deep analysis mode.</p>
+        <div className="grid md:grid-cols-3 gap-6 sm:gap-8">
+          <div className="clay-card p-8 sm:p-10 rounded-3xl">
+            <Lightbulb className="w-10 h-10 text-amber-400 mb-6" aria-hidden="true" />
+            <h3 className="text-xl font-bold mb-3">Break Ideas Down</h3>
+            <p className="text-muted-foreground text-sm leading-relaxed">Split tough subjects into simple building blocks so every part makes sense.</p>
           </div>
-          <div className="p-10 rounded-[2rem] border border-white/5 bg-black/40">
-            <Sparkles className="w-10 h-10 text-primary mb-6" />
-            <h3 className="text-xl font-bold mb-4">Active Recall</h3>
-            <p className="text-zinc-500 text-sm leading-relaxed">Turn your mind maps into interactive flashcards and quizzes with one click.</p>
+          <div className="clay-card p-8 sm:p-10 rounded-3xl">
+            <Sparkles className="w-10 h-10 text-accent mb-6" aria-hidden="true" />
+            <h3 className="text-xl font-bold mb-3">Active Recall</h3>
+            <p className="text-muted-foreground text-sm leading-relaxed">Turn any mind map into quick practice quizzes to check what you remember.</p>
           </div>
-          <div className="p-10 rounded-[2rem] border border-white/5 bg-black/40">
-            <Network className="w-10 h-10 text-emerald-400 mb-6" />
-            <h3 className="text-xl font-bold mb-4">Associative Learning</h3>
-            <p className="text-zinc-500 text-sm leading-relaxed">Strengthen your memory by visualizing how new information connects to what you already know.</p>
+          <div className="clay-card p-8 sm:p-10 rounded-3xl">
+            <Network className="w-10 h-10 text-emerald-400 mb-6" aria-hidden="true" />
+            <h3 className="text-xl font-bold mb-3">Connect Concepts</h3>
+            <p className="text-muted-foreground text-sm leading-relaxed">Build stronger memory by seeing how new topics link to what you already know.</p>
           </div>
         </div>
       </section>
 
       {/* CTA */}
-      <section className="max-w-5xl mx-auto px-6 py-24 text-center">
-         <h2 className="text-4xl md:text-5xl font-black mb-8">Ready to transform your study habits?</h2>
-         <Link href="/">
-            <Button size="lg" className="rounded-full px-12 h-16 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xl transition-all">
-              Launch MindScape
-            </Button>
-         </Link>
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center">
+        <h2 className="text-3xl sm:text-4xl md:text-5xl font-black mb-8">Ready to study visually?</h2>
+        <Link href="/">
+          <Button size="lg" className="rounded-full px-10 h-12 sm:h-14 font-bold text-base sm:text-lg">
+            Launch MindScape
+          </Button>
+        </Link>
       </section>
     </div>
   );

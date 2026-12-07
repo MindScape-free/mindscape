@@ -345,7 +345,7 @@ export const PROFILE_FAQS: FAQItem[] = [
   },
   {
     question: 'How do I sync my profile data?',
-    answer: 'Click the "Sync Neural Core" button on the Dashboard tab to refresh your stats, achievements, and activity data.'
+    answer: 'Click the "Refresh Stats" button on the Dashboard tab to refresh your stats, achievements, and activity data.'
   },
 ];
 

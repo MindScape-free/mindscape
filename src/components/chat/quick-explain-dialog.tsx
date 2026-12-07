@@ -67,6 +67,23 @@ export function QuickExplainDrawer({
   const [activeView, setActiveView] = useState<'explain' | 'history' | 'detail'>('explain');
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<ExplanationHistoryItem | null>(null);
   const [quizResults, setQuizResults] = useState<{ quiz: Quiz; result: QuizResult } | null>(null);
+  const [prevOpenTopicKey, setPrevOpenTopicKey] = useState('');
+
+  const openTopicKey = isOpen ? `${topic || ''}` : '';
+  if (openTopicKey !== prevOpenTopicKey) {
+    setPrevOpenTopicKey(openTopicKey);
+    if (isOpen) {
+      if (topic) {
+        setActiveView('explain');
+        setExplanation(null);
+        setError(null);
+        setLoadingMessageIndex(0);
+        setQuizResults(null);
+      } else {
+        setActiveView('history');
+      }
+    }
+  }
 
   useEffect(() => {
     if (!isLoading) return;
@@ -76,19 +93,6 @@ export function QuickExplainDrawer({
     return () => clearInterval(interval);
   }, [isLoading]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    
-    if (topic) {
-      setActiveView('explain');
-      setExplanation(null);
-      setError(null);
-      setLoadingMessageIndex(0);
-    } else {
-      setActiveView('history');
-    }
-  }, [isOpen, topic]);
-
   const onExplanationGeneratedRef = useRef(onExplanationGenerated);
   useEffect(() => {
     onExplanationGeneratedRef.current = onExplanationGenerated;
@@ -97,18 +101,15 @@ export function QuickExplainDrawer({
   useEffect(() => {
     if (!isOpen || !topic || activeView !== 'explain') return;
 
-    // Reset quiz results when a new explanation is fetched
-    if (topic) {
-      setQuizResults(null);
-    }
-
     // Check if we already have this topic explained in the session history to avoid AI call loops
     const existingItem = historyExplanations.find(
       (h) => h.topic.toLowerCase() === topic.toLowerCase()
     );
     if (existingItem) {
-      setExplanation(existingItem.content);
-      setIsLoading(false);
+      Promise.resolve().then(() => {
+        setExplanation(existingItem.content);
+        setIsLoading(false);
+      });
       return;
     }
 
@@ -164,7 +165,7 @@ export function QuickExplainDrawer({
         onExplanationGeneratedRef.current(topic, fullText);
       } catch (err: any) {
         console.error('Explanation Error:', err);
-        setError(err.message || 'Failed to load explanation');
+        setError('Could not load a quick explanation right now. Showing a brief summary instead.');
         const fallbackText = `${topic} is a key concept that encompasses a wide range of ideas. It relates to how we understand and interact with the system, with applications across multiple domains.`;
         setExplanation(fallbackText);
         onExplanationGeneratedRef.current(topic, fallbackText);

@@ -127,8 +127,15 @@ export function useMultiSource(options?: MultiSourceOptions) {
         }
 
         const reader = new FileReader();
-        const rawDataUri = await new Promise<string>((resolve) => {
-          reader.onloadend = () => resolve(reader.result as string);
+        const rawDataUri = await new Promise<string>((resolve, reject) => {
+          reader.onloadend = () => {
+            if (typeof reader.result === 'string') {
+              resolve(reader.result);
+            } else {
+              reject(new Error('Failed to read image file'));
+            }
+          };
+          reader.onerror = () => reject(reader.error || new Error('Failed to read image file'));
           reader.readAsDataURL(file);
         });
 

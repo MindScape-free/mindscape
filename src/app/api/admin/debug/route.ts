@@ -1,41 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
+import { getSupabaseAdmin, verifyAdminRequest } from '@/lib/supabase-server';
 import { jsonSafe } from '@/lib/api-wrapper';
 
-export const runtime = 'nodejs';
-
-async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return { authorized: false, error: 'Missing or invalid Authorization header' };
-    }
-
-    const idToken = authHeader.substring(7);
-    const supabase = getSupabaseAdmin();
-    
-    const { data: { user }, error: authError } = await supabase.auth.getUser(idToken);
-    
-    if (authError || !user) {
-      return { authorized: false, error: authError?.message || 'Token verification failed' };
-    }
-
-    const isAdmin = await isUserAdminServer(user.id);
-    if (!isAdmin) {
-      return { authorized: false, uid: user.id, error: 'Unauthorized: Not an admin' };
-    }
-
-    return { authorized: true, uid: user.id };
-  } catch (error: any) {
-    console.error('RBAC verification failed:', error.message);
-    return { authorized: false, error: error.message || 'Token verification failed' };
-  }
-}
-
 export const GET = jsonSafe(async (request: Request) => {
-    const authCheck = await verifyAdmin(request);
+    const authCheck = await verifyAdminRequest(request);
     if (!authCheck.authorized) {
-      return NextResponse.json({ error: authCheck.error || 'Unauthorized' }, { status: 403 });
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
     const supabase = getSupabaseAdmin();
@@ -43,45 +13,45 @@ export const GET = jsonSafe(async (request: Request) => {
     if (!supabase) {
       return NextResponse.json({ 
         success: false, 
-        error: 'Supabase admin client not initialized',
+        error: 'Service unavailable',
       }, { status: 500 });
     }
 
-    // Test fetching users
+    // Test fetching users (safe columns only — never expose raw PII rows in diagnostics)
     const { data: users, error: usersErr, count: usersCount } = await supabase
       .from('users')
-      .select('*', { count: 'exact' })
+      .select('id, display_name, is_admin, created_at', { count: 'exact' })
       .limit(10);
     
     // Test fetching stats (platform_stats replaced admin_stats)
     const { data: stats, error: statsErr } = await supabase
       .from('platform_stats')
-      .select('*')
+      .select('id, updated_at')
       .eq('id', 'global')
       .single();
     
     // Test fetching logs
     const { data: logs, error: logsErr, count: logsCount } = await supabase
       .from('admin_activity_log')
-      .select('*', { count: 'exact' })
+      .select('id, type, timestamp', { count: 'exact' })
       .order('timestamp', { ascending: false })
       .limit(5);
 
     return NextResponse.json({
       success: true,
       diagnostics: {
-        supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ? 'Configured' : 'Missing',
-        hasServiceKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY,
+        supabaseConfigured: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
+        hasServiceKey: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
       },
       data: {
         usersCount: usersCount || 0,
-        statsExists: !!stats,
+        statsExists: Boolean(stats),
         logsCount: logsCount || 0,
-        errors: {
-          users: usersErr?.message,
-          stats: statsErr?.message,
-          logs: logsErr?.message
-        }
+        hasErrors: {
+          users: Boolean(usersErr),
+          stats: Boolean(statsErr),
+          logs: Boolean(logsErr),
+        },
       },
       sampleUsers: (users || []).slice(0, 3),
       sampleLogs: (logs || []).slice(0, 3),

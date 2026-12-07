@@ -124,7 +124,7 @@ quadrantChart
          ↓
     [SKEE Engine] (Deterministic extraction)
          ↓
-    [AI Provider: Pollinations.ai (Planned: OpenRouter Fallback)]
+    [AI Provider: Pollinations.ai (Failover: OpenRouter / NVIDIA / FreeLLMAPI)]
          ↓
     [Schema Validation → mapToMindMapData sanitization]
          ↓

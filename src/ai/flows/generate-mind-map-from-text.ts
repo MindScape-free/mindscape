@@ -8,20 +8,9 @@ import {
 } from '@/ai/schemas/generate-mind-map-from-text-schema';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 import { analyzeDocument } from '@/knowledge-engine';
+import { buildPersonaInstruction, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style
+const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
 
 GLOBAL RULES:
 - Descriptions: exactly 1 sentence, ≤20 words
@@ -29,14 +18,6 @@ GLOBAL RULES:
 - Prefer concrete, specific terms
 - "thought": 1–2 sentence structural reasoning only
 - Optional fields (thought, insight, tags): omit if not adding value — never fabricate`;
-
-function buildPersona(persona: string): string {
-  const p = (persona || 'teacher').toLowerCase().trim();
-  if (p === 'concise') return `PERSONA: Concise — remove all explanations, use keywords only.`;
-  if (p === 'creative') return `PERSONA: Creative — allow metaphors and non-obvious angles.`;
-  if (p === 'sage') return `PERSONA: Cognitive Sage — reveal patterns, cross-domain links, philosophical depth.`;
-  return `PERSONA: Structured Expert — clear, specific, curriculum-style.`;
-}
 
 export async function generateMindMapFromText(
   input: GenerateMindMapFromTextInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }
@@ -88,7 +69,7 @@ ${context}
 
 You are an expert at analyzing text and creating structured mind maps.
 
-${buildPersona(persona || 'teacher')}
+${buildPersonaInstruction(persona)}
 LANGUAGE: ${targetLang ? targetLang : 'en'}
 DENSITY: ${density}
 ${contextBlock}

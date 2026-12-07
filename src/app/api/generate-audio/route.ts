@@ -1,12 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { verifyApiUser } from '@/lib/supabase-server';
+import { rateLimit, createRateLimitResponse } from '@/lib/rate-limit';
+
+const GenerateAudioInputSchema = z.object({
+    text: z.string().trim().min(1, 'Text is required').max(5000, 'Text exceeds maximum length of 5000 characters'),
+    voice: z.string().trim().min(1).max(32).regex(/^[a-z0-9_-]+$/i, 'Invalid voice identifier').optional().default('alloy'),
+    apiKey: z.string().max(512).optional(),
+});
 
 export const POST = jsonSafe(async (req: NextRequest) => {
-    const { text, voice = 'alloy', apiKey } = await req.json();
-
-    if (!text) {
-        return NextResponse.json({ error: 'Text is required' }, { status: 400 });
+    const auth = await verifyApiUser(req);
+    if (!auth.authorized || !auth.uid) {
+        return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
+
+    const rateLimitResult = await rateLimit(auth.uid, 'ai');
+    const rateLimitResponse = createRateLimitResponse(rateLimitResult);
+    if (rateLimitResponse) return rateLimitResponse;
+
+    let rawBody: unknown;
+    try {
+        rawBody = await req.json();
+    } catch {
+        return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    const parsed = GenerateAudioInputSchema.safeParse(rawBody);
+    if (!parsed.success) {
+        return NextResponse.json(
+            { error: parsed.error.issues[0]?.message || 'Invalid input' },
+            { status: 400 }
+        );
+    }
+
+    const { text, voice, apiKey } = parsed.data;
 
     if (!apiKey) {
         return NextResponse.json({ error: 'API key is required for audio generation.' }, { status: 401 });
@@ -19,13 +48,14 @@ export const POST = jsonSafe(async (req: NextRequest) => {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            ...(apiKey ? { 'Authorization': `Bearer ${apiKey}` } : {}),
+            'Authorization': `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
             model: 'tts-1',
             input: text,
             voice: voice,
         }),
+        signal: AbortSignal.timeout(30000),
     });
 
     if (!response.ok) {

@@ -118,7 +118,7 @@ These workloads span **text generation** (structured JSON output), **vision** (i
 | Aspect | Assessment |
 |---|---|
 | **Cost** | ✅ **Free** for all models. Platform pays zero. Users pay via "Pollen" credits if they bring their own key. |
-| **BYOP** | ✅ Native "Bring Your Own Pollen" model. Users create an account at [pollinations.ai](https://pollinations.ai), get a key, and paste it in settings. The key is stored in `user_config.pollinations_api_key` in Supabase. |
+| **BYOP** | ✅ Native "Bring Your Own Pollen" model. Users create an account at [pollinations.ai](https://pollinations.ai), get a key, and paste it in settings. The key is stored in `user_settings.pollinations_api_key` in Supabase. |
 | **Models** | ✅ 20+ open-source models across 4 capability tiers: fast (Gemini Flash Lite, GPT-5 Nano, Step Flash), creative (Llama 4, Grok 3, Claude Haiku, MiniMax), reasoning (DeepSeek V3, Kimi K2), coding (Qwen3 Coder, Mistral). All accessible via a single OpenAI-compatible endpoint at `https://gen.pollinations.ai/v1/chat/completions`. |
 | **JSON** | ✅ Models produce JSON reliably with proper prompting. Built-in JSON repair pipeline (`jsonrepair` → deep extraction → stack-based structural closure) ensures output consistency. |
 | **Latency** | ✅ Fast models (gemini-fast, openai-fast, step-flash) achieve <3s first token. 10s timeout per attempt with 2 retries and automatic model rotation. |
@@ -130,19 +130,20 @@ These workloads span **text generation** (structured JSON output), **vision** (i
 
 ## Decision Outcome
 
-**Pollinations.ai** is selected as the **sole production AI provider** for MindScape.
+**Pollinations.ai** is selected as the **primary production AI provider** for MindScape, with multi-provider failover adapters implemented for OpenRouter, NVIDIA, and FreeLLMAPI.
 
 ### Architecture
 
 ```
-User Config (Supabase)
-  └─ user_config.pollinations_api_key  ← user's own API key ("Bring Your Own Pollen")
-  └─ user_config.image_model
-  └─ user_config.text_model
+User Settings (Supabase)
+  └─ user_settings.pollinations_api_key  ← user's own API key ("Bring Your Own Pollen")
+  └─ user_settings.openrouter_api_key / nvidia_api_key / freellmapi_api_key
+  └─ user_settings.image_model
+  └─ user_settings.text_model
          │
          ▼
-resolveApiKey()                    ← @/app/actions.ts
-  ├─ 1. Check user's stored API key in `user_config.pollinations_api_key`
+resolveApiKey()                    ← @/app/actions/core-actions.ts
+  ├─ 1. Check user's stored API key in `user_settings`
   ├─ 2. Fall back to `POLLINATIONS_API_KEY` env var (system-level)
   └─ 3. Error if neither available → user prompted to add key
          │
@@ -161,7 +162,7 @@ Model Selection (automatic, per capability):
   ├─ coding:  qwen-coder, mistral
   └─ vision:  openai (GPT-5 Mini), gemini, qwen-vl (rotated per attempt)
 
-Image Generation:                    ← @/app/actions.ts, @/app/canvas/CanvasClient.tsx
+Image Generation:                    ← @/app/actions/nodes.ts, @/app/canvas/CanvasClient.tsx
   └─ GET https://gen.pollinations.ai/image/<prompt>
   └─ CDN: https://image.pollinations.ai/prompt/<prompt>
 
@@ -188,10 +189,10 @@ JSON Post-Processing Pipeline:       ← @/ai/providers/post-processor.ts
 | Variable | Purpose | Source |
 |---|---|---|
 | `POLLINATIONS_API_KEY` | System-level fallback API key (used when user hasn't provided their own) | `.env` (server) |
-| `user_config.pollinations_api_key` | User's personal API key (BYOP) | Supabase DB |
-| `user_config.image_model` | Preferred image model (default: Flux via Pollinations) | Supabase DB |
-| `user_config.text_model` | Preferred text model override | Supabase DB |
-| `AI_PROVIDER_TIMEOUT` | Request timeout in ms (default: 30000) | `.env` (server) |
+| `user_settings.pollinations_api_key` | User's personal API key (BYOP) | Supabase DB |
+| `user_settings.image_model` | Preferred image model (default: Flux via Pollinations) | Supabase DB |
+| `user_settings.text_model` | Preferred text model override | Supabase DB |
+| `AI_PROVIDER_TIMEOUT` | Request timeout in ms (default: 120000) | `.env` (server) |
 
 ### Content Security Policy
 
@@ -255,7 +256,7 @@ OpenRouter and NVIDIA adapters are implemented (`@/ai/providers/openrouter-adapt
 | `@/ai/providers/types.ts` | `IAIProvider` interface and type definitions |
 | `@/lib/env.ts` | Environment variable validation |
 | `next.config.ts` | CSP headers allowing Pollinations domains |
-| `@/app/actions.ts` — `resolveApiKey()` | API key resolution (user key → system fallback → error) |
+| `@/app/actions/core-actions.ts` — `resolveApiKey()` | API key resolution (user key → system fallback → error) |
 | `@/contexts/ai-config-context.tsx` | Client-side AI configuration context with balance refresh |
 | `docs/ARCHITECTURE.md` | System architecture diagrams showing AI provider layer |
 

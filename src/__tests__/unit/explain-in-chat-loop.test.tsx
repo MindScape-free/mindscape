@@ -1,0 +1,541 @@
+import React from 'react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
+import { ChatPanel } from '@/components/chat-panel';
+import { MindMap } from '@/components/mind-map';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { createMockMindMapData } from '../helpers/test-data';
+import type { ChatSession } from '@/types/chat';
+
+// ── Streaming harness state (controlled per test) ────────────────────────────
+let mockStreamState = {
+  text: '',
+  isStreaming: false,
+  error: null as string | null,
+  reasoning: '',
+  toolCalls: [] as { name: string; args: any; result?: any; status: 'calling' | 'completed' }[],
+};
+const streamUpdateCallbacks = new Set<() => void>();
+const setMockStreamState = (patch: Partial<typeof mockStreamState>) => {
+  mockStreamState = { ...mockStreamState, ...patch };
+  streamUpdateCallbacks.forEach((cb) => cb());
+};
+const mockStartStream = jest.fn(() => {
+  setMockStreamState({
+    text: '',
+    isStreaming: true,
+    error: null,
+    reasoning: '',
+    toolCalls: [],
+  });
+});
+const mockStopStream = jest.fn();
+const mockResetStream = jest.fn();
+
+// Stateful session harness simulating useChatPersistence setSessions behavior
+let harnessSessions: ChatSession[] = [];
+let harnessActiveSessionId: string | null = null;
+const sessionUpdateCallbacks = new Set<() => void>();
+const mockUpdateSession = jest.fn((sessionId: string, updates: Partial<ChatSession>) => {
+  harnessSessions = harnessSessions.map((s) =>
+    s.id === sessionId ? { ...s, ...updates, updatedAt: Date.now() } : s
+  );
+  sessionUpdateCallbacks.forEach((cb) => cb());
+});
+const mockCreateSession = jest.fn(async (topic: string) => {
+  const id = `session-${Date.now()}`;
+  const created: ChatSession = {
+    id,
+    mapId: null,
+    mapTitle: topic,
+    title: topic,
+    messages: [],
+    weakTags: [],
+    quizHistory: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  harnessSessions = [created, ...harnessSessions];
+  harnessActiveSessionId = id;
+  sessionUpdateCallbacks.forEach((cb) => cb());
+  return id;
+});
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: jest.fn(),
+    replace: jest.fn(),
+    back: jest.fn(),
+    refresh: jest.fn(),
+  }),
+  usePathname: () => '/canvas',
+  useSearchParams: () => ({ get: jest.fn() }),
+}));
+
+jest.mock('next/image', () => ({
+  __esModule: true,
+  default: (props: any) => {
+    const { fill, priority, sizes, unoptimized, ...rest } = props;
+    return <span data-testid="mock-next-image" {...rest} />;
+  },
+}));
+
+jest.mock('next/dynamic', () => () => {
+  const DynamicStub = () => null;
+  DynamicStub.displayName = 'DynamicStub';
+  return DynamicStub;
+});
+
+jest.mock('framer-motion', () => {
+  const ActualReact = require('react');
+  const MotionComponent = ActualReact.forwardRef((props: any, ref: any) => {
+    const {
+      initial,
+      animate,
+      exit,
+      whileHover,
+      whileTap,
+      layout,
+      layoutId,
+      transition,
+      variants,
+      viewport,
+      ...rest
+    } = props;
+    return ActualReact.createElement('div', { ...rest, ref });
+  });
+  MotionComponent.displayName = 'MotionComponent';
+  return {
+    motion: new Proxy({}, { get: () => MotionComponent }),
+    AnimatePresence: ({ children }: any) => <>{children}</>,
+    useReducedMotion: () => false,
+  };
+});
+
+jest.mock('lucide-react', () => {
+  const iconProxy = new Proxy(
+    {},
+    {
+      get: () => {
+        const Icon = (props: any) => {
+          const { size, className, ...rest } = props;
+          return <svg data-testid="mock-icon" {...rest} />;
+        };
+        Icon.displayName = 'LucideIcon';
+        return Icon;
+      },
+    }
+  );
+  return iconProxy;
+});
+
+jest.mock('@/hooks/use-toast', () => ({
+  useToast: () => ({
+    toast: jest.fn(() => ({ id: 'toast-1', dismiss: jest.fn(), update: jest.fn() })),
+    toasts: [],
+    dismiss: jest.fn(),
+  }),
+}));
+
+jest.mock('@/lib/auth-context', () => ({
+  useAuth: () => ({
+    user: null,
+    supabase: null,
+    session: null,
+    isUserLoading: false,
+    signIn: jest.fn(),
+    signUp: jest.fn(),
+    signOut: jest.fn(),
+    signInWithGoogle: jest.fn(),
+    resetPassword: jest.fn(),
+    isAdmin: false,
+  }),
+  useUser: () => ({ user: null, isUserLoading: false }),
+}));
+
+jest.mock('@/contexts/ai-config-context', () => ({
+  useAIConfig: () => ({
+    config: {
+      provider: 'pollinations',
+      apiKey: '',
+      pollinationsApiKey: '',
+      temperature: 0.7,
+      topP: 0.9,
+      pollenBalance: null,
+    },
+    updateConfig: jest.fn(),
+    resetConfig: jest.fn(),
+    pollenBalance: null,
+    isBalanceLoading: false,
+    refreshBalance: jest.fn(),
+  }),
+}));
+
+jest.mock('@/contexts/xp-context', () => ({
+  useXP: () => ({
+    awardXP: jest.fn().mockResolvedValue({ awarded: false, points: 0, level: 1 }),
+  }),
+}));
+
+jest.mock('@/hooks/use-render-timing', () => ({
+  useRenderTiming: () => {},
+  logRenderStats: jest.fn(),
+}));
+
+jest.mock('@/hooks/use-local-storage', () => ({
+  useLocalStorage: <T,>(_key: string, initialValue: T): [T, (v: T | ((prev: T) => T)) => void] => {
+    const [val, setVal] = React.useState<T>(initialValue);
+    return [val, setVal];
+  },
+}));
+
+jest.mock('@/hooks/use-chat-persistence', () => ({
+  useChatPersistence: () => {
+    const [, forceUpdate] = React.useReducer((c) => c + 1, 0);
+    React.useEffect(() => {
+      sessionUpdateCallbacks.add(forceUpdate);
+      return () => {
+        sessionUpdateCallbacks.delete(forceUpdate);
+      };
+    }, []);
+    return {
+      sessions: harnessSessions,
+      activeSessionId: harnessActiveSessionId,
+      setActiveSessionId: (id: string | null) => {
+        harnessActiveSessionId = id;
+        sessionUpdateCallbacks.forEach((cb) => cb());
+      },
+      updateSession: mockUpdateSession,
+      createSession: mockCreateSession,
+      deleteSession: jest.fn(),
+      isLoading: false,
+      isSyncing: false,
+    };
+  },
+}));
+
+jest.mock('@/hooks/use-streaming-chat', () => ({
+  useStreamingChat: () => {
+    const [, forceUpdate] = React.useReducer((c) => c + 1, 0);
+    React.useEffect(() => {
+      streamUpdateCallbacks.add(forceUpdate);
+      return () => {
+        streamUpdateCallbacks.delete(forceUpdate);
+      };
+    }, []);
+    return {
+      ...mockStreamState,
+      startStream: mockStartStream,
+      stopStream: mockStopStream,
+      reset: mockResetStream,
+    };
+  },
+}));
+
+jest.mock('@/app/actions', () => ({
+  chatAction: jest.fn(),
+  summarizeChatAction: jest.fn().mockResolvedValue({ summary: null, error: null }),
+  generateRelatedQuestionsAction: jest.fn().mockResolvedValue({ data: { questions: [] }, error: null }),
+  generateQuizAction: jest.fn(),
+  enhanceImagePromptAction: jest.fn(),
+  translateMindMapAction: jest.fn(),
+  explainNodeAction: jest.fn(),
+  explainWithExampleAction: jest.fn(),
+  summarizeTopicAction: jest.fn().mockResolvedValue({ summary: 'Test summary', error: null }),
+  generateQuizDepthNodesAction: jest.fn(),
+  checkPollenBalanceAction: jest.fn(),
+  mapToMindMapData: jest.fn(),
+}));
+
+jest.mock('@/app/actions/community', () => ({
+  categorizeMindMapAction: jest.fn(),
+  publishMindMapAction: jest.fn(),
+}));
+
+jest.mock('@/lib/supabase-db', () => ({
+  getSupabaseClient: () => ({}),
+}));
+
+jest.mock('@/lib/serialize', () => ({
+  toPlainObject: (obj: any) => obj,
+}));
+
+jest.mock('@/lib/tracker', () => ({
+  trackNestedExpansion: jest.fn(),
+  trackImageGenerated: jest.fn(),
+  trackMapCreated: jest.fn(),
+}));
+
+jest.mock('@/components/ui/sheet', () => ({
+  Sheet: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
+    open ? <div data-testid="mock-sheet">{children}</div> : null,
+  SheetContent: ({ children, className }: any) => <div className={className}>{children}</div>,
+  SheetTitle: ({ children, className }: any) => <h2 className={className}>{children}</h2>,
+  SheetDescription: ({ children, className }: any) => <p className={className}>{children}</p>,
+  SheetClose: ({ children }: any) => <>{children}</>,
+}));
+
+jest.mock('@/components/ui/scroll-area', () => ({
+  ScrollArea: ({ children, className }: any) => <div className={className}>{children}</div>,
+}));
+
+jest.mock('@/components/chat/markdown-renderer', () => ({
+  MarkdownRenderer: ({ content }: { content: string }) => <div>{content}</div>,
+}));
+
+jest.mock('@/components/chat/ChatComposer', () => ({
+  ChatComposer: () => <div data-testid="chat-composer" />,
+}));
+
+jest.mock('@/components/chat/ChatHistoryView', () => ({
+  ChatHistoryView: () => null,
+}));
+
+jest.mock('@/components/chat/ChatPinsView', () => ({
+  ChatPinsView: () => null,
+}));
+
+jest.mock('@/components/chat/PinChatView', () => ({
+  PinChatView: () => null,
+}));
+
+jest.mock('@/components/chat/text-selection-menu', () => ({
+  TextSelectionMenu: () => null,
+}));
+
+jest.mock('@/components/chat/thought-trace', () => ({
+  ThoughtTrace: () => null,
+}));
+
+jest.mock('@/components/chat/quiz-card', () => ({
+  QuizCard: () => null,
+}));
+
+jest.mock('@/components/chat/quiz-result', () => ({
+  QuizResultCard: () => null,
+}));
+
+jest.mock('jspdf', () => ({
+  jsPDF: jest.fn().mockImplementation(() => ({
+    addPage: jest.fn(),
+    save: jest.fn(),
+    setFontSize: jest.fn(),
+    text: jest.fn(),
+    internal: {
+      pageSize: { getHeight: () => 297, getWidth: () => 210 },
+      getNumberOfPages: () => 1,
+    },
+  })),
+}));
+
+describe('Explain in Chat render-loop regression', () => {
+  let consoleErrorSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    Element.prototype.scrollIntoView = jest.fn();
+    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockStreamState = {
+      text: '',
+      isStreaming: false,
+      error: null,
+      reasoning: '',
+      toolCalls: [],
+    };
+    harnessSessions = [
+      {
+        id: 'session-1',
+        mapId: 'map-1',
+        mapTitle: 'Quantum Physics',
+        title: 'Quantum Physics',
+        messages: [],
+        weakTags: [],
+        quizHistory: [],
+        createdAt: 1000,
+        updatedAt: 1000,
+      },
+    ];
+    harnessActiveSessionId = 'session-1';
+    mockStartStream.mockClear();
+    mockStopStream.mockClear();
+    mockResetStream.mockClear();
+    mockUpdateSession.mockClear();
+    mockCreateSession.mockClear();
+    streamUpdateCallbacks.clear();
+  });
+
+  afterEach(() => {
+    jest.runOnlyPendingTimers();
+    jest.useRealTimers();
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('completes Explain in Chat streaming without Maximum update depth exceeded even with an inline onLatestResponse callback', () => {
+    const onLatestResponseSpy = jest.fn();
+
+    function ParentHarness() {
+      const [resonanceNodes, setResonanceNodes] = React.useState<string[]>([]);
+      const [, setTicks] = React.useState(0);
+
+      return (
+        <div>
+          <span data-testid="resonance-count">{resonanceNodes.length}</span>
+          <ChatPanel
+            isOpen={true}
+            onClose={jest.fn()}
+            topic="Quantum Physics"
+            initialMessage="Explain Quantum Tunneling"
+            initialMode="chat"
+            onLatestResponse={(answer) => {
+              onLatestResponseSpy(answer);
+              setResonanceNodes(['Quantum Tunneling']);
+              setTicks((t) => t + 1);
+            }}
+          />
+        </div>
+      );
+    }
+
+    render(<ParentHarness />);
+
+    // Auto-send initial Explain in Chat message -> startStream flips isStreaming = true
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(mockStartStream).toHaveBeenCalledTimes(1);
+    expect(onLatestResponseSpy).not.toHaveBeenCalled();
+
+    // Phase 1: AI is thinking/responding (streaming chunks)
+    act(() => {
+      setMockStreamState({
+        isStreaming: true,
+        text: 'Quantum tunneling allows particles',
+      });
+    });
+
+    act(() => {
+      setMockStreamState({
+        isStreaming: true,
+        text: 'Quantum tunneling allows particles to pass through [[Energy Barriers]].',
+      });
+    });
+    expect(onLatestResponseSpy).not.toHaveBeenCalled();
+
+    // Phase 2: Stream finishes (isStreaming -> false)
+    act(() => {
+      setMockStreamState({
+        isStreaming: false,
+        text: 'Quantum tunneling allows particles to pass through [[Energy Barriers]].',
+      });
+    });
+
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    // Must trigger completion callback once with final text — never loop on sessions/onLatestResponse updates
+    expect(onLatestResponseSpy).toHaveBeenCalledTimes(1);
+    expect(onLatestResponseSpy).toHaveBeenCalledWith(
+      'Quantum tunneling allows particles to pass through [[Energy Barriers]].'
+    );
+    expect(screen.getByTestId('resonance-count')).toHaveTextContent('1');
+
+    const errorCalls = consoleErrorSpy.mock.calls.map((c) => c.join(' '));
+    expect(errorCalls.some((msg) => msg.includes('Maximum update depth exceeded'))).toBe(false);
+  });
+
+  it('handles stream errors during Explain in Chat once without re-entering a render loop', () => {
+    const onLatestResponseSpy = jest.fn();
+
+    render(
+      <ChatPanel
+        isOpen={true}
+        onClose={jest.fn()}
+        topic="Quantum Physics"
+        initialMessage="Explain Wave-Particle Duality"
+        initialMode="chat"
+        onLatestResponse={onLatestResponseSpy}
+      />
+    );
+
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(mockStartStream).toHaveBeenCalledTimes(1);
+    expect(onLatestResponseSpy).not.toHaveBeenCalled();
+    const updateCallsBeforeError = mockUpdateSession.mock.calls.length;
+
+    act(() => {
+      setMockStreamState({
+        isStreaming: false,
+        error: 'Network timeout',
+      });
+    });
+
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(onLatestResponseSpy).not.toHaveBeenCalled();
+    expect(mockUpdateSession.mock.calls.length).toBe(updateCallsBeforeError + 1);
+    const latestSession = harnessSessions.find((s) => s.id === 'session-1');
+    const lastMessage = latestSession?.messages[latestSession.messages.length - 1];
+    expect(lastMessage?.role).toBe('ai');
+    expect(lastMessage?.content).toContain('something went wrong');
+    const errorCalls = consoleErrorSpy.mock.calls.map((c) => c.join(' '));
+    expect(errorCalls.some((msg) => msg.includes('Maximum update depth exceeded'))).toBe(false);
+  });
+
+  it('renders MindMap with real TooltipProvider + MindMapToolbar + Button across parent re-renders and Expand/Collapse All without loop errors', () => {
+    const data = createMockMindMapData();
+    const onExplainInChat = jest.fn();
+    const onSaveMap = jest.fn();
+    const onGenerateNewMap = jest.fn();
+    const onStartQuiz = jest.fn();
+    const onLanguageChange = jest.fn();
+    const onAIPersonaChange = jest.fn();
+    const onRegenerate = jest.fn();
+
+    function CanvasLikeWrapper({ resonance }: { resonance: string[] }) {
+      return (
+        <TooltipProvider delayDuration={300}>
+          <MindMap
+            data={data}
+            isSaved={true}
+            onSaveMap={onSaveMap}
+            onExplainInChat={onExplainInChat}
+            onGenerateNewMap={onGenerateNewMap}
+            onStartQuiz={onStartQuiz}
+            generatingNode={null}
+            selectedLanguage="en"
+            onLanguageChange={onLanguageChange}
+            onAIPersonaChange={onAIPersonaChange}
+            aiPersona="Teacher"
+            onRegenerate={onRegenerate}
+            isRegenerating={false}
+            canRegenerate={true}
+            status="idle"
+            resonanceNodes={resonance}
+          />
+        </TooltipProvider>
+      );
+    }
+
+    const { rerender } = render(<CanvasLikeWrapper resonance={[]} />);
+
+    // Simulate repeated parent updates while AI chat streams/completes
+    for (let i = 0; i < 15; i++) {
+      rerender(<CanvasLikeWrapper resonance={i % 2 === 0 ? ['Node A'] : []} />);
+    }
+
+    // Verify toolbar Expand All / Collapse All buttons remain functional with real Tooltip + Button
+    const expandBtn = screen.getByRole('button', { name: 'Expand All' });
+    fireEvent.click(expandBtn);
+    expect(screen.getByRole('button', { name: 'Collapse All' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse All' }));
+    expect(screen.getByRole('button', { name: 'Expand All' })).toBeInTheDocument();
+
+    const errorCalls = consoleErrorSpy.mock.calls.map((c) => c.join(' '));
+    expect(errorCalls.some((msg) => msg.includes('Maximum update depth exceeded'))).toBe(false);
+  });
+});

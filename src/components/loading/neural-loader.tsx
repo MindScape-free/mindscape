@@ -57,13 +57,18 @@ export function NeuralLoader({ message, sourceType }: { message?: string, source
 
     useEffect(() => {
         // Hydration fix: Set to a random quote on client mount
-        setKnowledgeIndex(Math.floor(Math.random() * KNOWLEDGE_BASE.length));
+        const initTimer = setTimeout(() => {
+            setKnowledgeIndex(Math.floor(Math.random() * KNOWLEDGE_BASE.length));
+        }, 0);
         
         // Start rotation
         const knowledgeInterval = setInterval(() => {
             setKnowledgeIndex(prev => (prev + 1) % KNOWLEDGE_BASE.length);
         }, 15000);
-        return () => clearInterval(knowledgeInterval);
+        return () => {
+            clearTimeout(initTimer);
+            clearInterval(knowledgeInterval);
+        };
     }, []);
 
     useEffect(() => {

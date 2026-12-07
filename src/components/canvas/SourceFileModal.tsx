@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import { X, Globe, Video, FileText, Image as ImageIcon, ArrowRight } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { BlobPdfViewer } from './BlobPdfViewer';
@@ -76,21 +77,27 @@ export function SourceFileModal({
           </DialogTitle>
           <div className="flex items-center gap-3">
             {hasSecondSource && (
-              <div className="flex items-center bg-white/5 rounded-full p-1 border border-white/10 mr-4">
+              <div role="tablist" aria-label="Source files" className="flex items-center bg-white/5 rounded-full p-1 border border-white/10 mr-4">
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'A'}
                   onClick={() => setActiveTab('A')}
                   className={cn(
-                    "px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all",
-                    activeTab === 'A' ? "bg-primary text-white shadow-lg shadow-primary/20" : "text-zinc-500 hover:text-zinc-300"
+                    "px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    activeTab === 'A' ? "bg-primary text-white shadow-lg shadow-primary/20" : "text-zinc-400 hover:text-zinc-200"
                   )}
                 >
                   Source A
                 </button>
                 <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'B'}
                   onClick={() => setActiveTab('B')}
                   className={cn(
-                    "px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all",
-                    activeTab === 'B' ? "bg-primary text-white shadow-lg shadow-primary/20" : "text-zinc-500 hover:text-zinc-300"
+                    "px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    activeTab === 'B' ? "bg-primary text-white shadow-lg shadow-primary/20" : "text-zinc-400 hover:text-zinc-200"
                   )}
                 >
                   Source B
@@ -98,8 +105,9 @@ export function SourceFileModal({
               </div>
             )}
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 text-zinc-400 hover:text-white rounded-full hover:bg-white/10 transition-all active:scale-95"
+              className="inline-flex h-9 w-9 items-center justify-center text-zinc-400 hover:text-white rounded-full hover:bg-white/10 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="Close modal"
             >
               <X className="h-5 w-5" />
@@ -110,11 +118,13 @@ export function SourceFileModal({
         <div className="flex-1 overflow-y-auto px-6 pb-2 pt-0 bg-black/5 custom-scrollbar flex flex-col">
           <div className="flex-1 min-h-0 flex flex-col pt-0">
             {currentType === 'image' && currentContent ? (
-              <div className="flex items-center justify-center flex-1 bg-black/20 rounded-xl overflow-hidden border border-white/5">
-                <img
+              <div className="relative flex items-center justify-center flex-1 bg-black/20 rounded-xl overflow-hidden border border-white/5 min-h-[300px]">
+                <Image
                   src={currentContent}
-                  alt="Source"
-                  className="max-w-full max-h-full object-contain shadow-2xl"
+                  alt={`Source image for ${currentTopic}`}
+                  fill
+                  unoptimized
+                  className="object-contain shadow-2xl"
                 />
               </div>
             ) : currentType === 'pdf' && currentPdf ? (               <div className="flex-1 w-full rounded-xl overflow-hidden shadow-inner clay-inset">

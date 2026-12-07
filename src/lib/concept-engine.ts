@@ -224,6 +224,9 @@ export async function syncMapConcepts(
       .delete()
       .eq('map_id', mapId)
       .eq('user_id', userId);
+    if (delErr) {
+      console.warn('Non-fatal: failed to clear stale map_concepts:', delErr);
+    }
     return { indexedCount: 0, removedStaleCount: 0 };
   }
 

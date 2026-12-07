@@ -31,7 +31,7 @@ import { Button } from '@/components/ui/button';
 // ── Shared Control Styling ────────────────────────────────────────────────
 
 const TREE_CONTROL_BTN_CLASS =
-    'w-9 h-9 rounded-xl bg-[#0c0f1c]/92 border border-white/[0.12] text-white hover:bg-[#171c33]/95 hover:border-white/25 transition-all flex items-center justify-center backdrop-blur-2xl shadow-[0_12px_32px_-8px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.12)]';
+    'w-9 h-9 rounded-xl bg-[#0c0f1c]/92 border border-white/[0.12] text-white hover:bg-[#171c33]/95 hover:border-white/25 transition-all flex items-center justify-center backdrop-blur-2xl shadow-[0_12px_32px_-8px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -284,8 +284,12 @@ const TreeNodeCard = React.memo(({
 
     return (
         <div
+            role="button"
+            tabIndex={0}
+            aria-expanded={showExpandBtn ? !isCollapsed : undefined}
+            aria-label={`${node.data.label} (${node.type})`}
             className={cn(
-                "absolute flex items-center gap-3 px-4 py-3.5 rounded-xl border transition-all duration-200 select-none",
+                "absolute flex items-center gap-3 px-4 py-3.5 rounded-xl border transition-all duration-200 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 "max-w-[320px] min-w-[200px] whitespace-normal break-words leading-snug",
                 cardStyle,
                 isDimmed && "opacity-20",
@@ -297,19 +301,33 @@ const TreeNodeCard = React.memo(({
                 transform: 'translate(0, -50%)',
             }}
             onClick={() => onClick(node)}
+            onKeyDown={(e) => {
+                if ((e.target as HTMLElement).closest('button')) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onClick(node);
+                } else if (showExpandBtn && e.key === 'ArrowRight' && isCollapsed) {
+                    e.preventDefault();
+                    onToggle(node.id);
+                } else if (showExpandBtn && e.key === 'ArrowLeft' && !isCollapsed) {
+                    e.preventDefault();
+                    onToggle(node.id);
+                }
+            }}
         >
             {/* Expansion Button with count badge */}
             {showExpandBtn && (
                 <div className="absolute -right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 z-50">
                     {isCollapsed && hiddenCount !== undefined && hiddenCount > 0 && (
-                        <span className="text-[9px] font-bold text-purple-400 bg-purple-500/15 px-1.5 py-0.5 rounded-full border border-purple-500/30 leading-none whitespace-nowrap">
+                        <span className="text-[9px] font-bold text-purple-300 bg-purple-500/20 px-1.5 py-0.5 rounded-full border border-purple-500/30 leading-none whitespace-nowrap">
                             +{hiddenCount}
                         </span>
                     )}
                     <button
+                        type="button"
                         aria-label={isCollapsed ? `Expand ${node.data.label}` : `Collapse ${node.data.label}`}
                         onClick={(e) => { e.stopPropagation(); onToggle(node.id); }}
-                        className="w-6 h-6 rounded-full bg-purple-600 text-white flex items-center justify-center border-2 border-zinc-950 shadow-md hover:bg-purple-500 transition-colors shrink-0"
+                        className="w-6 h-6 rounded-full bg-purple-600 text-white flex items-center justify-center border-2 border-zinc-950 shadow-md hover:bg-purple-500 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         {isCollapsed ? <Plus className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
                     </button>
@@ -691,7 +709,35 @@ export const MindMapTreeView = React.memo(({
     return (
         <div
             ref={containerRef}
-            className="w-full h-full bg-zinc-950/95 relative overflow-hidden cursor-grab active:cursor-grabbing"
+            role="region"
+            aria-label="Interactive mind map tree"
+            tabIndex={0}
+            className="w-full h-full bg-zinc-950/95 relative overflow-hidden cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === '+' || e.key === '=') {
+                    e.preventDefault();
+                    zoomIn();
+                } else if (e.key === '-') {
+                    e.preventDefault();
+                    zoomOut();
+                } else if (e.key === '0') {
+                    e.preventDefault();
+                    resetZoom();
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    setOffset((o) => ({ ...o, x: o.x + 60 }));
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    setOffset((o) => ({ ...o, x: o.x - 60 }));
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setOffset((o) => ({ ...o, y: o.y + 60 }));
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setOffset((o) => ({ ...o, y: o.y - 60 }));
+                }
+            }}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}

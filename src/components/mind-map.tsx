@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 
 import {
   ZapOff,
@@ -31,27 +32,53 @@ import { MindMapStatus } from '@/hooks/use-mind-map-stack';
 import { useRenderTiming } from '@/hooks/use-render-timing';
 import { useAIConfig } from '@/contexts/ai-config-context';
 import { resolveActiveProviderApiKey } from '@/lib/ai-provider-helpers';
-import { ExplanationDialog } from './mind-map/explanation-dialog';
-import { SummaryDialog } from './summary-dialog';
 import { MindMapToolbar } from './mind-map/mind-map-toolbar';
 import { TopicHeader } from './mind-map/topic-header';
-import { MindMapTreeView } from './mind-map/mind-map-tree-view';
 import { cn } from '@/lib/utils';
 import { MindMapAccordion } from './mind-map/mind-map-accordion';
 import { CompareView } from './mind-map/compare-view';
-import { NestedMapsDialog } from './nested-maps-dialog';
-import { PracticeQuestionsDialog } from './practice-questions-dialog';
+import { MindMapTreeView } from './mind-map/mind-map-tree-view';
 import { useToast } from '@/hooks/use-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Badge } from '@/components/ui/badge';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { Button } from './ui/button';
-import { ImageGenerationDialog, ImageSettings } from './mind-map/image-generation-dialog';
-import { AiContentDialog } from './ai-content-dialog';
-import { ExampleDialog } from './example-dialog';
-import { ImageGalleryDialog } from './image-gallery-dialog';
+import type { ImageSettings } from './mind-map/image-generation-dialog';
 import { toPlainObject } from '@/lib/serialize';
 import { findMatchingCategory } from '@/lib/depth-analysis';
+
+const ExplanationDialog = dynamic(
+  () => import('./mind-map/explanation-dialog').then((m) => m.ExplanationDialog),
+  { ssr: false }
+);
+const SummaryDialog = dynamic(
+  () => import('./summary-dialog').then((m) => m.SummaryDialog),
+  { ssr: false }
+);
+const NestedMapsDialog = dynamic(
+  () => import('./nested-maps-dialog').then((m) => m.NestedMapsDialog),
+  { ssr: false }
+);
+const PracticeQuestionsDialog = dynamic(
+  () => import('./practice-questions-dialog').then((m) => m.PracticeQuestionsDialog),
+  { ssr: false }
+);
+const ImageGenerationDialog = dynamic(
+  () => import('./mind-map/image-generation-dialog').then((m) => m.ImageGenerationDialog),
+  { ssr: false }
+);
+const AiContentDialog = dynamic(
+  () => import('./ai-content-dialog').then((m) => m.AiContentDialog),
+  { ssr: false }
+);
+const ExampleDialog = dynamic(
+  () => import('./example-dialog').then((m) => m.ExampleDialog),
+  { ssr: false }
+);
+const ImageGalleryDialog = dynamic(
+  () => import('./image-gallery-dialog').then((m) => m.ImageGalleryDialog),
+  { ssr: false }
+);
 import {
   getAccordionCategoryId,
   getAccordionSubTopicId,
@@ -447,35 +474,38 @@ export const MindMap = React.memo(({
   const lastSyncedExpansionsRef = useRef<string>('');
   const lastSyncedExplanationsRef = useRef<string>('');
 
+  const { savedImages, nestedExpansions: dataNestedExpansions, explanations: dataExplanations } = data;
   useEffect(() => {
-    if (data) {
-      if (data.savedImages) {
-        const imagesStr = JSON.stringify(data.savedImages);
-        if (imagesStr !== lastSyncedImagesRef.current) {
-          lastSyncedImagesRef.current = imagesStr;
-          setGeneratedImages(data.savedImages);
-        }
-      }
-      
-      const currentExpansions = propNestedExpansions || data.nestedExpansions || [];
-      const expansionsStr = JSON.stringify(currentExpansions);
-      if (expansionsStr !== lastSyncedExpansionsRef.current) {
-        lastSyncedExpansionsRef.current = expansionsStr;
-        setNestedExpansions(currentExpansions);
-      }
-
-      if (data.explanations) {
-        const explanationsStr = JSON.stringify(data.explanations);
-        if (explanationsStr !== lastSyncedExplanationsRef.current) {
-          lastSyncedExplanationsRef.current = explanationsStr;
-          setExplanations(data.explanations);
-        }
+    if (savedImages) {
+      const imagesStr = JSON.stringify(savedImages);
+      if (imagesStr !== lastSyncedImagesRef.current) {
+        lastSyncedImagesRef.current = imagesStr;
+        setGeneratedImages(savedImages);
       }
     }
-  }, [data.savedImages, data.nestedExpansions, data.explanations, propNestedExpansions]);
+    
+    const currentExpansions = propNestedExpansions || dataNestedExpansions || [];
+    const expansionsStr = JSON.stringify(currentExpansions);
+    if (expansionsStr !== lastSyncedExpansionsRef.current) {
+      lastSyncedExpansionsRef.current = expansionsStr;
+      setNestedExpansions(currentExpansions);
+    }
+
+    if (dataExplanations) {
+      const explanationsStr = JSON.stringify(dataExplanations);
+      if (explanationsStr !== lastSyncedExplanationsRef.current) {
+        lastSyncedExplanationsRef.current = explanationsStr;
+        setExplanations(dataExplanations);
+      }
+    }
+  }, [savedImages, dataNestedExpansions, dataExplanations, propNestedExpansions]);
 
   // AUTO-SUMMARIZE when canvas content is fully loaded/generated
   const hasAutoSummarizedRef = useRef(false);
+  const latestDataForSummaryRef = useRef(data);
+  useEffect(() => {
+    latestDataForSummaryRef.current = data;
+  }, [data]);
 
   // Reset the auto-summarize lock when the map changes topic
   const lastTopicRef = useRef(data.topic);
@@ -489,8 +519,9 @@ export const MindMap = React.memo(({
     }
   }, [data.id, data.topic, data.summary]);
 
+  const subTopicsLength = data.mode === 'single' ? (data.subTopics?.length || 0) : 0;
   useEffect(() => {
-    const isReady = status === 'idle' && data && data.mode === 'single' && (data.subTopics?.length || 0) > 0;
+    const isReady = status === 'idle' && data.mode === 'single' && subTopicsLength > 0;
     const isNewMap = !data.summary && !summaryContent && !isSummarizing;
 
     if (isReady && isNewMap && !hasAutoSummarizedRef.current) {
@@ -500,7 +531,7 @@ export const MindMap = React.memo(({
         setIsSummarizing(true);
         try {
           const { summary, error } = await summarizeTopicAction({
-            mindMapData: toPlainObject(data)
+            mindMapData: toPlainObject(latestDataForSummaryRef.current)
           }, providerOptions);
 
           if (summary && !error) {
@@ -517,7 +548,7 @@ export const MindMap = React.memo(({
 
       triggerAutoSummary();
     }
-  }, [status, data.id, data.topic, summaryContent, isSummarizing, providerOptions, onUpdate]);
+  }, [status, data.id, data.topic, data.mode, data.summary, subTopicsLength, summaryContent, isSummarizing, providerOptions, onUpdate]);
 
   const handleStartDebate = useCallback((topicA: string, topicB: string) => {
     const debatePrompt = `Let's have an "Intelligence Clash". Act as both ${topicA} and ${topicB}. Start a deep, analytical debate about your core philosophies, fundamental trade-offs, and real-world advantages. Challenge each other to prove which one offers a more optimal solution or superior experience in your respective domains.`;
@@ -591,11 +622,12 @@ export const MindMap = React.memo(({
           description: "A fresh AI synthesis has been generated.",
         });
       }
-    } catch (err: any) {
+    } catch (err) {
+      console.error('Summary reload error:', err);
       toast({
         variant: "destructive",
-        title: "Regeneration Failed",
-        description: err.message,
+        title: "Summary Update Failed",
+        description: "Could not refresh the summary. Please try again.",
       });
     } finally {
       setIsSummarizing(false);
@@ -612,17 +644,17 @@ export const MindMap = React.memo(({
     }
   }, [propNestedExpansions]);
 
-  // Notify parent of updates — memoized to avoid recomputing on every render
-  const initialNotifiedString = useMemo(() => {
-    return JSON.stringify(toPlainObject({
+  // Notify parent of updates — computed once at initial mount to avoid false-positive onUpdate
+  const [initialNotifiedString] = useState(() =>
+    JSON.stringify(toPlainObject({
       nestedExpansions: propNestedExpansions || data.nestedExpansions || [],
       savedImages: data.savedImages || [],
       explanations: data.explanations || {},
       enrichments: data.enrichments || {},
       confidenceRatings: data.confidenceRatings || {},
       quizAnswers: data.quizAnswers || {},
-    }));
-  }, []);
+    }))
+  );
 
   const lastNotifiedRef = useRef<string>(initialNotifiedString);
   const dataToNotify = useMemo(() => {
@@ -712,6 +744,7 @@ export const MindMap = React.memo(({
     handleLanguageChangeRef.current = handleLanguageChange;
   }, [handleLanguageChange]);
 
+  const fetchExplanationRef = useRef<() => Promise<void>>(async () => {});
   const fetchExplanation = async () => {
     if (!activeSubCategory) return;
 
@@ -774,18 +807,15 @@ export const MindMap = React.memo(({
       setIsExplanationRefreshing(false);
     }
   };
+  fetchExplanationRef.current = fetchExplanation;
 
   useEffect(() => {
     if (activeSubCategory && isExplanationDialogOpen && !isExplanationInitialSelection) {
-      fetchExplanation();
+      fetchExplanationRef.current();
     }
-    // `fetchExplanation` is intentionally omitted: it is a regular function
-    // defined in the component body and would change reference on every
-    // render, causing an infinite loop. The effect already depends on the
-    // key inputs that `fetchExplanation` uses internally.
   }, [activeSubCategory, explanationMode, isExplanationDialogOpen, isExplanationInitialSelection]);
 
-
+  const fetchExampleRef = useRef<() => Promise<void>>(async () => {});
   const fetchExample = async () => {
     if (!activeExplainableNode) return;
     setIsExampleLoading(true);
@@ -812,15 +842,12 @@ export const MindMap = React.memo(({
       setExampleContent(example.example);
     }
   };
+  fetchExampleRef.current = fetchExample;
 
   useEffect(() => {
     if (activeExplainableNode && isExampleDialogOpen) {
-      fetchExample();
+      fetchExampleRef.current();
     }
-    // `fetchExample` is intentionally omitted: it is a regular function
-    // defined in the component body and would change reference on every
-    // render, causing an infinite loop. The effect already depends on the
-    // key inputs that `fetchExample` uses internally.
   }, [activeExplainableNode, explanationMode, isExampleDialogOpen]);
 
 
@@ -1050,13 +1077,13 @@ export const MindMap = React.memo(({
 
     // Fire-and-forget enrichment fetch — only if not already cached or in-flight
     requestEnrichment(subCategory.name, subCategory.description || '');
-  }, [explanations, explanationMode, requestEnrichment, awardXP]);
+  }, [explanations, explanationMode, setExplanationMode, requestEnrichment, awardXP]);
 
   const handleInitialLevelSelect = useCallback((mode: ExplanationMode) => {
     setExplanationMode(mode);
     setIsExplanationInitialSelection(false);
     // The useEffect will catch the state change and trigger fetchExplanation()
-  }, []);
+  }, [setExplanationMode]);
 
   const handleExplainWithExample = useCallback((node: ExplainableNode) => {
     setExampleContent('');
@@ -1087,11 +1114,12 @@ export const MindMap = React.memo(({
 
       if (error) throw new Error(error);
       return enhancedPrompt?.enhancedPrompt || prompt;
-    } catch (err: any) {
+    } catch (err) {
+      console.error('Enhance prompt failed:', err);
       toast({
         variant: 'destructive',
         title: 'Enhancement Failed',
-        description: err.message,
+        description: 'Could not improve that prompt right now. Please try again.',
       });
       return prompt;
     } finally {
@@ -1207,13 +1235,13 @@ export const MindMap = React.memo(({
         duration: 5000,
       });
 
-    } catch (err: any) {
+    } catch (err) {
       console.error('Generation failed:', err);
       setGeneratedImages(prev => prev.map(img => img.id === generationId ? { ...img, status: 'failed' } : img));
       update({
         id: toastId,
-        title: 'Generation Failed',
-        description: err.message || 'Failed to generate image.',
+        title: 'Image Generation Failed',
+        description: 'Could not generate that image right now. Please try again.',
         variant: 'destructive',
         duration: 5000,
       });
@@ -1298,11 +1326,12 @@ export const MindMap = React.memo(({
 
       router.push(`/canvas?mapId=${newMap.id}`);
 
-    } catch (error: any) {
+    } catch (error) {
+      console.error('Duplicate error:', error);
       toast({
         variant: "destructive",
         title: "Duplicate Failed",
-        description: error.message || "Could not duplicate mind map.",
+        description: "Could not make a copy of this mind map. Please try again.",
       });
     } finally {
       setIsDuplicating(false);
@@ -1548,12 +1577,12 @@ export const MindMap = React.memo(({
         )
       });
 
-    } catch (err: any) {
+    } catch (err) {
       console.error('Publish error:', err);
       update({
         id: toastId,
         title: 'Publishing Failed',
-        description: err.message || 'An unknown error occurred.',
+        description: 'Could not publish your mind map right now. Please try again.',
         variant: 'destructive',
         duration: 5000,
       });
@@ -1592,12 +1621,12 @@ export const MindMap = React.memo(({
         description: 'Your mind map has been removed from the community.',
         duration: 5000,
       });
-    } catch (err: any) {
+    } catch (err) {
       console.error('Unpublish error:', err);
       update({
         id: toastId,
         title: 'Unpublish Failed',
-        description: err.message || 'An unknown error occurred.',
+        description: 'Could not remove your mind map from the community. Please try again.',
         variant: 'destructive',
         duration: 5000,
       });
@@ -1624,11 +1653,12 @@ export const MindMap = React.memo(({
       }
 
       setSummaryContent(summary);
-    } catch (err: any) {
+    } catch (err) {
+      console.error('Summary error:', err);
       toast({
         variant: "destructive",
-        title: "Summarization Failed",
-        description: err.message
+        title: "Summary Failed",
+        description: "Could not create a summary right now. Please try again."
       });
       setIsSummaryDialogOpen(false);
     } finally {
@@ -1641,6 +1671,11 @@ export const MindMap = React.memo(({
     setIsSynthesisMode(prev => !prev);
     setSynthesisSelection([]);
   }, []);
+
+  const handleOpenAiContent = useCallback(() => setIsAiContentDialogOpen(true), []);
+  const handleOpenNestedMaps = useCallback(() => setIsNestedMapsDialogOpen(true), []);
+  const handleOpenGallery = useCallback(() => setIsGalleryOpen(true), []);
+  const handleStartGlobalQuiz = useCallback(() => onStartQuiz(data.topic), [onStartQuiz, data.topic]);
 
   const handleCompareExplainNode = useCallback((node: any) => {
     const nodeTitle = node?.title || node?.name || '';
@@ -1688,13 +1723,13 @@ export const MindMap = React.memo(({
         isSaved={isSaved}
         hasUnsavedChanges={hasUnsavedChanges}
         onSave={onSaveMap}
-        onOpenAiContent={() => setIsAiContentDialogOpen(true)}
-        onOpenNestedMaps={() => setIsNestedMapsDialogOpen(true)}
-        onOpenGallery={() => setIsGalleryOpen(true)}
+        onOpenAiContent={handleOpenAiContent}
+        onOpenNestedMaps={handleOpenNestedMaps}
+        onOpenGallery={handleOpenGallery}
         onDuplicate={handleDuplicate}
         isDuplicating={isDuplicating}
         onRegenerate={onRegenerate}
-        onStartGlobalQuiz={() => onStartQuiz(data.topic)}
+        onStartGlobalQuiz={handleStartGlobalQuiz}
         canRegenerate={canRegenerate}
         nestedExpansionsCount={mergedExpansions.length}
         imagesCount={generatedImages.length}
@@ -1782,9 +1817,7 @@ export const MindMap = React.memo(({
                   openCategories={openCategories}
                   setOpenCategories={setOpenCategories}
                   onGenerateNewMap={onGenerateNewMap}
-                  onSubCategoryClick={(subCategory) => {
-                    handleSubCategoryClick(subCategory);
-                  }}
+                  onSubCategoryClick={handleSubCategoryClick}
                   onGenerateImage={handleGenerateImageClick}
                   onExplainInChat={onExplainInChat}
                   nestedExpansions={mergedExpansions}

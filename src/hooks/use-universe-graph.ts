@@ -82,6 +82,7 @@ export interface UseUniverseGraphReturn {
 
 export function useUniverseGraph(): UseUniverseGraphReturn {
   const { supabase, user } = useAuth();
+  const userId = user?.id;
 
   const [rawNodes, setRawNodes] = useState<ConceptGraphNode[]>([]);
   const [rawEdges, setRawEdges] = useState<ConceptEdge[]>([]);
@@ -107,7 +108,6 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
 
   // Helper to generate deterministic demo data for browser acceptance passes
   const getDemoData = useCallback((count: number) => {
-    const DOMAINS = ['Mathematics', 'Computer Science', 'Artificial Intelligence', 'Physics'];
     const BASE_NAMES = [
       { name: 'Linear Algebra', domain: 'Mathematics', desc: 'Vector spaces, matrices, and linear mappings' },
       { name: 'Calculus', domain: 'Mathematics', desc: 'Differentiation, integration, and limits' },
@@ -197,7 +197,7 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const demoParam = searchParams?.get('demo');
 
-    if (demoParam || (!supabase || !user?.id)) {
+    if (demoParam || (!supabase || !userId)) {
       if (demoParam) {
         const count = demoParam === '200' ? 200 : 50;
         const demoData = getDemoData(count);
@@ -216,7 +216,7 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
     setCurrentRootId(null);
 
     try {
-      const data = await getUniverseGraph(supabase, user.id, {
+      const data = await getUniverseGraph(supabase, userId, {
         limit: MAX_INITIAL_LOAD_NODES,
       });
 
@@ -229,11 +229,52 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
     } finally {
       setLoading(false);
     }
-  }, [supabase, user?.id, getDemoData]);
+  }, [supabase, userId, getDemoData]);
 
   useEffect(() => {
-    loadGlobalUniverse();
-  }, [loadGlobalUniverse]);
+    let ignore = false;
+    const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const demoParam = searchParams?.get('demo');
+
+    if (demoParam || !supabase || !userId) {
+      Promise.resolve().then(() => {
+        if (ignore) return;
+        if (demoParam) {
+          const count = demoParam === '200' ? 200 : 50;
+          const demoData = getDemoData(count);
+          setRawNodes(demoData.nodes);
+          setRawEdges(demoData.edges);
+          setTotalActiveConcepts(demoData.totalActiveConcepts);
+        }
+        setLoading(false);
+      });
+      return () => {
+        ignore = true;
+      };
+    }
+
+    getUniverseGraph(supabase, userId, { limit: MAX_INITIAL_LOAD_NODES })
+      .then((data) => {
+        if (ignore) return;
+        setRawNodes(data.nodes);
+        setRawEdges(data.edges);
+        setTotalActiveConcepts(data.totalActiveConcepts);
+        setError(null);
+        setCurrentRootId(null);
+      })
+      .catch((err: any) => {
+        if (ignore) return;
+        console.error('[useUniverseGraph] Failed to load universe:', err);
+        setError(err?.message || 'Failed to load Knowledge Universe');
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [supabase, userId, getDemoData]);
 
   // 2. Focus Subgraph: Clamped to depth 1..3 and max 200 nodes
   const focusSubgraph = useCallback(
@@ -256,7 +297,7 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
         return;
       }
 
-      if (!supabase || !user?.id || !rootConceptId) return;
+      if (!supabase || !userId || !rootConceptId) return;
 
       setLoading(true);
       setError(null);
@@ -265,7 +306,7 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
       setSubgraphDepth(clampedDepth);
 
       try {
-        const subgraph = await getConceptSubgraph(supabase, user.id, rootConceptId, {
+        const subgraph = await getConceptSubgraph(supabase, userId, rootConceptId, {
           maxDepth: clampedDepth,
           maxNodes: MAX_RENDER_NODES,
         });
@@ -275,7 +316,7 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
           setRawEdges(
             subgraph.edges.map((e) => ({
               id: e.id,
-              userId: user.id,
+              userId,
               sourceConceptId: e.sourceConceptId,
               targetConceptId: e.targetConceptId,
               relationType: e.relationType,
@@ -293,7 +334,7 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
         setLoading(false);
       }
     },
-    [supabase, user?.id, rawEdges, rawNodes]
+    [supabase, userId, rawEdges, rawNodes]
   );
 
   // 3. Reset back to Global Universe
@@ -332,11 +373,11 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
         return;
       }
 
-      if (!supabase || !user?.id || !conceptId) return;
+      if (!supabase || !userId || !conceptId) return;
 
       setIsLoadingPrereqs(true);
       try {
-        const prereqs = await getConceptPrerequisites(supabase, user.id, conceptId, {
+        const prereqs = await getConceptPrerequisites(supabase, userId, conceptId, {
           maxDepth: 5,
         });
         setPrerequisiteChain(prereqs.map((p) => p.conceptId));
@@ -347,7 +388,7 @@ export function useUniverseGraph(): UseUniverseGraphReturn {
         setIsLoadingPrereqs(false);
       }
     },
-    [supabase, user?.id, rawEdges]
+    [supabase, userId, rawEdges]
   );
 
   // 5. Unique available domains

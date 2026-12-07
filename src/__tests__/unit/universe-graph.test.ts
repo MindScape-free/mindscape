@@ -4,7 +4,6 @@
 
 import {
   getUniverseGraph,
-  MAX_INITIAL_LOAD_NODES,
   MAX_BACKEND_TRAVERSAL_NODES,
 } from '@/lib/concept-graph';
 

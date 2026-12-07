@@ -4,6 +4,7 @@ import { Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AuthForm } from '@/components/auth-form';
 import { useAuth } from '@/lib/auth-context';
+import { Loader2 } from 'lucide-react';
 
 function getSafeRedirect(value: string | null): string {
   if (!value || !value.startsWith('/') || value.startsWith('//')) {
@@ -30,27 +31,36 @@ function LoginForm() {
 
   if (isUserLoading) {
     return (
-      <div className="flex items-center justify-center h-48 bg-zinc-950 rounded-2xl border border-white/10 p-5 shadow-2xl">
-        <span className="text-sm text-zinc-400">Loading auth state...</span>
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex flex-col items-center justify-center gap-3 h-48 bg-card rounded-2xl border border-border p-5 shadow-xl"
+      >
+        <Loader2 className="h-6 w-6 animate-spin text-accent" aria-hidden="true" />
+        <span className="text-sm text-muted-foreground">Checking your session...</span>
       </div>
     );
   }
 
-  return (
-    <AuthForm onSuccess={handleSuccess} />
-  );
+  return <AuthForm onSuccess={handleSuccess} />;
 }
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-background relative overflow-hidden flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/90 backdrop-blur-[20px]" />
+    <div className="min-h-[calc(100dvh-var(--navbar-height))] bg-background relative overflow-hidden flex items-center justify-center p-4">
       <div className="relative w-full max-w-md">
-        <Suspense fallback={
-          <div className="flex items-center justify-center h-48 bg-zinc-950 rounded-2xl border border-white/10 p-5 shadow-2xl">
-            <span className="text-sm text-zinc-400">Loading...</span>
-          </div>
-        }>
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-col items-center justify-center gap-3 h-48 bg-card rounded-2xl border border-border p-5 shadow-xl"
+            >
+              <Loader2 className="h-6 w-6 animate-spin text-accent" aria-hidden="true" />
+              <span className="text-sm text-muted-foreground">Loading...</span>
+            </div>
+          }
+        >
           <LoginForm />
         </Suspense>
       </div>

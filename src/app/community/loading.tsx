@@ -8,9 +8,9 @@ import { Skeleton } from '@/components/ui/skeleton';
  */
 export default function CommunityLoading() {
     return (
-        <div className="min-h-screen text-white bg-[#0D0D0D]">
+        <div className="min-h-screen text-foreground bg-background">
             {/* Hero Section Skeleton */}
-            <div className="relative overflow-hidden pt-24 pb-16">
+            <div className="relative overflow-hidden pt-20 sm:pt-24 pb-12 sm:pb-16">
                 <div className="container mx-auto px-4 relative z-10 text-center flex flex-col items-center">
                     <Skeleton className="h-6 w-32 mb-4 bg-white/5 border border-white/5 rounded-full" />
                     <Skeleton className="h-12 w-3/4 max-w-lg mb-4 bg-white/5" />
@@ -18,7 +18,7 @@ export default function CommunityLoading() {
                 </div>
             </div>
 
-            <div className="max-w-7xl mx-auto px-6 py-8">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
                 {/* Search & Filters Skeleton */}
                 <div className="flex flex-col md:flex-row gap-4 mb-10 items-center justify-between">
                     <Skeleton className="h-11 w-full md:max-w-md bg-white/5 rounded-xl" />

@@ -116,50 +116,55 @@ export function MultiSourceInput({
           </div>
 
           {/* Smart Icon Badge */}
-          <div className="absolute left-20 top-1/2 -translate-y-1/2 z-10">
+          <div className="hidden sm:block absolute left-20 top-1/2 -translate-y-1/2 z-10 pointer-events-none">
             {getIcon()}
           </div>
 
           <input
-            autoFocus
+            aria-label="Add a URL, YouTube link, or note"
             placeholder={getPlaceholder()}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="w-full h-16 rounded-3xl bg-black/40 pl-28 pr-44 text-zinc-100 outline-none placeholder:text-zinc-600 border border-white/5 focus:border-primary/50 focus:bg-black/60 transition-all text-lg font-medium"
+            className="w-full h-16 rounded-3xl bg-black/40 pl-20 sm:pl-28 pr-28 sm:pr-44 text-zinc-100 outline-none placeholder:text-zinc-400 border border-white/10 focus:border-primary/50 focus:bg-black/60 focus-visible:ring-2 focus-visible:ring-ring transition-all text-sm sm:text-lg font-medium"
             disabled={isGenerating}
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleAdd();
             }}
           />
 
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+          <div className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 sm:gap-2">
             <Button
+              type="button"
               variant="ghost"
               size="icon"
+              aria-label="Attach file"
               onClick={onAttachFile}
               disabled={isGenerating}
-              className="rounded-xl text-zinc-500 hover:text-zinc-100 hover:bg-white/10 transition-all duration-300 h-10 w-10"
+              className="rounded-xl text-zinc-400 hover:text-zinc-100 hover:bg-white/10 transition-all duration-300 h-10 w-10"
             >
               <Paperclip className="h-5 w-5" />
             </Button>
 
             <Button
+              type="button"
               onClick={handleAdd}
               disabled={!value.trim() || isGenerating}
-              className="h-10 px-4 rounded-xl bg-white/5 border border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest"
+              className="h-10 px-3 sm:px-4 rounded-xl bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest"
             >
-              <Plus className="w-3.5 h-3.5 mr-2" />
-              Add
+              <Plus className="w-3.5 h-3.5 sm:mr-2" />
+              <span className="hidden sm:inline">Add</span>
             </Button>
           </div>
         </div>
       </div>
 
       <Button
+        type="button"
+        aria-label="Generate mind map"
         onClick={onGenerate}
         disabled={isGenerating || !canGenerate}
         className={cn(
-          "h-16 w-16 rounded-3xl bg-primary text-white hover:brightness-110 hover:scale-105 active:scale-95 transition-all font-bold shadow-lg shadow-primary/30 flex items-center justify-center p-0",
+          "h-16 w-14 sm:w-16 shrink-0 rounded-3xl bg-primary text-white hover:brightness-110 hover:scale-105 active:scale-95 transition-all font-bold shadow-lg shadow-primary/30 flex items-center justify-center p-0",
           !canGenerate && "opacity-50 grayscale cursor-not-allowed"
         )}
       >

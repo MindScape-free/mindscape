@@ -40,7 +40,7 @@ export async function generateComparisonMapV2(
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
             const result = await generateContent({
-                provider: provider || 'pollinations',
+                provider,
                 apiKey,
                 systemPrompt: system,
                 userPrompt: user,

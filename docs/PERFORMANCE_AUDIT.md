@@ -16,12 +16,12 @@ Route (app)                               Size             First Load JS
 ```
 
 ### Critical Bottleneck Components
-1. **`chat-panel.tsx` (152.2 KB)**
-   - **Issue**: Bundles markdown parsers (`react-markdown`), math rendering engines (`katex`), and code syntax highlighting (`prismjs`).
-   - **Mitigation**: Successfully imported dynamically with `ssr: false` in `CanvasClient.tsx`, preventing blockages during initial canvas loads. However, opening the chat panel causes a heavy 150KB chunk load.
-2. **`mind-map.tsx` (73.1 KB) & `compare-view.tsx` (58.6 KB)**
-   - **Issue**: Load heavy animation logic (Framer Motion) and drawing libraries.
-   - **Mitigation**: Splitting canvas configurations from rendering logic is advised.
+1. **`chat-panel.tsx` (124.7 KB)**
+   - **Issue**: Bundles markdown parsing, math rendering (`katex`), and code highlighting (`react-syntax-highlighter`).
+   - **Mitigation**: Dynamically imported with `ssr: false` in `CanvasClient.tsx` and `HomeClient.tsx`; `markdown-renderer.tsx` also dynamically loads `mermaid` and `react-syntax-highlighter` on demand, and `QuickExplainDrawer` + `CreateMindmapDialog` are dynamically imported inside `chat-panel.tsx`.
+2. **`compare-view.tsx` (106.2 KB) & `mind-map.tsx` (78.3 KB)**
+   - **Issue**: Large client orchestrators with Framer Motion and comparison/tree sub-panels.
+   - **Mitigation**: 8 modal dialogs inside `mind-map.tsx` are dynamically imported (`ssr: false`); further splitting of `compare-view.tsx` and `mind-map.tsx` rendering logic is advised.
 
 ---
 
@@ -58,7 +58,7 @@ MindScape implements a three-tier server caching structure to minimize database 
 
 ## 🛠️ Optimization Checklist
 
-- [ ] **Dependency Splitting**: Move `react-markdown`, `katex`, and `prismjs` into a shared, vendor chunk loaded *only* when the chat panel or explanation dialog is opened.
-- [ ] **React Server Components**: Convert heavy static detail pages like `/changelog` and `/points` into pure Server Components to eliminate client-side JS overhead.
-- [ ] **Image Optimization**: Replace local PNG assets with modern WebP files. Configure default Next.js image loading dimensions.
+- [x] **Dependency Splitting**: Moved `katex` and `prismjs` CSS out of root `src/app/layout.tsx` into canvas/chat usage (`CanvasClient.tsx` and `markdown-renderer.tsx`), and dynamically imported `mermaid`, `react-syntax-highlighter`, `LoginDialog`, and mind-map modal dialogs.
+- [x] **React Server Components**: Converted static/content pages (`/faq`, `/changelog`, `/changelog/[slug]`) to Server Components with `next/image`.
+- [x] **Image Optimization**: Adopted `next/image` across `LibraryClient`, `ChangelogClient`, `markdown-renderer`, `chat-panel`, `ChatComposer`, `SearchReferencesPanel`, `SourceFileModal`, `community-card`, and `FeedbackCards`.
 - [ ] **Canvas Rendering**: Migrate from pure SVG rendering to HTML5 Canvas in `mind-map-tree-view.tsx` if node capacity exceeds 200 items.

@@ -219,9 +219,9 @@ All localStorage operations are wrapped in try/catch — the storage may be full
 
 | Key Pattern | Type | Consumer | Purpose |
 |---|---|---|---|
-| `session-type-{sessionId}` | `string` | `useSessionStorage` | Session type (compare, single, etc.) |
-| `session-content-{sessionId}` | `object` | `useSessionStorage` | Session content/data |
-| `session-persona-{sessionId}` | `string` | `useSessionStorage` | Session persona override |
+| `session-type-{sessionId}` | `string` | `CanvasClient` / `HomeClient` | Session type (compare, single, etc.) |
+| `session-content-{sessionId}` | `object` | `CanvasClient` / `HomeClient` | Session content/data |
+| `session-persona-{sessionId}` | `string` | `CanvasClient` / `HomeClient` | Session persona override |
 | `analytics_session_id` | `string` | `tracker.ts` | Anonymous session fingerprint |
 | `analytics_user_id` | `string` | `tracker.ts` | User ID for telemetry |
 | `ai-start-{id}` | `number` | `tracker.ts` | AI generation start timestamp (latency) |
@@ -250,19 +250,6 @@ function useLocalStorage<T>(key: string, initialValue: T): [T, (value: T | ((val
 - Write: `setValue()` updates both React state and localStorage atomically
 - Memoized: `setValue` is wrapped in `useCallback` to prevent infinite loops in dependency arrays
 - Error handling: reads/writes are wrapped in try/catch with console warnings
-
-### `useSessionStorage` Hook (`src/hooks/use-session-storage.ts`)
-
-A simpler hook for session storage with typed get/set/clear operations:
-
-```typescript
-function useSessionStorage(): {
-  isLoading: boolean;
-  getSessionData: <T>(sessionId: string) => { type: string; content: T; persona: string } | null;
-  clearSession: (sessionId: string) => void;
-  setSessionData: <T>(sessionId: string, type: string, content: T, persona?: string) => void;
-}
-```
 
 ---
 
@@ -420,13 +407,11 @@ This channel provides live synchronization of mind map edits across tabs. It use
       <ActivityProvider>
         <XPProvider>
           <TooltipProvider>
-            <PerformanceMonitor>
-              <BackgroundGlow />
-              <Navbar />
-              <main>{children}</main>
-              <Toaster />
-              <ChangelogDialog />
-            </PerformanceMonitor>
+            <BackgroundGlow />
+            <Navbar />
+            <main id="main-content">{children}</main>
+            <Toaster />
+            <ChangelogDialog />
           </TooltipProvider>
         </XPProvider>
       </ActivityProvider>
@@ -439,7 +424,6 @@ Notable nesting decisions:
 - `XPProvider` is inside `ActivityProvider` and `NotificationProvider` because it renders `XPToastStack` and `LevelUpOverlay` as children — giving them access to all ancestor contexts
 - `PollinationsAuthHandler` and `OnboardingWizard` sit inside `AIConfigProvider` because they need access to auth state and config
 - `TooltipProvider` wraps the main content areas for Radix UI tooltip support
-- `PerformanceMonitor` is the outermost wrapper inside the main content tree — it measures render performance without affecting app state
 
 ---
 
@@ -469,7 +453,6 @@ Notable nesting decisions:
 | `src/contexts/activity-context.tsx` | Activity: transient generation state |
 | `src/contexts/xp-context.tsx` | XP/gamification: toast stack, level-up overlay |
 | `src/hooks/use-local-storage.ts` | Generic localStorage hook (SSR-safe) |
-| `src/hooks/use-session-storage.ts` | Session storage accessor hook |
 | `src/lib/storage.ts` | Compression utilities (pako), storage limits, bulk cleanup |
 | `src/hooks/use-mind-map-persistence.ts` | Persistence coordination, save queue, thumbnail generation |
 | `src/hooks/use-chat-persistence.ts` | Chat session CRUD, Realtime subscription |

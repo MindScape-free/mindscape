@@ -86,23 +86,25 @@ export function RecentMaps() {
         </div>
 
         {isLoading ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {[1, 2, 3, 4].map(i => (               <div key={i} className="clay-card rounded-2xl p-4 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map(i => (
+              <div key={i} className="clay-card rounded-2xl p-4 space-y-2">
                 <Skeleton className="h-4 w-3/4 bg-white/5" />
                 <Skeleton className="h-3 w-1/2 bg-white/5" />
               </div>
             ))}
           </div>
         ) : maps.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
             {maps.map((map, index) => (
               <motion.button
                 key={map.id}
+                type="button"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.05 }}
                 onClick={() => router.push(`/canvas?mapId=${map.id}`)}
-                className="clay-card group relative rounded-[1.5rem] p-4 text-left select-none cursor-pointer"
+                className="clay-card group relative rounded-[1.5rem] p-4 text-left select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex items-start gap-3 mb-2.5">
                   <div className="clay-icon-bubble w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-400/30 flex items-center justify-center shrink-0 text-violet-300">
@@ -117,7 +119,7 @@ export function RecentMaps() {
                     </p>
                   </div>
                 </div>
-                <p className="text-[10px] text-zinc-500 font-medium">
+                <p className="text-[10px] text-zinc-400 font-medium">
                   {formatDistanceToNow(new Date(map.created_at), { addSuffix: true })}
                 </p>
               </motion.button>
@@ -125,13 +127,14 @@ export function RecentMaps() {
 
             {/* New Map Card */}
             <motion.button
+              type="button"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="clay-btn rounded-[1.5rem] border-2 border-dashed border-white/15 p-4 flex flex-col items-center justify-center gap-2 min-h-[105px] group cursor-pointer select-none"
+              className="clay-btn rounded-[1.5rem] border-2 border-dashed border-white/15 p-4 flex flex-col items-center justify-center gap-2 min-h-[105px] group cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div className="clay-icon-bubble w-9 h-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
+              <div className="clay-icon-bubble w-9 h-9 rounded-xl bg-primary/20 border border-primary/30 flex items-center justify-center text-violet-300 group-hover:scale-110 transition-transform">
                 <Plus className="w-4 h-4" />
               </div>
               <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-400 group-hover:text-zinc-200 transition-colors">
@@ -139,8 +142,9 @@ export function RecentMaps() {
               </span>
             </motion.button>
           </div>
-        ) : (           <div className="clay-card rounded-2xl border-dashed border-white/10 p-8 text-center">
-            <p className="text-zinc-500 text-sm">
+        ) : (
+          <div className="clay-card rounded-2xl border-dashed border-white/10 p-8 text-center">
+            <p className="text-zinc-400 text-sm">
               You haven&apos;t created any maps yet. Try one of the quick start topics above!
             </p>
           </div>

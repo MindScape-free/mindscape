@@ -20,10 +20,23 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
   const { user, supabase } = useAuth();
   const { toast } = useToast();
   const isSavingRef = useRef(false);
-  const saveQueueRef = useRef<{ mapToSave: MindMapData; existingId?: string; isSilent: boolean } | null>(null);
+  const saveQueueRef = useRef<{ mapToSave: MindMapData; existingId?: string; isSilent: boolean; retryCount?: number } | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedTopicMapIdRef = useRef<Record<string, string>>({});
   const generatingThumbnailsRef = useRef<Set<string>>(new Set());
   const [aiPersona, setAiPersona] = useState<string>('Teacher');
+  const optionsRef = useRef(options);
+  useEffect(() => { optionsRef.current = options; });
+  const saveMapRef = useRef<((mapToSave: MindMapData, existingId?: string, isSilent?: boolean, retryCount?: number) => Promise<string | undefined>) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const showAchievementToasts = useCallback((achievements: Achievement[]) => {
     const tierEmoji: Record<string, string> = { bronze: '🥉', silver: '🥈', gold: '🥇', platinum: '💎' };
@@ -47,6 +60,8 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         else if (lower === 'sage' || lower.includes('sage')) normalized = 'Sage';
         setAiPersona(normalized);
       }
+    }).catch(err => {
+      console.warn('Failed to load user preferences:', err);
     });
     return () => { isCancelled = true; };
   }, [user, supabase]);
@@ -90,7 +105,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
     return () => { supabase.removeChannel(channel); };
   }, [user, supabase]);
 
-  const saveMap = useCallback(async (mapToSave: MindMapData, existingId?: string, isSilent = false) => {
+  const saveMap = useCallback(async (mapToSave: MindMapData, existingId?: string, isSilent = false, currentRetryCount = 0) => {
     if (!mapToSave || !user || !supabase) return;
     if (mapToSave.mode === 'compare' && !mapToSave.compareData) { console.warn('Refused to save empty comparison map'); return; }
     if (mapToSave.mode !== 'compare' && (!mapToSave.subTopics || mapToSave.subTopics.length === 0)) { console.warn('Refused to save empty mind map'); return; }
@@ -103,7 +118,8 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       saveQueueRef.current = { 
         mapToSave, 
         existingId: existingId || mapToSave.id || cachedMapId, 
-        isSilent 
+        isSilent,
+        retryCount: currentRetryCount,
       };
       return;
     }
@@ -218,8 +234,8 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       }
 
       // RULE-NODE-06 & RULE-03: Ensure client state adopts canonical normalized node IDs
-      if (options.onRemoteUpdate && normalizedMap) {
-        options.onRemoteUpdate({
+      if (onRemoteUpdateRef.current && normalizedMap) {
+        onRemoteUpdateRef.current({
           ...normalizedMap,
           id: finalId || targetId || normalizedMap.id,
         });
@@ -307,13 +323,14 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
             }
             
             // 1. Enhance the prompt based on the topic
+            const currentOptions = optionsRef.current;
             const enhancement = await enhanceImagePromptAction({
               prompt: safeTopic,
               style,
               mood,
               composition
             }, { 
-              apiKey: options.userApiKey, 
+              apiKey: currentOptions.userApiKey, 
               userId: user.id 
             });
 
@@ -330,7 +347,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
                 width: 512, 
                 height: 288, 
                 userId: user.id, 
-                userApiKey: options.userApiKey 
+                userApiKey: currentOptions.userApiKey 
               }),
             });
             
@@ -366,8 +383,8 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
                 console.log(`✅ Thumbnail generated and saved for map: ${currentFinalId}`);
                 
                 // Update locally if callback provided
-                if (options.onRemoteUpdate) {
-                  options.onRemoteUpdate({ ...mapToSave, id: currentFinalId, thumbnailUrl: data.imageUrl } as any);
+                if (onRemoteUpdateRef.current) {
+                  onRemoteUpdateRef.current({ ...normalizedMap, id: currentFinalId, thumbnailUrl: data.imageUrl } as any);
                 }
               } else {
                 console.warn(`⚠️ API responded OK but missing imageUrl field`);
@@ -394,17 +411,21 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
           await logAdminActivityAction({ type: 'MAP_CREATED', targetId: finalId, targetType: 'mindmap', details: `Mindmap created: ${safeTopic}`, performedBy: user.id, performedByEmail: user.email || 'anonymous', metadata: { persona: metadataToSave.ai_persona, nodeCount, mode: mapToSave.mode, isSubMap: metadataToSave.is_sub_map } });
         } catch (e) { console.error('Failed to log map creation:', e); }
 
-        const mapAchievements = await trackMapCreated(supabase, user.id, { mode: mapToSave.mode, sourceFileType: mapToSave.sourceFileType, nodeCount, aiPersona: mapToSave.aiPersona || aiPersona });
-        showAchievementToasts(mapAchievements);
-        
-        if (nodes?.length > 0) {
-          const nodeAchievements = await trackNodesAdded(supabase, user.id, nodes.length);
-          showAchievementToasts(nodeAchievements);
-        }
-        
-        if (metadataToSave.is_sub_map) {
-          const expansionAchievements = await trackNestedExpansion(supabase, user.id);
-          showAchievementToasts(expansionAchievements);
+        try {
+          const mapAchievements = await trackMapCreated(supabase, user.id, { mode: mapToSave.mode, sourceFileType: mapToSave.sourceFileType, nodeCount, aiPersona: mapToSave.aiPersona || aiPersona });
+          showAchievementToasts(mapAchievements);
+          
+          if (nodes?.length > 0) {
+            const nodeAchievements = await trackNodesAdded(supabase, user.id, nodes.length);
+            showAchievementToasts(nodeAchievements);
+          }
+          
+          if (metadataToSave.is_sub_map) {
+            const expansionAchievements = await trackNestedExpansion(supabase, user.id);
+            showAchievementToasts(expansionAchievements);
+          }
+        } catch (trackErr) {
+          console.warn('Non-fatal: failed achievement/map tracking:', trackErr);
         }
       }
 
@@ -419,17 +440,25 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       const pending = saveQueueRef.current;
       if (pending) {
         saveQueueRef.current = null;
-        const retryCount = (pending as any).retryCount || 0;
+        const retryCount = pending.retryCount ?? 0;
         if (retryCount < 3) {
           const pendingTopicKey = pending.mapToSave.topic?.toLowerCase().trim();
           const effectiveId = pending.existingId || finalId || pending.mapToSave.id || (pendingTopicKey ? lastSavedTopicMapIdRef.current[pendingTopicKey] : undefined);
-          setTimeout(() => saveMap(pending.mapToSave, effectiveId, pending.isSilent), 500 * Math.pow(2, retryCount));
+          if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = setTimeout(() => {
+            retryTimerRef.current = null;
+            saveMapRef.current?.(pending.mapToSave, effectiveId, pending.isSilent, retryCount + 1);
+          }, 500 * Math.pow(2, retryCount));
         } else {
           console.warn('⚠️ Max save retries reached. Abandoning queued save.');
         }
       }
     }
-  }, [user, supabase, toast, aiPersona, options, showAchievementToasts]);
+  }, [user, supabase, toast, aiPersona, showAchievementToasts]);
+
+  useEffect(() => {
+    saveMapRef.current = saveMap;
+  }, [saveMap]);
 
   // Track study time every 5 minutes (only if user has been active)
   const lastActivityRef = useRef<number>(0);

@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createServerClient } from '@supabase/ssr';
 import { getEnv } from './env';
 
 let cachedAdmin: SupabaseClient | null = null;
@@ -15,6 +16,113 @@ export function getSupabaseAdmin(): SupabaseClient {
 
   cachedAdmin = createClient(supabaseUrl, key, { auth: { persistSession: false } });
   return cachedAdmin;
+}
+
+export interface RequestAuthResult {
+  authorized: boolean;
+  uid?: string;
+  error?: string;
+}
+
+/**
+ * Verifies a Bearer token from the Authorization header via Supabase Auth.
+ * Fails closed when the header is missing, malformed, or invalid.
+ */
+export async function verifyBearerUser(request: Request): Promise<RequestAuthResult> {
+  try {
+    const authHeader = request.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return { authorized: false, error: 'Missing or invalid Authorization header' };
+    }
+
+    const token = authHeader.substring(7).trim();
+    if (!token) {
+      return { authorized: false, error: 'Missing bearer token' };
+    }
+
+    const supabase = getSupabaseAdmin();
+    const { data: { user }, error } = await supabase.auth.getUser(token);
+
+    if (error || !user) {
+      return { authorized: false, error: 'Invalid or expired authentication token' };
+    }
+
+    return { authorized: true, uid: user.id };
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[Auth] Bearer token verification failed:', msg);
+    return { authorized: false, error: 'Authentication verification failed' };
+  }
+}
+
+/**
+ * Verifies an API caller using either a Bearer token OR the Supabase SSR cookie session.
+ * Intended for same-origin browser fetch calls and token-authenticated API clients.
+ */
+export async function verifyApiUser(request: Request): Promise<RequestAuthResult> {
+  const authHeader = request.headers.get('Authorization');
+  if (authHeader?.startsWith('Bearer ')) {
+    return verifyBearerUser(request);
+  }
+
+  try {
+    const { cookies } = await import('next/headers');
+    const cookieStore = await cookies();
+    const { supabaseUrl, supabaseAnonKey } = getEnv();
+
+    const supabase = createServerClient(
+      supabaseUrl,
+      supabaseAnonKey,
+      {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet) {
+            try {
+              cookiesToSet.forEach(({ name, value, options }) =>
+                cookieStore.set(name, value, options)
+              );
+            } catch {
+              // The `setAll` method was called from a Server Component.
+              // This can be ignored if you have middleware refreshing
+              // user sessions.
+            }
+          },
+        },
+      }
+    );
+
+    const { data: { user }, error } = await supabase.auth.getUser();
+
+    if (error || !user) {
+      return { authorized: false, error: 'Authentication required' };
+    }
+
+    return { authorized: true, uid: user.id };
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[Auth] Session cookie verification failed:', msg);
+    return { authorized: false, error: 'Authentication required' };
+  }
+}
+
+/**
+ * Verifies the caller has a valid Bearer token AND holds admin privileges.
+ * Fails closed on any missing/invalid token or role check failure.
+ */
+export async function verifyAdminRequest(request: Request): Promise<RequestAuthResult> {
+  const bearer = await verifyBearerUser(request);
+  if (!bearer.authorized || !bearer.uid) {
+    return bearer;
+  }
+
+  const isAdmin = await isUserAdminServer(bearer.uid);
+  if (!isAdmin) {
+    return { authorized: false, uid: bearer.uid, error: 'Unauthorized: Not an admin' };
+  }
+
+  return { authorized: true, uid: bearer.uid };
 }
 
 

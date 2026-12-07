@@ -1,13 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { shuffleQuiz } from '@/lib/quiz-shuffler';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { verifyApiUser } from '@/lib/supabase-server';
+import { rateLimit, createRateLimitResponse } from '@/lib/rate-limit';
+
+const QuizDirectInputSchema = z.object({
+  topic: z.string().trim().min(1, 'Topic is required').max(500, 'Topic is too long'),
+  difficulty: z.string().trim().min(1).max(32).optional().default('medium'),
+  apiKey: z.string().trim().min(1).max(512).optional(),
+});
 
 export const POST = jsonSafe(async (request: NextRequest) => {
-        const { topic, difficulty, apiKey } = await request.json();
+        const auth = await verifyApiUser(request);
+        if (!auth.authorized || !auth.uid) {
+            return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+        }
+
+        const rateLimitResult = await rateLimit(auth.uid, 'ai');
+        const rateLimitResponse = createRateLimitResponse(rateLimitResult);
+        if (rateLimitResponse) return rateLimitResponse;
+
+        let rawBody: unknown;
+        try {
+            rawBody = await request.json();
+        } catch {
+            return NextResponse.json({ success: false, error: 'Invalid JSON body' }, { status: 400 });
+        }
+
+        const parsed = QuizDirectInputSchema.safeParse(rawBody);
+        if (!parsed.success) {
+            return NextResponse.json(
+                { success: false, error: parsed.error.issues[0]?.message || 'Invalid input' },
+                { status: 400 }
+            );
+        }
+
+        const { topic, difficulty, apiKey } = parsed.data;
 
         if (!apiKey) {
             return NextResponse.json({ success: false, error: 'API key is required for quiz generation.' }, { status: 401 });
         }
+
+        const safeTopic = topic.replace(/[\r\n\x00-\x1F"]/g, ' ').trim();
+        const safeDifficulty = difficulty.replace(/[^a-zA-Z0-9_-]/g, '');
 
         const systemPrompt = `SYSTEM GUARANTEES:
 - Output MUST be valid JSON (no markdown, no extra text)
@@ -25,8 +61,8 @@ QUALITY RULES:
 
 Generate a quiz with this EXACT JSON structure:
 {
-  "topic": "${topic}",
-  "difficulty": "${difficulty}",
+  "topic": "${safeTopic}",
+  "difficulty": "${safeDifficulty}",
   "questions": [
     {
       "id": "q1",
@@ -56,17 +92,21 @@ Generate 5–10 questions. Return ONLY valid JSON.`;
                 model: 'mistral',
                 messages: [
                     { role: 'system', content: systemPrompt },
-                    { role: 'user', content: `Generate a ${difficulty} quiz about: ${topic}` },
+                    { role: 'user', content: `Generate a ${safeDifficulty} quiz about: ${safeTopic}` },
                 ],
                 response_format: { type: 'json_object' },
                 max_tokens: 16384,
             }),
+            signal: AbortSignal.timeout(45000),
         });
 
         if (!response.ok) {
             const errorText = await response.text();
             console.error('Pollinations error:', errorText);
-            throw new Error(`Pollinations API error: ${response.status}`);
+            return NextResponse.json(
+                { success: false, error: 'Quiz generation service returned an error. Please try again.' },
+                { status: response.status >= 400 && response.status < 500 ? response.status : 502 }
+            );
         }
 
         const data = await response.json();
@@ -91,6 +131,7 @@ Generate 5–10 questions. Return ONLY valid JSON.`;
                     response_format: { type: 'json_object' },
                     max_tokens: 16384,
                 }),
+                signal: AbortSignal.timeout(30000),
             });
             if (fixResponse.ok) {
                 const fixData = await fixResponse.json();

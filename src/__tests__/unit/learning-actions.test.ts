@@ -209,12 +209,13 @@ describe('Layer 4.6: Learning Server Actions Boundary & Security Tests', () => {
         last_rating: 5,
       };
 
+      const futureDueAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
       const scheduleData = {
         user_id: mockUserId,
         concept_id: mockConceptId,
         box_level: 3,
         interval_days: 7.0,
-        due_at: '2026-10-08T15:00:00Z',
+        due_at: futureDueAt,
       };
 
       const eventsData = [
@@ -318,7 +319,14 @@ describe('Layer 4.6: Learning Server Actions Boundary & Security Tests', () => {
         error: null,
       });
 
-      jest.spyOn(serverModule, 'createClient').mockResolvedValue({ rpc: mockRpc } as any);
+      const mockCountBuilder = {
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockResolvedValue({ count: 1, error: null }),
+      };
+      jest.spyOn(serverModule, 'createClient').mockResolvedValue({
+        rpc: mockRpc,
+        from: jest.fn().mockReturnValue(mockCountBuilder),
+      } as any);
 
       const result = await getUnifiedReviewQueueAction(15);
 

@@ -4,29 +4,16 @@
 import { z } from 'zod';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 import { MindMapData } from '@/types/mind-map';
+import { SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 const SummarizeTopicOutputSchema = z.object({
     summary: z.string(),
 });
 
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style`;
-
 export async function summarizeTopic(
     input: { mindMapData: MindMapData; apiKey?: string; provider?: AIProvider; model?: string }
 ): Promise<z.infer<typeof SummarizeTopicOutputSchema>> {
-    const { provider = 'pollinations', apiKey, model, mindMapData } = input;
+    const { provider, apiKey, model, mindMapData } = input;
     const topic = mindMapData.topic;
     const isCompare = mindMapData.mode === 'compare';
 

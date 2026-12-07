@@ -5,7 +5,6 @@ import {
   calculateCognitiveVelocity,
   calculateTierEfficiency,
   calculateRetentionAnalytics,
-  RetentionAnalyticsInput,
   ConceptInputRecord,
   LearningEventInputRecord,
   UserMasteryInputRecord,
@@ -13,7 +12,6 @@ import {
   MAX_TOP_DECAYING_CONCEPTS,
   MAX_DOMAINS_RETURNED,
 } from '@/lib/retention-analytics';
-import { DEFAULT_LAMBDA, DEFAULT_HALF_LIFE_DAYS } from '@/lib/mastery-engine';
 import { KnowledgeGap } from '@/lib/learning-paths';
 
 describe('Phase 15: Retention Analytics Engine', () => {

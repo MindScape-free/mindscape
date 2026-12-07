@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
+import Image from 'next/image';
 import { useAuth } from '@/lib/auth-context';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -154,21 +155,21 @@ function NotLoggedIn() {
 
   return (
     <div className="container mx-auto p-4 sm:p-8 flex items-center justify-center min-h-[60vh]">
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}         className="max-w-md w-full text-center py-16 px-8 rounded-[2.5rem] clay-card relative overflow-hidden"
+        animate={{ opacity: 1, scale: 1 }}
+        className="max-w-md w-full text-center py-12 sm:py-16 px-6 sm:px-8 rounded-3xl clay-card relative overflow-hidden"
       >
-        <div className="absolute inset-0 bg-primary/5 blur-[80px] -z-10" />
-        <div className="h-16 w-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
-          <LogIn className="h-8 w-8 text-primary" />
+        <div className="h-16 w-16 bg-primary/15 border border-primary/25 rounded-2xl flex items-center justify-center mx-auto mb-6">
+          <LogIn className="h-8 w-8 text-accent" aria-hidden="true" />
         </div>
-        <h3 className="text-2xl font-black mb-3">Your Library Awaits.</h3>
-        <p className="text-zinc-500 mb-8 leading-relaxed">
-          Log in to access your personal collection of AI-generated mind maps and continue your learning journey.
+        <h1 className="text-2xl font-bold text-foreground mb-3">Sign in to view your library</h1>
+        <p className="text-muted-foreground mb-8 leading-relaxed text-sm sm:text-base">
+          Log in to save your mind maps, organize them in one place, and pick up where you left off.
         </p>
-        <Button 
+        <Button
           size="lg"
-          className="w-full rounded-2xl h-14 bg-primary hover:bg-primary/90 text-white font-bold text-lg shadow-lg shadow-primary/20"
+          className="w-full rounded-2xl h-12 sm:h-14 font-bold text-base sm:text-lg"
           onClick={handleLoginClick}
         >
           Sign In to MindScape
@@ -219,14 +220,25 @@ export function LibraryClient() {
   const [selectedIdeaForAction, setSelectedIdeaForAction] = useState<string | null>(null);
   const { addNotification, updateNotification } = useNotifications();
 
+  const sanitizeMapForState = useCallback((map: SavedMindMap): SavedMindMap => {
+    return map;
+  }, []);
+
+  const openPreviewSheet = useCallback((map: SavedMindMap) => {
+    const sanitized = sanitizeMapForState(map);
+    setSelectedMapForPreview(sanitized);
+    setPreviewMapPublishStatus((sanitized as any).isPublic ?? false);
+    setSuggestedTopics([]);
+    setIsSuggestingTopics(true);
+    setSuggestedQuestions([]);
+    setIsSuggestingQuestions(true);
+    setSelectedMapFullData(null);
+    setIsFullDataLoading(true);
+  }, [sanitizeMapForState]);
+
   useEffect(() => {
     let isMounted = true;
     if (selectedMapForPreview) {
-      setSuggestedTopics([]);
-      setIsSuggestingTopics(true);
-      setSelectedMapFullData(null);
-      setIsFullDataLoading(true);
-
       const fetchDynamicData = async () => {
         try {
           const res = await suggestRelatedTopicsAction({
@@ -241,14 +253,12 @@ export function LibraryClient() {
             setIsSuggestingTopics(false);
             refreshBalance();
           }
-        } catch (err) {
+        } catch {
           if (isMounted) setIsSuggestingTopics(false);
         }
       };
       fetchDynamicData();
 
-      setSuggestedQuestions([]);
-      setIsSuggestingQuestions(true);
       import('@/app/actions').then(async ({ generateRelatedQuestionsAction }) => {
         try {
           const res = await generateRelatedQuestionsAction({
@@ -263,7 +273,7 @@ export function LibraryClient() {
             setIsSuggestingQuestions(false);
             refreshBalance();
           }
-        } catch (err) {
+        } catch {
           if (isMounted) setIsSuggestingQuestions(false);
         }
       });
@@ -288,7 +298,9 @@ export function LibraryClient() {
             if (isMounted) setIsFullDataLoading(false);
           });
       } else {
-        setIsFullDataLoading(false);
+        Promise.resolve().then(() => {
+          if (isMounted) setIsFullDataLoading(false);
+        });
       }
     }
     return () => { isMounted = false; };
@@ -335,10 +347,6 @@ export function LibraryClient() {
 
     return { totalNodes, concepts };
   }, [selectedMapFullData]);
-
-  const sanitizeMapForState = (map: SavedMindMap): SavedMindMap => {
-    return map;
-  };
 
   const handleDownloadFullData = async (map: SavedMindMap) => {
     if (!selectedMapFullData) {
@@ -1018,37 +1026,41 @@ export function LibraryClient() {
 
   return (
     <TooltipProvider delayDuration={0}>
-      <div className="min-h-screen text-white">
-        <div className="relative overflow-hidden pt-24 pb-16">
+      <div className="min-h-screen bg-background text-foreground">
+        <div className="relative overflow-hidden pt-20 sm:pt-24 pb-12 sm:pb-16">
           <div className="container mx-auto px-4 relative z-10 text-center">
-            <Badge variant="outline" className="mb-4 border-primary/30 bg-primary/10 text-primary gap-1.5 py-1 px-3">
-              <Database className="h-3 w-3" />
+            <Badge variant="outline" className="mb-4 border-primary/30 bg-primary/10 text-accent gap-1.5 py-1 px-3">
+              <Database className="h-3 w-3" aria-hidden="true" />
               Personal Library
             </Badge>
-            <h1 className="text-4xl font-bold tracking-tight mb-2">Your Saved Mind Maps</h1>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Easily access, organize and continue your knowledge maps.
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-2">Your Saved Mind Maps</h1>
+            <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
+              Find, organize, export, and share your mind maps.
             </p>
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-6 py-8">
-          <div className="flex flex-col md:flex-row gap-4 mb-10 items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+          <div className="flex flex-col md:flex-row gap-4 mb-10 items-stretch md:items-center justify-between">
             <div className="relative w-full md:max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <label htmlFor="library-search" className="sr-only">Search your mind maps</label>
               <input
+                id="library-search"
                 type="text"
-                placeholder="Search your mindmaps..."
+                placeholder="Search your mind maps..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full flex pl-10 h-11 rounded-full bg-black/40 text-zinc-100 outline-none focus:ring-0 placeholder:text-zinc-600 border border-white/5 focus:border-primary/50 focus:bg-black/60 transition-all font-medium"
+                className="w-full flex pl-10 pr-4 h-11 rounded-full clay-field text-foreground placeholder:text-muted-foreground font-medium"
               />
             </div>
 
-            <div className="flex items-center gap-3 w-full md:w-auto overflow-x-auto pb-2 md:pb-0 scrollbar-hide">
-              <Select value={sortOption} onValueChange={(value) => setSortOption(value as SortOption)}>                 <SelectTrigger className="w-[180px] h-11 rounded-full clay-btn focus:ring-0 focus:ring-offset-0 transition-all">
+            <div className="flex items-center gap-3 w-full md:w-auto">
+              <Select value={sortOption} onValueChange={(value) => setSortOption(value as SortOption)}>
+                <SelectTrigger aria-label="Sort saved mind maps" className="w-full sm:w-[180px] h-11 rounded-full clay-btn transition-all">
                   <SelectValue placeholder="Sort by" />
-                </SelectTrigger>                 <SelectContent className="rounded-xl">
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
                   {[
                     { value: 'recent', label: 'Most Recent' },
                     { value: 'alphabetical', label: 'A-Z' },
@@ -1058,10 +1070,10 @@ export function LibraryClient() {
                       key={option.value}
                       value={option.value}
                       hideIndicator
-                      className="w-full cursor-pointer py-2.5 px-3 mb-1 last:mb-0 rounded-xl border border-transparent focus:bg-white/5 data-[state=checked]:bg-primary/10 data-[state=checked]:border-primary/50 data-[state=checked]:shadow-[0_0_15px_rgba(139,92,246,0.15)] text-[11px] font-bold uppercase tracking-wider transition-all"
+                      className="w-full cursor-pointer py-2.5 px-3 mb-1 last:mb-0 rounded-xl border border-transparent focus:bg-white/5 data-[state=checked]:bg-primary/15 data-[state=checked]:border-primary/50 text-xs font-bold uppercase tracking-wider transition-all"
                     >
                       <div className="flex items-center gap-2 w-full">
-                        <span className={cn("inline-flex w-1.5 h-1.5 rounded-full transition-all", sortOption === option.value ? "bg-primary shadow-[0_0_8px_rgba(139,92,246,0.6)]" : "bg-zinc-600")} />
+                        <span className={cn("inline-flex w-1.5 h-1.5 rounded-full transition-all", sortOption === option.value ? "bg-accent" : "bg-muted-foreground")} />
                         {option.label}
                       </div>
                     </SelectItem>
@@ -1072,7 +1084,7 @@ export function LibraryClient() {
           </div>
 
           {isMindMapsLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 auto-rows-[300px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 auto-rows-[300px]" role="status" aria-label="Loading saved mind maps">
               {[...Array(4)].map((_, i) => (
                 <Skeleton key={i} className="h-full rounded-2xl" />
               ))}
@@ -1082,22 +1094,24 @@ export function LibraryClient() {
               <AnimatePresence mode="popLayout">
                 <motion.div
                   key="create-new-card"
-                  initial={{ opacity: 0, scale: 0.9 }}
+                  initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.4 }}
+                  transition={{ duration: 0.35 }}
                   className="h-full w-full"
-                  onClick={() => router.push('/')}
                 >
-                  <div className="group relative cursor-pointer rounded-2xl clay-card p-6 flex flex-col h-full w-full overflow-hidden border-dashed border-white/20 transition-all duration-500 hover:border-primary/50 items-center justify-center text-center">
-                    <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-4 group-hover:scale-110 group-hover:bg-primary/20 transition-all duration-500">
-                      <Plus className="w-8 h-8 text-primary animate-pulse" />
+                  <button
+                    type="button"
+                    onClick={() => router.push('/')}
+                    className="group relative cursor-pointer rounded-2xl clay-card p-6 flex flex-col h-full w-full overflow-hidden border-dashed border-white/20 transition-all duration-300 hover:border-primary/50 items-center justify-center text-center"
+                  >
+                    <div className="w-16 h-16 rounded-2xl bg-primary/15 border border-primary/25 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform duration-300">
+                      <Plus className="w-8 h-8 text-accent" aria-hidden="true" />
                     </div>
                     <div className="space-y-1">
-                      <h3 className="font-bold text-xl text-white font-orbitron tracking-tight">Create New</h3>
-                      <p className="text-xs text-zinc-500 font-medium">Generate a fresh knowledge map</p>
+                      <h2 className="font-bold text-xl text-foreground font-orbitron tracking-tight">Create New</h2>
+                      <p className="text-xs text-muted-foreground font-medium">Start a new mind map</p>
                     </div>
-                    <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                  </div>
+                  </button>
                 </motion.div>
 
                 {filteredAndSortedMaps.map((rawMap, idx) => {
@@ -1115,41 +1129,52 @@ export function LibraryClient() {
                   };
 
                   const updatedAt = getDisplayDate(map.updatedAt) || getDisplayDate(map.createdAt);
+                  const thumbSrc = map.thumbnailUrl || `https://gen.pollinations.ai/image/${encodeURIComponent(buildThumbnailPrompt(map.topic))}?width=512&height=288&nologo=true&private=true&model=flux&enhance=false`;
 
                   return (
                     <motion.div
                       key={mapId}
-                      initial={{ opacity: 0, y: 20 }}
+                      initial={{ opacity: 0, y: 16 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      transition={{ duration: 0.4, delay: idx * 0.05 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.3, delay: Math.min(idx * 0.04, 0.3) }}
                       className="h-full w-full"
                     >
-                      <div className="group relative cursor-pointer rounded-2xl clay-card p-4 flex flex-col h-full w-full overflow-hidden transition-all duration-500 hover:border-purple-600/50">
-                        <div className="w-full aspect-video relative mb-4 overflow-hidden rounded-xl bg-[#0A0A0A] group/image shrink-0" onClick={() => handleMindMapClick(mapId)}>
-                          <img
-                            src={map.thumbnailUrl || `https://gen.pollinations.ai/image/${encodeURIComponent(buildThumbnailPrompt(map.topic))}?width=512&height=288&nologo=true&private=true&model=flux&enhance=false`}
-                            alt={map.topic}
-                            className={cn(
-                              "w-full h-full object-cover transition-all duration-700 group-hover:scale-110",
-                              (regeneratingMapIds.has(map.id) || imageErrorMapIds.has(map.id)) && "opacity-40 grayscale blur-[2px]"
-                            )}
-                            loading="lazy"
-                            onError={() => setImageErrorMapIds(prev => new Set(prev).add(map.id))}
-                          />
+                      <div className="group relative rounded-2xl clay-card p-4 flex flex-col h-full w-full overflow-hidden transition-all duration-300 hover:border-primary/40">
+                        <div className="w-full aspect-video relative mb-4 overflow-hidden rounded-xl bg-background group/image shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleMindMapClick(mapId)}
+                            aria-label={`Open ${map.topic} mind map`}
+                            className="block w-full h-full relative text-left"
+                          >
+                            <Image
+                              src={thumbSrc}
+                              alt={map.topic}
+                              fill
+                              unoptimized
+                              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                              className={cn(
+                                "object-cover transition-all duration-500 group-hover:scale-105",
+                                (regeneratingMapIds.has(map.id) || imageErrorMapIds.has(map.id)) && "opacity-40 grayscale blur-[2px]"
+                              )}
+                              onError={() => setImageErrorMapIds(prev => new Set(prev).add(map.id))}
+                            />
+                          </button>
 
                           {regeneratingMapIds.has(map.id) && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 backdrop-blur-sm z-30">
-                              <Loader2 className="h-8 w-8 text-purple-500 animate-spin mb-2" />
-                              <p className="text-[10px] font-bold uppercase tracking-widest text-purple-300">Regenerating...</p>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 backdrop-blur-sm z-30">
+                              <Loader2 className="h-7 w-7 text-accent animate-spin mb-2" aria-hidden="true" />
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-violet-200">Generating...</p>
                             </div>
                           )}
 
                           {!regeneratingMapIds.has(map.id) && imageErrorMapIds.has(map.id) && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/80 z-30 p-4 text-center">
-                              <AlertCircle className="h-6 w-6 text-zinc-500 mb-2" />
-                              <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-tight mb-3">Generation Failed</p>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/85 z-30 p-4 text-center">
+                              <AlertCircle className="h-6 w-6 text-muted-foreground mb-2" aria-hidden="true" />
+                              <p className="text-[11px] font-semibold text-muted-foreground mb-3">Preview unavailable</p>
                               <Button
+                                type="button"
                                 variant="secondary"
                                 size="sm"
                                 onClick={(e) => {
@@ -1157,76 +1182,76 @@ export function LibraryClient() {
                                   setMapForImageLab(map);
                                   setIsImageLabOpen(true);
                                 }}
-                                className="h-8 rounded-full bg-purple-600/20 border border-purple-500/30 hover:bg-purple-600/40 text-purple-100 text-[10px] font-bold uppercase tracking-widest px-4"
+                                className="h-8 rounded-full px-4 text-xs"
                               >
-                                <Sparkles className="h-3 w-3 mr-2" />
-                                AI Repaint
+                                <Sparkles className="h-3 w-3 mr-1.5" aria-hidden="true" />
+                                Create Image
                               </Button>
                             </div>
                           )}
 
-                          <div className="absolute inset-0 bg-gradient-to-t from-[#0D0D0E] via-transparent to-transparent opacity-60" />
-                          <div className="absolute top-2 left-2 right-2 z-10 grid grid-cols-3 items-center">
+                          <div className="absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-transparent opacity-60 pointer-events-none" />
+                          <div className="absolute top-2 left-2 right-2 z-10 grid grid-cols-3 items-center pointer-events-none">
                             <div className="flex justify-start">
                               <DepthBadge depth={(map as any).depth} />
                             </div>
                             <div className="flex justify-center">
                               {(map as any).isPublic && (
-                                <Badge 
+                                <Badge
                                   variant="outline"
-                                  style={{ textShadow: '0 1px 2px rgba(0,0,0,0.5)' }}
-                                  className="bg-black/60 text-purple-400 border-purple-500/30 border backdrop-blur-xl text-[10px] uppercase font-black tracking-widest gap-1.5 px-2.5 h-5 shadow-lg ring-1 ring-black/20"
+                                  className="bg-background/80 text-accent border-primary/40 backdrop-blur-md text-[10px] uppercase font-bold tracking-wider gap-1 px-2 h-5"
                                 >
-                                  <Globe className="h-2.5 w-2.5" />
-                                  PUBLISHED
+                                  <Globe className="h-2.5 w-2.5" aria-hidden="true" />
+                                  PUBLIC
                                 </Badge>
                               )}
                             </div>
                             <div className="flex justify-end">
-                              <SourceBadge 
-                                type={(map as any).mode === 'multi' ? 'multi' : ((map as any).sourceFileType || (map as any).sourceType || 'text')} 
+                              <SourceBadge
+                                type={(map as any).mode === 'multi' ? 'multi' : ((map as any).sourceFileType || (map as any).sourceType || 'text')}
                                 sourceFileContent={(map as any).sourceFileContent}
                               />
                             </div>
                           </div>
 
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover/image:opacity-100 group-hover/image:bg-black/40 transition-all duration-300 pointer-events-none">
-                            <div className="flex items-center gap-3 pointer-events-auto" onClick={() => handleMindMapClick(map.id)}>
-                              <div className="clay-btn rounded-full text-white text-[10px] h-9 px-6 font-black uppercase tracking-widest transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-2 cursor-pointer">
-                                <ExternalLink className="w-3.5 h-3.5" />
-                                Open Full Map
-                              </div>
-                            </div>
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 group-hover/image:opacity-100 transition-opacity duration-200 pointer-events-none">
+                            <span className="clay-btn rounded-full text-foreground text-xs h-9 px-5 font-bold uppercase tracking-wider flex items-center gap-2">
+                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                              Open Map
+                            </span>
                           </div>
                         </div>
 
-                        <TextOverflowTooltip 
-                          as="h3" 
-                          text={(map as any).shortTitle || map.topic}
-                          className="font-bold text-lg text-white mb-2 line-clamp-2 group-hover:text-purple-400 transition-colors font-orbitron tracking-tight pb-1 leading-snug cursor-pointer" 
-                          onClick={() => handleMindMapClick(map.id)}
-                        />
+                        <button
+                          type="button"
+                          onClick={() => handleMindMapClick(mapId)}
+                          className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                        >
+                          <TextOverflowTooltip
+                            as="h3"
+                            text={(map as any).shortTitle || map.topic}
+                            className="font-bold text-base sm:text-lg text-foreground mb-2 line-clamp-2 group-hover:text-accent transition-colors font-orbitron tracking-tight pb-1 leading-snug"
+                          />
+                        </button>
 
-                        <div className="flex items-center justify-between mt-auto pt-2 border-t border-white/5">
+                        <div className="flex items-center justify-between mt-auto pt-2 border-t border-border">
                           {updatedAt && (
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 flex items-center gap-1.5">
-                              <Clock className="h-3 w-3" />
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                              <Clock className="h-3 w-3" aria-hidden="true" />
                               {formatShortDistanceToNow(updatedAt)}
                             </p>
                           )}
 
-                          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Button
+                                  type="button"
                                   variant="ghost"
                                   size="icon"
-                                  className="h-10 w-10 rounded-full text-zinc-400 hover:text-purple-400 hover:bg-purple-500/10 transition-all duration-300"
-                                  onClick={() => {
-                                    const sanitizedMap = sanitizeMapForState(map);
-                                    setSelectedMapForPreview(sanitizedMap);
-                                    setPreviewMapPublishStatus((sanitizedMap as any).isPublic ?? false);
-                                  }}
+                                  aria-label={`Quick details for ${map.topic}`}
+                                  className="h-9 w-9 rounded-full text-muted-foreground hover:text-accent hover:bg-primary/10 transition-colors"
+                                  onClick={() => openPreviewSheet(map)}
                                 >
                                   <Info className="h-4 w-4" />
                                 </Button>
@@ -1239,9 +1264,11 @@ export function LibraryClient() {
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button
+                                  type="button"
                                   variant="ghost"
                                   size="icon"
-                                  className="h-10 w-10 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-all duration-300"
+                                  aria-label={`More actions for ${map.topic}`}
+                                  className="h-9 w-9 rounded-full text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors"
                                 >
                                   <MoreVertical className="h-4 w-4" />
                                 </Button>
@@ -1392,42 +1419,46 @@ export function LibraryClient() {
                     </Button>
                   </div>
 
-                  <div className="relative group/preview w-full aspect-video rounded-2xl overflow-hidden bg-black/60 border border-white/10 shadow-2xl ring-1 ring-white/5">
-                    <img
+                  <div className="relative group/preview w-full aspect-video rounded-2xl overflow-hidden bg-background border border-border shadow-xl">
+                    <Image
                       src={selectedMapForPreview.thumbnailUrl || `https://gen.pollinations.ai/image/${encodeURIComponent(buildThumbnailPrompt(selectedMapForPreview.topic))}?width=512&height=288&nologo=true&private=true&model=flux&enhance=false`}
                       alt={selectedMapForPreview.topic}
+                      fill
+                      unoptimized
+                      sizes="(max-width: 640px) 100vw, 400px"
                       className={cn(
-                        "w-full h-full object-cover transition-all duration-700 ease-out group-hover/preview:scale-105",
-                        (regeneratingMapIds.has(selectedMapForPreview.id) || isFullDataLoading) ? "blur-xl opacity-30 grayscale" : "opacity-60 group-hover/preview:opacity-100"
+                        "object-cover transition-all duration-500 ease-out group-hover/preview:scale-105",
+                        (regeneratingMapIds.has(selectedMapForPreview.id) || isFullDataLoading) ? "blur-md opacity-30 grayscale" : "opacity-70 group-hover/preview:opacity-100"
                       )}
                     />
                     
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
 
                     {regeneratingMapIds.has(selectedMapForPreview.id) ? (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 backdrop-blur-sm">
-                        <Loader2 className="h-8 w-8 text-purple-500 animate-spin mb-2" />
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-purple-300">Syncing Neurons...</p>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 backdrop-blur-sm">
+                        <Loader2 className="h-8 w-8 text-accent animate-spin mb-2" aria-hidden="true" />
+                        <p className="text-xs font-bold uppercase tracking-wider text-violet-200">Generating thumbnail...</p>
                       </div>
                     ) : (
-                      <div className="absolute inset-0 flex items-center justify-center gap-3 opacity-0 group-hover/preview:opacity-100 transition-all duration-500 translate-y-4 group-hover/preview:translate-y-0">
+                      <div className="absolute inset-0 flex items-center justify-center gap-3 opacity-0 group-hover/preview:opacity-100 transition-all duration-300">
                         <Button
-                          className="rounded-full bg-white text-black hover:bg-zinc-200 text-[10px] h-10 px-8 font-black uppercase tracking-widest shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-2"
+                          className="rounded-full bg-white text-black hover:bg-zinc-200 text-xs h-10 px-6 font-bold uppercase tracking-wider shadow-lg flex items-center gap-2"
                           onClick={() => handleMindMapClick(selectedMapForPreview.id)}
                         >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          Enter Canvas
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          Open Canvas
                         </Button>
                         <Button
                           variant="secondary"
                           size="icon"
+                          aria-label="Regenerate thumbnail"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleGenerateThumbnail(selectedMapForPreview);
                           }}
-                          className="rounded-full h-10 w-10 bg-black/60 backdrop-blur-xl border border-white/20 hover:bg-white/20 text-white transition-all duration-300 hover:scale-110 active:scale-90"
+                          className="rounded-full h-10 w-10 bg-black/60 backdrop-blur-xl border border-white/20 hover:bg-white/20 text-white"
                         >
-                          <Sparkles className="h-4 w-4" />
+                          <Sparkles className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </div>
                     )}
@@ -1534,12 +1565,12 @@ export function LibraryClient() {
                   <div className="space-y-5">
                     <div className="flex items-center justify-between px-1">
                       <div className="flex items-center gap-2.5">
-                        <Sparkles className="h-4 w-4 text-amber-400" />
-                        <h4 className="text-[10px] font-black uppercase tracking-[0.25em] text-zinc-400">
-                          Neural Expansion Paths
+                        <Sparkles className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                          Related Topics to Explore
                         </h4>
                       </div>
-                      {isSuggestingTopics && <Loader2 className="h-3 w-3 animate-spin text-zinc-700" />}
+                      {isSuggestingTopics && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" aria-hidden="true" />}
                     </div>
                     
                     <div className="grid gap-3">
@@ -1587,44 +1618,44 @@ export function LibraryClient() {
                 <Sparkles className="h-8 w-8 text-white animate-pulse" />
               </div>
               <div className="space-y-2 text-center">
-                <AlertDialogTitle className="text-2xl font-black tracking-tighter uppercase font-orbitron text-white">
-                  Knowledge <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-fuchsia-400">Expansion</span>
+                <AlertDialogTitle className="text-2xl font-black tracking-tight font-orbitron text-foreground">
+                  Create Related <span className="text-accent">Map</span>
                 </AlertDialogTitle>
-                <AlertDialogDescription className="text-zinc-400 text-sm leading-relaxed px-4">
-                  How would you like to build the mind map for "<span className="text-purple-300 font-bold italic">{selectedIdeaForAction}</span>"?
+                <AlertDialogDescription className="text-muted-foreground text-sm leading-relaxed px-4">
+                  How would you like to build the mind map for &ldquo;<span className="text-violet-300 font-semibold italic">{selectedIdeaForAction}</span>&rdquo;?
                 </AlertDialogDescription>
               </div>
             </AlertDialogHeader>
 
             <div className="grid grid-cols-1 gap-4">
               <button
+                type="button"
                 onClick={() => handleRecommendationAction('background')}
-                className="group relative clay-btn flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 text-left overflow-hidden h-24"
+                className="group relative clay-btn flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 text-left overflow-hidden min-h-[88px]"
               >
-                <div className="absolute inset-0 bg-gradient-to-r from-purple-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                <div className="relative h-12 w-12 rounded-xl bg-purple-500/20 flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-500">
-                  <Database className="h-6 w-6 text-purple-400" />
+                <div className="relative h-12 w-12 rounded-xl bg-primary/20 flex items-center justify-center shrink-0">
+                  <Database className="h-6 w-6 text-accent" aria-hidden="true" />
                 </div>
                 <div className="flex-1">
-                  <h4 className="text-sm font-black text-white uppercase tracking-tight">Generate in Background</h4>
-                  <p className="text-[10px] text-zinc-500 font-medium italic">Stay here; we'll notify you when it's ready.</p>
+                  <h4 className="text-sm font-bold text-foreground uppercase tracking-tight">Generate in Background</h4>
+                  <p className="text-xs text-muted-foreground">Stay here; we&apos;ll notify you when it&apos;s ready.</p>
                 </div>
-                <ChevronRight className="h-4 w-4 text-zinc-700 group-hover:translate-x-1 transition-transform" />
+                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-1 transition-transform" aria-hidden="true" />
               </button>
 
               <button
+                type="button"
                 onClick={() => handleRecommendationAction('immediate')}
-                className="group relative clay-btn flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 text-left overflow-hidden h-24"
+                className="group relative clay-btn flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 text-left overflow-hidden min-h-[88px]"
               >
-                <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                <div className="relative h-12 w-12 rounded-xl bg-emerald-500/20 flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-500">
-                  <ExternalLink className="h-6 w-6 text-emerald-400" />
+                <div className="relative h-12 w-12 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0">
+                  <ExternalLink className="h-6 w-6 text-emerald-400" aria-hidden="true" />
                 </div>
                 <div className="flex-1">
-                  <h4 className="text-sm font-black text-white uppercase tracking-tight">Start Creation Now</h4>
-                  <p className="text-[10px] text-zinc-500 font-medium italic">Jump to the Canvas to begin right away.</p>
+                  <h4 className="text-sm font-bold text-foreground uppercase tracking-tight">Open Canvas Now</h4>
+                  <p className="text-xs text-muted-foreground">Jump to the canvas and start building right away.</p>
                 </div>
-                <ChevronRight className="h-4 w-4 text-zinc-700 group-hover:translate-x-1 transition-transform" />
+                <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-1 transition-transform" aria-hidden="true" />
               </button>
             </div>
 

@@ -61,7 +61,10 @@ export async function proxy(request: NextRequest) {
 
   if (!supabaseUrl || !supabaseKey) {
     console.error('[Proxy] Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY')
-    if (process.env.NODE_ENV === 'production') {
+    const isProtectedApi = protectedApiPrefixes.some((prefix) =>
+      pathname.startsWith(prefix)
+    )
+    if (process.env.NODE_ENV === 'production' || isProtectedApi || pathname.startsWith('/admin')) {
       return NextResponse.json(
         { error: 'Server configuration error' },
         { status: 500 }
@@ -84,7 +87,11 @@ export async function proxy(request: NextRequest) {
           )
           supabaseResponse = NextResponse.next({ request })
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
+            supabaseResponse.cookies.set(name, value, {
+              ...options,
+              sameSite: options?.sameSite ?? 'lax',
+              secure: process.env.NODE_ENV === 'production' ? true : options?.secure,
+            })
           )
         },
       },
@@ -147,7 +154,12 @@ export async function proxy(request: NextRequest) {
     const isApi = pathname.startsWith('/api/')
     if (isApi) {
       return NextResponse.json(
-        { error: 'Internal proxy error', message: String(proxyErr) },
+        {
+          error: 'Internal proxy error',
+          message: process.env.NODE_ENV === 'development'
+            ? String(proxyErr)
+            : 'An unexpected error occurred.',
+        },
         { status: 500 }
       )
     }

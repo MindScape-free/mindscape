@@ -134,8 +134,9 @@ export function OnboardingWizard() {
                     {/* Custom Close Button */}
                     <button 
                         type="button"
+                        aria-label="Close onboarding"
                         onClick={handleDismiss}
-                        className="absolute right-6 top-6 z-50 rounded-full p-2 text-zinc-500 hover:text-white hover:bg-white/5 transition-all outline-none"
+                        className="absolute right-5 top-5 z-50 inline-flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <X className="h-4 w-4" />
                     </button>

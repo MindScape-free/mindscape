@@ -4,27 +4,14 @@
 import { z } from 'zod';
 import { MindMapSchema } from '@/ai/mind-map-schema';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
+import type { MindMapData } from '@/types/mind-map';
 
-const TranslateMindMapInputSchema = z.object({
-  mindMapData: MindMapSchema,
-  targetLang: z.string(),
-});
-export type TranslateMindMapInput = z.infer<typeof TranslateMindMapInputSchema>;
+export interface TranslateMindMapInput {
+  mindMapData: MindMapData | z.infer<typeof MindMapSchema>;
+  targetLang: string;
+}
 export type TranslateMindMapOutput = z.infer<typeof MindMapSchema>;
-
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style`;
 
 export async function translateMindMap(
   input: TranslateMindMapInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }

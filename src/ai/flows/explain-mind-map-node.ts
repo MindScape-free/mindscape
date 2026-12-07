@@ -4,36 +4,22 @@
 import { z } from 'zod';
 import { mindscapeMap } from '@/lib/mindscape-data';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-const ExplainMindMapNodeInputSchema = z.object({
-  mainTopic: z.string(),
-  subCategoryName: z.string(),
-  subCategoryDescription: z.string(),
-  explanationMode: z.enum(['Beginner', 'Intermediate', 'Expert']),
-  apiKey: z.string().optional(),
-  pdfContext: z.string().optional(),
-  targetLanguage: z.string().optional(),
-});
-export type ExplainMindMapNodeInput = z.infer<typeof ExplainMindMapNodeInputSchema>;
+export interface ExplainMindMapNodeInput {
+  mainTopic: string;
+  subCategoryName: string;
+  subCategoryDescription: string;
+  explanationMode: 'Beginner' | 'Intermediate' | 'Expert';
+  apiKey?: string;
+  pdfContext?: string;
+  targetLanguage?: string;
+}
 
 const ExplainMindMapNodeOutputSchema = z.object({
   explanationPoints: z.array(z.string()),
 });
 export type ExplainMindMapNodeOutput = z.infer<typeof ExplainMindMapNodeOutputSchema>;
-
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style`;
 
 export async function explainMindMapNode(
   input: ExplainMindMapNodeInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean; pdfContext?: string }

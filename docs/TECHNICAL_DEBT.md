@@ -6,20 +6,19 @@ This registry tracks architectural, structural, and implementation debt in the M
 
 ## 📋 Debt Register
 
-### 1. Monolithic Server Actions File (`src/app/actions.ts`)
-- **Description**: A single 1,681-line file contains 30+ server actions handling everything from AI map generation to translate commands and admin functions.
-- **Impact**: Poor code readability, high risk of merge conflicts, hard to test, violates Single Responsibility Principle.
-- **Remediation**: Split the file into domain-focused server action files (e.g. `src/app/actions/generation.ts`, `src/app/actions/nodes.ts`, `src/app/actions/admin.ts`).
-- **Priority**: 🔴 **CRITICAL** | **Effort**: Medium (2 days)
+### 1. Monolithic Server Actions File (`src/app/actions.ts` — Resolved)
+- **Status**: ✅ **Resolved** — `src/app/actions.ts` has been split into domain-focused modules under `src/app/actions/` (`core.ts`, `core-actions.ts`, `generation.ts`, `nodes.ts`, `chat.ts`, `admin.ts`, `utility.ts`, plus `index.ts` for backward-compatible re-exports).
 
 ### 2. Giant Component Files
-- **Description**: Multiple UI components exceed 50KB in file size:
-  - `chat-panel.tsx` (152.2 KB)
-  - `mind-map.tsx` (73.1 KB)
-  - `compare-view.tsx` (58.6 KB)
-  - `explanation-dialog.tsx` (57.4 KB)
-- **Impact**: Slow component compilation, high cognitive load for maintainers, performance lags, difficult refactoring.
-- **Remediation**: Decompose each component into smaller, single-responsibility files inside subfolders (e.g., `src/components/chat/`).
+- **Description**: Multiple UI components remain over 40 KB in file size:
+  - `chat-panel.tsx` (124.7 KB)
+  - `compare-view.tsx` (106.2 KB)
+  - `mind-map.tsx` (78.3 KB)
+  - `explanation-dialog.tsx` (61.1 KB)
+  - `DashboardTab.tsx` (49.3 KB)
+  - `mind-map-tree-view.tsx` (41.6 KB)
+- **Impact**: Slow component compilation, high cognitive load for maintainers, difficult refactoring.
+- **Remediation**: Continue decomposing each component into smaller, single-responsibility files inside subfolders (building on the `user-detail/` and `chat/` extractions).
 - **Priority**: 🔴 **CRITICAL** | **Effort**: High (3-4 days)
 
 ### 3. End-to-End Browser Test Coverage
@@ -34,24 +33,12 @@ This registry tracks architectural, structural, and implementation debt in the M
 - **Remediation**: Standardize all database read/write operations through clean database hooks or server actions.
 - **Priority**: 🟠 **HIGH** | **Effort**: Medium (2 days)
 
-### 5. Stale / Dead Files
-- **Description**: The codebase contains an unused configuration file in the root folder (`cors.json`), as well as an empty `src/constants/` folder. (Other stale root files — `test-db.js`, `pmodels.json`, `pollinations_models.json` — have already been removed.)
-- **Impact**: Noise in the repository, confuses new developers, increases disk storage footprint.
-- **Remediation**: Delete all unused configuration files and empty directories.
-- **Priority**: 🟢 **LOW** | **Effort**: Low (2 hours)
+### 5. Stale / Dead Files (Resolved)
+- **Status**: ✅ **Resolved** — Unused root config (`cors.json`), stale artifacts, unused hooks/libs/types (`src/ai/tools.ts`, `src/lib/qr-generator.ts`, `src/lib/rate-limiter.ts`, `src/server/admin/activity.service.ts`, etc.), and unused UI components (`ModerationCards.tsx`, `PinnedMessagesBar.tsx`, `GlobalPinnedMessagesDialog.tsx`, `src/components/compare/`, etc.) were removed and logged in `REMOVED.md`.
 
-### 6. Dependency Configuration Issues
-- **Description**: `@testing-library/dom` is listed under the `dependencies` key in `package.json` rather than `devDependencies`.
-- **Impact**: Increases the production bundle size and server container image footprints unnecessarily.
-- **Remediation**: Move the testing library packages to `devDependencies`.
-- **Priority**: 🟢 **LOW** | **Effort**: Low (10 minutes)
+### 6. Dependency Configuration Issues (Resolved)
+- **Status**: ✅ **Resolved** — `@testing-library/dom` is in `devDependencies`, and unused direct dependencies (`three`, `@types/three`, `pg`, `@types/pg`, `rehype-raw`, `rehype-stringify`, `remark-parse`, `remark-rehype`, `unified`) were removed from `package.json`.
 
 ### 7. React Compiler & ESLint Hook Failures
-- **Description**: Linter audits (`npm run lint`) identify 92 active compilation errors and 57 hook-related warnings across the codebase.
-- **Critical Violations**:
-  - **Ref access during render**: `chat-panel.tsx` directly modifies ref values (`latestMindMapDataRef.current = mindMapData`, etc.) during render phases, violating React's rendering idempotence constraints.
-  - **Synchronous state update inside effects**: Several components (including `chat-panel.tsx`) call `setState` synchronously within the body of a `useEffect` loop.
-  - **Memoization Preservation**: `use-mind-map-persistence.ts` fails to satisfy memoization preservation rules, causing the compiler to skip key optimisations.
-- **Impact**: Code fails pipeline builds, bypasses performance optimizations, and risks rendering bugs due to unexpected state updates.
-- **Remediation**: Wrap ref updates in `useEffect`, defer synchronous state updates using `setTimeout` or transition events, and clean hook dependencies.
-- **Priority**: 🟠 **HIGH** | **Effort**: Medium (2 days)
+- **Description**: Earlier linter audits flagged React Compiler ref-during-render and hook warnings; route and component passes have resolved ESLint errors across `src/app/**` and `src/components/**`. Keep `npm run lint` passing cleanly in CI.
+- **Priority**: 🟢 **LOW** | **Effort**: Ongoing maintenance

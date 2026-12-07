@@ -4,18 +4,18 @@
 import { z } from 'zod';
 import { generateSearchContext } from '@/app/actions/generateSearchContext';
 import { mindscapeMap } from '@/lib/mindscape-data';
+import { SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-const ChatWithAssistantInputSchema = z.object({
-  question: z.string(),
-  topic: z.string(),
-  history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() })).optional(),
-  persona: z.enum(['Teacher', 'Concise', 'Creative', 'Sage']).optional().default('Teacher'),
-  attachments: z.array(z.object({ type: z.enum(['text', 'pdf', 'image']), name: z.string(), content: z.string() })).optional(),
-  pdfContext: z.object({ summary: z.string(), concepts: z.array(z.object({ title: z.string(), description: z.string() })) }).optional(),
-  usePdfContext: z.boolean().optional(),
-  sessionId: z.string().optional(),
-});
-export type ChatWithAssistantInput = z.infer<typeof ChatWithAssistantInputSchema>;
+export interface ChatWithAssistantInput {
+  question: string;
+  topic: string;
+  history?: { role: 'user' | 'assistant'; content: string }[];
+  persona?: 'Teacher' | 'Concise' | 'Creative' | 'Sage';
+  attachments?: { type: 'text' | 'pdf' | 'image'; name: string; content: string }[];
+  pdfContext?: { summary: string; concepts: { title: string; description: string }[] };
+  usePdfContext?: boolean;
+  sessionId?: string;
+}
 
 const ChatWithAssistantOutputSchema = z.object({ 
   answer: z.string(),
@@ -29,19 +29,7 @@ export type ChatWithAssistantOutput = z.infer<typeof ChatWithAssistantOutputSche
 
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style
+const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
  
  ## COGNITIVE DEEPENING (Phase 3)
  - **Reasoning**: You MUST provide your internal thought process in the \`reasoning\` field. This should be a philosophical/narrative summary of your approach.

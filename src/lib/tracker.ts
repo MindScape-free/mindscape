@@ -50,8 +50,11 @@ class AnalyticsTracker {
   private sessionId: string;
   private eventQueue: AnalyticsEvent[] = [];
   private flushInterval: NodeJS.Timeout | null = null;
+  private visibilityHandler: (() => void) | null = null;
+  private beforeUnloadHandler: (() => void) | null = null;
   private readonly FLUSH_INTERVAL_MS = 5000;
   private readonly MAX_QUEUE_SIZE = 50;
+  private readonly MAX_RETAINED_EVENTS = 200;
   private readonly ENDPOINT = '/api/analytics/track';
 
   constructor() {
@@ -64,12 +67,16 @@ class AnalyticsTracker {
   private getOrCreateSessionId(): string {
     if (typeof window === 'undefined') return 'server';
 
-    let sessionId = sessionStorage.getItem('analytics_session_id');
-    if (!sessionId) {
-      sessionId = uuidv4();
-      sessionStorage.setItem('analytics_session_id', sessionId);
+    try {
+      let sessionId = sessionStorage.getItem('analytics_session_id');
+      if (!sessionId) {
+        sessionId = uuidv4();
+        sessionStorage.setItem('analytics_session_id', sessionId);
+      }
+      return sessionId;
+    } catch {
+      return uuidv4();
     }
-    return sessionId;
   }
 
   private startFlushInterval(): void {
@@ -78,20 +85,25 @@ class AnalyticsTracker {
     this.flushInterval = setInterval(() => {
       this.flush();
     }, this.FLUSH_INTERVAL_MS);
+    if (typeof (this.flushInterval as any)?.unref === 'function') {
+      (this.flushInterval as any).unref();
+    }
   }
 
   private setupVisibilityHandler(): void {
     if (typeof window === 'undefined') return;
 
-    document.addEventListener('visibilitychange', () => {
+    this.visibilityHandler = () => {
       if (document.visibilityState === 'hidden') {
         this.flush();
       }
-    });
-
-    window.addEventListener('beforeunload', () => {
+    };
+    this.beforeUnloadHandler = () => {
       this.flush();
-    });
+    };
+
+    document.addEventListener('visibilitychange', this.visibilityHandler);
+    window.addEventListener('beforeunload', this.beforeUnloadHandler);
   }
 
   private setupPerformanceObserver(): void {
@@ -126,14 +138,17 @@ class AnalyticsTracker {
     this.eventQueue = [];
 
     try {
-      await fetch(this.ENDPOINT, {
+      const response = await fetch(this.ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ events }),
         keepalive: true,
       });
+      if (!response.ok) {
+        throw new Error(`Analytics flush returned HTTP ${response.status}`);
+      }
     } catch (error) {
-      this.eventQueue.unshift(...events);
+      this.eventQueue = [...events, ...this.eventQueue].slice(-this.MAX_RETAINED_EVENTS);
       console.error('Analytics flush failed:', error);
     }
   }
@@ -307,7 +322,11 @@ class AnalyticsTracker {
 
   setUserId(userId: string): void {
     if (typeof window === 'undefined') return;
-    sessionStorage.setItem('analytics_user_id', userId);
+    try {
+      sessionStorage.setItem('analytics_user_id', userId);
+    } catch {
+      // sessionStorage may be unavailable in private browsing
+    }
   }
 
   getSessionId(): string {
@@ -317,6 +336,15 @@ class AnalyticsTracker {
   destroy(): void {
     if (this.flushInterval) {
       clearInterval(this.flushInterval);
+      this.flushInterval = null;
+    }
+    if (typeof document !== 'undefined' && this.visibilityHandler) {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
+    }
+    if (typeof window !== 'undefined' && this.beforeUnloadHandler) {
+      window.removeEventListener('beforeunload', this.beforeUnloadHandler);
+      this.beforeUnloadHandler = null;
     }
     this.flush();
   }

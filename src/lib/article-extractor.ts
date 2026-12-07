@@ -22,11 +22,12 @@ export async function extractArticleFromHtml(
   html: string,
   url?: string
 ): Promise<ExtractedArticle | null> {
+  let dom: { window: { document: Document; close: () => void } } | null = null;
   try {
     const { JSDOM } = await import('jsdom');
     const { Readability } = await import('@mozilla/readability');
 
-    const dom = new JSDOM(html, url ? { url } : undefined);
+    dom = new JSDOM(html, url ? { url } : undefined);
     const reader = new Readability(dom.window.document);
     const article = reader.parse();
 
@@ -46,5 +47,7 @@ export async function extractArticleFromHtml(
   } catch (err) {
     console.error('[article-extractor] Extraction failed:', err);
     return null;
+  } finally {
+    dom?.window?.close?.();
   }
 }

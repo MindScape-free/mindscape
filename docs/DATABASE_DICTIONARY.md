@@ -5,8 +5,8 @@
 | **Project** | MindScape |
 | **Database** | PostgreSQL 17 (via Supabase) |
 | **Schema** | `public` (primary), `auth` (managed by Supabase Auth) |
-| **Last Updated** | 2026-08-01 |
-| **Source** | Supabase migrations in `supabase/migrations/` (13 migration files) |
+| **Last Updated** | 2026-12-06 |
+| **Source** | Supabase migrations in `supabase/migrations/` (48 migration files) |
 
 > **Note**: This document is generated from the SQL migration files. Some tables and columns defined in the migrations may not yet exist in the production database if migrations have not been fully applied. Cross-reference with `supabase/migrations/` for the authoritative sequence.
 
@@ -222,6 +222,11 @@ Per-user AI configuration. Stores the Pollinations API key and model preferences
 |---|---|---|---|---|
 | `user_id` | `uuid` | — | `PRIMARY KEY`, `REFERENCES users(id)` | User ID |
 | `pollinations_api_key` | `text` | — | — | User's personal Pollinations API key (BYOP) |
+| `openrouter_api_key` | `text` | — | — | User's optional OpenRouter API key |
+| `nvidia_api_key` | `text` | — | — | User's optional NVIDIA NIM API key |
+| `freellmapi_api_key` | `text` | — | — | User's optional FreeLLMAPI key |
+| `freellmapi_base_url` | `text` | — | — | User's optional FreeLLMAPI router base URL |
+| `provider` | `text` | `'pollinations'` | — | Selected default AI provider (`pollinations`, `openrouter`, `nvidia`, `freellmapi`) |
 | `image_model` | `text` | `'flux'` | — | Preferred image generation model |
 | `text_model` | `text` | `'openai'` | — | Preferred text generation model |
 | `api_key_created_at` | `bigint` | — | — | Timestamp when API key was set |
@@ -798,6 +803,8 @@ select * from cron.job_run_details order by start_time desc limit 10;
 | `20260624000001` | 2026-06-24 | Telemetry tables: `ai_calls`, `analytics_events` |
 | `20260705000001` | 2026-07-05 | Forking columns on `mindmaps`, `user_daily_challenges` table |
 
+> **Note on later migrations**: `supabase/migrations/` contains 48 SQL migration files in total. Subsequent migrations (`20260712000001` through `20261205000001`) add `map_cache`, provider key columns on `user_settings`, hardened RLS policies, atomic points RPC, and the Phases 0–21 learning intelligence, spaced repetition, mastery, assessment, credential, and stateless rate-limiter tables/functions.
+
 ---
 
 ## Appendix B: Application-to-Table Mapping
@@ -811,7 +818,7 @@ select * from cron.job_run_details order by start_time desc limit 10;
 | `src/hooks/use-chat-persistence.ts` | `chat_sessions` (Realtime subscription) |
 | `src/hooks/use-mind-map-persistence.ts` | `mindmaps` (Realtime subscription) |
 | `src/components/mind-map.tsx` | `mindmaps`, `shared_mindmaps`, `public_mindmaps` |
-| `src/app/actions.ts` | `ai_calls` (via orchestrate → telemetry) |
+| `src/app/actions/` | `ai_calls` (via orchestrate → telemetry) |
 | `src/ai/providers/orchestrator.ts` | `ai_calls` (recordTelemetry) |
 | `src/app/api/admin/unified/route.ts` | `user_profiles`, `platform_stats`, `user_events`, `ai_calls`, `analytics_events` |
 | `src/lib/tracker.ts` | `analytics_events` (via API endpoint) |

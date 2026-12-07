@@ -203,7 +203,7 @@ export class PollinationsAdapter implements IAIProvider {
         signal: controller.signal,
       });
 
-      if (!response.ok) throw new Error(`Pollinations stream error: ${response.status}`);
+      if (!response.ok) await this.handleErrorResponse(response);
 
       const reader = response.body?.getReader();
       if (!reader) throw new Error('No readable stream');
@@ -211,53 +211,51 @@ export class PollinationsAdapter implements IAIProvider {
       const decoder = new TextDecoder();
       let fullText = '';
       let buffer = '';
+      let emittedDone = false;
+
+      const processLine = (line: string): boolean => {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith('data: ')) return false;
+
+        const data = trimmed.slice(6).trim();
+        if (data === '[DONE]') {
+          emittedDone = true;
+          onChunk({ text: '', done: true, model });
+          return true;
+        }
+        try {
+          const parsed = JSON.parse(data);
+          const delta = parsed.choices?.[0]?.delta?.content || '';
+          const reasoningDelta = parsed.choices?.[0]?.delta?.reasoning_content || '';
+          if (delta || reasoningDelta) {
+            fullText += delta;
+            onChunk({ text: delta, reasoning: reasoningDelta, done: false, model });
+          }
+        } catch { /* skip unparseable chunks */ }
+        return false;
+      };
 
       while (true) {
         const { done, value } = await reader.read();
-        
+
         const chunk = decoder.decode(value || new Uint8Array(), { stream: !done });
         buffer += chunk;
-        
+
         const lines = buffer.split('\n');
         buffer = lines.pop() || ''; // Keep the last partial line in buffer
 
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith('data: ')) continue;
-          
-          const data = trimmed.slice(6).trim();
-          if (data === '[DONE]') {
-            onChunk({ text: '', done: true, model });
-            break;
-          }
-          try {
-            const parsed = JSON.parse(data);
-            const delta = parsed.choices?.[0]?.delta?.content || '';
-            const reasoningDelta = parsed.choices?.[0]?.delta?.reasoning_content || '';
-            if (delta || reasoningDelta) {
-              fullText += delta;
-              onChunk({ text: delta, reasoning: reasoningDelta, done: false, model });
-            }
-          } catch { /* skip unparseable chunks */ }
+          if (processLine(line)) break;
         }
 
         if (done) break;
       }
 
-      // Process any remaining buffer if it looks like a valid data line
-      if (buffer.trim().startsWith('data: ')) {
-        try {
-          const data = buffer.trim().slice(6).trim();
-          if (data !== '[DONE]') {
-            const parsed = JSON.parse(data);
-            const delta = parsed.choices?.[0]?.delta?.content || '';
-            const reasoningDelta = parsed.choices?.[0]?.delta?.reasoning_content || '';
-            if (delta || reasoningDelta) {
-              fullText += delta;
-              onChunk({ text: delta, reasoning: reasoningDelta, done: false, model });
-            }
-          }
-        } catch { /* skip */ }
+      if (buffer.trim()) {
+        processLine(buffer);
+      }
+      if (!emittedDone) {
+        onChunk({ text: '', done: true, model });
       }
 
       const latencyMs = Date.now() - startTime;
@@ -275,6 +273,10 @@ export class PollinationsAdapter implements IAIProvider {
         salvaged: false,
       };
     } catch (fetchError: any) {
+      failureCount++;
+      consecutiveFailures++;
+      lastErrorAt = Date.now();
+      recordLatency(Date.now() - startTime);
       if (fetchError.name === 'AbortError') {
         throw new Error(`Pollinations streaming timed out after ${timeout}ms`);
       }
@@ -352,10 +354,8 @@ export class PollinationsAdapter implements IAIProvider {
       try {
         return JSON.parse(text);
       } catch {
-        // Let post-processor handle repair
-        const firstBrace = text.indexOf('{');
-        if (firstBrace === -1) return text; // Not JSON, return as text
-        return text; // Return raw for post-processor to handle
+        // Return raw for post-processor to handle extraction/repair
+        return text;
       }
     } catch (fetchError: any) {
       if (fetchError.name === 'AbortError') {

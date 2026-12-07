@@ -7,7 +7,6 @@ import {
   generateAssessmentBlueprint,
   calculateSynopticVerification,
   AuthoritativeFactualEventInput,
-  AUTHORITATIVE_QUOTA_TABLE,
 } from '@/lib/assessment-engine';
 
 describe('Phase 17 Assessment Engine', () => {

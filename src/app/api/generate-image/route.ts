@@ -1,22 +1,48 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { verifyApiUser } from '@/lib/supabase-server';
 
 export const maxDuration = 60; // 60s timeout for serverless environments
 
+const GenerateImageSchema = z.object({
+  prompt: z.string().trim().min(1, 'Prompt is required').max(2000, 'Prompt exceeds 2000 characters'),
+  model: z.string().max(64).optional().default('flux'),
+  style: z.string().max(64).optional(),
+  composition: z.string().max(64).optional(),
+  mood: z.string().max(64).optional(),
+  colorPalette: z.string().max(64).optional(),
+  lighting: z.string().max(64).optional(),
+  width: z.number().finite().optional().default(1024),
+  height: z.number().finite().optional().default(1024),
+  userApiKey: z.string().max(512).optional(),
+});
+
 // ── CORS Headers ───────────────────────────────────────────────────────────
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Max-Age': '86400',
-};
+function getAllowedCorsOrigin(request?: Request): string {
+  const configuredOrigin = (() => {
+    try {
+      return new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').origin;
+    } catch {
+      return 'http://localhost:3000';
+    }
+  })();
 
-function addCorsHeaders(response: NextResponse): NextResponse {
-  for (const [key, value] of Object.entries(corsHeaders)) {
-    response.headers.set(key, value);
+  const reqOrigin = request?.headers.get('origin');
+  if (reqOrigin && (reqOrigin === configuredOrigin || reqOrigin === 'http://localhost:3000')) {
+    return reqOrigin;
   }
+  return configuredOrigin;
+}
+
+function addCorsHeaders(response: NextResponse, request?: Request): NextResponse {
+  response.headers.set('Access-Control-Allow-Origin', getAllowedCorsOrigin(request));
+  response.headers.set('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
+  response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  response.headers.set('Access-Control-Max-Age', '86400');
+  response.headers.set('Vary', 'Origin');
   return response;
 }
 
@@ -95,20 +121,6 @@ async function getDynamicModels() {
 }
 
 
-
-interface GenerateImageRequest {
-  prompt: string;
-  model?: string;
-  style?: string;
-  composition?: string;
-  mood?: string;
-  colorPalette?: string;
-  lighting?: string;
-  width?: number;
-  height?: number;
-  userId?: string;
-  userApiKey?: string;
-}
 
 /**
  * Enhance prompt with style-specific keywords or cinematic defaults
@@ -241,46 +253,59 @@ function applyStyleToPrompt(prompt: string, style?: string, composition?: string
  *
  * Handle CORS preflight requests.
  */
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
+export async function OPTIONS(req: NextRequest) {
+  return addCorsHeaders(NextResponse.json({}), req);
 }
 
 export const POST = jsonSafe(async (req: NextRequest) => {
-  // ── Rate Limiting ────────────────────────────────────────────────────
-  const clientId = getClientIdentifier(req);
-  const rateLimitResult = rateLimit(clientId, 'ai');
+  // ── Authentication & Rate Limiting ───────────────────────────────────
+  const auth = await verifyApiUser(req);
+  if (!auth.authorized || !auth.uid) {
+    return addCorsHeaders(NextResponse.json({ error: 'Authentication required' }, { status: 401 }), req);
+  }
+
+  const clientId = auth.uid || getClientIdentifier(req);
+  const rateLimitResult = await rateLimit(clientId, 'ai');
   const rateLimitResponse = createRateLimitResponse(rateLimitResult);
   if (rateLimitResponse) {
     return addCorsHeaders(new NextResponse(await rateLimitResponse.text(), {
       status: 429,
       headers: Object.fromEntries(rateLimitResponse.headers.entries()),
-    }));
+    }), req);
   }
   try {
     // Safety check: ensure body is present to avoid "Unexpected end of JSON input"
     if (!req.body) {
-      return addCorsHeaders(NextResponse.json({ error: 'Request body is required' }, { status: 400 }));
+      return addCorsHeaders(NextResponse.json({ error: 'Request body is required' }, { status: 400 }), req);
     }
 
-    let body: GenerateImageRequest;
+    let rawBody: unknown;
     try {
-      body = await req.json();
-    } catch (e) {
-      return addCorsHeaders(NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }));
+      rawBody = await req.json();
+    } catch {
+      return addCorsHeaders(NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }), req);
+    }
+
+    const parsedBody = GenerateImageSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return addCorsHeaders(NextResponse.json(
+        { error: parsedBody.error.issues[0]?.message || 'Invalid image request' },
+        { status: 400 }
+      ), req);
     }
 
     const {
       prompt,
-      model: requestedModel = 'flux',
+      model: requestedModel,
       style,
       composition,
       mood,
       colorPalette,
       lighting,
-      width = 1024,
-      height = 1024,
+      width,
+      height,
       userApiKey
-    } = body;
+    } = parsedBody.data;
 
     // Safety caps for dimensions
     const safeWidth = Math.min(Math.max(width, 256), 1280);
@@ -410,8 +435,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
 
           return addCorsHeaders(NextResponse.json(
             {
-              error: `Image generation failed: ${response.status}`,
-              details: errorText,
+              error: `Image generation failed (${response.status}).`,
               suggestion: is429 
                 ? 'The AI provider is temporarily rate-limiting requests. Please try again in a few moments.'
                 : isAuthError
@@ -419,7 +443,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
                   : 'Moderation or capacity error. Please try a more general prompt.'
             },
             { status: response.status }
-          ));
+          ), req);
         }
 
         // Success! Convert to base64
@@ -440,7 +464,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
           size: { width: safeWidth, height: safeHeight },
           usingUserKey: isAuthMode && !!userApiKey,
           publicFallback: isPublic
-        }));
+        }), req);
 
       } catch (error: any) {
         console.error(`💥 Error in attempt ${attempt + 1}:`, error.message);
@@ -455,21 +479,21 @@ export const POST = jsonSafe(async (req: NextRequest) => {
 
         if (attempt === maxRetries - 1) {
           return addCorsHeaders(NextResponse.json(
-            { error: 'Image generation failed after all attempts.', details: error.message },
+            { error: 'Image generation failed after all attempts. Please try again.' },
             { status: 500 }
-          ));
+          ), req);
         }
       }
     }
 
-    return addCorsHeaders(NextResponse.json({ error: 'Failed after multiple attempts' }, { status: 500 }));
+    return addCorsHeaders(NextResponse.json({ error: 'Failed after multiple attempts' }, { status: 500 }), req);
 
   } catch (error: any) {
     console.error('💥 Fatal error generating image:', error);
     return addCorsHeaders(NextResponse.json(
-      { error: error.message || 'Internal Server Error' },
+      { error: 'An unexpected error occurred while generating the image.' },
       { status: 500 }
-    ));
+    ), req);
   }
 });
 
@@ -478,7 +502,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
  * 
  * Get list of available models
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const models = await getDynamicModels();
     return addCorsHeaders(NextResponse.json({
@@ -486,12 +510,12 @@ export async function GET() {
         name,
         ...(info as any)
       }))
-    }));
+    }), req);
   } catch (error: any) {
     console.error('❌ Failed to fetch image models:', error.message);
     return addCorsHeaders(NextResponse.json(
       { error: 'Failed to fetch models', models: [] },
       { status: 500 }
-    ));
+    ), req);
   }
 }

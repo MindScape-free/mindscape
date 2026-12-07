@@ -44,10 +44,13 @@ export function jsonSafe<T extends RouteHandler>(handler: T): T {
       const pathname = req.nextUrl?.pathname ?? 'unknown';
       console.error(`[API Error] ${req.method} ${pathname}:`, error);
 
+      const isDev = process.env.NODE_ENV === 'development';
       return NextResponse.json(
         {
-          error: error?.message || 'Internal Server Error',
-          ...(process.env.NODE_ENV === 'development' && {
+          error: isDev
+            ? (error?.message || 'Internal Server Error')
+            : 'An unexpected error occurred. Please try again.',
+          ...(isDev && {
             stack: error?.stack,
           }),
         },
@@ -72,7 +75,7 @@ export function withRateLimit(
     const { rateLimit, createRateLimitResponse, getClientIdentifier } = await import('@/lib/rate-limit');
 
     const clientId = getClientIdentifier(req);
-    const result = rateLimit(clientId, rateLimitType as any);
+    const result = await rateLimit(clientId, rateLimitType as any);
     const rateLimitResponse = createRateLimitResponse(result);
 
     if (rateLimitResponse) {

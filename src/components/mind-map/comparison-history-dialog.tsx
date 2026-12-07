@@ -58,9 +58,11 @@ export function ComparisonHistoryDialog({
   }, [toast]);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    const timer = setTimeout(() => {
       loadHistory();
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [isOpen, loadHistory]);
 
   const handleDelete = async (id: string) => {

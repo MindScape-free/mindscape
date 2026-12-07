@@ -1,59 +1,17 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
+import { z } from 'zod';
+import { getSupabaseAdmin, verifyAdminRequest, verifyBearerUser } from '@/lib/supabase-server';
 import type { PlatformStats, UserProfile, UserEvent, UnifiedAdminResponse } from '@/types/admin';
 import { DEFAULT_MAP_ANALYTICS } from '@/types/admin';
 import { jsonSafe } from '@/lib/api-wrapper';
 
-// ── Auth ──────────────────────────────────────────────────────
-
-async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return { authorized: false, error: 'Missing or invalid Authorization header' };
-    }
-
-    const idToken = authHeader.substring(7);
-    const supabase = getSupabaseAdmin();
-    const { data: { user }, error: authError } = await supabase.auth.getUser(idToken);
-
-    if (authError || !user) {
-      return { authorized: false, error: authError?.message || 'Token verification failed' };
-    }
-
-    const isAdmin = await isUserAdminServer(user.id);
-    if (!isAdmin) {
-      return { authorized: false, uid: user.id, error: 'Unauthorized: Not an admin' };
-    }
-
-    return { authorized: true, uid: user.id };
-  } catch (error: any) {
-    console.error('[UnifiedAPI] Auth verification failed:', error.message);
-    return { authorized: false, error: error.message || 'Token verification failed' };
-  }
-}
-
-async function verifySelfOrAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return { authorized: false, error: 'Missing or invalid Authorization header' };
-    }
-
-    const idToken = authHeader.substring(7);
-    const supabase = getSupabaseAdmin();
-    const { data: { user }, error: authError } = await supabase.auth.getUser(idToken);
-
-    if (authError || !user) {
-      return { authorized: false, error: authError?.message || 'Token verification failed' };
-    }
-
-    return { authorized: true, uid: user.id };
-  } catch (error: any) {
-    console.error('[UnifiedAPI] Self-auth failed:', error.message);
-    return { authorized: false, error: error.message || 'Token verification failed' };
-  }
-}
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UnifiedQuerySchema = z.object({
+  userId: z.string().regex(UUID_REGEX, 'Invalid userId format').optional(),
+  self: z.boolean().optional(),
+  scope: z.string().max(32).optional(),
+  limit: z.number().int().min(1).max(500).default(50),
+});
 
 // ── Helpers ───────────────────────────────────────────────────
 
@@ -397,27 +355,37 @@ function computeMapAnalytics(profiles: UserProfile[]): typeof DEFAULT_MAP_ANALYT
  */
 export const GET = jsonSafe(async (request: Request) => {
     const url = new URL(request.url);
-    const targetUserId = url.searchParams.get('userId') || undefined;
+    const rawUserId = url.searchParams.get('userId') || undefined;
     const isSelfRequest = url.searchParams.get('self') === 'true';
-    const scope = url.searchParams.get('scope') || undefined;
+    const rawScope = url.searchParams.get('scope') || undefined;
+    const parsedLimit = Math.min(Math.max(1, safeInt(url.searchParams.get('limit'), 50)), 500);
+
+    const parsedQuery = UnifiedQuerySchema.safeParse({
+      userId: rawUserId,
+      self: isSelfRequest,
+      scope: rawScope,
+      limit: parsedLimit,
+    });
+    if (!parsedQuery.success) {
+      return NextResponse.json({ error: 'Invalid query parameters' }, { status: 400 });
+    }
+
+    const { userId: targetUserId, scope, limit } = parsedQuery.data;
     const isFullScope = scope === 'full';
-    const limit = Math.min(safeInt(url.searchParams.get('limit'), 50), 500);
 
     // ── Auth ────────────────────────────────────────────────
-    let authCheck: { authorized: boolean; uid?: string; error?: string };
-
     if (isSelfRequest && targetUserId) {
-      authCheck = await verifySelfOrAdmin(request);
+      const authCheck = await verifyBearerUser(request);
       if (!authCheck.authorized) {
-        return NextResponse.json({ error: authCheck.error || 'Unauthorized' }, { status: 403 });
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
       }
       if (authCheck.uid !== targetUserId) {
         return NextResponse.json({ error: 'Forbidden: Cannot access another user\'s data' }, { status: 403 });
       }
     } else {
-      authCheck = await verifyAdmin(request);
+      const authCheck = await verifyAdminRequest(request);
       if (!authCheck.authorized) {
-        return NextResponse.json({ error: authCheck.error || 'Unauthorized' }, { status: 403 });
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
       }
     }
 

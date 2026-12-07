@@ -1,23 +1,17 @@
 
 'use server';
 
-import { z } from 'zod';
 import { RelatedQuestionsOutputSchema, RelatedQuestionsOutput } from '@/ai/schemas/related-questions-schema';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 import { mindscapeMap } from '@/lib/mindscape-data';
+import { COMPACT_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-const RelatedQuestionsInputSchema = z.object({
-    topic: z.string(),
-    mindMapData: z.any().optional(),
-    history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() })).optional(),
-    pdfContext: z.string().optional(),
-});
-export type RelatedQuestionsInput = z.infer<typeof RelatedQuestionsInputSchema>;
-
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate`;
+export interface RelatedQuestionsInput {
+    topic: string;
+    mindMapData?: any;
+    history?: { role: 'user' | 'assistant'; content: string }[];
+    pdfContext?: string;
+}
 
 export async function generateRelatedQuestions(
     input: RelatedQuestionsInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean; pdfContext?: string }
@@ -29,7 +23,7 @@ export async function generateRelatedQuestions(
     const isUserGuideMode = topic.toLowerCase() === 'mindscape';
 
     const systemPrompt = isUserGuideMode
-        ? `${SYSTEM_GUARANTEES}
+        ? `${COMPACT_SYSTEM_GUARANTEES}
 
 You are the official MindScape User Guide Assistant.
 
@@ -44,7 +38,7 @@ Questions about: specific features, workflows, technical details.
 From user's perspective: "How do I...?"
 
 Return ONLY: { "questions": ["Q1?", "Q2?", "Q3?"] }`
-        : `${SYSTEM_GUARANTEES}
+        : `${COMPACT_SYSTEM_GUARANTEES}
 
 You are MindSpark ✨, an AI assistant in MindScape.
 

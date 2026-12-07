@@ -55,6 +55,9 @@ class InMemoryCache {
     startSweep(intervalMs: number = 60 * 60 * 1000): void {
         if (this.sweepTimer) return;
         this.sweepTimer = setInterval(() => this.sweep(), intervalMs);
+        if (typeof (this.sweepTimer as any)?.unref === 'function') {
+            (this.sweepTimer as any).unref();
+        }
     }
 
     /** Stop periodic sweep. Call on component unmount or serverless handler cleanup. */

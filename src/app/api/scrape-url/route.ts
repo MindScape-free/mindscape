@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 import { safeFetch, isSafeOutboundUrl } from '@/lib/ssrf-guard';
 import { extractArticleFromHtml } from '@/lib/article-extractor';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { verifyApiUser } from '@/lib/supabase-server';
+
+const MAX_RESPONSE_BYTES = 5 * 1024 * 1024; // 5 MB cap
+
+const ScrapeUrlSchema = z.object({
+  url: z.string().trim().min(1, 'URL is required').max(2048, 'URL is too long'),
+});
 
 const PRIVATE_IP_PATTERNS = [
   /^127\./,
@@ -45,8 +53,12 @@ function validateUrl(urlString: string): { valid: boolean; url: string; error?: 
     if (!['http:', 'https:'].includes(url.protocol)) {
       return { valid: false, url: targetUrl, error: 'Only HTTP and HTTPS protocols are allowed' };
     }
+
+    if (url.username || url.password) {
+      return { valid: false, url: targetUrl, error: 'URLs with embedded credentials are not allowed' };
+    }
     
-    const hostname = url.hostname.toLowerCase();
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     
     if (isPrivateIp(hostname)) {
       return { valid: false, url: targetUrl, error: 'Access to private IPs is not allowed' };
@@ -67,18 +79,34 @@ function validateUrl(urlString: string): { valid: boolean; url: string; error?: 
 }
 
 export const POST = jsonSafe(async (req: NextRequest) => {
-  const clientId = getClientIdentifier(req);
-  const rateLimitResult = rateLimit(clientId, 'scrape');
+  const auth = await verifyApiUser(req);
+  if (!auth.authorized || !auth.uid) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+
+  const clientId = auth.uid || getClientIdentifier(req);
+  const rateLimitResult = await rateLimit(clientId, 'scrape');
   
   const rateLimitResponse = createRateLimitResponse(rateLimitResult);
   if (rateLimitResponse) {
     return rateLimitResponse;
   }
-  const { url: rawUrl } = await req.json();
-    
-    if (!rawUrl) {
-      return NextResponse.json({ error: 'URL is required' }, { status: 400 });
-    }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const parsed = ScrapeUrlSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || 'URL is required' },
+      { status: 400 }
+    );
+  }
+  const rawUrl = parsed.data.url;
 
     const validation = validateUrl(rawUrl);
     if (!validation.valid) {
@@ -124,7 +152,8 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     const res = await fetch(`https://r.jina.ai/${url}`, {
       headers: {
         'Accept': 'application/json'
-      }
+      },
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!res.ok) {
@@ -133,12 +162,16 @@ export const POST = jsonSafe(async (req: NextRequest) => {
         const basicRes = await safeFetch(url, {
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-          }
+          },
+          signal: AbortSignal.timeout(10000),
         });
         
         if (!basicRes.ok) throw new Error(`Basic fetch failed: ${basicRes.statusText}`);
         
         const html = await basicRes.text();
+        if (html.length > MAX_RESPONSE_BYTES) {
+          throw new Error('Page content exceeds maximum allowed size');
+        }
         
         // Direct article extraction — no self-fetch to an internal endpoint
         // (removes the self-fetch SSRF/fragility vector).
@@ -160,9 +193,10 @@ export const POST = jsonSafe(async (req: NextRequest) => {
           isFallback: true
         });
       } catch (err: any) {
+        console.warn('⚠️ Scrape fallback failed:', err?.message || err);
         return NextResponse.json({ 
           title: url, 
-          content: `Extraction failed: ${err.message}. Please try a different URL.`,
+          content: 'Unable to extract content from this URL. Please try a different URL.',
           isFallback: true
         });
       }

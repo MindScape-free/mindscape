@@ -1,32 +1,18 @@
 
-import { z } from 'zod';
 import { QuizSchema } from '../schemas/quiz-schema';
 import { generateContent, AIProvider } from '../client-dispatcher';
 import { shuffleQuiz } from '@/lib/quiz-shuffler';
+import { SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-export const GenerateQuizInputSchema = z.object({
-    topic: z.string(),
-    difficulty: z.enum(['easy', 'medium', 'hard']),
-    mindMapContext: z.string().optional(),
-    pdfContext: z.string().optional(),
-    apiKey: z.string().optional(),
-    provider: z.string().optional() as z.Schema<AIProvider | undefined>,
-});
-export type GenerateQuizInput = z.infer<typeof GenerateQuizInputSchema>;
-
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style`;
+export interface GenerateQuizInput {
+    topic: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    mindMapContext?: string;
+    pdfContext?: string;
+    apiKey?: string;
+    provider?: AIProvider;
+    model?: string;
+}
 
 // Extract category and subtopic names from mind map JSON context
 function extractMindMapCategories(context: string): string[] {
@@ -124,9 +110,9 @@ ${pdfContext ? `Use source file content for domain-specific questions.` : ''}
 Return JSON with "topic", "difficulty", and "questions" at root level.`;
 
     const output = await generateContent({
-        provider: (input as any).provider || 'pollinations',
-        apiKey: (input as any).apiKey,
-        model: (input as any).model,
+        provider: input.provider,
+        apiKey: input.apiKey,
+        model: input.model,
         systemPrompt,
         userPrompt,
         schema: QuizSchema,
@@ -144,7 +130,12 @@ Return JSON with "topic", "difficulty", and "questions" at root level.`;
                 id: q.id || `q${i + 1}`,
                 question: q.question,
                 options: Array.isArray(q.options)
-                    ? q.options.map((opt: string, j: number) => ({ id: ['A', 'B', 'C', 'D'][j], text: opt.replace(/^[A-D]\)\s*/, '') }))
+                    ? q.options.map((opt: any, j: number) => ({
+                        id: ['A', 'B', 'C', 'D'][j],
+                        text: typeof opt === 'string'
+                          ? opt.replace(/^[A-D]\)\s*/, '')
+                          : String(opt?.text ?? opt ?? ''),
+                      }))
                     : q.options,
                 correctOptionId: q.correctOptionId || q.answer?.charAt(0) || 'A',
                 conceptTag: q.conceptTag || topic,

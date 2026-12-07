@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   FileDigit,
@@ -82,9 +83,12 @@ export function ChatComposer({
               >
                 <div className="w-7 h-7 rounded-lg bg-zinc-500/20 flex items-center justify-center text-zinc-400 shadow-inner overflow-hidden">
                   {file.type === 'image' && file.content ? (
-                    <img
+                    <Image
                       src={file.content}
                       alt={file.name}
+                      width={28}
+                      height={28}
+                      unoptimized
                       className="w-full h-full object-cover"
                     />
                   ) : file.type === 'image' ? (
@@ -100,10 +104,11 @@ export function ChatComposer({
                 </span>
                 <button
                   type="button"
+                  aria-label={`Remove ${file.name}`}
                   onClick={() => removeAttachment(idx)}
-                  className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500/90 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:scale-110 shadow-md"
+                  className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all hover:scale-110 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <X className="w-2.5 h-2.5" />
+                  <X className="w-3 h-3" />
                 </button>
               </motion.div>
             ))}

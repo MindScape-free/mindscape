@@ -1,43 +1,30 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
+import { getSupabaseAdmin, verifyAdminRequest } from '@/lib/supabase-server';
 import { jsonSafe } from '@/lib/api-wrapper';
-
-async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return { authorized: false, error: 'Missing or invalid Authorization header' };
-    }
-
-    const idToken = authHeader.substring(7);
-    const supabase = getSupabaseAdmin();
-    
-    // Verify the user via their access token
-    const { data: { user }, error: authError } = await supabase.auth.getUser(idToken);
-    
-    if (authError || !user) {
-      return { authorized: false, error: authError?.message || 'Token verification failed' };
-    }
-
-    const isAdmin = await isUserAdminServer(user.id);
-    if (!isAdmin) {
-      return { authorized: false, uid: user.id, error: 'Unauthorized: Not an admin' };
-    }
-
-    return { authorized: true, uid: user.id };
-  } catch (error: any) {
-    console.error('RBAC verification failed:', error.message);
-    return { authorized: false, error: error.message || 'Token verification failed' };
-  }
-}
 
 let lastSyncTime = 0;
 const MIN_SYNC_INTERVAL_MS = 60 * 1000; // 1 minute minimum between syncs
 
-export const POST = jsonSafe(async (request: Request) => {
-  const authCheck = await verifyAdmin(request);
-  if (!authCheck.authorized) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+function isValidCronSecret(request: Request): boolean {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) return false;
+  const authHeader = request.headers.get('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) return false;
+  const token = authHeader.substring(7);
+  const expected = Buffer.from(cronSecret, 'utf8');
+  const received = Buffer.from(token, 'utf8');
+  if (expected.length !== received.length) return false;
+  return crypto.timingSafeEqual(expected, received);
+}
+
+async function runAdminSync(request: Request) {
+  const isCron = isValidCronSecret(request);
+  if (!isCron) {
+    const authCheck = await verifyAdminRequest(request);
+    if (!authCheck.authorized) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+    }
   }
 
   const nowMs = Date.now();
@@ -61,4 +48,7 @@ export const POST = jsonSafe(async (request: Request) => {
   lastSyncTime = nowMs;
   console.log('✅ [AdminSync] Sync completed');
   return NextResponse.json({ success: true, timestamp });
-});
+}
+
+export const GET = jsonSafe(runAdminSync);
+export const POST = jsonSafe(runAdminSync);

@@ -19,8 +19,8 @@ export function useMindMapPinnedMessages({
   const { user, supabase } = useAuth();
   const { toast } = useToast();
 
-  const persistPins = useCallback(async (updatedPins: PinnedMessage[]) => {
-    if (!supabase || !user || !mindMapId) return;
+  const persistPins = useCallback(async (updatedPins: PinnedMessage[]): Promise<boolean> => {
+    if (!supabase || !user || !mindMapId) return false;
     try {
       const { error } = await supabase
         .from('mindmaps')
@@ -36,6 +36,7 @@ export function useMindMapPinnedMessages({
       if (onPinsUpdate) {
         onPinsUpdate(updatedPins);
       }
+      return true;
     } catch (error) {
       console.error('Failed to persist pinned messages:', error);
       toast({
@@ -43,6 +44,7 @@ export function useMindMapPinnedMessages({
         title: 'Failed to save',
         description: 'Could not save the pinned message. Please try again.',
       });
+      return false;
     }
   }, [user, supabase, mindMapId, onPinsUpdate, toast]);
 
@@ -75,7 +77,8 @@ export function useMindMapPinnedMessages({
     }
 
     const updatedPins = [...pinnedMessages, newPin];
-    await persistPins(updatedPins);
+    const saved = await persistPins(updatedPins);
+    if (!saved) return;
     
     toast({
       title: responseMessage ? 'Q&A pinned' : 'Question pinned',
@@ -106,7 +109,8 @@ export function useMindMapPinnedMessages({
     };
 
     const updatedPins = [...pinnedMessages, newPin];
-    await persistPins(updatedPins);
+    const saved = await persistPins(updatedPins);
+    if (!saved) return;
     
     toast({
       title: 'Message pinned',
@@ -118,7 +122,8 @@ export function useMindMapPinnedMessages({
 
   const removePinnedMessage = useCallback(async (pinId: string) => {
     const updatedPins = pinnedMessages.filter(pin => pin.id !== pinId);
-    await persistPins(updatedPins);
+    const saved = await persistPins(updatedPins);
+    if (!saved) return;
     
     toast({
       title: 'Removed from pins',

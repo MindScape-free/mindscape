@@ -8,7 +8,7 @@ import {
 } from '@/app/actions/learning-actions';
 import { ReviewQueueItem, CompleteCardReviewResult } from '@/lib/review-engine';
 
-export const MAP_KNOWLEDGE_INDEXED_EVENT = 'mindscape:map-knowledge-indexed';
+const MAP_KNOWLEDGE_INDEXED_EVENT = 'mindscape:map-knowledge-indexed';
 
 export interface UseReviewQueueOptions {
   limit?: number;

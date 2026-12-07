@@ -48,11 +48,21 @@ export function isPrivateIp(ip: string): boolean {
 
   if (version === 6) {
     const lower = ip.toLowerCase();
-    if (lower === '::1' || lower === '::') return true; // loopback / unspecified
+    if (
+      lower === '::1' ||
+      lower === '::' ||
+      lower === '0:0:0:0:0:0:0:1' ||
+      lower === '0:0:0:0:0:0:0:0'
+    ) {
+      return true; // loopback / unspecified
+    }
     if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // fc00::/7 ULA
     if (/^fe[89ab]/.test(lower)) return true; // fe80::/10 link-local
     if (lower.startsWith('::ffff:')) {
       return isPrivateIp(lower.slice(7)); // IPv4-mapped
+    }
+    if (lower.startsWith('::') && net.isIPv4(lower.slice(2))) {
+      return isPrivateIp(lower.slice(2)); // IPv4-compatible
     }
   }
 
@@ -84,7 +94,12 @@ export async function assertSafeOutboundUrl(urlString: string): Promise<void> {
     throw new Error('Only HTTP and HTTPS protocols are allowed');
   }
 
-  const hostname = url.hostname.toLowerCase();
+  if (url.username || url.password) {
+    throw new Error('URLs with embedded credentials are not allowed');
+  }
+
+  // Strip IPv6 square brackets from URL.hostname (e.g. "[::1]" -> "::1")
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
 
   if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
     throw new Error('Access to localhost is blocked');
@@ -121,6 +136,44 @@ export function isSafeOutboundUrl(urlString: string): Promise<boolean> {
     () => true,
     () => false
   );
+}
+
+/**
+ * Validates a user-supplied FreeLLMAPI base URL.
+ * Allows local loopback router URLs (`http://127.0.0.1:<port>` or `http://localhost:<port>`)
+ * as well as public HTTPS endpoints validated by `assertSafeOutboundUrl`.
+ * Blocks private LAN ranges and cloud metadata services (169.254.169.254, etc.).
+ */
+export async function assertSafeFreeLlmBaseUrl(urlString: string): Promise<string> {
+  let url: URL;
+  try {
+    url = new URL(urlString.trim());
+  } catch {
+    throw new Error('Invalid FreeLLMAPI base URL');
+  }
+
+  if (!['http:', 'https:'].includes(url.protocol)) {
+    throw new Error('FreeLLMAPI base URL must use HTTP or HTTPS');
+  }
+
+  if (url.username || url.password) {
+    throw new Error('FreeLLMAPI base URL must not contain credentials');
+  }
+
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const isLocalRouter =
+    hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1';
+
+  if (isLocalRouter) {
+    return url.toString().replace(/\/+$/, '');
+  }
+
+  if (url.protocol !== 'https:') {
+    throw new Error('Remote FreeLLMAPI endpoints must use HTTPS');
+  }
+
+  await assertSafeOutboundUrl(url.toString());
+  return url.toString().replace(/\/+$/, '');
 }
 
 const DEFAULT_MAX_REDIRECTS = 5;

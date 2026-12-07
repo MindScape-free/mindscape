@@ -1,22 +1,18 @@
 
 import { z } from 'zod';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { COMPACT_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-export const RelatedTopicsSchema = z.object({
+const RelatedTopicsSchema = z.object({
     topics: z.array(z.string()),
 });
-
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate`;
 
 export async function suggestRelatedTopics(
     input: { topic: string; summary?: string; provider?: AIProvider; apiKey?: string; model?: string }
 ): Promise<{ topics: string[] }> {
-    const { topic, summary, apiKey, model } = input;
+    const { topic, summary, provider, apiKey, model } = input;
 
-    const systemPrompt = `${SYSTEM_GUARANTEES}
+    const systemPrompt = `${COMPACT_SYSTEM_GUARANTEES}
 
 You are an expert polymath and brainstorming strategist.
 Suggest 3–4 highly specific, unique, and non-obvious topics branching from the current topic.
@@ -44,7 +40,7 @@ Brainstorm 4 unique directions that would fascinate someone already knowledgeabl
 Each suggestion: self-contained, intriguing, 5–10 words.`;
 
     try {
-        const result = await generateContent({ provider: 'pollinations', capability: 'creative', apiKey, model, systemPrompt, userPrompt, schema: RelatedTopicsSchema });
+        const result = await generateContent({ provider, capability: 'creative', apiKey, model, systemPrompt, userPrompt, schema: RelatedTopicsSchema });
 
         let topics: string[] = result.topics || result.related_topics || result.suggestions || [];
         if (!topics.length && typeof result === 'object') {

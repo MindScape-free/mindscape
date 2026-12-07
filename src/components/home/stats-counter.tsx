@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
+import { usePrefersReducedMotion } from '@/components/ui/use-reduced-motion';
 
 interface StatItem {
   value: number;
@@ -10,11 +11,17 @@ interface StatItem {
 }
 
 function AnimatedCounter({ value, label, suffix = '' }: { value: number; label: string; suffix?: string }) {
+  const shouldReduceMotion = usePrefersReducedMotion();
   const [display, setDisplay] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const hasAnimated = useRef(false);
 
   useEffect(() => {
+    if (shouldReduceMotion) {
+      hasAnimated.current = true;
+      const t = setTimeout(() => setDisplay(value), 0);
+      return () => clearTimeout(t);
+    }
     if (hasAnimated.current) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -39,7 +46,7 @@ function AnimatedCounter({ value, label, suffix = '' }: { value: number; label: 
     );
     if (ref.current) observer.observe(ref.current);
     return () => observer.disconnect();
-  }, [value]);
+  }, [value, shouldReduceMotion]);
 
   const formatNumber = (num: number): string => {
     if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
@@ -76,6 +83,7 @@ function SkeletonCard() {
 }
 
 export function StatsCounter() {
+  const shouldReduceMotion = usePrefersReducedMotion();
   const [stats, setStats] = useState<StatItem[]>([
     { value: 0, label: 'Maps Generated', suffix: '+' },
     { value: 0, label: 'Users Joined', suffix: '+' },
@@ -139,9 +147,9 @@ export function StatsCounter() {
               {[0, 1, 2, 3].map((i) => (
                 <motion.div
                   key={i}
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.1 }}
+                  transition={shouldReduceMotion ? { duration: 0 } : { delay: i * 0.1 }}
                 >
                   <SkeletonCard />
                 </motion.div>
@@ -151,9 +159,9 @@ export function StatsCounter() {
             stats.map((stat, i) => (
               <motion.div
                 key={stat.label}
-                initial={{ opacity: 0, y: 20 }}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.1 }}
+                transition={shouldReduceMotion ? { duration: 0 } : { delay: i * 0.1 }}
               >
                 <AnimatedCounter value={stat.value} label={stat.label} suffix={stat.suffix} />
               </motion.div>

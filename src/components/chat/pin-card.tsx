@@ -71,7 +71,7 @@ export function PinCard({
             </div>
             <div className="text-center">
               <p className="text-sm font-semibold text-white">Remove this pin?</p>
-              <p className="text-xs text-zinc-500 mt-0.5">This can't be undone.</p>
+              <p className="text-xs text-muted-foreground mt-0.5">This can&apos;t be undone.</p>
             </div>
             <div className="flex items-center gap-2">
               <Button

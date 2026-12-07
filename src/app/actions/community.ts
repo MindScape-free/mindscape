@@ -3,20 +3,29 @@
 import { categorizeMindMap } from '@/ai/flows/categorize-mind-map';
 import { AIProvider } from '@/ai/client-dispatcher';
 import { suggestRelatedTopics } from '@/ai/flows/suggest-related-topics';
-import { resolveApiKey } from '@/app/actions';
+import { resolveApiKey } from './core-actions';
 import { requireAuth } from '@/lib/require-auth';
 import { getSupabaseAdmin, isUserAdminServer, logActivityAdmin } from '@/lib/supabase-server';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function categorizeMindMapAction(
   input: { topic: string; summary?: string },
   options: { provider?: AIProvider; apiKey?: string; userId?: string } = {}
 ) {
   try {
+    if (!input?.topic || typeof input.topic !== 'string' || input.topic.trim().length === 0 || input.topic.length > 500) {
+      return { categories: [], error: 'Valid topic is required.' };
+    }
     const effectiveApiKey = await resolveApiKey(options);
-    const result = await categorizeMindMap({ topic: input.topic, summary: input.summary, ...options, apiKey: effectiveApiKey });
+    const result = await categorizeMindMap({ topic: input.topic.trim(), summary: input.summary?.slice(0, 2000), ...options, apiKey: effectiveApiKey });
     return { categories: result.categories, error: null };
   } catch (error: any) {
-    return { categories: [], error: error.message || 'Failed to categorize mind map.' };
+    const msg = error?.message || '';
+    return {
+      categories: [],
+      error: msg.includes('Authentication') || msg.includes('Rate limit') ? msg : 'Failed to categorize mind map.',
+    };
   }
 }
 
@@ -25,14 +34,21 @@ export async function suggestRelatedTopicsAction(
   options: { provider?: AIProvider; apiKey?: string; userId?: string } = {}
 ) {
   try {
+    if (!input?.topic || typeof input.topic !== 'string' || input.topic.trim().length === 0 || input.topic.length > 500) {
+      return { topics: [], error: 'Valid topic is required.' };
+    }
     const effectiveApiKey = await resolveApiKey(options);
-    const result = await suggestRelatedTopics({ topic: input.topic, summary: input.summary, ...options, apiKey: effectiveApiKey });
+    const result = await suggestRelatedTopics({ topic: input.topic.trim(), summary: input.summary?.slice(0, 2000), ...options, apiKey: effectiveApiKey });
     if (!result.topics || result.topics.length === 0) {
       return { topics: [`Niche applications of ${input.topic}`, `The psychological impact of ${input.topic}`, `Interdisciplinary connections: ${input.topic}`, `Controversial debates surrounding ${input.topic}`], error: null };
     }
     return { topics: result.topics, error: null };
   } catch (error: any) {
-    return { topics: [`Exploring ${input.topic} further`, `Deep dive: ${input.topic}`, `Historical context of ${input.topic}`], error: error.message };
+    const msg = error?.message || '';
+    return {
+      topics: [`Exploring ${input.topic} further`, `Deep dive: ${input.topic}`, `Historical context of ${input.topic}`],
+      error: msg.includes('Authentication') || msg.includes('Rate limit') ? msg : 'Failed to suggest related topics.',
+    };
   }
 }
 
@@ -195,18 +211,6 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
   }
 }
 
-export async function checkIsAdminAction(userId: string): Promise<{ isAdmin: boolean }> {
-  if (!userId) return { isAdmin: false };
-  try {
-    // P0 SECURITY: only report admin status for the caller's own account.
-    const verifiedUserId = await requireAuth();
-    if (verifiedUserId !== userId) return { isAdmin: false };
-    return { isAdmin: await isUserAdminServer(userId) };
-  } catch {
-    return { isAdmin: false };
-  }
-}
-
 /**
  * Forks a public community map into the authenticated user's workspace.
  * Decision #4: Deep clone creating a fresh private map with new UUIDv4 nodes.
@@ -214,7 +218,7 @@ export async function checkIsAdminAction(userId: string): Promise<{ isAdmin: boo
 export async function forkCommunityMapAction(publicMapId: string): Promise<{ success: boolean; newMapId?: string; error?: string }> {
   try {
     const verifiedUserId = await requireAuth();
-    if (!publicMapId) return { success: false, error: 'Map ID is required' };
+    if (!publicMapId || !UUID_REGEX.test(publicMapId)) return { success: false, error: 'Valid map ID is required' };
 
     const supabase = getSupabaseAdmin();
     const { data: pubMap, error: fetchErr } = await supabase

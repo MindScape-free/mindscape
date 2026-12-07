@@ -9,6 +9,7 @@ export interface PdfContext {
 // Using a global map to persist across hot reloads if possible in some environments,
 // though Next.js server actions are usually stateless.
 const pdfContextStore = new Map<string, PdfContext>();
+const MAX_PDF_CONTEXT_ENTRIES = 200;
 
 /**
  * Saves PDF context for a session scoped by authenticated user ID.
@@ -16,12 +17,18 @@ const pdfContextStore = new Map<string, PdfContext>();
  */
 export function setPdfContext(sessionId: string, context: PdfContext, userId?: string) {
     if (!sessionId) return;
+    clearOldContext();
     const scopedKey = userId ? `user:${userId}:${sessionId}` : `session:${sessionId}`;
     console.log(`🧠 PDF Store: Saving context for key ${scopedKey}`);
     pdfContextStore.set(scopedKey, {
         ...context,
         timestamp: Date.now()
     });
+    while (pdfContextStore.size > MAX_PDF_CONTEXT_ENTRIES) {
+        const oldestKey = pdfContextStore.keys().next().value;
+        if (!oldestKey) break;
+        pdfContextStore.delete(oldestKey);
+    }
 }
 
 /**
@@ -40,7 +47,7 @@ export function getPdfContext(sessionId: string, userId?: string): PdfContext | 
 /**
  * Clears old context (optional cleanup).
  */
-export function clearOldContext(maxAgeMs: number = 1000 * 60 * 60) { // 1 hour default
+function clearOldContext(maxAgeMs: number = 1000 * 60 * 60) { // 1 hour default
     const now = Date.now();
     for (const [id, ctx] of pdfContextStore.entries()) {
         if (now - ctx.timestamp > maxAgeMs) {

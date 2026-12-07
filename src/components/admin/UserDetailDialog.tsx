@@ -82,60 +82,69 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
   // `logAdminActivity` is intentionally excluded: it is a stable top-level import,
   // so adding it would be unnecessary noise in the dep array.
 
+  const userId = user?.id;
   const handleCopyId = useCallback(() => {
-    if (!user?.id) return;
-    navigator.clipboard.writeText(user.id);
+    if (!userId) return;
+    navigator.clipboard.writeText(userId);
     setCopiedId(true);
     setTimeout(() => setCopiedId(false), 2000);
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    if (isOpen && user?.id && (supabase || session)) {
-      const fetchData = async () => {
-        setIsLoadingMaps(true);
-        try {
-          // 1. Get chat count from the unified endpoint (user profile)
-          const token = session?.access_token;
-          if (token) {
-            const res = await fetch(`/api/admin/unified?userId=${user.id}`, {
-              headers: { 'Authorization': `Bearer ${token}` },
-            });
-            if (res.ok) {
-              const data = await res.json();
-              const profile = data?.user?.profile;
-              if (profile) {
-                setChatCount(profile.total_chats);
-              }
+    let active = true;
+    if (!(isOpen && userId && (supabase || session))) {
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setChatCount(null);
+        setUserMaps([]);
+      });
+      return () => { active = false; };
+    }
+
+    const fetchData = async () => {
+      setIsLoadingMaps(true);
+      try {
+        // 1. Get chat count from the unified endpoint (user profile)
+        const token = session?.access_token;
+        if (token) {
+          const res = await fetch(`/api/admin/unified?userId=${userId}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const profile = data?.user?.profile;
+            if (profile && active) {
+              setChatCount(profile.total_chats);
             }
           }
+        }
 
-          // 2. Get mindmaps using Supabase select (still needed for individual map details)
-          if (supabase) {
-            const { data: mapsData, error: mapsError } = await supabase
-              .from('mindmaps')
-              .select('*')
-              .eq('user_id', user.id)
-              .order('updated_at', { ascending: false });
-            
-            if (mapsError) throw mapsError;
+        // 2. Get mindmaps using Supabase select (still needed for individual map details)
+        if (supabase) {
+          const { data: mapsData, error: mapsError } = await supabase
+            .from('mindmaps')
+            .select('*')
+            .eq('user_id', userId)
+            .order('updated_at', { ascending: false });
+          
+          if (mapsError) throw mapsError;
+          if (active) {
             setUserMaps(mapMindMapRows(mapsData || []) as unknown as MindMapData[]);
           }
-        } catch (e) {
-          console.error('Error fetching profile detail:', e);
-        } finally {
-          setIsLoadingMaps(false);
         }
-      };
-      fetchData();
-    } else {
-      setChatCount(null);
-      setUserMaps([]);
-    }
+      } catch (e) {
+        console.error('Error fetching profile detail:', e);
+      } finally {
+        if (active) setIsLoadingMaps(false);
+      }
+    };
+    fetchData();
+    return () => { active = false; };
     // Deps: `session?.access_token` covers the session object (only access_token is used).
-    // `user?.id` covers the user identity. `supabase` is the stable client.
+    // `userId` covers the user identity. `supabase` is the stable client.
     // Adding `session` or `user` would re-fetch on every render since they are new objects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, user?.id, supabase, session?.access_token]);
+  }, [isOpen, userId, supabase, session?.access_token]);
 
   if (!user) return null;
 

@@ -31,6 +31,7 @@ interface PinnedMessageChatDialogProps {
 export function PinnedMessageChatDialog({ pin, onClose, onMindMapGenerated }: PinnedMessageChatDialogProps) {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<EphemeralMessage[]>([]);
+  const [prevPinId, setPrevPinId] = useState(pin?.id);
   const [isLoading, setIsLoading] = useState(false);
   const [createMindmapOpen, setCreateMindmapOpen] = useState(false);
   const [createMindmapContent, setCreateMindmapContent] = useState('');
@@ -38,11 +39,11 @@ export function PinnedMessageChatDialog({ pin, onClose, onMindMapGenerated }: Pi
   const { config } = useAIConfig();
   const { user } = useUser();
 
-  // Reset messages when a new pin is opened
-  useEffect(() => {
+  if (pin?.id !== prevPinId) {
+    setPrevPinId(pin?.id);
     setMessages([]);
     setInput('');
-  }, [pin?.id]);
+  }
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

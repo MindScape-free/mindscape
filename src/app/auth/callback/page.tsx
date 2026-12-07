@@ -2,75 +2,70 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-db';
 
 export default function AuthCallbackPage() {
   const router = useRouter();
-  const [status, setStatus] = useState('Processing...');
+  const [status, setStatus] = useState('Completing sign-in...');
 
   useEffect(() => {
+    let active = true;
     async function handleCallback() {
       const supabase = getSupabaseClient();
-      
-      // Check for error in query params first
+
+      // Check for error in query params first (never reflect raw param into UI or redirect)
       const url = new URL(window.location.href);
       const error = url.searchParams.get('error');
-      
+
       if (error) {
-        console.error('[Auth Callback] Error in URL:', error);
-        setStatus(`Error: ${error}`);
-        setTimeout(() => router.push('/?error=' + error), 2000);
+        console.error('[Auth Callback] Sign-in error returned in URL');
+        if (active) setStatus("We couldn't finish signing you in. Taking you back...");
+        setTimeout(() => router.push('/login?error=auth_failed'), 1500);
         return;
       }
-      
+
       // Check for tokens in hash fragment
       const hash = window.location.hash;
-      console.log('[Auth Callback] Hash:', hash);
-      
+
       if (hash && hash.includes('access_token')) {
-        // Tokens are in hash - need to set them in Supabase
-        // The hash format is: #access_token=...&expires_in=...&refresh_token=...&token_type=bearer
-        // Supabase GoTrueClient automatically parses hash if present
-        setStatus('Session established! Redirecting...');
-        console.log('[Auth Callback] Setting session from hash...');
-        
-        // The easiest way is to use setSession with the parsed tokens
-        // But GoTrueClient doesn't expose a direct method for hash parsing
-        // Instead, we redirect and let Supabase handle it via the getSession
-        window.location.hash = ''; // clear hash
-        setTimeout(() => router.push('/'), 1000);
+        if (active) setStatus('Signed in! Taking you home...');
+        window.location.hash = '';
+        setTimeout(() => router.push('/'), 800);
         return;
       }
-      
-      // Try to get session - Supabase should have stored it from cookie/token
+
       const { data, error: sessionError } = await supabase.auth.getSession();
-      
+
       if (sessionError) {
-        console.error('[Auth Callback] Session error:', sessionError);
-        setStatus('Error: ' + sessionError.message);
-        setTimeout(() => router.push('/?error=session_error'), 2000);
+        console.error('[Auth Callback] Session error:', sessionError.message);
+        if (active) setStatus("We couldn't start your session. Taking you back...");
+        setTimeout(() => router.push('/login?error=session_error'), 1500);
         return;
       }
-      
+
       if (data?.session) {
-        console.log('[Auth Callback] Session found:', data.session.user?.email);
-        setStatus('Welcome ' + data.session.user?.email + '!');
-        setTimeout(() => router.push('/'), 1500);
+        if (active) setStatus('Signed in! Taking you home...');
+        setTimeout(() => router.push('/'), 800);
       } else {
-        console.log('[Auth Callback] No session established');
-        setStatus('No session established');
-        setTimeout(() => router.push('/?error=no_session'), 2000);
+        if (active) setStatus('No active session found. Taking you back...');
+        setTimeout(() => router.push('/login?error=no_session'), 1500);
       }
     }
-    
+
     handleCallback();
+    return () => { active = false; };
   }, [router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-black text-white">
-      <div className="text-center">
-        <div className="text-4xl mb-4">🔄</div>
-        <div className="text-xl">{status}</div>
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-[calc(100dvh-var(--navbar-height))] flex items-center justify-center bg-background text-foreground px-4"
+    >
+      <div className="clay-card rounded-2xl p-8 max-w-sm w-full text-center space-y-4">
+        <Loader2 className="h-8 w-8 animate-spin text-accent mx-auto" aria-hidden="true" />
+        <p className="text-base font-medium text-foreground">{status}</p>
       </div>
     </div>
   );

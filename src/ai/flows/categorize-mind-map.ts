@@ -3,29 +3,24 @@
 
 import { z } from 'zod';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { COMPACT_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-const CategorizeMindMapInputSchema = z.object({
-    topic: z.string(),
-    summary: z.string().optional(),
-});
-export type CategorizeMindMapInput = z.infer<typeof CategorizeMindMapInputSchema>;
+export interface CategorizeMindMapInput {
+    topic: string;
+    summary?: string;
+}
 
 const CategorizeMindMapOutputSchema = z.object({
     categories: z.array(z.string()),
 });
 export type CategorizeMindMapOutput = z.infer<typeof CategorizeMindMapOutputSchema>;
 
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate`;
-
 export async function categorizeMindMap(
     input: CategorizeMindMapInput & { apiKey?: string; provider?: AIProvider; model?: string }
 ): Promise<CategorizeMindMapOutput> {
     const { topic, summary, provider, apiKey, model } = input;
 
-    const systemPrompt = `${SYSTEM_GUARANTEES}
+    const systemPrompt = `${COMPACT_SYSTEM_GUARANTEES}
 
 You are an expert content categorizer.`;
 

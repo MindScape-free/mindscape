@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 import { shuffleQuestionOptions } from '@/lib/quiz-shuffler';
+import { SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 // ── Zod Schemas ────────────────────────────────────────────────────────────
 
@@ -55,7 +56,7 @@ const MicroQuizSchema = z.object({
 // short of the prompt's target, and an exact-length rule rejects the WHOLE
 // payload — which silently removed the Quiz, Myths, Timeline and Related
 // sections from the explanation dialog. The UI renders whatever arrives.
-export const NodeEnrichmentOutputSchema = z.object({
+const NodeEnrichmentOutputSchema = z.object({
   relatedNodes: z.array(RelatedNodeSchema).min(1).max(6),
   learningPath: LearningPathSchema,
   snapshot: ConceptSnapshotSchema,
@@ -78,16 +79,7 @@ export interface NodeEnrichmentInput {
 
 // ── Prompt ─────────────────────────────────────────────────────────────────
 
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity`;
+const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES.split('\n5. Style/persona')[0]}`;
 
 // ── Flow ───────────────────────────────────────────────────────────────────
 

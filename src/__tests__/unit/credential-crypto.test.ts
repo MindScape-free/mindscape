@@ -109,7 +109,6 @@ describe('Phase 18 Credential Cryptographic Engine', () => {
     });
 
     it('fails verification if signature string is corrupted', () => {
-      const signature = signCredentialClaims(sampleClaims);
       const corruptedSig = Buffer.from('corrupted-invalid-signature-bytes').toString('base64');
       const result = verifyCredentialSignature(sampleClaims, corruptedSig);
       expect(result.valid).toBe(false);

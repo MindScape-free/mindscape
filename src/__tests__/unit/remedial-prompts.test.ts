@@ -5,7 +5,6 @@ import {
   buildRemedialQuizPrompt,
   AuthoritativeRemedialContext,
 } from '@/lib/remedial-prompts';
-import { KnowledgeGapType } from '@/lib/learning-paths';
 
 describe('Phase 12: Remedial Prompts Engine', () => {
   describe('buildDeterministicRemedialGoal()', () => {

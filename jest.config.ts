@@ -9,6 +9,9 @@ const config: Config = {
   coverageProvider: 'v8',
   testEnvironment: 'jest-environment-jsdom',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  fakeTimers: {
+    enableGlobally: false,
+  },
   testMatch: [
     '**/__tests__/**/*.[jt]s?(x)',
     '**/?(*.)+(spec|test).[jt]s?(x)',
@@ -41,4 +44,4 @@ const config: Config = {
   ],
 };
 
-export default createJestConfig(config);
+export default createJestConfig(config as any);

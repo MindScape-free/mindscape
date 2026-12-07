@@ -4,35 +4,23 @@
 import { z } from 'zod';
 import { AIGeneratedMindMapSchema } from '@/ai/mind-map-schema';
 import { SearchContext } from '@/ai/search/search-schema';
+import { SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
-const GenerateMindMapInputSchema = z.object({
-  topic: z.string(),
-  parentTopic: z.string().optional(),
-  targetLang: z.string().optional(),
-  persona: z.string().optional(),
-  depth: z.enum(['quick', 'balanced', 'detailed']).default('quick'),
-  capability: z.enum(['fast', 'creative', 'reasoning', 'coding']).optional(),
-  context: z.string().optional(),
-});
-export type GenerateMindMapInput = z.infer<typeof GenerateMindMapInputSchema>;
+export interface GenerateMindMapInput {
+  topic: string;
+  parentTopic?: string;
+  targetLang?: string;
+  persona?: string;
+  depth?: 'quick' | 'balanced' | 'detailed';
+  capability?: 'fast' | 'creative' | 'reasoning' | 'coding';
+  context?: string;
+}
 export type GenerateMindMapOutput = z.infer<typeof AIGeneratedMindMapSchema>;
 
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 
 // ── Shared header injected into every prompt ──────────────────────────
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style
+const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
 
 GLOBAL RULES:
 - Descriptions: exactly 1 sentence, ≤20 words

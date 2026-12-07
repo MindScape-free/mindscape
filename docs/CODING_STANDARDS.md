@@ -84,8 +84,8 @@ export async function exampleAction(rawInput: unknown) {
 ## 🎨 UI Component Standards
 
 - **Component Size**: Keep component files under 30KB (ideally under 500 LOC). **Current violations**: `chat-panel.tsx` (152KB), `mind-map.tsx` (73KB), `compare-view.tsx` (59KB), `explanation-dialog.tsx` (57KB) are priority refactoring targets.
-- **Dynamic Imports**: Use `next/dynamic` with `ssr: false` for heavy, client-only components (e.g. ChatPanel, Canvas Tree Views) to optimize initial page load. Current usage: `ChatPanel` is dynamically imported on both home and canvas pages.
-- **Tailwind CSS**: Use utility classes for styling. Avoid inline styles unless calculating dynamic canvas positions. Custom `@layer components` utilities like `glassmorphism`, `neo-convex`, and `neo-button` are defined in `globals.css`.
+- **Dynamic Imports**: Use `next/dynamic` with `ssr: false` for heavy, client-only components (e.g., `ChatPanel` on home and canvas pages, `Admin` tabs via `React.lazy`).
+- **Tailwind CSS**: Use utility classes and design tokens from `src/app/globals.css`. Avoid inline styles unless calculating dynamic canvas positions. Custom surface/button utilities such as `.neural-glass`, `.clay-card`, `.clay-btn-primary`, `.glassmorphism`, `.neo-convex`, and `.neo-button` are defined in `globals.css`.
 - **Framer Motion**: Use `AnimatePresence` for exit animations. Keep layout animation configurations simple to maintain render speeds. Avoid layout animations on node-heavy maps (>100 nodes).
 - **Error Handling**: All Server Actions must return `{ data, error }` tuple. Never throw from actions — catch and return errors gracefully.
 - **Console Logging**: Use `console.log` with emoji prefixes for production logging (e.g. `🔑`, `⚡`, `❌`). Keep console.log in production for debugging — no plan to remove them in the current codebase.

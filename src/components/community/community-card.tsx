@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { useAuth } from '@/lib/auth-context';
 import { Eye, User, MoreVertical, Trash2, Sparkles } from 'lucide-react';
 import { MindMapWithId } from '@/types/mind-map';
@@ -100,12 +101,12 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
             });
             setIsRemoveDialogOpen(false);
             onRemoved?.(map.id);
-        } catch (error: any) {
+        } catch (error) {
             console.error('Error removing from community:', error);
             toast({
                 variant: 'destructive',
-                title: 'Error',
-                description: error.message || 'An unexpected error occurred.',
+                title: 'Could Not Remove Map',
+                description: 'Something went wrong removing this map. Please try again.',
             });
         } finally {
             setIsRemoving(false);
@@ -117,9 +118,17 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
     return (
         <>
             <Card
+                role="button"
+                tabIndex={0}
                 onClick={() => onClick(map.id!)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onClick(map.id!);
+                    }
+                }}
                 className={cn(
-                    "group relative cursor-pointer rounded-2xl clay-card flex flex-col h-full overflow-hidden transition-all duration-500",
+                    "group relative cursor-pointer rounded-2xl clay-card flex flex-col h-full overflow-hidden transition-all duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isBgVariant 
                         ? "p-6 min-h-[220px] hover:border-purple-500/40"
                         : "p-4 hover:border-purple-600/50"
@@ -130,7 +139,11 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                     <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <button className="clay-btn p-1.5 rounded-lg text-white transition-all">
+                                <button
+                                    type="button"
+                                    aria-label="Map options"
+                                    className="clay-btn h-8 w-8 flex items-center justify-center rounded-lg text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
                                     <MoreVertical className="h-4 w-4 text-white" />
                                 </button>
                             </DropdownMenuTrigger>
@@ -156,10 +169,12 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                         {/* Background Image with Low Opacity */}
                         <div className="absolute inset-0 z-0 transition-transform duration-700 group-hover:scale-105 pointer-events-none">
                             {thumbnailSrc ? (
-                                <img
+                                <Image
                                     src={thumbnailSrc}
                                     alt=""
-                                    className="w-full h-full object-cover opacity-[0.08] filter brightness-50 contrast-125 saturate-50"
+                                    fill
+                                    unoptimized
+                                    className="object-cover opacity-[0.08] filter brightness-50 contrast-125 saturate-50"
                                     loading="lazy"
                                     onError={() => setFailedThumbnailSrc(thumbnailSrc)}
                                 />
@@ -212,7 +227,7 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                                             {map.publicCategories[0]}
                                         </span>
                                     )}
-                                    <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
+                                    <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
                                         <Eye className="h-3.5 w-3.5" />
                                         {map.views || 0}
                                     </div>
@@ -223,19 +238,21 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                 ) : (
                     /* Default Variant */
                     <>
-                        <div className="w-full aspect-video relative mb-3 overflow-hidden rounded-xl bg-[#0A0A0A] group/image">
+                        <div className="w-full aspect-video relative mb-3 overflow-hidden rounded-xl bg-background group/image">
                             {thumbnailSrc ? (
-                                <img
+                                <Image
                                     src={thumbnailSrc}
                                     alt={`Thumbnail for ${map.topic}`}
-                                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                    fill
+                                    unoptimized
+                                    className="object-cover transition-transform duration-500 group-hover:scale-105"
                                     loading="lazy"
                                     onError={() => setFailedThumbnailSrc(thumbnailSrc)}
                                 />
                             ) : (
                                 <div
                                     aria-label={`Preview for ${map.topic}`}
-                                    className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-[#09090f] bg-[radial-gradient(circle_at_25%_20%,rgba(124,58,237,0.28),transparent_55%),radial-gradient(circle_at_80%_85%,rgba(56,189,248,0.16),transparent_50%)]"
+                                    className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-background bg-[radial-gradient(circle_at_25%_20%,rgba(124,58,237,0.28),transparent_55%),radial-gradient(circle_at_80%_85%,rgba(56,189,248,0.16),transparent_50%)]"
                                 >
                                     <div className="h-9 w-9 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center mb-2">
                                         <Sparkles className="h-4 w-4 text-purple-300" />

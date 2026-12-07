@@ -40,7 +40,7 @@ export interface StatCardTheme {
 
 // ─── Full Themes ──────────────────────────────────────────────
 
-export const fullThemes: Record<ColorThemeKey, ColorTheme> = {
+const fullThemes: Record<ColorThemeKey, ColorTheme> = {
   violet: {
     text400: 'text-violet-400',
     text400Muted: 'text-violet-400/70',
@@ -157,7 +157,7 @@ export const fullThemes: Record<ColorThemeKey, ColorTheme> = {
  * Compact theme map used for inline stat cards in the 10-grid stats section.
  * Contains a subset of colors with fewer properties per entry.
  */
-export const statCardThemes: Record<string, StatCardTheme> = {
+const statCardThemes: Record<string, StatCardTheme> = {
   violet: {
     bg: 'bg-violet-500/10',
     border: 'border-violet-500/20',

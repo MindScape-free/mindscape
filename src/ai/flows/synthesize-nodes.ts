@@ -3,13 +3,12 @@
 import { z } from 'zod';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 
-const SynthesizeNodesInputSchema = z.object({
-  nodeA: z.string(),
-  nodeB: z.string(),
-  topic: z.string(),
-  persona: z.enum(['Teacher', 'Concise', 'Creative', 'Sage']).optional().default('Teacher'),
-});
-export type SynthesizeNodesInput = z.infer<typeof SynthesizeNodesInputSchema>;
+export interface SynthesizeNodesInput {
+  nodeA: string;
+  nodeB: string;
+  topic: string;
+  persona?: 'Teacher' | 'Concise' | 'Creative' | 'Sage';
+}
 
 const SynthesizeNodesOutputSchema = z.object({
   nexusTitle: z.string(),

@@ -1,6 +1,8 @@
 
 'use client';
 
+import 'katex/dist/katex.min.css';
+import 'prismjs/themes/prism-tomorrow.css';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { MindMap } from '@/components/mind-map';
@@ -90,7 +92,6 @@ import {
   ghostGenerateFromImage,
   ghostGenerateFromYouTube,
   ghostGenerateFromWebsite,
-  type GhostGenerationResult,
 } from '@/app/ghost-actions';
 import { ghostSaveMap } from '@/lib/ghost-storage';
 import { analytics } from '@/lib/tracker';
@@ -143,13 +144,14 @@ function MindMapPageContent() {
 
   const [mode, setMode] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [pinnedMessagesCount, setPinnedMessagesCount] = useState(0);
   const [isReviewDrawerOpen, setIsReviewDrawerOpen] = useState(false);
 
-  // Dynamic Topic-specific FAQs
-  const [dynamicFAQs, setDynamicFAQs] = useState<Array<{ question: string; answer: string }> | null>(null);
+  // Dynamic Topic-specific FAQs (keyed by topic so topic changes reset automatically)
+  const [topicFAQs, setTopicFAQs] = useState<{
+    topic: string;
+    items: Array<{ question: string; answer: string }>;
+  } | null>(null);
   const [isFAQLoading, setIsFAQLoading] = useState(false);
-  const [faqGeneratedTopic, setFaqGeneratedTopic] = useState<string>('');
 
   // Universal Nested Maps Dialog state
   const [mapHierarchy, setMapHierarchy] = useState<{
@@ -189,6 +191,15 @@ function MindMapPageContent() {
     }, 5000);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (resonanceTimerRef.current) {
+        clearTimeout(resonanceTimerRef.current);
+        resonanceTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const persistenceOptions = useMemo(() => ({
     onRemoteUpdate: (data: MindMapData) => handleUpdateRef.current(data),
     userApiKey: config.pollinationsApiKey,
@@ -221,13 +232,12 @@ function MindMapPageContent() {
         depth: depthFromServer(branchDepth || params.depth),
         useSearch: params.useSearch === 'true',
       }, aiOptions);
-      
-      // Refresh balance after successful expansion
+
       refreshBalance();
-      
+
       return result;
     }
-  }), [params.persona, aiPersona, params.lang, params.depth, params.useSearch, config.provider, config.apiKey, config.pollinationsApiKey, config.textModel, config.pollinationsModel, user?.id, refreshBalance]);
+  }), [params.persona, aiPersona, params.lang, params.depth, params.useSearch, config, user?.id, refreshBalance]);
   // sourceContextRefs is provided by useCanvasSourceFiles() above
 
   // 2. HOOK INITIALIZATION
@@ -278,25 +288,33 @@ function MindMapPageContent() {
     mapId: activeReviewMapId,
   });
 
+  // Refs to track mindMap for stable callbacks (declared before any callback/effect reads them)
+  const mindMapRef = useRef(mindMap);
+  const currentMapIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    mindMapRef.current = mindMap;
+    if (mindMap?.id) {
+      currentMapIdRef.current = mindMap.id;
+    }
+  }, [mindMap]);
+
   // Sync ref with actual function
   useEffect(() => {
     handleUpdateRef.current = handleUpdateCurrentMap;
   }, [handleUpdateCurrentMap]);
 
   // PINNED MESSAGES
+  const handlePinsUpdate = useCallback((updatedPins: any[]) => {
+    handleUpdateCurrentMap({ pinnedMessages: updatedPins });
+  }, [handleUpdateCurrentMap]);
+
   const { pinnedMessages, addPinnedMessage, removePinnedMessage } = useMindMapPinnedMessages({
     mindMapId: mindMap?.id,
     pinnedMessages: mindMap?.pinnedMessages || [],
-    onPinsUpdate: (updatedPins) => {
-      handleUpdateCurrentMap({ pinnedMessages: updatedPins });
-      setPinnedMessagesCount(updatedPins.length);
-    },
+    onPinsUpdate: handlePinsUpdate,
   });
 
-  // Update pinned count when mindMap changes
-  useEffect(() => {
-    setPinnedMessagesCount(mindMap?.pinnedMessages?.length || 0);
-  }, [mindMap?.pinnedMessages]);
+  const pinnedMessagesCount = mindMap?.pinnedMessages?.length || 0;
 
   // Local state for initial fetch/regenerate only
   const [isInitialLoading, setIsInitialLoading] = useState(true);
@@ -351,8 +369,9 @@ function MindMapPageContent() {
 
   // Real-time sync listener (Phase 3.3)
   useEffect(() => {
-    if (!mindMap?.id || hookStatus !== 'idle' || isReadOnlyPublicView) return;
-    const unsubscribe = subscribeToMap(mindMap.id, mindMap, hookStatus === 'idle');
+    const activeMap = mindMapRef.current;
+    if (!activeMap?.id || hookStatus !== 'idle' || isReadOnlyPublicView) return;
+    const unsubscribe = subscribeToMap(activeMap.id, activeMap, hookStatus === 'idle');
     return () => unsubscribe();
   }, [mindMap?.id, hookStatus, subscribeToMap, isReadOnlyPublicView]);
 
@@ -1102,19 +1121,10 @@ function MindMapPageContent() {
     };
   }, [mindMap, hasUnsavedChanges, isReadOnlyPublicView, params.isSelfReference, handleSaveMapFromHook, setupAutoSave]);
 
-  // Ref to track mindMap for stable callbacks
-  const mindMapRef = useRef(mindMap);
-  const currentMapIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    mindMapRef.current = mindMap;
-    if (mindMap?.id) {
-      currentMapIdRef.current = mindMap.id;
-    }
-  }, [mindMap]);
-
   // Fetch complete map hierarchy (root + all sub-maps) — single query
   const fetchMapHierarchy = useCallback(async (currentMapData: MindMapData) => {
     if (!user) return;
+    await Promise.resolve();
     setHierarchyLoading(true);
     try {
       const currentMapId = currentMapData.id;
@@ -1219,23 +1229,25 @@ function MindMapPageContent() {
 
   // Update hierarchy when mindMap changes
   useEffect(() => {
-    if (mindMap?.id && !isReadOnlyPublicView) {
-      fetchMapHierarchy(mindMap);
-    }
-  }, [mindMap?.id, isReadOnlyPublicView, fetchMapHierarchy]);
+    if (!mindMap?.id || isReadOnlyPublicView) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        fetchMapHierarchy(mindMap);
+      }
+    });
+    return () => { active = false; };
+  }, [mindMap, isReadOnlyPublicView, fetchMapHierarchy]);
 
-  // Reset generated FAQs when mind map topic changes
-  useEffect(() => {
-    setDynamicFAQs(null);
-    setFaqGeneratedTopic('');
-  }, [mindMap?.topic]);
+  const dynamicFAQs = topicFAQs?.topic === mindMap?.topic ? topicFAQs?.items || null : null;
+  const faqGeneratedTopic = topicFAQs?.topic === mindMap?.topic ? (topicFAQs?.topic || '') : '';
 
   // Set default chat mode to PDF-Aware if the mind map has PDF context
   useEffect(() => {
     if (mindMap?.pdfContext || mindMap?.sourceFileContent) {
       setUseFileAwareContext(true);
     }
-  }, [mindMap?.id, mindMap?.pdfContext, mindMap?.sourceFileContent]);
+  }, [mindMap?.id, mindMap?.pdfContext, mindMap?.sourceFileContent, setUseFileAwareContext]);
 
   // Bug #39: stable ref so awardXP changes never recreate the interval
   const awardXPRef = useRef(awardXP);
@@ -1353,12 +1365,23 @@ function MindMapPageContent() {
     setChatMode('chat');
     setChatInitialView(undefined);
     setIsChatOpen(true);
-  }, []);
+  }, [setUseFileAwareContext, setChatInitialMessage, setChatMode, setChatInitialView, setIsChatOpen]);
 
   const handleStartQuizForTopic = useCallback((topic?: string) => {
     setChatTopic(topic);
     setChatMode('quiz');
     setIsChatOpen(true);
+  }, [setChatTopic, setChatMode, setIsChatOpen]);
+
+  const handleViewSource = useCallback(() => {
+    if (!originalPdfFileContent && !sourceFileContent && mindMapRef.current?.id && user) {
+      loadMapSources(supabase, user.id, mindMapRef.current.id, mindMapRef.current);
+    }
+    setIsSourceFileModalOpen(true);
+  }, [originalPdfFileContent, sourceFileContent, user, loadMapSources, supabase, setIsSourceFileModalOpen]);
+
+  const handleOpenReviewDrawer = useCallback(() => {
+    setIsReviewDrawerOpen(true);
   }, []);
 
   const handleRegenerateClick = useCallback(async () => {
@@ -1371,7 +1394,7 @@ function MindMapPageContent() {
     const depthSuggestion = await resolveDepthWithConfidence(params.topic || '');
     setDynamicItemRange({ min: depthSuggestion.suggestedItems.min, max: depthSuggestion.suggestedItems.max });
     setIsRegenDialogOpen(true);
-  }, [aiPersona, params.depth, params.topic]);
+  }, [aiPersona, params.depth, params.topic, setTempPersona, setTempDepth, setDynamicItemRange, setIsRegenDialogOpen]);
 
   const handleConfirmRegeneration = useCallback(() => {
     setIsRegenDialogOpen(false);
@@ -1382,7 +1405,7 @@ function MindMapPageContent() {
     newParams.set('_r', Date.now().toString());
 
     router.replace(`/canvas?${newParams.toString()}`);
-  }, [router, tempPersona, tempDepth]);
+  }, [router, tempPersona, tempDepth, setIsRegenDialogOpen]);
 
 
 
@@ -1487,7 +1510,7 @@ function MindMapPageContent() {
 
   const handleDeleteNestedMap = useCallback((id: string) => {
     setPendingDeleteId(id);
-  }, []);
+  }, [setPendingDeleteId]);
 
   const handleRegenerateNestedMap = useCallback(async (topic: string, id: string) => {
     if (!mindMap) return;
@@ -1679,15 +1702,15 @@ function MindMapPageContent() {
       }));
       toast({
         variant: 'destructive',
-        title: 'Alchemy Failed',
-        description: e.message,
+        title: 'Could not combine concepts',
+        description: 'Please try again in a moment.',
       });
     } finally {
       setGeneratingNodeId(null);
       setGlobalStatus('idle');
       setActiveTaskName(null);
     }
-  }, [aiPersona, config, user?.id, setGlobalStatus, setActiveTaskName, toast, awardXP, onMapUpdate, setGeneratingNodeId]);
+  }, [aiPersona, config, user, setGlobalStatus, setActiveTaskName, toast, awardXP, onMapUpdate, setGeneratingNodeId]);
 
   if (isLoading) return <NeuralLoader sourceType={sourceFileType || undefined} />;
 
@@ -1697,39 +1720,42 @@ function MindMapPageContent() {
     const isNetworkTimeout = error.toLowerCase().includes('timeout') || error.toLowerCase().includes('fetch failed') || error.toLowerCase().includes('connection');
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-zinc-400 p-8 max-w-2xl mx-auto text-center animate-in fade-in slide-in-from-bottom-4 duration-700">
-        <div className="w-20 h-20 rounded-3xl bg-red-500/10 border border-red-500/20 flex items-center justify-center mb-2 shadow-2xl shadow-red-500/10">
-          <ZapOff className="h-10 w-10 text-red-500" />
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-muted-foreground p-6 sm:p-8 max-w-2xl mx-auto text-center">
+        <div className="w-16 h-16 rounded-2xl bg-destructive/15 border border-destructive/30 flex items-center justify-center">
+          <ZapOff className="h-8 w-8 text-destructive" aria-hidden="true" />
         </div>
-        <div className="space-y-4">
-          <h2 className="text-3xl font-black text-white tracking-tight">
-            {isNetworkTimeout ? 'Connection Timed Out' : isAuthError ? 'Authentication Required' : 'Something went wrong'}
-          </h2>
-          <div className="clay-inset p-4 rounded-2xl text-sm font-mono text-zinc-300 break-words max-w-md mx-auto">
-            {error.includes('StructuredOutputError') ? 'AI Coordination Error: Structure Mismatch' : error}
-          </div>
-          <p className="text-zinc-400 leading-relaxed max-w-lg mx-auto">
+        <div className="space-y-3">
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
+            {isNetworkTimeout
+              ? 'Connection timed out'
+              : isAuthError
+                ? 'Sign in or API key needed'
+                : isRateLimit
+                  ? 'Too many requests right now'
+                  : 'We could not load this mind map'}
+          </h1>
+          <p className="text-muted-foreground leading-relaxed max-w-lg mx-auto text-sm sm:text-base">
             {error.includes('StructuredOutputError')
-              ? "The AI generated a response, but it didn't fit the expected structure."
+              ? 'The AI response did not match the map format. Please try again.'
               : isNetworkTimeout
-                ? "The network connection to the server timed out. Click Try Again to retry."
+                ? 'The request took too long to finish. Click Try Again to retry.'
                 : isAuthError
-                  ? "Your session or API key could not be verified. Sign in or check your settings."
+                  ? 'Sign in or check your AI provider key in Profile > AI Lab.'
                   : isRateLimit
-                    ? "The AI service is currently busy. Please wait a moment and try again."
-                    : "Unexpected error during generation."}
+                    ? 'The AI provider is busy right now. Please wait a minute and try again.'
+                    : 'Something went wrong while building your mind map. Please try again.'}
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-3 pt-4">
-          <Button onClick={() => window.location.reload()} size="lg" className="rounded-2xl bg-white text-black hover:bg-zinc-200 gap-2 font-bold px-8 shadow-lg">
-            <RefreshCw className="h-4 w-4" /> Try Again
+        <div className="flex flex-col sm:flex-row gap-3 pt-2 w-full sm:w-auto">
+          <Button onClick={() => window.location.reload()} size="lg" className="rounded-xl gap-2 font-semibold px-6">
+            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Try Again
           </Button>
           {isAuthError && (
-            <Button onClick={() => window.dispatchEvent(new CustomEvent('mindscape:trigger-login'))} size="lg" className="rounded-2xl bg-violet-600 hover:bg-violet-700 text-white gap-2 font-bold px-8 shadow-[0_0_20px_rgba(139,92,246,0.3)]">
-              <Key className="h-4 w-4" /> Sign In / Configure Key
+            <Button onClick={() => window.dispatchEvent(new CustomEvent('mindscape:trigger-login'))} size="lg" variant="secondary" className="rounded-xl gap-2 font-semibold px-6">
+              <Key className="h-4 w-4" aria-hidden="true" /> Sign In / Check Key
             </Button>
           )}
-          <Button variant="outline" onClick={() => router.push('/')} size="lg" className="rounded-2xl text-zinc-300 hover:text-white gap-2 font-bold px-8">
+          <Button variant="outline" onClick={() => router.push('/')} size="lg" className="rounded-xl gap-2 font-semibold px-6">
             Go Home
           </Button>
         </div>
@@ -1740,23 +1766,23 @@ function MindMapPageContent() {
   if (!mindMap) {
     if (isLoading) {
       return (
-        <div className="flex flex-col items-center justify-center min-h-[400px] gap-4 text-zinc-400 animate-in fade-in zoom-in duration-700">
-          <Loader2 className="h-10 w-10 animate-spin text-purple-500" />
-          <p className="text-xl font-semibold bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">Preparing your knowledge universe...</p>
+        <div role="status" aria-live="polite" className="flex flex-col items-center justify-center min-h-[400px] gap-4 text-muted-foreground">
+          <Loader2 className="h-10 w-10 animate-spin text-accent" aria-hidden="true" />
+          <p className="text-lg font-semibold text-foreground">Loading your workspace...</p>
         </div>
       );
     }
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-[500px] gap-6 text-center px-4 animate-in fade-in duration-500">
-        <div className="p-4 rounded-3xl bg-purple-500/10 border border-purple-500/20 text-purple-400 shadow-xl">
-          <Sparkles className="h-10 w-10 animate-pulse" />
+      <div className="flex flex-col items-center justify-center min-h-[500px] gap-6 text-center px-4">
+        <div className="p-4 rounded-2xl bg-primary/15 border border-primary/30 text-accent">
+          <Sparkles className="h-10 w-10" aria-hidden="true" />
         </div>
         <div className="space-y-2 max-w-md">
-          <h2 className="text-2xl font-black text-white font-orbitron tracking-tight">No Active Workspace</h2>
-          <p className="text-zinc-400 text-sm">You haven't selected or generated a mind map yet. Enter a topic or upload a file to start learning.</p>
+          <h1 className="text-2xl font-bold text-foreground font-orbitron tracking-tight">No Active Mind Map</h1>
+          <p className="text-muted-foreground text-sm">You haven&apos;t opened or created a mind map yet. Enter a topic or upload a file on the home page to begin.</p>
         </div>
-        <Button onClick={() => router.push('/')} size="lg" className="rounded-2xl bg-primary hover:bg-primary/90 text-white font-extrabold font-orbitron uppercase tracking-wider px-8 h-12 shadow-lg">
+        <Button onClick={() => router.push('/')} size="lg" className="rounded-xl font-bold px-8 h-12">
           Create a Mind Map
         </Button>
       </div>
@@ -1765,6 +1791,7 @@ function MindMapPageContent() {
 
   return (
     <>
+      <h1 className="sr-only">{mindMap.topic} Mind Map</h1>
       <div className="flex flex-col items-center px-4 sm:px-8 pb-8">
         <div className={cn(
           "w-full mx-auto",
@@ -1790,9 +1817,9 @@ function MindMapPageContent() {
             isRegenerating={isLoading}
             canRegenerate={mode !== 'self-reference' && !isReadOnlyPublicView}
             isReadOnlyPublicView={isReadOnlyPublicView}
-            onMapPublished={() => mapTracker.trackMapPublished()}
-            onMapUnpublished={() => mapTracker.trackMapUnpublished()}
-            onMapCloned={(origId) => mapTracker.trackMapCloned(origId)}
+            onMapPublished={mapTracker.trackMapPublished}
+            onMapUnpublished={mapTracker.trackMapUnpublished}
+            onMapCloned={mapTracker.trackMapCloned}
             nestedExpansions={mindMap?.nestedExpansions || EMPTY_ARRAY}
             mindMapStack={mindMaps}
             activeStackIndex={activeMindMapIndex}
@@ -1804,12 +1831,7 @@ function MindMapPageContent() {
             onPracticeQuestionClick={handleExplainInChat}
             useFileAware={useFileAwareContext}
             onToggleFileAware={handleToggleFileAware}
-            onViewSource={() => {
-              if (!originalPdfFileContent && !sourceFileContent && mindMap?.id && user) {
-                loadMapSources(supabase, user.id, mindMap.id, mindMap);
-              }
-              setIsSourceFileModalOpen(true);
-            }}
+            onViewSource={handleViewSource}
             rootMap={mapHierarchy.rootMap}
             allSubMaps={mapHierarchy.allSubMaps}
             hierarchyLoading={hierarchyLoading}
@@ -1824,7 +1846,7 @@ function MindMapPageContent() {
             dueReviewCount={reviewQueue.dueNow.length}
             hasNoSchedules={reviewQueue.hasNoSchedules}
             totalSchedulesCount={reviewQueue.totalSchedulesCount}
-            onOpenReviewDrawer={() => setIsReviewDrawerOpen(true)}
+            onOpenReviewDrawer={handleOpenReviewDrawer}
           />
           </Profiler>              {/* Dynamic Topic-Specific FAQs */}
               <div className="mx-auto w-full max-w-4xl px-4 py-8 mb-16">
@@ -1848,8 +1870,7 @@ function MindMapPageContent() {
                         }
                       ).then(({ data }) => {
                         if (data && data.length > 0) {
-                          setDynamicFAQs(data);
-                          setFaqGeneratedTopic(mindMap.topic);
+                          setTopicFAQs({ topic: mindMap.topic, items: data });
                         }
                         setIsFAQLoading(false);
                       }).catch((err) => {
@@ -1925,9 +1946,9 @@ function MindMapPageContent() {
 
           <div className="grid gap-6 py-6">
             <div className="space-y-3">
-              <label className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 ml-1 font-orbitron">AI Persona</label>
+              <label htmlFor="regen-persona" className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1 font-orbitron">AI Persona</label>
               <Select value={tempPersona} onValueChange={setTempPersona}>
-                <SelectTrigger className="w-full h-12 border border-white/10 bg-black/60 text-[11px] font-bold uppercase tracking-widest text-zinc-100 rounded-2xl hover:bg-black/80 transition px-4 font-orbitron shadow-inner flex items-center justify-between group">
+                <SelectTrigger id="regen-persona" aria-label="Select AI persona" className="w-full h-12 border border-border bg-background/80 text-xs font-bold uppercase tracking-wider text-foreground rounded-2xl px-4 font-orbitron flex items-center justify-between">
                   <SelectValue placeholder="Select Persona" />
                 </SelectTrigger>                 <SelectContent className="z-[1000] !pointer-events-auto">
                   <SelectItem value="Teacher" className="text-[11px] font-bold uppercase font-orbitron py-3 focus:bg-white/10 cursor-pointer">
@@ -1959,8 +1980,8 @@ function MindMapPageContent() {
             </div>
 
             <div className="space-y-3">
-              <label className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 ml-1 font-orbitron">Structural Depth</label>
-              <Select value={tempDepth}              onValueChange={async (val: any) => {
+              <label htmlFor="regen-depth" className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1 font-orbitron">Map Depth</label>
+              <Select value={tempDepth} onValueChange={async (val: any) => {
                 setTempDepth(val);
                 const analysis = await analyzeTopicComplexity(params.topic || '');
                 const depthRanges = {
@@ -1972,7 +1993,7 @@ function MindMapPageContent() {
                 const bonus = Math.min(30, analysis.complexity * 5 + (val === 'deep' ? 15 : val === 'medium' ? 10 : 0));
                 setDynamicItemRange({ min: base.min + bonus, max: base.max + bonus });
               }}>
-                <SelectTrigger className="w-full h-12 border border-white/10 bg-black/60 text-[11px] font-bold uppercase tracking-widest text-zinc-100 rounded-2xl hover:bg-black/80 transition px-4 font-orbitron shadow-inner flex items-center justify-between group">
+                <SelectTrigger id="regen-depth" aria-label="Select map depth" className="w-full h-12 border border-border bg-background/80 text-xs font-bold uppercase tracking-wider text-foreground rounded-2xl px-4 font-orbitron flex items-center justify-between">
                   <SelectValue placeholder="Select Depth" />
                 </SelectTrigger>                 <SelectContent className="z-[1000] !pointer-events-auto">
                   <SelectItem value="low" className="text-[11px] font-bold uppercase font-orbitron py-3 focus:bg-white/10 cursor-pointer">
@@ -2034,11 +2055,12 @@ function MindMapPageContent() {
       </Dialog>
 
       <button
+        type="button"
         onClick={() => setIsChatOpen(true)}
-        className="fixed bottom-6 right-6 rounded-full bg-gradient-to-r from-purple-600 to-indigo-600 p-4 text-white shadow-lg transition-transform hover:scale-110 z-50"
+        className="fixed bottom-6 right-6 rounded-full clay-btn-primary p-4 text-white shadow-lg transition-transform hover:scale-105 z-50"
         aria-label="Open AI Chat Assistant"
       >
-        <Sparkles className="h-6 w-6" />
+        <Sparkles className="h-6 w-6" aria-hidden="true" />
       </button>
 
       {/* View Source File Button */}

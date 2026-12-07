@@ -7,20 +7,7 @@ import {
   AnalyzeImageContentOutputSchema,
 } from '@/ai/schemas/analyze-image-content-schema';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
-
-const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
-- Output MUST be valid JSON (no markdown, no extra text)
-- If invalid → internally self-correct before final output
-- Do NOT explain, only generate
-
-PRIORITY ORDER:
-1. JSON schema correctness
-2. Factual accuracy
-3. Completeness
-4. Brevity
-5. Style/persona
-
-CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style`;
+import { SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 export async function analyzeImageContent(
   input: AnalyzeImageContentInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }

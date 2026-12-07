@@ -1,35 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin, isUserAdminServer } from '@/lib/supabase-server';
+import { getSupabaseAdmin, verifyAdminRequest } from '@/lib/supabase-server';
 import { jsonSafe } from '@/lib/api-wrapper';
-
-// ── Auth ──────────────────────────────────────────────────────
-
-async function verifyAdmin(request: Request): Promise<{ authorized: boolean; uid?: string; error?: string }> {
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return { authorized: false, error: 'Missing or invalid Authorization header' };
-    }
-
-    const idToken = authHeader.substring(7);
-    const supabase = getSupabaseAdmin();
-    const { data: { user }, error: authError } = await supabase.auth.getUser(idToken);
-
-    if (authError || !user) {
-      return { authorized: false, error: authError?.message || 'Token verification failed' };
-    }
-
-    const isAdmin = await isUserAdminServer(user.id);
-    if (!isAdmin) {
-      return { authorized: false, uid: user.id, error: 'Unauthorized: Not an admin' };
-    }
-
-    return { authorized: true, uid: user.id };
-  } catch (error: any) {
-    console.error('[RecomputeAPI] Auth verification failed:', error.message);
-    return { authorized: false, error: error.message || 'Token verification failed' };
-  }
-}
 
 // ── Route ─────────────────────────────────────────────────────
 
@@ -62,9 +33,9 @@ export const POST = jsonSafe(async (request: Request) => {
   const startTotal = performance.now();
 
     // ── Auth ────────────────────────────────────────────────
-    const authCheck = await verifyAdmin(request);
+    const authCheck = await verifyAdminRequest(request);
     if (!authCheck.authorized) {
-      return NextResponse.json({ error: authCheck.error || 'Unauthorized' }, { status: 403 });
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
     // ── Parse body ──────────────────────────────────────────
@@ -92,7 +63,7 @@ export const POST = jsonSafe(async (request: Request) => {
 
       if (profilesError) {
         console.error('[RecomputeAPI] recompute_all_user_profiles failed:', profilesError.message);
-        results.profiles = `Error: ${profilesError.message}`;
+        results.profiles = 'Failed to recompute profiles';
       } else {
         results.profiles = profilesResult || 'Profiles recomputed (no status returned)';
       }
@@ -109,7 +80,7 @@ export const POST = jsonSafe(async (request: Request) => {
 
       if (platformError) {
         console.error('[RecomputeAPI] recompute_platform_stats failed:', platformError.message);
-        results.platform = `Error: ${platformError.message}`;
+        results.platform = 'Failed to recompute platform stats';
       } else {
         results.platform = platformResult ? JSON.stringify(platformResult) : 'Platform stats recomputed (no data returned)';
       }

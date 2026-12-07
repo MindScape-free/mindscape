@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sheet,
@@ -13,7 +15,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import {
   Loader2,
-  Send,
   User,
   Bot,
   X,
@@ -22,8 +23,6 @@ import {
   Plus,
   History,
   ArrowLeft,
-  MessageSquare,
-  Trash2,
   Copy,
   Check,
   RefreshCw,
@@ -35,17 +34,14 @@ import {
   Eraser,
   ChevronRight,
   BrainCircuit,
-  Paperclip,
   Image as ImageIcon,
   FileDigit,
   FileText,
   Pin,
-  PinOff,
   Brain
 } from 'lucide-react';
 import { parsePdfContent } from '@/lib/pdf-processor';
 import { processQuizSubmission } from '@/lib/quiz-engine';
-import { PinCard } from './chat/pin-card';
 import { ChatHistoryView } from './chat/ChatHistoryView';
 import { ChatPinsView } from './chat/ChatPinsView';
 import { PinChatView } from './chat/PinChatView';
@@ -56,24 +52,30 @@ import { cn, cleanCitations } from '@/lib/utils';
 import { resizeImage } from '@/lib/image-processor';
 import { MarkdownRenderer } from './chat/markdown-renderer';
 import { EntityAction } from './chat/entity-action-menu';
-import { QuickExplainDrawer } from './chat/quick-explain-dialog';
 import { TextSelectionMenu } from './chat/text-selection-menu';
 import { ThoughtTrace } from './chat/thought-trace';
-import { formatDistanceToNow } from 'date-fns';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
 import { getSupabaseClient } from '@/lib/supabase-db';
-import { logQuizAttemptEvents } from '@/lib/learning-events';
 
 import { MindMapData } from '@/types/mind-map';
 import { Quiz, QuizResult } from '@/ai/schemas/quiz-schema';
 import { QuizCard } from './chat/quiz-card';
 import { QuizResultCard } from './chat/quiz-result';
-import { CreateMindmapDialog } from './chat/CreateMindmapDialog';
 
 // mindscape-native data types
-import { ChatSession, ChatMessage, PinnedMessage, toDate } from '@/types/chat';
+import { ChatMessage, PinnedMessage, toDate } from '@/types/chat';
+
+const QuickExplainDrawer = dynamic(
+  () => import('./chat/quick-explain-dialog').then((m) => m.QuickExplainDrawer),
+  { ssr: false }
+);
+
+const CreateMindmapDialog = dynamic(
+  () => import('./chat/CreateMindmapDialog').then((m) => m.CreateMindmapDialog),
+  { ssr: false }
+);
 
 import { toPlainObject } from '@/lib/serialize';
 import {
@@ -265,19 +267,23 @@ export function ChatPanel({
 
   // PDF CONTEXT STATE
   const [localUsePdfContext, setLocalUsePdfContext] = useState(propUsePdfContext);
+  const [prevPropUsePdfContext, setPrevPropUsePdfContext] = useState(propUsePdfContext);
+  const [prevIsOpenForExplain, setPrevIsOpenForExplain] = useState(isOpen);
 
   // Sync with prop if it changes externally
-  useEffect(() => {
+  if (propUsePdfContext !== prevPropUsePdfContext) {
+    setPrevPropUsePdfContext(propUsePdfContext);
     setLocalUsePdfContext(propUsePdfContext);
-  }, [propUsePdfContext]);
+  }
 
   // Reset explanations state when chat panel sheet closes
-  useEffect(() => {
+  if (isOpen !== prevIsOpenForExplain) {
+    setPrevIsOpenForExplain(isOpen);
     if (!isOpen) {
       setExplainTopic(null);
       setIsExplainHistoryOpen(false);
     }
-  }, [isOpen]);
+  }
 
   const usePdfContext = localUsePdfContext;
   const setUsePdfContext = (val: boolean) => {
@@ -286,7 +292,6 @@ export function ChatPanel({
   };
 
   // STREAMING STATE
-  const [streamingMessages, setStreamingMessages] = useState<Record<string, string>>({});
   const [streamingIds, setStreamingIds] = useState<Set<string>>(new Set());
   const streamingIdsRef = useRef<Set<string>>(new Set());
 
@@ -297,10 +302,10 @@ export function ChatPanel({
 
   const { startStream, stopStream, text: streamText, isStreaming, error: streamError, reasoning, toolCalls } = useStreamingChat({
     onChunk: (_chunk) => {
-      // Chunk updates handled via effect below
+      // Chunk updates handled via streamText
     },
     onComplete: (_fullText) => {
-      // Stream complete - will be handled via effect
+      // Stream complete - will be handled via effect below
     },
     onError: (_error) => {
       // Error handled via effect below
@@ -317,17 +322,7 @@ export function ChatPanel({
   // producing a "Maximum update depth exceeded" loop.
   const handledCompletionsRef = useRef<Set<string>>(new Set());
   const streamingClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Effect to sync streaming text to messages
-  useEffect(() => {
-    if (streamText && streamingIds.size > 0) {
-      const firstStreamingId = Array.from(streamingIds)[0];
-      setStreamingMessages(prev => ({
-        ...prev,
-        [firstStreamingId]: streamText
-      }));
-    }
-  }, [streamText, streamingIds]);
+  const activeStreamingId = streamingIds.size > 0 ? Array.from(streamingIds)[0] : null;
 
   // Refs to avoid stale closures inside setTimeout callbacks in the streaming effect
   const latestSessionsRef = useRef(sessions);
@@ -337,6 +332,7 @@ export function ChatPanel({
   const latestUsePdfContextRef = useRef(usePdfContext);
   const latestProviderOptionsRef = useRef(providerOptions);
   const latestStreamTextRef = useRef(streamText);
+  const latestOnLatestResponseRef = useRef(onLatestResponse);
 
   useEffect(() => {
     latestSessionsRef.current = sessions;
@@ -346,11 +342,21 @@ export function ChatPanel({
     latestUsePdfContextRef.current = usePdfContext;
     latestProviderOptionsRef.current = providerOptions;
     latestStreamTextRef.current = streamText;
-  }, [sessions, activeSessionId, topic, mindMapData, usePdfContext, providerOptions, streamText]);
+    latestOnLatestResponseRef.current = onLatestResponse;
+  }, [sessions, activeSessionId, topic, mindMapData, usePdfContext, providerOptions, streamText, onLatestResponse]);
+
+  useEffect(() => {
+    return () => {
+      if (streamingClearTimerRef.current) {
+        clearTimeout(streamingClearTimerRef.current);
+        streamingClearTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Effect to handle stream completion - updates message and triggers related questions
   useEffect(() => {
-    if (isStreaming || streamingIds.size === 0) return;
+    if (isStreaming || streamError || streamingIds.size === 0) return;
 
     const firstStreamingId = Array.from(streamingIds).find(
       (id) => !handledCompletionsRef.current.has(id)
@@ -364,7 +370,7 @@ export function ChatPanel({
     }
     
     // Update the actual message with final content
-    const currentSession = sessions.find(s => s.id === activeSessionId);
+    const currentSession = latestSessionsRef.current.find(s => s.id === activeSessionId);
     if (currentSession) {
       const messageIndex = currentSession.messages.findIndex(m => m.id === firstStreamingId);
       if (messageIndex !== -1) {
@@ -380,8 +386,8 @@ export function ChatPanel({
     }
     
     // Trigger callback with latest response
-    if (onLatestResponse) {
-      onLatestResponse(streamText);
+    if (latestOnLatestResponseRef.current) {
+      latestOnLatestResponseRef.current(streamText);
     }
     
     // Generate related questions after a short delay.
@@ -438,11 +444,6 @@ export function ChatPanel({
         next.delete(firstStreamingId);
         return next;
       });
-      setStreamingMessages(prev => {
-        const next = { ...prev };
-        delete next[firstStreamingId];
-        return next;
-      });
     }, 0);
     
     // Reset the completion flag after a delay
@@ -453,7 +454,10 @@ export function ChatPanel({
     // The related-question and reset timers are deliberately not cancelled
     // when this effect re-renders: they are guarded below, and cancelling
     // them stranded the streaming markers on a re-entered effect.
-  }, [isStreaming, streamText, streamingIds, activeSessionId, sessions, topic, mindMapData, usePdfContext, providerOptions, updateSession, onLatestResponse]);
+    // Sessions, topic, mindMapData, usePdfContext, providerOptions, and
+    // onLatestResponse are read via refs so updates they trigger never re-enter
+    // this passive effect in a loop.
+  }, [isStreaming, streamError, streamText, streamingIds, activeSessionId, updateSession]);
 
   // ── Auth error detection ───────────────────────────────────────────────
   // Returns a user-friendly message and toast title for auth-related errors.
@@ -471,19 +475,17 @@ export function ChatPanel({
 
     if (isAuth) {
       return {
-        message: `**🔒 Session Expired** — Your login session has expired or you need to re-authenticate.
+        message: `**🔒 Session Expired** — Your login session has expired or you need to sign in again.
 
-Please **sign out and sign back in** to continue using the AI assistant.
-
-> Details: ${error}`,
-        toastTitle: 'Session Expired — Please Re-login',
+Please **sign out and sign back in** to continue using the AI assistant.`,
+        toastTitle: 'Session Expired — Please Sign In Again',
         isAuthError: true,
       };
     }
 
     return {
-      message: `Sorry, I encountered an error: ${error}`,
-      toastTitle: 'Stream Error',
+      message: 'Sorry, something went wrong while generating a response. Please try again.',
+      toastTitle: 'Response Error',
       isAuthError: false,
     };
   }
@@ -493,8 +495,13 @@ Please **sign out and sign back in** to continue using the AI assistant.
   useEffect(() => {
     const ids = streamingIds.size > 0 ? streamingIds : streamingIdsRef.current;
     if (streamError && ids.size > 0) {
-      const firstStreamingId = Array.from(ids)[0];
-      const currentSession = sessions.find(s => s.id === activeSessionId);
+      const firstStreamingId = Array.from(ids).find(
+        (id) => !handledCompletionsRef.current.has(id)
+      );
+      if (!firstStreamingId) return;
+      handledCompletionsRef.current.add(firstStreamingId);
+
+      const currentSession = latestSessionsRef.current.find(s => s.id === activeSessionId);
 
       const { message: errorMessage, toastTitle, isAuthError } = formatAuthError(streamError);
 
@@ -512,18 +519,18 @@ Please **sign out and sign back in** to continue using the AI assistant.
           }
         }
       }
-      // Clear streaming state
+      // Clear streaming state synchronously on ref + state to avoid re-entry
+      streamingIdsRef.current = new Set();
       setStreamingIds(new Set());
-      setStreamingMessages({});
       toast({
-        variant: isAuthError ? 'destructive' : 'destructive',
+        variant: 'destructive',
         title: toastTitle,
-        description: isAuthError ? 'Sign out and sign back in to fix this.' : streamError,
+        description: isAuthError ? 'Sign out and sign back in to continue.' : 'Could not complete that response. Please try again.',
       });
     } else if (streamError) {
       console.warn('[ChatPanel] Stream error with no tracked streaming IDs:', streamError);
     }
-  }, [streamError, streamingIds, activeSessionId, sessions, updateSession, toast]);
+  }, [streamError, streamingIds, activeSessionId, updateSession, toast]);
 
   /**
    * Starts a new chat session.
@@ -639,7 +646,6 @@ Please **sign out and sign back in** to continue using the AI assistant.
 
     // Track this message as streaming
     setStreamingIds(prev => new Set([...prev, streamingMessageId]));
-    setStreamingMessages(prev => ({ ...prev, [streamingMessageId]: '' }));
 
     // Prepare history (last 10 messages) for standard chat
     const history = updatedMessages.slice(-10).map(msg => ({
@@ -678,7 +684,28 @@ Please **sign out and sign back in** to continue using the AI assistant.
       mindMapData: mindMapData ? toPlainObject(mindMapData) : undefined,
     });
 
-  }, [input, attachments, activeSessionId, activeSession?.messages, topic, persona, providerOptions, mindMapData, updateSession, startStream]);
+  }, [
+    input,
+    attachments,
+    activeSessionId,
+    activeSession?.messages,
+    activeSession?.title,
+    awardXP,
+    topic,
+    persona,
+    providerOptions,
+    providerOptionsConfig.provider,
+    providerOptionsConfig.textModel,
+    providerOptionsConfig.pollinationsModel,
+    session?.access_token,
+    sessionId,
+    sourceFileContent,
+    sourceFileType,
+    usePdfContext,
+    mindMapData,
+    updateSession,
+    startStream,
+  ]);
 
   /**
    * Handles file selection and processing (PDF, TXT, Images)
@@ -778,7 +805,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
     };
 
     updateSession(activeSessionId, { messages: [...(activeSession?.messages || []), quizMessage] });
-  }, [activeSessionId, activeSession?.messages, topic, mindMapData, providerOptions, updateSession, toast]);
+  }, [activeSessionId, activeSession?.messages, topic, mindMapData, usePdfContext, providerOptions, updateSession, toast]);
 
   /**
    * Handles quiz submission and results calculation
@@ -908,7 +935,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
     if (isOpen) {
       loadPreferences();
     }
-  }, [isOpen, user]);
+  }, [isOpen, user, supabase]);
 
   // Global listener for code block buttons (Copy/Run)
   useEffect(() => {
@@ -1157,52 +1184,59 @@ Please **sign out and sign back in** to continue using the AI assistant.
       !isLoading
     ) {
       const sessionIdToUpdate = activeSession.id;
-      // Pass providerOptions if available
       summarizeChatAction({ 
         history: activeSession.messages.slice(0, 4).map(m => ({
           role: m.role === 'ai' ? 'assistant' : 'user',
           content: m.content
         })) as any 
-      }, providerOptions)
+      }, latestProviderOptionsRef.current)
         .then(({ summary, error }) => {
           if (summary && !error) {
             updateSession(sessionIdToUpdate, { title: summary.topic });
           }
         });
     }
-  }, [activeSession?.messages.length, isLoading, activeSession?.title, activeSession?.id, updateSession]);
+  }, [activeSession, isLoading, updateSession]);
 
+  const startNewChatRef = useRef(startNewChat);
+  const loadAllUserPinsRef = useRef(loadAllUserPins);
+  const setActiveSessionIdRef = useRef(setActiveSessionId);
+  const setHasOpenedBeforeRef = useRef(setHasOpenedBefore);
+  const setLastViewRef = useRef(setLastView);
+  useEffect(() => {
+    startNewChatRef.current = startNewChat;
+    loadAllUserPinsRef.current = loadAllUserPins;
+    setActiveSessionIdRef.current = setActiveSessionId;
+    setHasOpenedBeforeRef.current = setHasOpenedBefore;
+    setLastViewRef.current = setLastView;
+  }, [startNewChat, loadAllUserPins, setActiveSessionId, setHasOpenedBefore, setLastView]);
 
   /**
    * Finds or creates a session for the current topic or resumes the last one.
-   *
-   * Uses `sessions.length` instead of `sessions` intentionally:
-   * Adding `sessions` as a dep would cause the effect to re-run on every
-   * message update (which modifies the sessions array), leading to a
-   * loop of session creation/reselection. Using `.length` captures
-   * structural changes (session added/deleted) while ignoring content updates.
    */
   useEffect(() => {
     if (isOpen) {
       const timeoutId = setTimeout(() => {
+        const currentSessions = latestSessionsRef.current;
+        const currentActiveSessionId = latestActiveSessionIdRef.current;
         if (sessionId) {
           // We are opening a specific Mind Map's chat
-          const existingMapSession = sessions.find(s => s.mapId === sessionId);
+          const existingMapSession = currentSessions.find(s => s.mapId === sessionId);
           if (existingMapSession) {
-            setActiveSessionId(existingMapSession.id);
+            setActiveSessionIdRef.current(existingMapSession.id);
           } else if (!isSessionLoading) {
-            startNewChat(topic);
+            startNewChatRef.current(topic);
           }
         } else {
           // We are opening the global chat panel
-          if (activeSessionId && sessions.some(s => s.id === activeSessionId)) {
+          if (currentActiveSessionId && currentSessions.some(s => s.id === currentActiveSessionId)) {
             // Keep the current active session
-          } else if (sessions.length > 0) {
+          } else if (currentSessions.length > 0) {
             // Resume the most recent session
-            setActiveSessionId(sessions[0].id);
+            setActiveSessionIdRef.current(currentSessions[0].id);
           } else if (!isSessionLoading) {
             // No sessions exist at all, start a new one
-            startNewChat('General Conversation');
+            startNewChatRef.current('General Conversation');
           }
         }
         
@@ -1212,7 +1246,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
     } else {
       hasSentInitialMessage.current = false;
     }
-  }, [isOpen, topic, isSessionLoading, sessionId, sessions.length]);
+  }, [isOpen, topic, isSessionLoading, sessionId, sessions.length, initialView]);
 
   // Apply initialView — runs after session effect so it wins
   useEffect(() => {
@@ -1223,12 +1257,12 @@ Please **sign out and sign back in** to continue using the AI assistant.
         const viewToSet = hasOpenedBefore ? (initialView || savedView) : 'chat';
         setView(viewToSet);
         if (hasOpenedBefore) {
-          setLastView(viewToSet);
+          setLastViewRef.current(viewToSet);
         }
-        setHasOpenedBefore(true);
+        setHasOpenedBeforeRef.current(true);
         // Pre-load all pins when opening a pin view
         if (viewToSet === 'pins' || viewToSet === 'canvas-pins') {
-          loadAllUserPins();
+          loadAllUserPinsRef.current();
         }
       }, 0);
       return () => clearTimeout(timeoutId);
@@ -1247,8 +1281,8 @@ Please **sign out and sign back in** to continue using the AI assistant.
 
   useEffect(() => {
     if (isOpen && initialMessage && !hasSentInitialMessage.current && activeSession) {
-      handleSend(initialMessage);
       hasSentInitialMessage.current = true;
+      handleSend(initialMessage);
     }
   }, [isOpen, initialMessage, initialMode, activeSession, handleSend, handleStartQuiz]);
 
@@ -1534,7 +1568,6 @@ Please **sign out and sign back in** to continue using the AI assistant.
 
     // Track this message as streaming
     setStreamingIds(prev => new Set([...prev, streamingMessageId]));
-    setStreamingMessages(prev => ({ ...prev, [streamingMessageId]: '' }));
 
     // Start streaming
     startStream({
@@ -1895,7 +1928,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
                                   <div key={fIdx} className="flex flex-col gap-2 max-w-[200px]">
                                     {file.type === 'image' && file.content ? (
                                       <div className="relative rounded-lg overflow-hidden border border-white/10 shadow-sm group/img">
-                                        <img src={file.content} alt={file.name} className="w-full h-auto object-cover max-h-[150px]" />
+                                        <Image src={file.content} alt={file.name} width={200} height={150} unoptimized className="w-full h-auto object-cover max-h-[150px]" />
                                       </div>
                                     ) : (
                                       <div className="flex items-center gap-2 px-2 py-1.5 bg-white/10 rounded-lg border border-white/10">
@@ -1940,7 +1973,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
                             ) : message.type === 'quiz-selector' ? (
                               <div className="flex flex-col gap-4">
                                 <p className="text-sm font-medium leading-relaxed">
-                                  I'm ready to prepare a comprehensive quiz for you on **{activeSession?.title || topic}**. Which level of challenge should I architect for you?
+                                  I&apos;m ready to prepare a quiz for you on **{activeSession?.title || topic}**. Which level of challenge would you like?
                                 </p>
                                 <div className="flex flex-wrap gap-2 pt-2">
                                   {[
@@ -1971,7 +2004,7 @@ Please **sign out and sign back in** to continue using the AI assistant.
                                 style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}
                               >
                                 {(() => {
-                                  const displayContent = streamingMessages[message.id] ?? message.content;
+                                  const displayContent = activeStreamingId === message.id && streamText ? streamText : message.content;
                                   const isCurrentlyStreaming = streamingIds.has(message.id);
                                   if (isCurrentlyStreaming && !displayContent && !reasoning && toolCalls.length === 0) {
                                     return (
@@ -2045,30 +2078,31 @@ Please **sign out and sign back in** to continue using the AI assistant.
                           </div>
                           {isTextMessage && (() => {
                             const isCurrentlyStreaming = streamingIds.has(message.id);
+                            const actionContent = activeStreamingId === message.id && streamText ? streamText : message.content;
                             return (
                               <div className={cn(
                                 "flex items-center gap-0.5 px-4 pb-2 pt-0.5 transition-opacity duration-200 border-t border-white/[0.03] mt-2",
                                 isCurrentlyStreaming 
                                   ? "opacity-100" 
-                                  : "opacity-0 group-hover:opacity-100"
+                                  : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                               )}>
                                 {isCurrentlyStreaming && (
                                   <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 hover:text-red-300 animate-pulse" onClick={stopStream}>
+                                    <Button variant="ghost" size="icon" aria-label="Stop streaming" className="h-7 w-7 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 hover:text-red-300 animate-pulse" onClick={stopStream}>
                                       <X className="h-3.5 w-3.5" />
                                     </Button>
                                   </TooltipTrigger><TooltipContent side="top">Stop streaming</TooltipContent></Tooltip></TooltipProvider>
                                 )}
                                 {!isCurrentlyStreaming && message.role === 'ai' && (
                                   <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(streamingMessages[message.id] || message.content, index)}>
+                                    <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
                                       {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                                     </Button>
                                   </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
                                 )}
                                 {!isCurrentlyStreaming && message.role === 'ai' && (
                                   <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
+                                    <Button variant="ghost" size="icon" aria-label="Regenerate response" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
                                       <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
                                     </Button>
                                   </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
@@ -2078,13 +2112,14 @@ Please **sign out and sign back in** to continue using the AI assistant.
                                     <Button 
                                       variant="ghost" 
                                       size="icon" 
-                                      className="h-7 w-7 rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-white/10"
+                                      aria-label="Create mind map from message"
+                                      className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
                                       onClick={() => {
                                         const userMsg = index > 0 && messages[index - 1]?.role === 'user'
                                           ? messages[index - 1].content
                                           : undefined;
                                         setCreateMindmapUserMessage(userMsg || '');
-                                        setCreateMindmapContent(streamingMessages[message.id] || message.content);
+                                        setCreateMindmapContent(actionContent);
                                         setCreateMindmapOpen(true);
                                       }}
                                     >

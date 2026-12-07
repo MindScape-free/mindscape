@@ -3,8 +3,6 @@ import {
   projectReviewSchedule,
   rebuildUserReviewSchedules,
   getReviewQueue,
-  LEITNER_BOX_INTERVALS,
-  ALGORITHM_VERSION,
 } from '@/lib/review-engine';
 import { LearningEventRecord } from '@/lib/learning-events';
 

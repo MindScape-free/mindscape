@@ -26,7 +26,12 @@ export function useMindMapStack(options: {
 
     const currentMap = useMemo(() => stack[activeIndex], [stack, activeIndex]);
     const currentMapRef = useRef(currentMap);
+    const activeIndexRef = useRef(activeIndex);
+    const optionsRef = useRef(options);
+    const isPushingRef = useRef(false);
     useEffect(() => { currentMapRef.current = currentMap; }, [currentMap]);
+    useEffect(() => { activeIndexRef.current = activeIndex; }, [activeIndex]);
+    useEffect(() => { optionsRef.current = options; });
 
     const navigate = useCallback((index: number) => {
         if (index >= 0 && index < stack.length) {
@@ -55,28 +60,12 @@ export function useMindMapStack(options: {
     }, [activeIndex]);
 
     const push = useCallback(async (topic: string, nodeId: string, navOptions: { mode: 'foreground' | 'background', parentDepth?: number, branchDepth?: 'low' | 'medium' | 'deep', explicitParentMapId?: string } = { mode: 'background' }) => {
-        if (status !== 'idle') return;
+        if (status !== 'idle' || isPushingRef.current) return;
+        isPushingRef.current = true;
 
-        let actualParentId = navOptions.explicitParentMapId || currentMap?.id;
-        if (currentMap && !actualParentId) {
-            console.warn('Parent map not saved yet, saving first...');
-            try {
-                actualParentId = await options.persistenceAdapter.persist(currentMap, undefined, true);
-                if (actualParentId) {
-                    // Update the current map with the new ID
-                    setStack(prev => {
-                        const newStack = [...prev];
-                        if (newStack[activeIndex]) {
-                            newStack[activeIndex] = { ...newStack[activeIndex], id: actualParentId };
-                        }
-                        return newStack;
-                    });
-                }
-            } catch (err) {
-                console.error('Failed to save parent map:', err);
-                throw new Error('Parent map must be saved before creating sub-maps');
-            }
-        }
+        const mapSnapshot = currentMapRef.current;
+        const idxSnapshot = activeIndexRef.current;
+        let actualParentId = navOptions.explicitParentMapId || mapSnapshot?.id;
 
         setStatus('generating');
         setGenerationScope(navOptions.mode);
@@ -85,8 +74,28 @@ export function useMindMapStack(options: {
         setError(null);
 
         try {
-            const parentTopic = currentMap?.topic;
-            const result = await options.expansionAdapter.generate(topic, parentTopic, navOptions.branchDepth);
+            if (mapSnapshot && !actualParentId) {
+                console.warn('Parent map not saved yet, saving first...');
+                try {
+                    actualParentId = await optionsRef.current.persistenceAdapter.persist(mapSnapshot, undefined, true);
+                    if (actualParentId) {
+                        // Update the current map with the new ID
+                        setStack(prev => {
+                            const newStack = [...prev];
+                            if (newStack[idxSnapshot]) {
+                                newStack[idxSnapshot] = { ...newStack[idxSnapshot], id: actualParentId };
+                            }
+                            return newStack;
+                        });
+                    }
+                } catch (err) {
+                    console.error('Failed to save parent map:', err);
+                    throw new Error('Parent map must be saved before creating sub-maps');
+                }
+            }
+
+            const parentTopic = mapSnapshot?.topic;
+            const result = await optionsRef.current.expansionAdapter.generate(topic, parentTopic, navOptions.branchDepth);
 
             if (result.error) {
                 throw new Error(result.error);
@@ -120,13 +129,13 @@ export function useMindMapStack(options: {
                 };
 
                 // Persist the new map
-                const newId = await options.persistenceAdapter.persist(newMap, undefined, true);
+                const newId = await optionsRef.current.persistenceAdapter.persist(newMap, undefined, true);
                 const mapWithId = { ...newMap, id: newId };
 
                 // Safely determine numeric tree depth
-                const parentTreeDepth = typeof (currentMap as any)?.treeDepth === 'number' 
-                    ? (currentMap as any).treeDepth 
-                    : (typeof (currentMap as any)?.depth === 'number' ? (currentMap as any).depth : 0);
+                const parentTreeDepth = typeof (mapSnapshot as any)?.treeDepth === 'number' 
+                    ? (mapSnapshot as any).treeDepth 
+                    : (typeof (mapSnapshot as any)?.depth === 'number' ? (mapSnapshot as any).depth : 0);
 
                 const extractedSubCategories = (mapWithId as any).subTopics?.map((st: any) => ({
                     name: st.name,
@@ -148,11 +157,11 @@ export function useMindMapStack(options: {
 
                 setStack(prev => {
                     const newStack = [...prev];
-                    if (newStack[activeIndex] && actualParentId === newStack[activeIndex].id) {
-                        const parent = newStack[activeIndex];
+                    if (newStack[idxSnapshot] && actualParentId === newStack[idxSnapshot].id) {
+                        const parent = newStack[idxSnapshot];
                         const currentExpansions = parent.nestedExpansions || [];
                         if (!currentExpansions.some((e: any) => e.topic === topic)) {
-                            newStack[activeIndex] = {
+                            newStack[idxSnapshot] = {
                                 ...parent,
                                 nestedExpansions: [...currentExpansions, newExpansion]
                             };
@@ -172,12 +181,13 @@ export function useMindMapStack(options: {
             setError(err.message || 'Generation failed');
             throw err;
         } finally {
+            isPushingRef.current = false;
             setStatus('idle');
             setGenerationScope(null);
             setGeneratingNodeId(null);
             setGeneratingTopic(null);
         }
-    }, [activeIndex, currentMap, options.expansionAdapter, options.persistenceAdapter, status]);
+    }, [status]);
 
     const pop = useCallback(() => {
         if (activeIndex > 0) {
@@ -190,14 +200,14 @@ export function useMindMapStack(options: {
         if (!mapToSync) return;
         setStatus('syncing');
         try {
-            await options.persistenceAdapter.persist(mapToSync, mapToSync.id, isSilent);
+            await optionsRef.current.persistenceAdapter.persist(mapToSync, mapToSync.id, isSilent);
         } catch (err: any) {
             setError(err.message || 'Sync failed');
             throw err;
         } finally {
             setStatus('idle');
         }
-    }, [options.persistenceAdapter]);
+    }, []);
 
     return {
         stack,

@@ -23,13 +23,6 @@ type ToasterToast = ToastProps & {
   action?: ToastActionElement
 }
 
-const actionTypes = {
-  ADD_TOAST: "ADD_TOAST",
-  UPDATE_TOAST: "UPDATE_TOAST",
-  DISMISS_TOAST: "DISMISS_TOAST",
-  REMOVE_TOAST: "REMOVE_TOAST",
-} as const
-
 let count = 0
 
 /**
@@ -41,23 +34,21 @@ function genId() {
   return count.toString()
 }
 
-type ActionType = typeof actionTypes
-
 type Action =
   | {
-      type: ActionType["ADD_TOAST"]
+      type: "ADD_TOAST"
       toast: ToasterToast
     }
   | {
-      type: ActionType["UPDATE_TOAST"]
+      type: "UPDATE_TOAST"
       toast: Partial<ToasterToast>
     }
   | {
-      type: ActionType["DISMISS_TOAST"]
+      type: "DISMISS_TOAST"
       toastId?: ToasterToast["id"]
     }
   | {
-      type: ActionType["REMOVE_TOAST"]
+      type: "REMOVE_TOAST"
       toastId?: ToasterToast["id"]
     }
 
@@ -141,10 +132,18 @@ export const reducer = (state: State, action: Action): State => {
     }
     case "REMOVE_TOAST":
       if (action.toastId === undefined) {
+        for (const timeout of toastTimeouts.values()) {
+          clearTimeout(timeout)
+        }
+        toastTimeouts.clear()
         return {
           ...state,
           toasts: [],
         }
+      }
+      if (toastTimeouts.has(action.toastId)) {
+        clearTimeout(toastTimeouts.get(action.toastId))
+        toastTimeouts.delete(action.toastId)
       }
       return {
         ...state,
@@ -223,20 +222,21 @@ function useToast() {
         listeners.splice(index, 1)
       }
     }
-  }, [state])
+  }, [])
+
+  const activeToast = state.toasts[0]
+  const activeToastId = activeToast?.id
+  const activeToastDuration = activeToast?.duration
+  const activeToastOpen = activeToast?.open
 
   React.useEffect(() => {
-    const { toasts } = state;
-    if (toasts.length) {
-      const [{ id, duration }] = toasts;
-      if (duration) {
-        const timer = setTimeout(() => {
-          dispatch({ type: "DISMISS_TOAST", toastId: id });
-        }, duration);
-        return () => clearTimeout(timer);
-      }
+    if (activeToastId && activeToastDuration && activeToastOpen !== false) {
+      const timer = setTimeout(() => {
+        dispatch({ type: "DISMISS_TOAST", toastId: activeToastId });
+      }, activeToastDuration);
+      return () => clearTimeout(timer);
     }
-  }, [state]);
+  }, [activeToastId, activeToastDuration, activeToastOpen]);
 
   return {
     ...state,

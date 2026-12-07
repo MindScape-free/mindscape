@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
  */
 export default function DashboardLoading() {
   return (
-    <div className="container mx-auto p-4 sm:p-8">
+    <div className="container mx-auto px-4 sm:px-8 py-8 bg-background text-foreground">
       <div className="text-center mb-12">
         <Skeleton className="h-10 w-1/2 mx-auto mb-4" />
         <Skeleton className="h-5 w-3/4 mx-auto" />

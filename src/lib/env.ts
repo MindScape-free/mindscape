@@ -58,7 +58,9 @@ export function getEnv(): EnvVars {
     freellmapiBaseUrl: process.env.FREELLMAPI_BASE_URL,
     freellmapiModel: process.env.FREELLMAPI_MODEL,
     appUrl: process.env.NEXT_PUBLIC_APP_URL,
-    adminUserIds: process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS,
+    adminUserIds: isServer()
+      ? (process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS)
+      : undefined,
     aiProviderTimeout: process.env.AI_PROVIDER_TIMEOUT,
   };
 

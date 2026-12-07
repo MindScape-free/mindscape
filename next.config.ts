@@ -1,18 +1,36 @@
 
 import type { NextConfig } from 'next';
 
+function getSupabaseCspOrigins(): string[] {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) {
+    return ['https://*.supabase.co', 'wss://*.supabase.co'];
+  }
+  try {
+    const parsed = new URL(raw);
+    const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    return [parsed.origin, `${wsProtocol}//${parsed.host}`];
+  } catch {
+    return ['https://*.supabase.co', 'wss://*.supabase.co'];
+  }
+}
+
+const isDev = process.env.NODE_ENV === 'development';
+const supabaseOrigins = getSupabaseCspOrigins().join(' ');
+
 const securityHeaders = [
   {
     key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://cdn.pollinations.ai https://cdnjs.cloudflare.com https://apis.google.com",
+      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob: https://placehold.co https://picsum.photos https://image.pollinations.ai https://gen.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://*.googleusercontent.com https://grainy-gradients.vercel.app",
-      "connect-src 'self' https://dnwsjvxitcndeqepovvo.supabase.co wss://dnwsjvxitcndeqepovvo.supabase.co https://dnwsjvxitcndeqepovvo.supabase.co/auth/v1 https://gen.pollinations.ai https://image.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://r.jina.ai https://*.googleapis.com https://www.googleapis.com https://apis.google.com",
+      `connect-src 'self' ${supabaseOrigins} https://gen.pollinations.ai https://image.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://r.jina.ai`,
       "frame-src 'self' blob: data: https:",
       "child-src 'self' blob: data: https:",
+      "object-src 'none'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -33,6 +51,14 @@ const securityHeaders = [
   {
     key: 'Permissions-Policy',
     value: 'camera=(), microphone=(), geolocation=()',
+  },
+  {
+    key: 'Cross-Origin-Opener-Policy',
+    value: 'same-origin-allow-popups',
+  },
+  {
+    key: 'X-DNS-Prefetch-Control',
+    value: 'on',
   },
 ];
 

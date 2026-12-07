@@ -1,0 +1,32 @@
+/**
+ * Shared prompt building blocks for AI flows.
+ */
+
+export const SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
+- Output MUST be valid JSON (no markdown, no extra text)
+- If invalid → internally self-correct before final output
+- Do NOT explain, only generate
+
+PRIORITY ORDER:
+1. JSON schema correctness
+2. Factual accuracy
+3. Completeness
+4. Brevity
+5. Style/persona
+
+CONFLICT RESOLVER: If instructions conflict → schema > brevity > ignore style`;
+
+export const COMPACT_SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
+- Output MUST be valid JSON (no markdown, no extra text)
+- If invalid → internally self-correct before final output
+- Do NOT explain, only generate`;
+
+export function buildPersonaInstruction(persona?: string): string {
+  const p = (persona || 'teacher').toLowerCase().trim();
+  if (p === 'concise') return 'PERSONA: Concise — remove all explanations, use keywords only.';
+  if (p === 'creative') return 'PERSONA: Creative — allow metaphors and non-obvious angles.';
+  if (p === 'sage' || p === 'cognitive sage') {
+    return 'PERSONA: Cognitive Sage — reveal patterns, cross-domain links, philosophical depth.';
+  }
+  return 'PERSONA: Structured Expert — clear, specific, curriculum-style.';
+}
