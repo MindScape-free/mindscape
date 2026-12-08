@@ -900,7 +900,9 @@ function MindMapPageContent() {
                   userId: user?.id
                 });
                 result = await generateMindMapFromTextAction({
-                  text: additionalText || params.topic || 'Multi-Source Synthesis',
+                  // No user topic → leave blank so the flow names the map from the
+                  // actual sources instead of a generic "Multi-Source Synthesis" label.
+                  text: additionalText || params.topic || '',
                   context: fileContent!, 
                   targetLang: params.lang,
                   persona: params.persona || aiPersona,

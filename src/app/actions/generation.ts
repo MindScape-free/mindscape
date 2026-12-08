@@ -258,10 +258,14 @@ export async function generateMindMapFromTextAction(
   input: GenerateMindMapFromTextInput,
   options: AIActionOptions = {}
 ): Promise<{ data: MindMapData | null; error: string | null }> {
-  if (!input.text || typeof input.text !== 'string' || input.text.trim().length < 10) {
+  const textValue = typeof input.text === 'string' ? input.text.trim() : '';
+  // Multi-source generation may arrive with no user topic — the merged sources
+  // in `context` are the content, so a short/empty `text` is valid there.
+  const hasSourceContext = typeof input.context === 'string' && input.context.includes('--- SOURCE:');
+  if (textValue.length < 10 && !hasSourceContext) {
     return { data: null, error: 'Text content is too short to generate a mind map.' };
   }
-  if (input.text.length > MAX_TEXT_LENGTH) {
+  if ((input.text || '').length > MAX_TEXT_LENGTH) {
     return { data: null, error: 'Text content exceeds maximum allowed length.' };
   }
 
@@ -269,7 +273,7 @@ export async function generateMindMapFromTextAction(
     const effectiveApiKey = await resolveApiKey(options);
     const rawDepth = input.depth || 'auto';
     const depth = (rawDepth === 'auto')
-      ? await resolveDepthFast(input.text.substring(0, 300))
+      ? await resolveDepthFast((textValue || input.context || '').substring(0, 300))
       : normalizeDepth(String(rawDepth));
     const result = await generateMindMapFromText({ ...input, depth, ...options, apiKey: effectiveApiKey });
     if (!result) return { data: null, error: 'AI failed to process text.' };

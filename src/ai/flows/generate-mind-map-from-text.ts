@@ -19,6 +19,26 @@ GLOBAL RULES:
 - "thought": 1–2 sentence structural reasoning only
 - Optional fields (thought, insight, tags): omit if not adding value — never fabricate`;
 
+// Placeholder titles that must never reach the generated map as its topic.
+const GENERIC_TOPIC_PATTERN = /^(multi[- ]source( synthesis| map| analysis)?|source (synthesis|analysis)|mind ?map|untitled|documents? (overview|synthesis)|text)$/i;
+
+function isGenericTopic(topic?: string): boolean {
+  const value = (topic || '').trim();
+  return value.length === 0 || GENERIC_TOPIC_PATTERN.test(value);
+}
+
+/** Pull the `--- SOURCE: label (TYPE) ---` labels out of a merged multi-source payload. */
+function extractSourceLabels(context: string): string[] {
+  const labels: string[] = [];
+  const re = /--- SOURCE: (.+?) \([A-Z]+\) ---/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(context)) !== null) {
+    const label = match[1].trim();
+    if (label && !labels.includes(label)) labels.push(label);
+  }
+  return labels.slice(0, 12);
+}
+
 export async function generateMindMapFromText(
   input: GenerateMindMapFromTextInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }
 ): Promise<GenerateMindMapFromTextOutput> {
@@ -26,6 +46,10 @@ export async function generateMindMapFromText(
 
   const sourceCount = context ? (context.split('--- SOURCE:').length - 1) : 0;
   const isMultiSource = sourceCount > 0;
+  // The canvas used to pass a "Multi-Source Synthesis" placeholder as `text`;
+  // treat that (and an empty value) as "no user topic supplied".
+  const userTopic = (text || '').trim();
+  const hasUserTopic = !isGenericTopic(userTopic);
 
   const densityMap: Record<string, string> = {
     low:    isMultiSource ? `subTopics: ≥${Math.max(4, Math.min(sourceCount, 12))} | categories per subTopic: 2 | subCategories per category: 3` : `subTopics: 4 | categories per subTopic: 2 | subCategories per category: 3`,
@@ -49,12 +73,20 @@ ${skeeResult.structuredContext}
   let contextBlock = '';
   if (context) {
     if (context.includes('--- SOURCE:')) {
+      const sourceLabels = extractSourceLabels(context);
+      const topicRule = hasUserTopic
+        ? `a user topic was supplied ("${userTopic}") — name the map after the sources' actual subject matter it points to, not after the source types.`
+        : `no user topic was supplied. Derive "topic" from what these sources are actually about: name the concrete shared subject, domain, or thesis (e.g. "Quantum Error Correction", "Mediterranean Diet & Heart Health").`;
       contextBlock = `MULTI-SOURCE SYNTHESIS (${sourceCount} sources):
+- TOPIC NAMING (highest priority): ${topicRule}
 - Every source MUST be represented in the mind map.
-- Use the text/topic below as the central lens.
-- If sources cover different domains → create dedicated subTopics per source.
+- NEVER use a generic title: "Multi-Source Synthesis", "Multi-Source Map", "Source Analysis", "Documents Overview", "Mind Map", "Untitled", or a bare list of file/source names.
+- "shortTitle" MUST be 2–4 words drawn from that same concrete subject.
+- Every subTopic name MUST be a real concept, entity, method, person, or section taken from the sources. Generic branch labels ("Overview", "Key Concepts", "Sources", "Summary") are forbidden.
+- If sources cover different domains → dedicate subTopics to each domain, named after its actual subject.
 - Link overlapping facts via categories; keep unique data in subCategories.
 - Descriptions MAX 10 words (multi-source conciseness rule).
+${sourceLabels.length > 0 ? `- Source labels (orientation only — do NOT copy them verbatim as the topic): ${sourceLabels.map(l => `"${l}"`).join(', ')}` : ''}
 
 SOURCES TO SYNTHESIZE:
 """
@@ -117,7 +149,9 @@ RULES:
 - NEVER truncate — close all { and [ before stopping
 - Return ONLY raw JSON`;
 
-  const userPrompt = `Text to analyze:\n---\n${text}\n---`;
+  const userPrompt = isMultiSource && !hasUserTopic
+    ? `Analyze every source above. Derive the central topic from their actual subject matter.`
+    : `Text to analyze:\n---\n${text}\n---`;
 
   const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
 
