@@ -34,9 +34,9 @@ export class OpenRouterAdapter implements IAIProvider {
   // the adapter tries the next one before falling back to openrouter/free.
   private readonly freeModelChain: string[] = [
     'openrouter/free',
-    'google/gemma-3-27b-it:free',
-    'google/gemma-3-12b-it:free',
-    'nvidia/nemotron-3-super-49b-v1:free',
+    'google/gemma-4-31b-it:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
   ];
   private fallbackIndex = 0;
 
@@ -383,10 +383,21 @@ export class OpenRouterAdapter implements IAIProvider {
       }
 
       const responseData = await response.json();
-      const rawText = responseData?.choices?.[0]?.message?.content || '';
+      const choice = responseData?.choices?.[0];
+      // Free routes frequently resolve to reasoning models that return
+      // content=null and put the answer in reasoning_content. Trust it only
+      // when the response was not cut off by the token limit.
+      const rawText =
+        choice?.message?.content ||
+        (choice?.finish_reason !== 'length' ? choice?.message?.reasoning_content : '') ||
+        '';
 
       if (!rawText) {
-        throw new Error('OpenRouter response contains empty content');
+        // Rotate away from this model so the orchestrator's retry does not
+        // hit the exact same empty response again.
+        this.rejectedModels.add(model);
+        this.fallbackIndex = Math.min(this.fallbackIndex + 1, this.freeModelChain.length - 1);
+        throw new Error(`OpenRouter response contains empty content (model: ${model})`);
       }
 
       const latencyMs = Date.now() - startTime;

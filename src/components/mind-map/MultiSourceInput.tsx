@@ -10,7 +10,6 @@ import {
   Plus, 
   ArrowRight,
   Loader2,
-  
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -23,6 +22,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  COMPOSER_CONTROL_CLASS,
+  COMPOSER_CTA_CLASS,
+  COMPOSER_FIELD_CLASS,
+} from '@/components/mind-map/composer-styles';
 
 interface MultiSourceInputProps {
   onAdd: (value: string) => void;
@@ -38,7 +42,7 @@ export function MultiSourceInput({
   onAttachFile,
   onGenerate,
   isGenerating,
-  canGenerate
+  canGenerate,
 }: MultiSourceInputProps) {
   const { config, updateConfig } = useAIConfig();
   const [value, setValue] = useState('');
@@ -51,11 +55,11 @@ export function MultiSourceInput({
   };
 
   const getIcon = () => {
-    if (!value.trim()) return <Sparkles className="w-5 h-5 text-zinc-600" />;
+    if (!value.trim()) return <Sparkles className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
     switch (detectedType) {
-      case 'youtube': return <Video className="w-4 h-4 text-red-500" />;
-      case 'website': return <Globe className="w-4 h-4 text-blue-400" />;
-      default: return <FileText className="w-4 h-4 text-green-400" />;
+      case 'youtube': return <Video className="h-4 w-4 text-red-400" aria-hidden="true" />;
+      case 'website': return <Globe className="h-4 w-4 text-blue-400" aria-hidden="true" />;
+      default: return <FileText className="h-4 w-4 text-emerald-400" aria-hidden="true" />;
     }
   };
 
@@ -67,113 +71,105 @@ export function MultiSourceInput({
   };
 
   return (
-    <div className="relative flex items-center gap-2">
-      <div className="relative flex-1 group/input flex flex-row">
-        <div className="relative flex-1">
-          {/* Provider Selector on the Left */}
-          <div className="absolute left-3 top-1/2 -translate-y-1/2 z-10 flex items-center">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                {(() => {
-                  const meta = getProviderMeta(config.provider);
-                  return (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className={cn(
-                        "h-9 px-2.5 rounded-full text-xs font-bold gap-1.5 transition-all border border-white/5 shadow-none select-none",
-                        meta.badgeClass
-                      )}
-                      title={`Active Provider: ${meta.label}. Click to switch.`}
-                    >
-                      <div className={cn("w-1.5 h-1.5 rounded-full animate-pulse", meta.dotClass)} />
-                      <span>{meta.shortCode}</span>
-                    </Button>
-                  );
-                })()}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-40 z-[110]">
-                {AI_PROVIDER_ORDER.map((providerId) => {
-                  const meta = AI_PROVIDER_META[providerId];
-                  const isActive = config.provider === providerId;
-                  return (
-                    <DropdownMenuItem
-                      key={providerId}
-                      onClick={() => updateConfig({ provider: providerId })}
-                      className={cn(
-                        "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                        isActive ? meta.menuActiveClass : "text-zinc-400"
-                      )}
-                    >
-                      <div className={cn("w-1.5 h-1.5 rounded-full", meta.dotClass)} />
-                      {meta.label}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-
-          {/* Smart Icon Badge */}
-          <div className="hidden sm:block absolute left-20 top-1/2 -translate-y-1/2 z-10 pointer-events-none">
-            {getIcon()}
-          </div>
-
-          <input
-            aria-label="Add a URL, YouTube link, or note"
-            placeholder={getPlaceholder()}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            className="w-full h-16 rounded-3xl bg-black/40 pl-20 sm:pl-28 pr-28 sm:pr-44 text-zinc-100 outline-none placeholder:text-zinc-400 border border-white/10 focus:border-primary/50 focus:bg-black/60 focus-visible:ring-2 focus-visible:ring-ring transition-all text-sm sm:text-lg font-medium"
-            disabled={isGenerating}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleAdd();
-            }}
-          />
-
-          <div className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 sm:gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Attach file"
-              onClick={onAttachFile}
-              disabled={isGenerating}
-              className="rounded-xl text-zinc-400 hover:text-zinc-100 hover:bg-white/10 transition-all duration-300 h-10 w-10"
-            >
-              <Paperclip className="h-5 w-5" />
-            </Button>
-
-            <Button
-              type="button"
-              onClick={handleAdd}
-              disabled={!value.trim() || isGenerating}
-              className="h-10 px-3 sm:px-4 rounded-xl bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10 hover:text-white transition-all text-[10px] font-black uppercase tracking-widest"
-            >
-              <Plus className="w-3.5 h-3.5 sm:mr-2" />
-              <span className="hidden sm:inline">Add</span>
-            </Button>
-          </div>
-        </div>
+    <div>
+      <div className="relative">
+        <span className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2">
+          {getIcon()}
+        </span>
+        <input
+          aria-label="Add a URL, YouTube link, or note"
+          placeholder={getPlaceholder()}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className={cn(COMPOSER_FIELD_CLASS, 'pl-9')}
+          disabled={isGenerating}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleAdd();
+          }}
+        />
       </div>
 
-      <Button
-        type="button"
-        aria-label="Generate mind map"
-        onClick={onGenerate}
-        disabled={isGenerating || !canGenerate}
-        className={cn(
-          "h-16 w-14 sm:w-16 shrink-0 rounded-3xl bg-primary text-white hover:brightness-110 hover:scale-105 active:scale-95 transition-all font-bold shadow-lg shadow-primary/30 flex items-center justify-center p-0",
-          !canGenerate && "opacity-50 grayscale cursor-not-allowed"
-        )}
-      >
-        {isGenerating ? (
-          <Loader2 className="w-6 h-6 animate-spin" />
-        ) : (
-          <ArrowRight className="w-7 h-7" />
-        )}
-      </Button>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onAttachFile}
+          disabled={isGenerating}
+          title="Attach a PDF, image, or text file"
+          className={COMPOSER_CONTROL_CLASS}
+        >
+          <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+          Add file
+        </button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            {(() => {
+              const meta = getProviderMeta(config.provider);
+              return (
+                <button
+                  type="button"
+                  className={COMPOSER_CONTROL_CLASS}
+                  aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
+                  title={`Active provider: ${meta.label}. Click to switch.`}
+                >
+                  <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                  {meta.label}
+                </button>
+              );
+            })()}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-44 z-[110]">
+            {AI_PROVIDER_ORDER.map((providerId) => {
+              const meta = AI_PROVIDER_META[providerId];
+              const isActive = config.provider === providerId;
+              return (
+                <DropdownMenuItem
+                  key={providerId}
+                  onClick={() => updateConfig({ provider: providerId })}
+                  className={cn(
+                    "text-xs font-medium gap-2 px-3 py-2.5 cursor-pointer",
+                    isActive ? meta.menuActiveClass : "text-muted-foreground"
+                  )}
+                >
+                  <div className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                  {meta.label}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <div className="ml-auto flex w-full items-center gap-1.5 sm:w-auto">
+          <button
+            type="button"
+            onClick={handleAdd}
+            disabled={!value.trim() || isGenerating}
+            className={cn(COMPOSER_CONTROL_CLASS, "h-10 flex-1 px-3.5 text-xs sm:flex-none")}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add
+          </button>
+          <Button
+            type="button"
+            aria-label="Generate mind map"
+            onClick={onGenerate}
+            disabled={isGenerating || !canGenerate}
+            className={cn(COMPOSER_CTA_CLASS, "flex-1 sm:flex-none")}
+          >
+            {isGenerating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Generating...</span>
+              </>
+            ) : (
+              <>
+                <span>Generate</span>
+                <ArrowRight className="h-4 w-4 text-white" aria-hidden="true" />
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

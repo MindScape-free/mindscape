@@ -167,4 +167,38 @@ describe('Active-map scoped Review Due queue', () => {
     });
     expect(mockRpc).not.toHaveBeenCalled();
   });
+
+  it('useReviewQueue deduplicates immediate map-knowledge-indexed events after initial scoped fetch', async () => {
+    const mockFrom = jest.fn(() => createMockQueryBuilder([]));
+    const supabaseMock = {
+      from: mockFrom,
+      rpc: jest.fn(),
+    };
+    jest.spyOn(serverModule, 'createClient').mockResolvedValue(supabaseMock as any);
+
+    function Harness({ activeMapId }: { activeMapId: string }) {
+      const state = useReviewQueue({ autoFetch: true, scopeToMap: true, mapId: activeMapId });
+      return <span data-testid="loading">{String(state.isLoading)}</span>;
+    }
+
+    render(<Harness activeMapId={mockMapId} />);
+
+    // Dispatch immediate indexed event while initial fetch is in-flight
+    window.dispatchEvent(
+      new CustomEvent('mindscape:map-knowledge-indexed', { detail: { mapId: mockMapId } })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('loading')).toHaveTextContent('false');
+    });
+
+    // Dispatch again right after completion (within cooldown)
+    window.dispatchEvent(
+      new CustomEvent('mindscape:map-knowledge-indexed', { detail: { mapId: mockMapId } })
+    );
+
+    await waitFor(() => {
+      expect(mockFrom).toHaveBeenCalledTimes(1);
+    });
+  });
 });

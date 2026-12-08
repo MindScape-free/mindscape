@@ -28,15 +28,17 @@ export class NvidiaAdapter implements IAIProvider {
   }
 
   private selectModel(capability: AIProviderCapability = 'creative'): string {
+    // Model IDs must exist in NVIDIA's current NIM catalog; the old
+    // meta/llama-3.1-* builds were retired and now answer 410 Gone.
     switch (capability) {
       case 'fast':
-        return 'meta/llama-3.1-8b-instruct';
+        return 'nvidia/nemotron-3.5-lightning-30b-a3b';
       case 'reasoning':
-        return 'nvidia/llama-3.1-nemotron-51b-instruct';
+        return 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
       case 'coding':
       case 'creative':
       default:
-        return 'meta/llama-3.1-70b-instruct';
+        return 'nvidia/nemotron-3-ultra-550b-a55b';
     }
   }
 
@@ -241,7 +243,13 @@ export class NvidiaAdapter implements IAIProvider {
       }
 
       const responseData = await response.json();
-      const rawText = responseData?.choices?.[0]?.message?.content || '';
+      const choice = responseData?.choices?.[0];
+      // Reasoning models can return content=null with the answer in
+      // reasoning_content. Only trust it when the response was not truncated.
+      const rawText =
+        choice?.message?.content ||
+        (choice?.finish_reason !== 'length' ? choice?.message?.reasoning_content : '') ||
+        '';
 
       if (!rawText) {
         throw new Error('NVIDIA response contains empty content');

@@ -44,19 +44,17 @@ export function SourcePillList({ sources, onRemove, onClearAll, contextUsage }: 
       exit={{ opacity: 0, height: 0 }}
       className="overflow-hidden"
     >
-      <div className="border-t border-white/5 mx-3 mt-2" />
-      
-      <div className="flex items-center justify-between px-4 pt-3 pb-1">
-        <span className="text-[10px] uppercase font-black tracking-widest text-zinc-600">Sources : {sources.length}</span>
+      <div className="mt-1 flex items-center justify-between border-t border-white/[0.06] px-0.5 pt-3 pb-1">
+        <span className="text-[11px] font-medium text-muted-foreground">{sources.length} source{sources.length === 1 ? '' : 's'} added</span>
         <button
           onClick={onClearAll}
-          className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:bg-red-500/10 hover:border-red-500/20 hover:text-red-400 transition-all"
+          className="text-[11px] font-medium px-2 py-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-white/[0.06] transition-colors"
         >
-          Clear All
+          Clear all
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-2 px-4 py-3">
+      <div className="flex flex-wrap gap-1.5 px-0.5 pb-1">
         <AnimatePresence mode="popLayout" initial={false}>
           {sources.map((source) => (
             <motion.div
@@ -66,23 +64,24 @@ export function SourcePillList({ sources, onRemove, onClearAll, contextUsage }: 
               exit={{ opacity: 0, x: 10 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
               className={cn(
-                "group relative flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all duration-300 h-[30px]",
+                "group relative flex items-center gap-1.5 px-2.5 rounded-lg border transition-colors h-8 max-w-[200px]",
                 source.status === 'loading' 
-                  ? "bg-primary/5 border-primary/10 text-primary-foreground/70"
+                  ? "bg-primary/10 border-primary/20 text-violet-100"
                   : source.status === 'error'
-                  ? "bg-red-500/10 border-red-500/20 text-red-400"                   : "clay-pill text-zinc-300"
+                  ? "bg-red-500/10 border-red-500/20 text-red-400"
+                  : "bg-white/[0.03] border-white/[0.06] text-muted-foreground"
               )}
             >
               {getTypeIcon(source.type)}
               
-              <span className="text-[10px] font-bold truncate max-w-[120px]">
+              <span className="text-[11px] font-semibold truncate">
                 {source.label}
               </span>
 
               {source.status === 'loading' ? (
-                <Loader2 className="w-3 h-3 animate-spin text-primary" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
               ) : source.status === 'ready' ? (
-                <div className="w-1.5 h-1.5 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]" />
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               ) : (
                 <TooltipProvider>
                   <Tooltip>

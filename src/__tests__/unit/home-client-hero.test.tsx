@@ -274,7 +274,7 @@ describe('HomeClient hero — fixed behaviors', () => {
 
   it('renders the topic input and the depth selector defaults to Auto', () => {
     render(<HomeClient />);
-    expect(screen.getByPlaceholderText(/Enter topic or URL/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/What do you want to understand/)).toBeInTheDocument();
     // Stronger than getAllByText('Auto'): the depth TRIGGER renders the label
     // resolved from `depth` state (DEPTHS.find(d => d.id === depth)?.label), so
     // it shows 'Auto' only when depth is actually wired to the 'auto' option.
@@ -298,7 +298,7 @@ describe('HomeClient hero — fixed behaviors', () => {
 
     // Non-auto depth skips resolveDepthWithConfidence and navigates with the
     // selected depth — end-to-end proof the selector is wired to generation.
-    const input = screen.getByPlaceholderText(/Enter topic or URL/);
+    const input = screen.getByPlaceholderText(/What do you want to understand/);
     fireEvent.change(input, { target: { value: 'quantum computing' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(mockResolveDepth).not.toHaveBeenCalled();
@@ -307,7 +307,7 @@ describe('HomeClient hero — fixed behaviors', () => {
 
   it('typing in the topic input updates the controlled value (setTopic wiring)', () => {
     render(<HomeClient />);
-    const input = screen.getByPlaceholderText(/Enter topic or URL/);
+    const input = screen.getByPlaceholderText(/What do you want to understand/);
     fireEvent.change(input, { target: { value: 'quantum computing' } });
     expect(input).toHaveValue('quantum computing');
   });
@@ -328,14 +328,14 @@ describe('HomeClient hero — fixed behaviors', () => {
     fireEvent.click(screen.getByText('Combine Sources'));
 
     // Real SourcePillList renders the source count + label pill
-    expect(screen.getByText('Sources : 1')).toBeInTheDocument();
+    expect(screen.getByText('1 source added')).toBeInTheDocument();
     expect(screen.getByText('My PDF')).toBeInTheDocument();
   });
 
   it('auto depth resolves via resolveDepthWithConfidence and navigates with the resolved depth', () => {
     render(<HomeClient />);
 
-    const input = screen.getByPlaceholderText(/Enter topic or URL/);
+    const input = screen.getByPlaceholderText(/What do you want to understand/);
     fireEvent.change(input, { target: { value: 'quantum computing' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 

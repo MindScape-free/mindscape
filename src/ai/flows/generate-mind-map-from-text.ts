@@ -83,7 +83,7 @@ STRUCTURAL RULES:
 
 SCHEMA (return ONLY this JSON - show multiple items to indicate density):
 {
-  "mode": "${isMultiSource ? 'multi' : 'single'}",
+  "mode": "single",
   "topic": "Main Topic",
   "shortTitle": "2–4 word title",
   "icon": "lucide-kebab-case",
@@ -122,7 +122,7 @@ RULES:
   const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
 
   try {
-    return await generateContent({ provider, apiKey, model, systemPrompt, userPrompt, schema: GenerateMindMapFromTextOutputSchema, strict, capability });
+    return await generateContent({ provider, apiKey, model, systemPrompt, userPrompt, schema: GenerateMindMapFromTextOutputSchema, strict, capability, taskType: 'generate-mind-map-from-text' });
   } catch (e: any) {
     console.error(`❌ Text-to-map failed:`, e.message);
     throw e;

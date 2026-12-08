@@ -8,7 +8,7 @@ export const maxDuration = 60; // 60s timeout for serverless environments
 
 const GenerateImageSchema = z.object({
   prompt: z.string().trim().min(1, 'Prompt is required').max(2000, 'Prompt exceeds 2000 characters'),
-  model: z.string().max(64).optional().default('flux'),
+  model: z.string().max(64).optional().default('zimage'),
   style: z.string().max(64).optional(),
   composition: z.string().max(64).optional(),
   mood: z.string().max(64).optional(),
@@ -339,7 +339,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
       return addCorsHeaders(NextResponse.json(
         { error: 'Prompt is required' },
         { status: 400 }
-      ));
+      ), req);
     }
 
     const POLLINATIONS_MODELS = await getDynamicModels();
@@ -361,14 +361,21 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     // Implement model rotation for higher success rate
     let currentModel = model;
     
-    const rotationPool = Object.keys(POLLINATIONS_MODELS).length > 0 ? Object.keys(POLLINATIONS_MODELS) : ['flux', 'turbo'];
+    const rotationPool = Object.keys(POLLINATIONS_MODELS).length > 0 ? Object.keys(POLLINATIONS_MODELS) : ['zimage', 'flux', 'turbo'];
     
     let rotationIndex = rotationPool.indexOf(currentModel as any);
     if (rotationIndex === -1) {
-      console.warn(`⚠️ Requested model ${currentModel} not found in pool, using ${rotationPool[0]}`);
-      rotationIndex = 0;
+      const preferredFallback = ['zimage', 'tongyi-mai/z-image-turbo'].find((m) => rotationPool.includes(m));
+      if (preferredFallback) {
+        rotationIndex = rotationPool.indexOf(preferredFallback);
+      } else {
+        if (currentModel !== 'flux' && currentModel !== 'zimage') {
+          console.warn(`⚠️ Requested model ${currentModel} not found in pool, using ${rotationPool[0]}`);
+        }
+        rotationIndex = 0;
+      }
     }
-    currentModel = rotationPool[rotationIndex] || 'flux';
+    currentModel = rotationPool[rotationIndex] || 'zimage';
 
     const maxRetries = 5;
     let triedAuthFallback = false;

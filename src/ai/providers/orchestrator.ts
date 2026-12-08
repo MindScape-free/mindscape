@@ -296,7 +296,7 @@ export async function orchestrate(
       console.log(`🤖 [Orchestrator] Attempting ${name}: Task=${options.taskType || request.taskType || 'unknown'}, Model=${request.model || 'auto'}`);
 
       // Map the user's Pollinations model name to a provider-specific model ID.
-      // This ensures 'openai' → 'meta/llama-3.1-70b-instruct' on NVIDIA, etc.
+      // This ensures 'openai' maps to a current NVIDIA / OpenRouter model ID.
       const mappedModel = mapModel(name, i === 0 ? request.model : undefined);
       const providerRequest = {
         ...request,

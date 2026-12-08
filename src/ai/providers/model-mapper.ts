@@ -8,7 +8,7 @@
  * translates them so the user's model preference works regardless of provider.
  *
  * If no mapping exists for a given model, the adapter falls back to its
- * capability-based default (e.g. "meta/llama-3.1-70b-instruct" for NVIDIA,
+ * capability-based default (e.g. "nvidia/nemotron-3-ultra-550b-a55b" for NVIDIA,
  * "openrouter/free" for OpenRouter).
  */
 
@@ -25,69 +25,69 @@ const MODEL_MAP: Record<string, ModelMapping> = {
   // ── OpenAI ────────────────────────────────────────────────────────
   'openai': {
     openrouter: 'openai/gpt-4o-mini',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'openai-large': {
     openrouter: 'openai/gpt-4o',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'gpt-4o-mini': {
     openrouter: 'openai/gpt-4o-mini',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'gpt-4o': {
     openrouter: 'openai/gpt-4o',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
 
   // ── Google Gemini ─────────────────────────────────────────────────
   'gemini-2.0-flash': {
     openrouter: 'google/gemini-2.0-flash-001',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'gemini-1.5-pro': {
     openrouter: 'google/gemini-1.5-pro-001',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'gemini-1.5-flash': {
     openrouter: 'google/gemini-1.5-flash-001',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'gemma-2-27b-it': {
     openrouter: 'google/gemma-2-27b-it',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'gemma-2-9b-it': {
     openrouter: 'google/gemma-2-9b-it',
-    nvidia: 'meta/llama-3.1-8b-instruct',
+    nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   },
 
   // ── Anthropic ─────────────────────────────────────────────────────
   'claude-3.5-sonnet': {
     openrouter: 'anthropic/claude-3.5-sonnet',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'claude-3-haiku': {
     openrouter: 'anthropic/claude-3-haiku',
-    nvidia: 'meta/llama-3.1-8b-instruct',
+    nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   },
 
   // ── Meta Llama ────────────────────────────────────────────────────
   'llama': {
     openrouter: 'meta-llama/llama-3.1-8b-instruct',
-    nvidia: 'meta/llama-3.1-8b-instruct',
+    nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   },
   'llama-3.1-8b': {
     openrouter: 'meta-llama/llama-3.1-8b-instruct',
-    nvidia: 'meta/llama-3.1-8b-instruct',
+    nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   },
   'llama-3.1-70b': {
     openrouter: 'meta-llama/llama-3.1-70b-instruct',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'llama-3.1-405b': {
     openrouter: 'meta-llama/llama-3.1-405b-instruct',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
 
   // ── Mistral ───────────────────────────────────────────────────────
@@ -107,21 +107,21 @@ const MODEL_MAP: Record<string, ModelMapping> = {
   // ── DeepSeek ──────────────────────────────────────────────────────
   'deepseek-chat': {
     openrouter: 'deepseek/deepseek-chat',
-    nvidia: 'meta/llama-3.1-8b-instruct',
+    nvidia: 'nvidia/nemotron-3.5-lightning-30b-a3b',
   },
   'deepseek-reasoner': {
     openrouter: 'deepseek/deepseek-r1',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
 
   // ── Qwen ──────────────────────────────────────────────────────────
   'qwen': {
     openrouter: 'qwen/qwen-2.5-72b-instruct',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   'qwen-2.5-coder': {
     openrouter: 'qwen/qwen-2.5-coder-32b-instruct',
-    nvidia: 'meta/llama-3.1-70b-instruct',
+    nvidia: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
 
   // ── Other ─────────────────────────────────────────────────────────
@@ -131,7 +131,7 @@ const MODEL_MAP: Record<string, ModelMapping> = {
   },
   'nvidia-nemotron': {
     openrouter: 'nvidia/nemotron-4-340b-instruct',
-    nvidia: 'nvidia/llama-3.1-nemotron-51b-instruct',
+    nvidia: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
   },
 };
 

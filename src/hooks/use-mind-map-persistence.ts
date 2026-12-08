@@ -9,11 +9,13 @@ import { Achievement } from '@/lib/achievements';
 import { saveMindMap, updateMindMapField, getUserProfile, updateUserField, saveMapSource } from '@/lib/supabase-db';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
 import { mapMindMapRow } from '@/lib/map-mappers';
+import type { AIProvider } from '@/ai/client-dispatcher';
 
 interface PersistenceOptions {
   onRemoteUpdate?: (data: MindMapData) => void;
   userApiKey?: string;
   preferredModel?: string;
+  provider?: AIProvider;
 }
 
 export function useMindMapPersistence(options: PersistenceOptions = {}) {
@@ -330,6 +332,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
               mood,
               composition
             }, { 
+              provider: currentOptions.provider,
               apiKey: currentOptions.userApiKey, 
               userId: user.id 
             });
@@ -343,7 +346,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ 
                 prompt: finalPrompt, 
-                model: 'flux', 
+                model: 'zimage', 
                 width: 512, 
                 height: 288, 
                 userId: user.id, 

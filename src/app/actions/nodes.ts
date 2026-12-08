@@ -343,7 +343,7 @@ export async function generateThumbnailAction(
 
     const baseUrl = `https://gen.pollinations.ai/image/${encodeURIComponent(finalPrompt)}`;
     const params = new URLSearchParams({
-      model: 'flux',
+      model: 'zimage',
       width: width.toString(),
       height: height.toString(),
       seed: Math.floor(Math.random() * 1000000).toString(),

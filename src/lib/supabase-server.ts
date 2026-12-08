@@ -140,29 +140,17 @@ export interface UserImageSettings {
 export async function getUserImageSettingsAdmin(userId: string): Promise<UserImageSettings | null> {
   try {
     const supabase = getSupabaseAdmin();
+    // `select('*')` instead of an explicit column list: a single unapplied migration
+    // (e.g. the freellmapi_* columns) would otherwise make PostgREST reject the whole
+    // request with a 400, so server actions would see "no API key" for every user.
     const { data, error } = await supabase
       .from('user_settings')
-      .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, freellmapi_api_key, freellmapi_base_url, image_model, api_key_created_at, api_key_last_used')
+      .select('*')
       .eq('user_id', userId)
       .single();
 
     if (error) {
-      if (error.message?.includes('freellmapi_')) {
-        const fallback = await supabase
-          .from('user_settings')
-          .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, image_model, api_key_created_at, api_key_last_used')
-          .eq('user_id', userId)
-          .single();
-        if (fallback.error || !fallback.data) return null;
-        return {
-          pollinationsApiKey: fallback.data.pollinations_api_key,
-          openrouterApiKey: fallback.data.openrouter_api_key,
-          nvidiaApiKey: fallback.data.nvidia_api_key,
-          preferredModel: fallback.data.image_model,
-          apiKeyCreatedAt: fallback.data.api_key_created_at,
-          apiKeyLastUsed: fallback.data.api_key_last_used,
-        };
-      }
+      console.warn('[getUserImageSettingsAdmin] Failed to load user settings:', error.message);
       return null;
     }
 

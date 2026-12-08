@@ -29,31 +29,17 @@ export interface UserImageSettings {
 }
 
 export async function getUserImageSettings(supabase: SupabaseClient, userId: string): Promise<UserImageSettings | null> {
+  // `select('*')` instead of an explicit column list: a single unapplied migration
+  // (e.g. the freellmapi_* columns) would otherwise make PostgREST reject the whole
+  // request with a 400 and silently drop every stored provider key.
   const { data, error } = await supabase
     .from('user_settings')
-    .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, freellmapi_api_key, freellmapi_base_url, image_model, text_model, api_key_created_at, api_key_last_used')
+    .select('*')
     .eq('user_id', userId)
     .single();
 
   if (error) {
-    // Graceful fallback if freellmapi columns haven't been migrated yet
-    if (error.message?.includes('freellmapi_')) {
-      const fallback = await supabase
-        .from('user_settings')
-        .select('pollinations_api_key, openrouter_api_key, nvidia_api_key, image_model, text_model, api_key_created_at, api_key_last_used')
-        .eq('user_id', userId)
-        .single();
-      if (fallback.error || !fallback.data) return null;
-      return {
-        pollinationsApiKey: fallback.data.pollinations_api_key,
-        openrouterApiKey: fallback.data.openrouter_api_key,
-        nvidiaApiKey: fallback.data.nvidia_api_key,
-        imageModel: fallback.data.image_model,
-        textModel: fallback.data.text_model,
-        apiKeyCreatedAt: fallback.data.api_key_created_at,
-        apiKeyLastUsed: fallback.data.api_key_last_used,
-      };
-    }
+    console.warn('[getUserImageSettings] Failed to load user settings:', error.message);
     return null;
   }
 

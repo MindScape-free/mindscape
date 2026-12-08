@@ -20,6 +20,7 @@ import {
   BookOpen,
   Network,
   ArrowUp,
+  ArrowRight,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -54,6 +55,13 @@ import dynamic from 'next/dynamic';
 import { useMultiSource } from '@/hooks/use-multi-source';
 import { MultiSourceInput } from '@/components/mind-map/MultiSourceInput';
 import { SourcePillList } from '@/components/mind-map/SourcePillList';
+import {
+  COMPOSER_WELL_CLASS,
+  COMPOSER_FIELD_CLASS,
+  COMPOSER_CONTROL_CLASS,
+  COMPOSER_CHIP_CLASS,
+  COMPOSER_CTA_CLASS,
+} from '@/components/mind-map/composer-styles';
 import { resolveDepthWithConfidence } from '@/lib/depth-analysis';
 import { SectionContainer } from '@/components/home/section-container';
 import { ProcessStep } from '@/components/home/process-step';
@@ -261,6 +269,13 @@ function Hero({
   const currentContent = HERO_CONTENT_OPTIONS[contentIndex];
 
   const isCompareMode = activeMode === 'compare';
+
+  // Mode = context (quiet). Hint copy explains each mode in plain language.
+  const MODES = [
+    { id: 'single', label: 'Create Map', hint: 'Topic, link, or file' },
+    { id: 'compare', label: 'Compare Topics', hint: 'Two topics, side by side' },
+    { id: 'multi', label: 'Combine Sources', hint: 'Merge PDFs, links & notes' },
+  ] as const;
 
   const handleModeChange = (mode: 'single' | 'compare' | 'multi') => {
     setActiveMode(mode);
@@ -473,15 +488,11 @@ function Hero({
           </motion.div>
         )}
 
-        <div className="w-full max-w-4xl mx-auto relative rounded-3xl sm:rounded-[2rem] clay-card-hero-permanent p-3 sm:p-4">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-1 sm:px-2 pt-1 pb-1">
-              <div role="tablist" aria-label="Mind map mode" className="flex flex-wrap items-center justify-center gap-1 p-1 clay-inset rounded-2xl sm:rounded-full w-full md:w-auto">
-                {[
-                  { id: 'single', label: 'Create Map' },
-                  { id: 'compare', label: 'Compare Topics' },
-                  { id: 'multi', label: 'Combine Sources' }
-                ].map((m) => (
+        <div className="w-full max-w-3xl mx-auto relative rounded-[1.75rem] clay-card-hero-permanent p-2.5 sm:p-3.5">
+          <div className="flex flex-col">
+            <div className="flex items-center justify-between gap-3 px-1.5 pb-2.5 mb-1 border-b border-white/[0.06]">
+              <div role="tablist" aria-label="Mind map mode" className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto">
+                {MODES.map((m) => (
                   <Button
                     key={m.id}
                     type="button"
@@ -490,8 +501,10 @@ function Hero({
                     variant="ghost"
                     size="sm"
                     className={cn(
-                      "rounded-full text-xs font-semibold px-3.5 sm:px-4 h-8 transition-colors duration-200",
-                      activeMode === m.id ? "clay-pill-active text-white" : "text-muted-foreground hover:text-foreground"
+                      "shrink-0 rounded-lg px-3 sm:px-3.5 h-8 text-xs font-semibold whitespace-nowrap transition-all duration-200",
+                      activeMode === m.id
+                        ? "bg-primary/20 text-violet-100 ring-1 ring-inset ring-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                        : "text-muted-foreground hover:text-foreground hover:bg-white/[0.05]"
                     )}
                     onClick={() => handleModeChange(m.id as 'single' | 'compare' | 'multi')}
                   >
@@ -500,11 +513,21 @@ function Hero({
                 ))}
               </div>
 
+              {/* Guests get a plain-language mode hint where tuning controls would be */}
+              {!user && activeMode !== 'multi' && (
+                <span className="hidden md:flex items-center gap-2 shrink-0 text-[11px] font-medium text-muted-foreground">
+                  {MODES.find((m) => m.id === activeMode)?.hint}
+                  <kbd className="px-1.5 py-0.5 rounded-md border border-white/10 bg-white/[0.04] font-orbitron text-[9px] leading-none text-muted-foreground">
+                    ↵
+                  </kbd>
+                </span>
+              )}
+
               {/* Advanced options — hidden for ghost users to reduce cognitive load */}
               {user && (
-              <div className="flex flex-wrap items-center justify-center gap-2 w-full md:w-auto">
+              <div className="flex items-center gap-1 shrink-0">
                 <Select value={depth} onValueChange={setDepth}>
-                  <SelectTrigger aria-label="Select map depth" className="w-auto h-9 border border-white/[0.1] bg-white/[0.03] text-xs font-medium text-foreground rounded-full hover:bg-white/[0.07] px-3.5 transition-colors">
+                  <SelectTrigger aria-label="Select map depth" className="w-auto h-8 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50">
                     <List className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
                     <span>{DEPTHS.find(d => d.id === depth)?.label || 'Depth'}</span>
                   </SelectTrigger>
@@ -516,7 +539,7 @@ function Hero({
                 </Select>
 
                 <Select value={persona} onValueChange={setPersona}>
-                  <SelectTrigger aria-label="Select AI persona" className="w-auto h-9 border border-white/[0.1] bg-white/[0.03] text-xs font-medium text-foreground rounded-full hover:bg-white/[0.07] px-3.5 transition-colors">
+                  <SelectTrigger aria-label="Select AI persona" className="w-auto h-8 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50">
                     <Bot className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
                     <span>{PERSONAS.find(p => p.id === persona)?.label || 'Persona'}</span>
                   </SelectTrigger>
@@ -528,7 +551,7 @@ function Hero({
                 </Select>
 
                 <Select value={lang} onValueChange={setLang}>
-                  <SelectTrigger aria-label="Select output language" className="w-auto h-9 border border-white/[0.1] bg-white/[0.03] text-xs font-medium text-foreground rounded-full hover:bg-white/[0.07] px-3.5 transition-colors">
+                  <SelectTrigger aria-label="Select output language" className="w-auto h-8 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50">
                     <Globe className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
                     <span>{languages.find(l => l.code === lang)?.name || 'Language'}</span>
                   </SelectTrigger>
@@ -542,195 +565,225 @@ function Hero({
               )}
             </div>
 
-            <div className="p-1 sm:p-2 relative">
+            <div className="relative pt-2.5">
               {activeMode === 'multi' ? (
                 <>
-                  <MultiSourceInput 
-                      onAdd={addSource} 
-                      isGenerating={isGenerating} 
-                      onGenerate={async () => {
-                          const p = await buildPayload();
-                          if (p) onMultiGenerate(p, topic);
-                      }} 
-                      onAttachFile={() => handleFileIconClick('file1')}
-                      canGenerate={canGenerate}
-                      sourceCount={sources.length}
-                  />
-                  <SourcePillList 
-                      sources={sources} 
-                      onRemove={removeSource} 
-                      onClearAll={clearSources} 
-                      contextUsage={contextUsage} 
-                  />
+                  <div className={COMPOSER_WELL_CLASS}>
+                    <MultiSourceInput 
+                        onAdd={addSource} 
+                        isGenerating={isGenerating} 
+                        onGenerate={async () => {
+                            const p = await buildPayload();
+                            if (p) onMultiGenerate(p, topic);
+                        }} 
+                        onAttachFile={() => handleFileIconClick('file1')}
+                        canGenerate={canGenerate}
+                        sourceCount={sources.length}
+                    />
+                    <SourcePillList 
+                        sources={sources} 
+                        onRemove={removeSource} 
+                        onClearAll={clearSources} 
+                        contextUsage={contextUsage} 
+                    />
+                  </div>
                 </>
               ) : (
-                <div className="relative flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                  <div className={cn("relative flex-1 flex min-w-0", isCompareMode ? "flex-col sm:flex-row gap-3" : "flex-row")}>
-                    <div className="relative flex-1 min-w-0">
-                      {/* Provider Selector on the Left — hidden for ghost users */}
-                      {user && (
-                      <div className="absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 z-10 flex items-center">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            {(() => {
-                              const meta = getProviderMeta(config.provider);
-                              return (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className={cn(
-                                    "h-9 px-3 rounded-full text-xs font-orbitron font-extrabold gap-1.5 transition-all border select-none",
-                                    meta.badgeClass
-                                  )}
-                                  aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
-                                  title={`Active Provider: ${meta.label}. Click to switch.`}
-                                >
-                                  <div className={cn("w-2 h-2 rounded-full", meta.dotGlowClass)} />
-                                  <span className="font-orbitron tracking-wider">
-                                    {meta.shortCode}
-                                  </span>
-                                </Button>
-                              );
-                            })()}
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="start" className="w-40 z-[110]">
-                            {AI_PROVIDER_ORDER.map((providerId) => {
-                              const meta = AI_PROVIDER_META[providerId];
-                              const isActive = config.provider === providerId;
-                              return (
-                                <DropdownMenuItem
-                                  key={providerId}
-                                  onClick={() => updateConfig({ provider: providerId })}
-                                  className={cn(
-                                    "text-xs font-bold font-orbitron uppercase tracking-wider gap-2 px-3 py-2 cursor-pointer",
-                                    isActive ? meta.menuActiveClass : "text-muted-foreground"
-                                  )}
-                                >
-                                  <div className={cn("w-1.5 h-1.5 rounded-full", meta.dotClass)} />
-                                  {meta.label}
-                                </DropdownMenuItem>
-                              );
-                            })}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                <div className="relative">
+                  {isCompareMode ? (
+                    <div className={COMPOSER_WELL_CLASS}>
+                      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-1">
+                        <div className="relative">
+                          <label htmlFor="hero-topic-input" className="sr-only">First topic to compare</label>
+                          <input
+                            id="hero-topic-input"
+                            ref={topicInputRef}
+                            placeholder="First topic..."
+                            value={topic}
+                            onChange={(e) => setTopic(e.target.value)}
+                            className={cn(COMPOSER_FIELD_CLASS, 'pr-10')}
+                            onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleFileIconClick('file1')}
+                            aria-label="Attach file for first topic"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+                          >
+                            <Paperclip className="h-4 w-4" />
+                          </Button>
+                        </div>
+
+                        <span aria-hidden="true" className="hidden md:flex items-center justify-center h-6 w-6 mx-auto rounded-full bg-white/[0.05] border border-white/[0.08] font-orbitron text-[8px] font-black tracking-wider text-muted-foreground">
+                          VS
+                        </span>
+
+                        <div className="relative">
+                          <label htmlFor="hero-topic-2-input" className="sr-only">Second topic to compare</label>
+                          <input
+                            id="hero-topic-2-input"
+                            placeholder="Second topic..."
+                            value={topic2}
+                            onChange={(e) => setTopic2(e.target.value)}
+                            className={cn(COMPOSER_FIELD_CLASS, 'pr-10')}
+                            onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleFileIconClick('file2')}
+                            aria-label="Attach file for second topic"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+                          >
+                            <Paperclip className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
-                      )}
+
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {uploadedFile && (
+                            <span className={COMPOSER_CHIP_CLASS}>
+                              <span className="truncate">A · {uploadedFile.name}</span>
+                              <button type="button" aria-label="Remove attached file for first topic" onClick={() => setUploadedFile(null)} className="p-0.5 rounded hover:bg-white/10">
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          )}
+                          {uploadedFile2 && (
+                            <span className={COMPOSER_CHIP_CLASS}>
+                              <span className="truncate">B · {uploadedFile2.name}</span>
+                              <button type="button" aria-label="Remove attached file for second topic" onClick={() => setUploadedFile2(null)} className="p-0.5 rounded hover:bg-white/10">
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          onClick={handleInternalSubmit}
+                          disabled={isGenerating || (!topic && !uploadedFile && !topic2 && !uploadedFile2)}
+                          className={cn(COMPOSER_CTA_CLASS, 'ml-auto w-full sm:w-auto')}
+                          aria-label="Compare Topics"
+                        >
+                          {isGenerating ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Generating...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Compare</span>
+                              <ArrowRight className="w-4 h-4 text-white" aria-hidden="true" />
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className={COMPOSER_WELL_CLASS}>
                       <label htmlFor="hero-topic-input" className="sr-only">
-                        {isCompareMode ? 'First topic to compare' : 'Enter a topic, PDF, or URL'}
+                        Enter a topic, PDF, or URL
                       </label>
                       <input
                         id="hero-topic-input"
                         ref={topicInputRef}
-                        placeholder={isCompareMode ? 'First topic...' : 'Enter topic or URL...'}
+                        placeholder="What do you want to understand?"
                         value={topic}
                         onChange={(e) => setTopic(e.target.value)}
-                        className={cn(
-                          "w-full h-14 sm:h-16 rounded-full clay-inset pr-14 text-foreground placeholder:text-muted-foreground text-base md:text-lg font-medium transition-all",
-                          user ? "pl-20" : "pl-5 sm:pl-6"
-                        )}
+                        className={COMPOSER_FIELD_CLASS}
                         onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
                       />
-                      <div className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleFileIconClick('file1')}
+                          title="Attach a PDF, image, or text file"
+                          className={COMPOSER_CONTROL_CLASS}
+                        >
+                          <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+                          Add file
+                        </button>
                         {uploadedFile && (
-                          <Badge variant="secondary" className="clay-btn bg-primary/20 text-foreground border-primary/30 h-9 px-2.5 rounded-xl flex items-center gap-1.5">
-                            <span className="max-w-[70px] truncate text-[10px] font-bold uppercase">{uploadedFile.name}</span>
-                            <button
-                              type="button"
-                              aria-label="Remove attached file"
-                              onClick={(e) => { e.stopPropagation(); setUploadedFile(null); }}
-                              className="p-0.5 rounded hover:bg-white/10"
-                            >
+                          <span className={COMPOSER_CHIP_CLASS}>
+                            <span className="truncate">{uploadedFile.name}</span>
+                            <button type="button" aria-label="Remove attached file" onClick={() => setUploadedFile(null)} className="p-0.5 rounded hover:bg-white/10">
                               <X className="h-3 w-3" />
                             </button>
-                          </Badge>
+                          </span>
                         )}
                         {uploadedUrl && (
-                          <Badge variant="secondary" className="clay-btn bg-primary/20 text-foreground border-primary/30 h-9 px-2.5 rounded-xl flex items-center gap-1.5">
-                            <span className="max-w-[90px] truncate text-[10px] font-bold uppercase">{uploadedUrl.name}</span>
-                            <button
-                              type="button"
-                              aria-label="Remove attached URL"
-                              onClick={(e) => { e.stopPropagation(); setUploadedUrl(null); }}
-                              className="p-0.5 rounded hover:bg-white/10"
-                            >
+                          <span className={COMPOSER_CHIP_CLASS}>
+                            <span className="truncate">{uploadedUrl.name}</span>
+                            <button type="button" aria-label="Remove attached URL" onClick={() => setUploadedUrl(null)} className="p-0.5 rounded hover:bg-white/10">
                               <X className="h-3 w-3" />
                             </button>
-                          </Badge>
+                          </span>
+                        )}
+                        {user && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              {(() => {
+                                const meta = getProviderMeta(config.provider);
+                                return (
+                                  <button
+                                    type="button"
+                                    className={COMPOSER_CONTROL_CLASS}
+                                    aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
+                                    title={`Active provider: ${meta.label}. Click to switch.`}
+                                  >
+                                    <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                                    {meta.label}
+                                  </button>
+                                );
+                              })()}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-44 z-[110]">
+                              {AI_PROVIDER_ORDER.map((providerId) => {
+                                const meta = AI_PROVIDER_META[providerId];
+                                const isActive = config.provider === providerId;
+                                return (
+                                  <DropdownMenuItem
+                                    key={providerId}
+                                    onClick={() => updateConfig({ provider: providerId })}
+                                    className={cn(
+                                      "text-xs font-medium gap-2 px-3 py-2.5 cursor-pointer",
+                                      isActive ? meta.menuActiveClass : "text-muted-foreground"
+                                    )}
+                                  >
+                                    <div className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                                    {meta.label}
+                                  </DropdownMenuItem>
+                                );
+                              })}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                         <Button
                           type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleFileIconClick('file1')}
-                          aria-label="Attach file"
-                          className="clay-btn rounded-xl text-muted-foreground hover:text-foreground h-10 w-10 border border-white/10 bg-white/5 flex items-center justify-center"
+                          onClick={handleInternalSubmit}
+                          disabled={isGenerating || (!topic && !uploadedFile && !uploadedUrl)}
+                          className={cn(COMPOSER_CTA_CLASS, 'ml-auto w-full sm:w-auto')}
+                          aria-label="Generate Mind Map"
                         >
-                          <Paperclip className="h-5 w-5" />
+                          {isGenerating ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Generating...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Generate</span>
+                              <ArrowRight className="w-4 h-4 text-white" aria-hidden="true" />
+                            </>
+                          )}
                         </Button>
                       </div>
                     </div>
-
-                    {isCompareMode && (
-                      <div className="relative flex-1 min-w-0">
-                        <label htmlFor="hero-topic-2-input" className="sr-only">
-                          Second topic to compare
-                        </label>
-                        <input
-                          id="hero-topic-2-input"
-                          placeholder="Second topic..."
-                          value={topic2}
-                          onChange={(e) => setTopic2(e.target.value)}
-                          className="w-full h-14 sm:h-16 rounded-full clay-inset pl-5 sm:pl-6 pr-14 text-foreground placeholder:text-muted-foreground text-base md:text-lg font-medium transition-all"
-                          onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
-                        />
-                         <div className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                            {uploadedFile2 && (
-                              <Badge variant="secondary" className="clay-btn bg-primary/20 text-foreground border-primary/30 h-9 px-2.5 rounded-xl flex items-center gap-1.5">
-                                <span className="max-w-[70px] truncate text-[10px] font-bold uppercase">{uploadedFile2.name}</span>
-                                <button
-                                  type="button"
-                                  aria-label="Remove second attached file"
-                                  onClick={(e) => { e.stopPropagation(); setUploadedFile2(null); }}
-                                  className="p-0.5 rounded hover:bg-white/10"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </Badge>
-                            )}
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleFileIconClick('file2')}
-                              aria-label="Attach second file"
-                              className="clay-btn rounded-xl text-muted-foreground hover:text-foreground h-10 w-10 border border-white/10 bg-white/5 flex items-center justify-center"
-                            >
-                              <Paperclip className="h-5 w-5" />
-                            </Button>
-                          </div>
-                      </div>
-                    )}
-                  </div>
-                  <Button
-                    type="button"
-                    onClick={handleInternalSubmit}
-                    disabled={isGenerating || (isCompareMode ? (!topic && !uploadedFile && !topic2 && !uploadedFile2) : (!topic && !uploadedFile && !uploadedUrl))}
-                    className="neural-glass-btn-primary h-12 sm:h-16 px-6 sm:px-7 rounded-full text-white font-semibold text-sm md:text-base flex items-center justify-center gap-2 shrink-0 select-none cursor-pointer w-full sm:w-auto"
-                    aria-label="Generate Mind Map"
-                  >
-                    {isGenerating ? (
-                      <>
-                        <Loader2 className="w-5 h-5 animate-spin" />
-                        <span>Generating...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-5 h-5 text-white" aria-hidden="true" />
-                        <span>{isCompareMode ? 'Compare Topics' : 'Generate Mind Map'}</span>
-                      </>
-                    )}
-                  </Button>
+                  )}
                 </div>
               )}
             </div>

@@ -86,18 +86,31 @@ Topic: "Black Holes"
 
     const userPrompt = `Concept: "${input.prompt}"${styleCtx}${compCtx}${moodCtx}${colorCtx}${lightCtx}\n\nCreate a professional-grade prompt.`;
 
+    const ENHANCE_PROMPT_TIMEOUT_MS = 10_000;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
-        const result = await generateContent({
+        const generationPromise = generateContent({
             provider: input.provider,
             apiKey: input.apiKey,
             model: input.model,
+            capability: 'fast',
+            taskType: 'enhance-image-prompt',
             systemPrompt,
             userPrompt,
         });
+        const timeoutPromise = new Promise<never>((_, reject) => {
+            timeoutId = setTimeout(
+                () => reject(new Error(`enhanceImagePrompt timed out after ${ENHANCE_PROMPT_TIMEOUT_MS}ms`)),
+                ENHANCE_PROMPT_TIMEOUT_MS
+            );
+        });
+        const result = await Promise.race([generationPromise, timeoutPromise]);
         const enhanced = typeof result === 'string' ? result : (result.enhancedPrompt || result.prompt || JSON.stringify(result));
         return { enhancedPrompt: enhanced };
     } catch (e) {
         console.error('❌ Prompt enhancement failed, using original:', e);
         return { enhancedPrompt: input.prompt };
+    } finally {
+        if (timeoutId !== undefined) clearTimeout(timeoutId);
     }
 }

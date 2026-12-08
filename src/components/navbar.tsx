@@ -168,7 +168,7 @@ export function Navbar() {
             </div>
 
             {/* Center Section: Navigation */}
-            <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1 rounded-2xl bg-white/[0.04] border border-white/[0.09] shadow-inner p-1">
+            <nav aria-label="Main navigation" className="hidden lg:flex shrink-0 items-center gap-1 rounded-2xl bg-white/[0.04] border border-white/[0.09] shadow-inner p-1">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
@@ -198,7 +198,7 @@ export function Navbar() {
             </nav>
 
             {/* Right Section: Auth & Profile */}
-            <div className="flex shrink-0 items-center justify-end gap-1 sm:gap-2 xl:gap-3">
+            <div className="flex shrink-0 lg:flex-1 lg:min-w-0 items-center justify-end gap-1 sm:gap-2 xl:gap-3">
               {user && config.provider === 'pollinations' && (
                 <div className="hidden sm:flex items-center gap-1 p-1 rounded-2xl clay-inset">
                   <Link

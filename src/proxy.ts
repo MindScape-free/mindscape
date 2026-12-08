@@ -15,6 +15,8 @@ const publicRoutes = new Set([
   '/api/stats/public',
   '/api/models',
   '/api/analytics/track', // Public analytics — handles anonymous events (user_id = null)
+  '/manifest.webmanifest',
+  '/favicon.ico',
   '/robots.txt',
   '/sitemap.xml',
 ])

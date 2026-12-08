@@ -38,7 +38,7 @@ export function postProcess(
 
   // Stage 1: If raw is already parsed object, go straight to validation
   if (typeof raw === 'object' && raw !== null) {
-    const preprocessed = preprocessObject(raw);
+    const preprocessed = preprocessObject(raw, schema);
     const result = performSchemaValidation(preprocessed, schema, JSON.stringify(raw), strict);
     salvaged = result !== preprocessed && schema != null;
     return { data: result, repairApplied, salvaged };
@@ -98,7 +98,7 @@ export function postProcess(
   const target = extracted || parsed;
 
   // Stage 4: Preprocess and validate
-  const preprocessed = preprocessObject(target);
+  const preprocessed = preprocessObject(target, schema);
   const validated = performSchemaValidation(preprocessed, schema, raw, strict);
   salvaged = validated !== preprocessed && schema != null;
 
@@ -223,7 +223,13 @@ export function deepExtract(obj: any, currentDepth: number = 0): any {
 
 // ── Object Preprocessing ───────────────────────────────────────────────
 
-function preprocessObject(parsed: any): any {
+function isMindMapSchemaObject(schema: any): boolean {
+  if (!schema) return false;
+  return (schema?.description || '').toLowerCase().includes('mind map') ||
+    JSON.stringify(schema || {}).toLowerCase().includes('subtopics');
+}
+
+function preprocessObject(parsed: any, schema?: any): any {
   if (typeof parsed !== 'object' || parsed === null) return parsed;
 
   const keys = Object.keys(parsed);
@@ -255,6 +261,16 @@ function preprocessObject(parsed: any): any {
   if (!parsed.topic && parsed.name && Array.isArray(parsed.children)) {
     console.log(`🔄 PostProcessor: Normalizing {name, children} format → schema format`);
     parsed = normalizeMindMapTree(parsed);
+  }
+
+  // Normalize multi-source mode tag to single so AIGeneratedMindMapSchema validates cleanly
+  if (
+    parsed &&
+    typeof parsed === 'object' &&
+    parsed.mode === 'multi' &&
+    (isMindMapSchemaObject(schema) || (!schema && Array.isArray(parsed.subTopics)))
+  ) {
+    parsed.mode = 'single';
   }
 
   return parsed;
@@ -330,8 +346,7 @@ export function performSchemaValidation(
   if (!result.success) {
     const partial = parsed as any;
 
-    const isMindMapSchema = (schema?.description || '').toLowerCase().includes('mind map') ||
-      JSON.stringify(schema || {}).toLowerCase().includes('subtopics');
+    const isMindMapSchema = isMindMapSchemaObject(schema);
 
     if (isMindMapSchema) {
       // Detect root-level categories (common AI failure mode)
@@ -398,8 +413,7 @@ export function performSchemaValidation(
     return parsed;
   }
 
-  const isMindMapSchema = (schema?.description || '').toLowerCase().includes('mind map') ||
-    JSON.stringify(schema || {}).toLowerCase().includes('subtopics');
+  const isMindMapSchema = isMindMapSchemaObject(schema);
 
   if (isMindMapSchema) {
     if (!Array.isArray(validatedData.subTopics) || validatedData.subTopics.length === 0) {
@@ -424,8 +438,7 @@ export function isReasoningOnly(raw: any, schema?: any, isFinalAttempt: boolean 
   const hasRootData = !!raw.root || !!raw.topic;
   const hasGeneralContent = !!raw.content || !!raw.text || !!raw.enhancedPrompt || !!raw.answer || !!raw.result;
 
-  const isMindMapSchema = (schema?.description || '').toLowerCase().includes('mind map') ||
-    JSON.stringify(schema || {}).toLowerCase().includes('subtopics');
+  const isMindMapSchema = isMindMapSchemaObject(schema);
 
   if (isMindMapSchema && hasRootData && !hasSubTopics) {
     if (isFinalAttempt) {
