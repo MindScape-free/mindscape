@@ -341,7 +341,8 @@ html {
       inset 0 1px 0 0 rgba(255, 255, 255, 0.14) !important;
   }
 
-  .clay-card-hero-permanent button:hover,
+  /* Keep absolutely positioned (translated) icon buttons anchored on hover */
+  .clay-card-hero-permanent button:not(.absolute):hover,
   .clay-card-hero-permanent input:hover,
   .clay-card-hero-permanent .clay-btn-primary:hover,
   .clay-card-hero-permanent .clay-btn:hover {

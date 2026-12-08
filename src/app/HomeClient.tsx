@@ -21,6 +21,7 @@ import {
   Network,
   ArrowUp,
   ArrowRight,
+  UploadCloud,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -344,15 +345,14 @@ function Hero({
     fileInputRef.current?.click();
   };
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const processFiles = async (fileList: File[]) => {
+    if (!fileList.length) return;
     if (activeMode === 'multi') {
-      Array.from(event.target.files || []).forEach(f => addFile(f));
-      event.target.value = '';
+      fileList.forEach(f => addFile(f));
       onScrollToInput?.();
       return;
     }
+    const file = fileList[0];
     try {
       let content = '';
       let type: 'text' | 'pdf' | 'image' = 'text';
@@ -403,6 +403,64 @@ function Hero({
         variant: "destructive"
       });
     }
+  };
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    await processFiles(files);
+  };
+
+  const [isDragging, setIsDragging] = useState(false);
+  const dragDepth = useRef(0);
+
+  const handleDragEnter = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer.types.length) return;
+    dragDepth.current += 1;
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer.types.length) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDragLeave = () => {
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setIsDragging(false);
+  };
+
+  const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    dragDepth.current = 0;
+    setIsDragging(false);
+
+    const files = Array.from(event.dataTransfer.files || []);
+    if (files.length) {
+      await processFiles(files);
+      return;
+    }
+
+    const raw = event.dataTransfer.getData('text/plain') || event.dataTransfer.getData('text/uri-list');
+    const dropped = raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line && !line.startsWith('#')) || '';
+    if (!dropped) return;
+
+    if (activeMode === 'multi') {
+      addSource(dropped);
+      onScrollToInput?.();
+      return;
+    }
+    if (activeMode === 'compare') {
+      if (!topic.trim()) setTopic(dropped);
+      else setTopic2(dropped);
+      return;
+    }
+    setTopic(dropped);
+    setTimeout(() => topicInputRef.current?.focus(), 100);
   };
 
   return (
@@ -488,7 +546,20 @@ function Hero({
           </motion.div>
         )}
 
-        <div className="w-full max-w-3xl mx-auto relative rounded-[1.75rem] clay-card-hero-permanent p-2.5 sm:p-3.5">
+        <div
+          className="w-full max-w-3xl mx-auto relative rounded-[1.75rem] clay-card-hero-permanent p-2.5 sm:p-3.5"
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {isDragging && (
+            <div className="pointer-events-none absolute inset-1 z-30 flex flex-col items-center justify-center gap-1 rounded-[1.4rem] border-2 border-dashed border-primary/60 bg-background/80 text-center backdrop-blur-sm">
+              <UploadCloud className="h-6 w-6 text-violet-300" aria-hidden="true" />
+              <p className="text-sm font-semibold text-foreground">Drop to add</p>
+              <p className="text-[11px] text-muted-foreground">PDF, image, text file, or a link</p>
+            </div>
+          )}
           <div className="flex flex-col">
             <div className="flex items-center justify-between gap-3 px-1.5 pb-2.5 mb-1 border-b border-white/[0.06]">
               <div role="tablist" aria-label="Mind map mode" className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto">
@@ -662,6 +733,45 @@ function Hero({
                             </span>
                           )}
                         </div>
+                        {user && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              {(() => {
+                                const meta = getProviderMeta(config.provider);
+                                return (
+                                  <button
+                                    type="button"
+                                    className={COMPOSER_CONTROL_CLASS}
+                                    aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
+                                    title={`Active provider: ${meta.label}. Click to switch.`}
+                                  >
+                                    <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                                    {meta.label}
+                                  </button>
+                                );
+                              })()}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-44 z-[110]">
+                              {AI_PROVIDER_ORDER.map((providerId) => {
+                                const meta = AI_PROVIDER_META[providerId];
+                                const isActive = config.provider === providerId;
+                                return (
+                                  <DropdownMenuItem
+                                    key={providerId}
+                                    onClick={() => updateConfig({ provider: providerId })}
+                                    className={cn(
+                                      "text-xs font-medium gap-2 px-3 py-2.5 cursor-pointer",
+                                      isActive ? meta.menuActiveClass : "text-muted-foreground"
+                                    )}
+                                  >
+                                    <div className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                                    {meta.label}
+                                  </DropdownMenuItem>
+                                );
+                              })}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                         <Button
                           type="button"
                           onClick={handleInternalSubmit}

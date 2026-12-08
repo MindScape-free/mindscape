@@ -54,6 +54,15 @@ export function MultiSourceInput({
     setValue('');
   };
 
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    if (isGenerating) return;
+    const pasted = event.clipboardData.getData('text/plain').trim();
+    // Only auto-add pasted links; plain text pastes stay in the field for editing.
+    if (!pasted || detectInputType(pasted) === 'text') return;
+    event.preventDefault();
+    onAdd(pasted);
+  };
+
   const getIcon = () => {
     if (!value.trim()) return <Sparkles className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
     switch (detectedType) {
@@ -81,12 +90,26 @@ export function MultiSourceInput({
           placeholder={getPlaceholder()}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className={cn(COMPOSER_FIELD_CLASS, 'pl-9')}
+          onPaste={handlePaste}
+          className={cn(COMPOSER_FIELD_CLASS, 'pl-9 pr-20')}
           disabled={isGenerating}
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleAdd();
           }}
         />
+        {value.trim() !== '' && (
+          <button
+            type="button"
+            onClick={handleAdd}
+            disabled={isGenerating}
+            aria-label="Add this source"
+            title="Add this source"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 items-center gap-1 rounded-lg border border-primary/30 bg-primary/20 px-2.5 text-[11px] font-semibold text-violet-100 transition-colors hover:bg-primary/30 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add
+          </button>
+        )}
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -140,15 +163,6 @@ export function MultiSourceInput({
         </DropdownMenu>
 
         <div className="ml-auto flex w-full items-center gap-1.5 sm:w-auto">
-          <button
-            type="button"
-            onClick={handleAdd}
-            disabled={!value.trim() || isGenerating}
-            className={cn(COMPOSER_CONTROL_CLASS, "h-10 flex-1 px-3.5 text-xs sm:flex-none")}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add
-          </button>
           <Button
             type="button"
             aria-label="Generate mind map"
