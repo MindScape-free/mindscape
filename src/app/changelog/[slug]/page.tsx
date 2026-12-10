@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { CHANGELOG_ENTRIES } from '@/lib/changelog-data';
+import { CHANGELOG_ENTRIES, LATEST_RELEASE } from '@/lib/changelog-data';
 import { RELEASE_PREVIEWS, releasePreviewHref, type ReleasePreviewKey } from '@/lib/changelog-preview';
 
 type Props = { params: Promise<{ slug: string }> };
@@ -15,7 +15,7 @@ export function generateStaticParams() {
 }
 
 function entryLabel(entry: Entry) {
-  return 'status' in entry ? 'Unreleased' : `v${entry.version}`;
+  return `v${entry.version}`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -46,7 +46,7 @@ export default async function ChangelogArticlePage({ params }: Props) {
   const entry = CHANGELOG_ENTRIES[index];
   const older = CHANGELOG_ENTRIES[index + 1];
   const newer = CHANGELOG_ENTRIES[index - 1];
-  const isUnreleased = 'status' in entry;
+  const isLatestRelease = entry.slug === LATEST_RELEASE.slug;
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 pb-16 pt-5 text-foreground sm:px-6 sm:pb-24 sm:pt-8">
@@ -57,15 +57,11 @@ export default async function ChangelogArticlePage({ params }: Props) {
         <header className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/10 to-card p-5 sm:p-8">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="rounded-full border border-primary/25 px-3 py-1 font-semibold text-violet-700 dark:text-violet-200">{entryLabel(entry)}</span>
-            {'status' in entry ? (
-              <span className="text-muted-foreground">No release date assigned</span>
-            ) : (
-              <span className="text-muted-foreground">{entry.version === '1.6.7' ? 'Date unconfirmed' : entry.date}</span>
-            )}
+            <span className="text-muted-foreground">{entry.version === '1.6.7' ? 'Date unconfirmed' : entry.date}</span>
           </div>
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-5xl">{entry.title}</h1>
           <p className="mt-3 max-w-2xl leading-relaxed text-muted-foreground">{entry.summary}</p>
-          {'status' in entry ? null : (
+          {!isLatestRelease && (
             <p className="mt-4 text-sm text-muted-foreground">Archived release note. Current features and providers may differ.</p>
           )}
         </header>
@@ -74,7 +70,7 @@ export default async function ChangelogArticlePage({ params }: Props) {
           {entry.content.map((paragraph, i) => {
             if (paragraph.startsWith('## ')) {
               const heading = paragraph.slice(3);
-              const key = isUnreleased ? (Object.keys(RELEASE_PREVIEWS) as ReleasePreviewKey[]).find(key => RELEASE_PREVIEWS[key].heading === heading) : undefined;
+              const key = isLatestRelease ? (Object.keys(RELEASE_PREVIEWS) as ReleasePreviewKey[]).find(key => RELEASE_PREVIEWS[key].heading === heading) : undefined;
               return (
                 <div key={i} id={key ? RELEASE_PREVIEWS[key].section : undefined} className="flex scroll-mt-28 flex-wrap items-center justify-between gap-x-4 pt-4 first:pt-0">
                   <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{heading}</h2>

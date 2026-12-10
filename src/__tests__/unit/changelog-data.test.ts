@@ -1,12 +1,15 @@
-import { CHANGELOG_DATA, CHANGELOG_ENTRIES, UNRELEASED_UPDATE } from '@/lib/changelog-data';
+import { CHANGELOG_DATA, CHANGELOG_ENTRIES, CURRENT_VERSION, LATEST_RELEASE } from '@/lib/changelog-data';
 
 describe('changelog notes', () => {
-    it('keeps the unreleased update addressable without announcing it as a released version', () => {
-        expect(CHANGELOG_ENTRIES[0]).toBe(UNRELEASED_UPDATE);
-        expect(UNRELEASED_UPDATE.status).toBe('unreleased');
-        expect(UNRELEASED_UPDATE).not.toHaveProperty('version');
-        expect(UNRELEASED_UPDATE).not.toHaveProperty('date');
-        expect(CHANGELOG_DATA.map(({ slug }) => slug)).not.toContain(UNRELEASED_UPDATE.slug);
+    it('publishes the dated release first with the same slug and version used for update notices', () => {
+        expect(CHANGELOG_ENTRIES[0]).toBe(LATEST_RELEASE);
+        expect(CHANGELOG_DATA[0]).toBe(LATEST_RELEASE);
+        expect(LATEST_RELEASE).toMatchObject({
+            slug: 'canvas-tour-compare-and-image-updates',
+            version: '1.8.0',
+            date: 'December 10, 2026',
+        });
+        expect(CURRENT_VERSION).toBe(LATEST_RELEASE.version);
     });
 
     it('keeps the existing history and links intact', () => {

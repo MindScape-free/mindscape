@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { ArrowDown, ArrowRight, ArrowUpRight, GitPullRequest } from 'lucide-react';
-import { CHANGELOG_DATA, UNRELEASED_UPDATE } from '@/lib/changelog-data';
+import { CHANGELOG_DATA, LATEST_RELEASE } from '@/lib/changelog-data';
 
 import { RELEASE_PREVIEWS, releasePreviewHref } from '@/lib/changelog-preview';
 
 const linkFocus = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring';
-const latest = UNRELEASED_UPDATE;
+const latest = LATEST_RELEASE;
 
 export function ChangelogIndex() {
   return (
@@ -32,8 +32,9 @@ export function ChangelogIndex() {
         <div className="grid gap-7 p-5 sm:p-8 lg:grid-cols-[1fr_1.1fr] lg:gap-10">
           <div>
             <p className="mb-4 inline-flex rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-200">
-              Unreleased
+              v{latest.version}
             </p>
+            <span className="ml-3 text-xs text-muted-foreground">{latest.date}</span>
             <h2 id="latest-update" className="max-w-lg scroll-mt-28 text-2xl font-bold tracking-tight sm:text-4xl">{latest.title}</h2>
             <p className="mt-3 max-w-md leading-relaxed text-muted-foreground">{latest.summary}</p>
             <Link href={`/changelog/${latest.slug}`} className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded text-sm font-semibold text-violet-700 hover:underline dark:text-violet-200 ${linkFocus}`}>
@@ -61,7 +62,7 @@ export function ChangelogIndex() {
         <h2 id="history-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">Release history</h2>
         <p className="mt-2 text-sm text-muted-foreground">Earlier release notes, listed by version.</p>
         <ol className="mt-5 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/50">
-          {CHANGELOG_DATA.map((entry) => (
+          {CHANGELOG_DATA.slice(1).map((entry) => (
             <li key={entry.slug}>
               <Link href={`/changelog/${entry.slug}`} className="group grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-2 px-4 py-4 transition-colors hover:bg-primary/5 focus-visible:bg-primary/10 focus-visible:outline-none sm:grid-cols-[8.5rem_1fr_auto] sm:px-6">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-start">

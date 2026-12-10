@@ -25,13 +25,13 @@ Run `node scripts/check-canvas-tour-sync.mjs --staged` to check staged changes. 
 - For every application version bump, review all five branches and update `TOUR_REVIEWED_FOR_VERSION` to the new `package.json` version even when the tour text needs no change. The blocking Home/Canvas CI tests enforce version alignment; they cannot verify prose claims by themselves.
 - Before release, open the tour signed out on desktop and a phone-size viewport. Switch views, open a card, expand a map node, complete the local quiz, and follow Home/Library/Community/FAQ. Confirm the tour does not require live AI, a provider key, or a login. Verify that the old demo URL redirects.
 
-Compare Topics now leads with the takeaway and criterion-by-criterion contrast, followed by shared ideas. Each criterion can be recalled and revealed without AI. The signed-out interactive comparison sample is at `/demo/compare`; generating a new comparison still uses the normal Home flow.
+Saved Compare Topics maps still show criterion-by-criterion contrasts and shared ideas. The old comparison sample redirects to Home; new comparisons cannot be generated.
 
 Profile → Preferences includes Default Canvas view and Default map depth. The tour still starts in Explore View so the walkthrough stays consistent. Switching views or depth in the working app does not save a new account default.
 
-The existing Profile AI Style preference preselects the persona on Home for Create Map, Compare Topics and Combine Sources. Selecting another persona on Home only applies to that visit; depth stays independent from tone.
+The existing Profile AI Style preference preselects the persona on Home for Create Map and Combine Sources. Selecting another persona on Home only applies to that visit; depth stays independent from tone.
 
-The Compare Topics sample uses the same compact cards as Canvas. On your own maps, the Actions control reveals tools for that criterion; Generate image then lets you choose a topic.
+On saved comparison maps, the Actions control reveals tools for that criterion; Generate image then lets you choose a topic.
 
 Canvas hero metrics share one visual system with the tour. Create Map and Combine Sources show a branch, group and individual node; Compare Topics uses paired topics, aligned criteria and overlapping circles for similarities. The existing labels and real counts stay visible.
 
@@ -42,3 +42,5 @@ Node Q&A uses a question-mark bubble and lets visitors pick Short, Standard, or 
 The Q&A Chat preview shows only the selected question, like the live chat bubble. Node context and answer-length guidance are used to generate the answer, not displayed as part of the question.
 
 Compare creation and its sample have been retired; saved comparison maps remain compatible. Home retains Create Map while Combine Sources supports a single topic or source as well as several files, links, or notes.
+
+Reviewed for v1.8.0: the Canvas tour points learners to published release notes and demonstrates the current tools without sign-in or AI calls.

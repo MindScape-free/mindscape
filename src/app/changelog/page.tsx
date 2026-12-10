@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ChangelogIndex } from './ChangelogClient';
 
-const description = 'Read MindScape release notes, including changes in development and the archive of earlier versions.';
+const description = 'Read MindScape release notes, including the latest update and the archive of earlier versions.';
 
 export const metadata: Metadata = {
   title: 'MindScape Changelog',

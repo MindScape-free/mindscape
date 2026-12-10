@@ -1,6 +1,6 @@
 {
   "name": "mindscape",
-  "version": "1.6.7",
+  "version": "1.8.0",
   "private": true,
   "scripts": {
     "dev": "cross-env NODE_OPTIONS=--max-old-space-size=4096 next dev --turbopack",
