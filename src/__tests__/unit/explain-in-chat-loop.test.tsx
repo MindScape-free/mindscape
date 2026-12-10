@@ -268,7 +268,7 @@ jest.mock('@/lib/tracker', () => ({
 jest.mock('@/components/ui/sheet', () => ({
   Sheet: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
     open ? <div data-testid="mock-sheet">{children}</div> : null,
-  SheetContent: ({ children, className }: any) => <div className={className}>{children}</div>,
+  SheetContent: ({ children, className, ref }: any) => <div className={className} ref={ref}>{children}</div>,
   SheetTitle: ({ children, className }: any) => <h2 className={className}>{children}</h2>,
   SheetDescription: ({ children, className }: any) => <p className={className}>{children}</p>,
   SheetClose: ({ children }: any) => <>{children}</>,
@@ -364,6 +364,43 @@ describe('Explain in Chat render-loop regression', () => {
     jest.runOnlyPendingTimers();
     jest.useRealTimers();
     consoleErrorSpy.mockRestore();
+  });
+
+  it('keeps secondary controls reachable from the compact chat menu', () => {
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" />);
+    act(() => { jest.runAllTimers(); });
+    const trigger = screen.getByRole('button', { name: 'More chat actions' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(screen.getByRole('menuitem', { name: 'Export to PDF' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Clear Chat' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Quick Explanations' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Pinned Messages' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Chat History' }));
+    expect(screen.getByRole('heading', { name: 'Chat History' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }));
+    expect(screen.getByRole('textbox', { name: 'Ask a question' })).toHaveAttribute('id', 'chat-input');
+  });
+
+  it('fits the sheet above a resized visual viewport only while composing', () => {
+    const viewport = Object.assign(new EventTarget(), { scale: 1, height: 690, offsetTop: 0 });
+    const original = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+    try {
+      render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" />);
+      const input = screen.getByRole('textbox', { name: 'Ask a question' });
+      const sheet = input.closest<HTMLElement>('.chat-panel-sheet-content')!;
+      act(() => input.focus());
+      viewport.height = 365;
+      viewport.offsetTop = 8;
+      act(() => viewport.dispatchEvent(new Event('resize')));
+      expect(sheet.style.getPropertyValue('--chat-keyboard-height')).toBe('365px');
+      expect(sheet.style.getPropertyValue('--chat-keyboard-offset')).toBe('8px');
+      act(() => screen.getByRole('button', { name: 'More chat actions' }).focus());
+      expect(sheet.style.getPropertyValue('--chat-keyboard-height')).toBe('');
+    } finally {
+      if (original) Object.defineProperty(window, 'visualViewport', original);
+      else Reflect.deleteProperty(window, 'visualViewport');
+    }
   });
 
   it('defaults to Quick and sends the selected length without changing the question', () => {

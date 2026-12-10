@@ -84,3 +84,5 @@ The phone Home composer uses a single input surface, shorter animated examples, 
 Create Map and Combine Sources share link detection. If the browser cannot keep a source for Canvas, Home keeps the input and shows a recovery message instead of opening an expired session.
 
 Instagram Reel links only use a readable public caption, not the video audio. If a caption is unavailable, paste the caption, transcript, or notes instead.
+
+Mobile Chat review: The Canvas tour still describes the same Ask in Chat actions. The live phone panel groups secondary controls under More chat actions; the sample tour does not open the live Chat panel.

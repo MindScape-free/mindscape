@@ -316,7 +316,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
 /**
  * Premium Table Component
  */
-function TableBlock({ children }: any) {
+function TableBlock({ children, compactOnMobile }: { children: React.ReactNode; compactOnMobile?: boolean }) {
   const tableRef = useRef<HTMLDivElement>(null);
 
   const handleCopyMarkdown = useCallback(() => {
@@ -343,7 +343,7 @@ function TableBlock({ children }: any) {
   }, []);
 
   return (
-    <div className="group relative my-10 w-fit max-w-full">
+    <div className={cn("group relative my-10 w-fit max-w-full", compactOnMobile && "max-sm:my-4")}>
       <div className="absolute -top-12 right-0 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-2 group-hover:translate-y-0">
         <button
           onClick={handleCopyMarkdown}
@@ -353,7 +353,7 @@ function TableBlock({ children }: any) {
           COPY MARKDOWN
         </button>
       </div>
-      <div ref={tableRef} className="overflow-x-auto rounded-[2rem] border border-white/5 bg-zinc-950 shadow-2xl not-prose p-1">
+      <div ref={tableRef} tabIndex={compactOnMobile ? 0 : undefined} role={compactOnMobile ? "region" : undefined} aria-label={compactOnMobile ? "Answer table" : undefined} className={cn("overflow-x-auto rounded-[2rem] border border-white/5 bg-zinc-950 shadow-2xl not-prose p-1", compactOnMobile && "focus-visible:outline-ring max-sm:rounded-xl max-sm:shadow-none max-sm:overscroll-x-contain max-sm:[&_td]:min-w-[9rem] max-sm:[&_td]:px-3 max-sm:[&_th]:px-3 max-sm:[&_td]:py-2.5 max-sm:[&_th]:py-2.5 max-sm:[&_td]:[word-break:normal] max-sm:[&_td]:[overflow-wrap:break-word]")}>
         <table className="w-full border-collapse text-left text-sm font-medium">
           {children}
         </table>
@@ -364,13 +364,14 @@ function TableBlock({ children }: any) {
 
 interface MarkdownRendererProps {
   content: string;
+  compactOnMobile?: boolean;
   className?: string;
   onEntityClick?: (topic: string) => void;
   onEntityAction?: (action: EntityAction, topic: string) => void;
   onQuizSubmit?: (quiz: any, answers: Record<string, string>) => void;
 }
 
-export function MarkdownRenderer({ content, className, onEntityClick, onEntityAction, onQuizSubmit }: MarkdownRendererProps) {
+export function MarkdownRenderer({ content, className, onEntityClick, onEntityAction, onQuizSubmit, compactOnMobile }: MarkdownRendererProps) {
   return (
     <div className={cn("markdown-content min-w-0 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden", className)}>
       <ReactMarkdown
@@ -447,7 +448,7 @@ export function MarkdownRenderer({ content, className, onEntityClick, onEntityAc
             );
           },
           // Tables
-          table: TableBlock,
+          table: ({ children }) => <TableBlock compactOnMobile={compactOnMobile}>{children}</TableBlock>,
           thead: ({ children }) => <thead className="bg-white/[0.03] border-b border-white/5">{children}</thead>,
           th: ({ children }) => <th className="px-6 py-4 font-bold uppercase tracking-tight text-zinc-400 text-[11px] whitespace-nowrap">{children}</th>,
           td: ({ children }) => <td className="px-6 py-4 text-zinc-300 border-b border-white/[0.02] leading-relaxed align-top min-w-[120px] break-words">{children}</td>,

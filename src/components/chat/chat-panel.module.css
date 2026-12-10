@@ -1,0 +1,15 @@
+@media (width < 640px) {
+  .sheet {
+    width: 100% !important;
+    height: var(--chat-keyboard-height, 100dvh);
+    top: var(--chat-keyboard-offset, 0px);
+    bottom: auto;
+    gap: 0;
+    border-radius: 0;
+  }
+
+  .header {
+    padding-top: max(0.375rem, env(safe-area-inset-top));
+    padding-bottom: 0.375rem;
+  }
+}

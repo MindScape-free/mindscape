@@ -77,7 +77,7 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const currentLength = CHAT_ANSWER_LENGTH_OPTIONS[answerLength];
   return (
-    <div className="p-2.5 sm:p-3 border-t border-white/5 bg-zinc-950/80 backdrop-blur-xl">
+    <div className="shrink-0 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 border-t border-white/5 bg-zinc-950/80 backdrop-blur-xl">
       {/* File Attachments & Scraping Chips */}
       {(attachments.length > 0 || isScrapingUrl) && (
         <div className="flex flex-wrap gap-2 mb-3">
@@ -115,7 +115,7 @@ export function ChatComposer({
                   type="button"
                   aria-label={`Remove ${file.name}`}
                   onClick={() => removeAttachment(idx)}
-                  className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all hover:scale-110 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center opacity-100 sm:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-all hover:scale-110 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -175,7 +175,7 @@ export function ChatComposer({
                       );
                     })()}
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-40 z-[110]">
+                  <DropdownMenuContent align="start" className="w-40 z-[210]">
                     {AI_PROVIDER_ORDER.map((providerId) => {
                       const meta = AI_PROVIDER_META[providerId];
                       const isActive = provider === providerId;
@@ -206,7 +206,7 @@ export function ChatComposer({
                 accept=".pdf,.txt,image/*"
               />
               <textarea
-                autoFocus
+                id="chat-input"
                 value={input}
                 onChange={(e) => {
                   setInput(e.target.value);
@@ -226,7 +226,7 @@ export function ChatComposer({
                 disabled={isLoading}
                 rows={1}
                 aria-label="Ask a question"
-                className="block min-w-0 flex-1 resize-none overflow-y-auto bg-transparent min-h-[44px] max-h-[120px] px-0.5 py-2.5 text-sm placeholder:text-zinc-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="block min-w-0 flex-1 resize-none overflow-y-auto bg-transparent min-h-[44px] max-h-[120px] px-0.5 py-2.5 text-base sm:text-sm placeholder:text-zinc-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 style={{ lineHeight: '1.5' }}
               />
               <div className="flex shrink-0 items-center gap-0.5">
@@ -240,7 +240,7 @@ export function ChatComposer({
                       <ChevronDown aria-hidden="true" className="size-3 opacity-70" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent side="top" align="end" className="z-[110] w-52">
+                  <DropdownMenuContent side="top" align="end" className="z-[210] w-52">
                     <DropdownMenuRadioGroup aria-label="Answer length" value={answerLength}>
                       {CHAT_ANSWER_LENGTHS.map(length => (
                         <DropdownMenuRadioItem key={length} value={length} onSelect={() => onAnswerLengthChange(length)} className="min-h-10 cursor-pointer">

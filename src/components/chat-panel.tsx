@@ -22,6 +22,7 @@ import {
   X,
   HelpCircle,
   History,
+  Ellipsis,
   ArrowLeft,
   Copy,
   Check,
@@ -45,6 +46,7 @@ import { ChatHistoryView } from './chat/ChatHistoryView';
 import { ChatPinsView } from './chat/ChatPinsView';
 import { PinChatView } from './chat/PinChatView';
 import { ChatComposer } from './chat/ChatComposer';
+import styles from './chat/chat-panel.module.css';
 import { chatAction, summarizeChatAction, generateRelatedQuestionsAction, generateQuizAction } from '@/app/actions';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn, cleanCitations } from '@/lib/utils';
@@ -81,6 +83,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAIConfig } from '@/contexts/ai-config-context';
@@ -223,6 +231,42 @@ export function ChatPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // RESIZE STATE
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!isOpen || !viewport) return;
+
+    // On-screen keyboards can reduce the visual viewport without resizing the sheet.
+    const clear = () => {
+      sheetRef.current?.style.removeProperty('--chat-keyboard-height');
+      sheetRef.current?.style.removeProperty('--chat-keyboard-offset');
+    };
+    const update = () => {
+      const sheet = sheetRef.current;
+      if (!sheet) return;
+      if (viewport.scale !== 1 || !sheet.contains(document.activeElement) || document.activeElement?.id !== 'chat-input') {
+        clear();
+        return;
+      }
+      sheet.style.setProperty('--chat-keyboard-height', `${viewport.height}px`);
+      sheet.style.setProperty('--chat-keyboard-offset', `${viewport.offsetTop}px`);
+    };
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    const resetOnComposerBlur = (event: FocusEvent) => {
+      if (event.target === sheetRef.current?.querySelector('#chat-input')) clear();
+    };
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', resetOnComposerBlur);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusout', resetOnComposerBlur);
+      clear();
+    };
+  }, [isOpen]);
   const [panelWidth, setPanelWidth] = useLocalStorage('mindscape-chat-panel-width', 500);
   const [isResizing, setIsResizing] = useState(false);
 
@@ -1697,13 +1741,34 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
 
 
+  const clearChat = () => {
+    if (!activeSessionId) return;
+    updateSession(activeSessionId, { messages: [] });
+    setRelatedQuestions([]);
+    toast({ title: 'Chat cleared', description: 'Messages have been cleared.' });
+  };
+
+  const openPinnedMessages = () => {
+    setView('canvas-pins');
+    loadAllUserPins();
+  };
+
+  const toggleQuickExplanations = () => {
+    if (explainTopic !== null || isExplainHistoryOpen) {
+      setExplainTopic(null);
+      setIsExplainHistoryOpen(false);
+    } else {
+      setIsExplainHistoryOpen(true);
+    }
+  };
+
   const renderChatView = () => {
     return (
       <>
-        <ScrollArea className="flex-grow px-4">
-          <div className="flex flex-col gap-4 py-4">
+        <ScrollArea className="min-h-0 min-w-0 flex-grow px-2.5 sm:px-4">
+          <div className="flex flex-col gap-3 py-3 sm:gap-4 sm:py-4">
             {messages.length === 0 && (
-              <div className="text-center p-6 relative min-h-full flex flex-col items-center justify-start pt-12 sm:pt-16">
+              <div className="text-center p-3 relative min-h-full flex flex-col items-center justify-start pt-5 sm:p-6 sm:pt-16">
                 {/* Enhanced Animated Gradient Background Layer */}
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden">
                   <div className="w-64 h-64 rounded-full bg-gradient-to-r from-purple-500/10 via-blue-500/10 to-indigo-500/10 blur-[80px] animate-pulse-glow" />
@@ -1711,17 +1776,17 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                 </div>
 
                 {/* Central Hero Section */}
-                <div className="relative z-10 mb-6 w-full">
+                <div className="relative z-10 mb-4 w-full sm:mb-6">
                   <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.5 }}
                   >
-                    <div className="relative inline-block mb-6">
+                    <div className="relative inline-block mb-2 sm:mb-6">
                       <div className="absolute inset-0 bg-primary/20 blur-2xl rounded-full" />
-                      <Avatar className="h-20 w-20 border-2 border-primary/50 mx-auto shadow-2xl relative z-10 group-hover:scale-110 transition-transform duration-500">
+                      <Avatar className="size-12 sm:size-20 border-2 border-primary/50 mx-auto shadow-2xl relative z-10 group-hover:scale-110 transition-transform duration-500">
                         <AvatarFallback className="bg-zinc-950 text-primary">
-                          <Bot className="h-10 w-10 animate-float" />
+                          <Bot className="size-6 sm:size-10 animate-float" />
                         </AvatarFallback>
                       </Avatar>
                     </div>
@@ -1734,14 +1799,14 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                         return effectiveTopic === 'General Conversation' ? "How can I help you?" : `Explore ${effectiveTopic}`;
                       })()}
                     </h2>
-                    <p className="text-zinc-500 text-xs font-medium uppercase tracking-[0.2em] animate-pulse">
+                    <p className="hidden sm:block text-zinc-500 text-xs font-medium uppercase tracking-[0.2em] animate-pulse">
                       AI Knowledge Assistant Active
                     </p>
                   </motion.div>
                 </div>
 
                 {/* Bento Grid Suggestions */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg relative z-10">
+                <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full max-w-lg relative z-10">
                   {(() => {
                     const effectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
                       ? activeSession.title
@@ -1796,20 +1861,20 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                           }
                         }}
                         className={cn(
-                          "w-full flex items-center gap-3 p-3.5 rounded-2xl border transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-lg active:scale-95 cursor-pointer",
+                          "w-full flex items-center gap-1.5 min-h-11 p-2 sm:gap-3 sm:p-3.5 rounded-2xl border transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-lg active:scale-95 cursor-pointer",
                           item.color,
                           item.border
                         )}
                       >
                         <div className={cn(
-                          "w-10 h-10 rounded-xl flex items-center justify-center bg-zinc-950 border border-white/5 shadow-inner transition-transform group-hover:rotate-12",
+                          "size-7 sm:size-10 shrink-0 rounded-xl flex items-center justify-center bg-zinc-950 border border-white/5 shadow-inner transition-transform group-hover:rotate-12",
                           item.iconColor
                         )}>
-                          <item.icon className="w-5 h-5" />
+                          <item.icon className="size-4 sm:size-5" />
                         </div>
                         <div className="flex-grow">
                           <h4 className="text-xs font-bold text-white uppercase tracking-wider">{item.title}</h4>
-                          <p className="text-[10px] text-zinc-500 group-hover:text-zinc-300 transition-colors line-clamp-1">
+                          <p className="hidden sm:line-clamp-1 text-[10px] text-zinc-500 group-hover:text-zinc-300 transition-colors">
                             {item.title === 'Quick Quiz' ? 'Adaptive Learning Engine' : 'Get started instantly'}
                           </p>
                         </div>
@@ -1899,7 +1964,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                             'max-w-[92%] min-w-0 transition-all duration-300 break-words overflow-wrap-anywhere group',
                             message.role === 'user'
                               ? 'rounded-2xl rounded-tr-sm bg-gradient-to-br from-primary/[0.08] to-primary/[0.02] border border-primary/[0.12] shadow-sm shadow-primary/[0.03]'
-                              : 'relative bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-950/70 backdrop-blur-xl border border-white/[0.06] rounded-2xl rounded-tl-sm shadow-lg shadow-black/10'
+                              : 'max-sm:w-full max-sm:max-w-full relative bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-950/70 backdrop-blur-xl border border-white/[0.06] rounded-2xl rounded-tl-sm shadow-lg shadow-black/10'
                           )}
                         >
                           {message.role === 'ai' && (
@@ -1912,7 +1977,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                             </div>
                           )}
                           {message.role === 'ai' && (
-                            <div className="px-4 pt-3 pb-0 flex items-center gap-1.5">
+                            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-0 flex items-center gap-1.5">
                               <div className="p-0.5 rounded bg-zinc-500/20">
                                 <Sparkles className="h-2.5 w-2.5 text-zinc-400" />
                               </div>
@@ -1920,14 +1985,14 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                             </div>
                           )}
                           {message.role === 'user' && (
-                            <div className="px-4 pt-3 pb-0 flex items-center gap-1.5">
+                            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-0 flex items-center gap-1.5">
                               <div className="p-0.5 rounded bg-zinc-500/20">
                                 <User className="h-2.5 w-2.5 text-zinc-400" />
                               </div>
                               <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">You</span>
                             </div>
                           )}
-                          <div className="p-4">
+                          <div className="p-3 sm:p-4">
                             {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
                               <div className="flex flex-wrap gap-2 mb-3">
                                 {message.attachments.map((file, fIdx) => (
@@ -2068,7 +2133,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                         )}
 
                                         <MarkdownRenderer 
-                                          content={displayContent} 
+                                          content={displayContent}
+                                          compactOnMobile
                                           onEntityClick={onTopicClick}
                                           onEntityAction={handleEntityAction}
                                           onQuizSubmit={handleInlineQuizSubmit}
@@ -2090,7 +2156,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                 "flex items-center gap-0.5 px-4 pb-2 pt-0.5 transition-opacity duration-200 border-t border-white/[0.03] mt-2",
                                 isCurrentlyStreaming 
                                   ? "opacity-100" 
-                                  : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                                  : "opacity-100 sm:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                               )}>
                                 {isCurrentlyStreaming && (
                                   <TooltipProvider><Tooltip><TooltipTrigger asChild>
@@ -2154,7 +2220,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
                       {/* Related Questions Section - Only show when not streaming */}
                       {message.role === 'ai' && index === messages.length - 1 && !streamingIds.has(message.id) && (
-                        <div className="ml-11 flex flex-col gap-3">
+                        <div className="ml-1 sm:ml-11 flex flex-col gap-3">
                           {/* Toggle Header */}
                           {(isGeneratingRelated || relatedQuestions.length > 0) && (
                             <div className="flex items-center justify-between">
@@ -2464,8 +2530,22 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
         onClose();
       }
     }}>
-      <SheetContent         className="flex flex-col p-0 [&>button]:hidden transition-none chat-panel-sheet-content"
-        style={{ width: `${panelWidth}px`, maxWidth: 'none', minWidth: 'auto' }}
+      <SheetContent
+        ref={sheetRef}
+        className={cn("flex flex-col p-0 [&>button]:hidden transition-none chat-panel-sheet-content", styles.sheet)}
+        style={{ width: `min(${panelWidth}px, 100vw)`, maxWidth: 'none', minWidth: 0 }}
+        onOpenAutoFocus={(event) => {
+          if (window.matchMedia?.('(width < 640px)').matches) {
+            event.preventDefault();
+            sheetRef.current?.focus({ preventScroll: true });
+          } else {
+            const input = sheetRef.current?.querySelector<HTMLTextAreaElement>('#chat-input');
+            if (input && !input.disabled) {
+              event.preventDefault();
+              input.focus({ preventScroll: true });
+            }
+          }
+        }}
         aria-describedby={undefined}
         onPointerDownOutside={(e) => {
           // Radix fires a CustomEvent; originalEvent contains the actual pointer event
@@ -2486,7 +2566,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
         {/* Resize Handle - Modern Subtle Design */}
         <div
           className={cn(
-            "absolute left-0 top-0 bottom-0 w-4 cursor-ew-resize z-[250] group flex items-center justify-center",
+            "absolute left-0 top-0 bottom-0 w-4 cursor-ew-resize z-[250] group hidden sm:flex items-center justify-center",
             "transition-all duration-200",
             isResizing && "bg-primary/10"
           )}
@@ -2507,18 +2587,18 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
             <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
           </div>
         </div>
-        <div className="flex items-center gap-2 p-2 border-b">
+        <div className={cn("flex shrink-0 items-center gap-2 p-2 border-b", styles.header)}>
           <div className="flex items-center gap-1 min-w-0 flex-1">
             {(view === 'history' || view === 'pin-chat') && (
               <Button variant="ghost" size="icon" onClick={() => {
                 if (view === 'pin-chat') setView('pins');
                 else setView('chat');
-              }} className="flex-shrink-0">
+              }} aria-label="Back to chat" className="flex-shrink-0">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             )}
             {(view === 'canvas-pins' || view === 'pins') && (
-              <Button variant="ghost" size="icon" onClick={() => setView('chat')} className="flex-shrink-0">
+              <Button variant="ghost" size="icon" onClick={() => setView('chat')} aria-label="Back to chat" className="flex-shrink-0">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             )}
@@ -2577,7 +2657,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                     <TooltipTrigger asChild>
                       <div className="flex flex-col min-w-0">
                         <SheetTitle className="text-sm sm:text-base font-bold truncate cursor-help flex items-center gap-2">
-                          {view === 'history' ? 'Chat History' : view === 'pin-chat' ? (activeChatPin?.question?.content?.substring(0, 40) || 'Pinned Chat') : activeSession?.title ?? 'AI Chat'}
+                          <span className="min-w-0 truncate">{view === 'history' ? 'Chat History' : view === 'pin-chat' ? (activeChatPin?.question?.content?.substring(0, 40) || 'Pinned Chat') : activeSession?.title ?? 'AI Chat'}</span>
                           {isSyncing && (
                             <motion.div
                               initial={{ opacity: 0 }}
@@ -2605,7 +2685,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
               {/* Source File Icon & Toggle in Header */}
               {view === 'chat' && sourceFileContent && (
-                <div className="flex items-center gap-1.5 ml-1">
+                <div className="hidden sm:flex items-center gap-1.5 ml-1">
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -2632,6 +2712,52 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
           <div className='flex items-center gap-1 flex-shrink-0'>
             {view === 'chat' && (
               <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon" className="size-11 sm:hidden" aria-label="More chat actions">
+                      <Ellipsis className="size-5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" sideOffset={7} className="z-[210] w-56 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger className="min-h-11"><Sparkles /> AI Persona</DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="z-[211]">
+                        <DropdownMenuRadioGroup value={persona} onValueChange={(id) => {
+                          const choice = personas.find((item) => item.id === id);
+                          if (choice) setPersona(choice.id);
+                        }}>
+                          {personas.map(({ id, label }) => (
+                            <DropdownMenuRadioItem key={id} value={id} className="min-h-11">{label}</DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                    <DropdownMenuItem className="min-h-11" onSelect={() => setView('history')}>
+                      <History /> Chat History
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-11" onSelect={openPinnedMessages}>
+                      <Pin /> Pinned Messages
+                      {canvasPinnedMessages.length > 0 && <span className="ml-auto text-amber-300">{canvasPinnedMessages.length}</span>}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-11" onSelect={toggleQuickExplanations}>
+                      <CanvasActionIcon.QuickExplain /> Quick Explanations
+                      {historyExplanations.length > 0 && <span className="ml-auto text-primary">{historyExplanations.length}</span>}
+                    </DropdownMenuItem>
+                    {sourceFileContent && sourceFileType !== 'pdf' && sourceFileType !== 'image' && (
+                      <DropdownMenuItem className="min-h-11" onSelect={() => onUsePdfContextChange?.(!usePdfContext)}>
+                        <CanvasActionIcon.SourceContext /> {usePdfContext ? 'Turn source context off' : 'Turn source context on'}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="min-h-11" onSelect={exportChatToPDF} disabled={!activeSession || messages.length === 0}>
+                      <Download /> Export to PDF
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-11 text-red-400" onSelect={clearChat} disabled={!activeSession || messages.length === 0}>
+                      <Eraser /> Clear Chat
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <div className="hidden sm:flex items-center gap-1">
                 {/* Persona Selector */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -2642,7 +2768,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                         return <Icon className="h-5 w-5" />;
                       })()}
                     </Button>
-                  </DropdownMenuTrigger>                   <DropdownMenuContent align="end" className="w-[300px] p-2 z-[200]">
+                  </DropdownMenuTrigger>                   <DropdownMenuContent align="end" className="w-[300px] p-2 z-[210]">
                     <div className="px-2 py-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1">AI Persona</div>
                     {personas.map((p) => (
                       <DropdownMenuItem
@@ -2696,13 +2822,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                         type="button"
                         variant="ghost"
                         size="icon"
-                        onClick={() => {
-                          if (activeSessionId) {
-                            updateSession(activeSessionId, { messages: [] });
-                            setRelatedQuestions([]);
-                            toast({ title: 'Chat cleared', description: 'Messages have been cleared.' });
-                          }
-                        }}
+                        onClick={clearChat}
                         disabled={!activeSession || messages.length === 0}
                       >
                         <Eraser className="h-5 w-5" />
@@ -2722,10 +2842,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                         type="button"
                         variant="ghost"
                         size="icon"
-                        onClick={() => {
-                          setView('canvas-pins');
-                          loadAllUserPins();
-                        }}
+                        onClick={openPinnedMessages}
                         className={cn('relative')}
                       >
                         <Pin className="h-5 w-5" />
@@ -2748,14 +2865,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                         type="button"
                         variant="ghost"
                         size="icon"
-                        onClick={() => {
-                          if (explainTopic !== null || isExplainHistoryOpen) {
-                            setExplainTopic(null);
-                            setIsExplainHistoryOpen(false);
-                          } else {
-                            setIsExplainHistoryOpen(true);
-                          }
-                        }}
+                        onClick={toggleQuickExplanations}
                         className={cn('relative', (explainTopic !== null || isExplainHistoryOpen) && 'text-primary bg-white/5')}
                       >
                         <CanvasActionIcon.QuickExplain className="h-5 w-5" />
@@ -2776,14 +2886,15 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                   <span className="sr-only">Chat History</span>
                 </Button>
 
-                <Button type="button" variant="ghost" size="icon" onClick={() => startNewChat(topic)}>
+                </div>
+                <Button type="button" variant="ghost" size="icon" className="max-sm:size-11" onClick={() => startNewChat(topic)}>
                   <CanvasActionIcon.NewChat className="h-5 w-5" />
                   <span className="sr-only">New Chat</span>
                 </Button>
               </>
             )}
             <SheetClose asChild>
-              <Button type="button" variant="ghost" size="icon">
+              <Button type="button" variant="ghost" size="icon" className="max-sm:size-11">
                 <X className="h-5 w-5" />
                 <span className="sr-only">Close</span>
               </Button>
