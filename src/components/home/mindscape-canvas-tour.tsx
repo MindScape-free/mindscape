@@ -156,8 +156,7 @@ export function MindScapeCanvasTour({ initialGalleryOpen = false }: { initialGal
           }}
           onViewSource={() => showTool('Source', 'Source opens the file this map was created from when one is available.', 'Sample source: MindScape notes\nTopics, files and links can be turned into a map. Use Canvas to read the details and connect ideas.')}
           pinnedMessagesCount={1}
-          onOpenPinnedMessages={() => showTool('Pinned Messages', 'Pin a useful message in Canvas chat to keep it within reach on that map.', 'Sample pinned note: Compare Topics is for two sides; Combine Sources is for several materials.')}
-          hasNoSchedules
+          onOpenPinnedMessages={() => showTool('Pinned Messages', 'Pin a useful message in Canvas chat to keep it within reach on that map.', 'Sample pinned note: Combine Sources can start with one topic or bring several materials into one map.')}
         />
         <p role="status" className="mt-2 min-h-5 text-sm text-muted-foreground">{toolbarNote}</p>
       </section>

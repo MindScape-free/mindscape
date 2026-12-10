@@ -100,8 +100,8 @@ export function useMultiSource(options?: MultiSourceOptions) {
 
     addSourceItem(newItem);
 
-    const setReady = (content: string, originalFile?: string) => {
-      if (!content?.trim()) throw new Error('No readable content. Try a text-based file, image, or paste an excerpt.');
+    const setReady = (content: string | undefined, originalFile?: string) => {
+      if (typeof content !== 'string' || !content.trim()) throw new Error('No readable content. Try a text-based file, image, or paste an excerpt.');
       updateSourceItem(id, { content, status: 'ready', originalFile });
     };
 

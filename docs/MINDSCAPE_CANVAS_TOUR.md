@@ -44,3 +44,5 @@ The Q&A Chat preview shows only the selected question, like the live chat bubble
 Compare creation and its sample have been retired; saved comparison maps remain compatible. Home retains Create Map while Combine Sources supports a single topic or source as well as several files, links, or notes.
 
 Reviewed for v1.8.0: the Canvas tour points learners to published release notes and demonstrates the current tools without sign-in or AI calls.
+
+The v1.8.0 build fix removes the retired review prop from the tour toolbar and updates the pinned example to describe the current Combine Sources flow.
