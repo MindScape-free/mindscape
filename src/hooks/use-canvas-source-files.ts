@@ -79,6 +79,17 @@ export function useCanvasSourceFiles() {
       const { getMapSources } = await import('@/lib/supabase-db');
       const sources = await getMapSources(supabase, userId, mapId);
       if (sources && sources.length > 0) {
+        const sideA = sources.find(source => source.metadata?.compareSide === 'A');
+        const sideB = sources.find(source => source.metadata?.compareSide === 'B');
+        if (sideA || sideB) {
+          setSourceFileType(sideA?.source_type || null);
+          setSourceFileContent(sideA && !sideA.metadata?.hasPdf ? sideA.raw_content : null);
+          setOriginalPdfFileContent(sideA?.metadata?.hasPdf ? sideA.raw_content : null);
+          setSourceFile2Type(sideB?.source_type || null);
+          setSourceFile2Content(sideB && !sideB.metadata?.hasPdf ? sideB.raw_content : null);
+          setOriginalPdf2FileContent(sideB?.metadata?.hasPdf ? sideB.raw_content : null);
+          return sources;
+        }
         const primary = sources[0];
         setSourceFileType(primary.source_type || 'document');
         if (primary.source_type === 'pdf' || primary.metadata?.hasPdf) {

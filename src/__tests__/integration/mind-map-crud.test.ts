@@ -207,6 +207,12 @@ describe('UPDATE — saveMindMap (existing map)', () => {
     expect(stored.ai_persona).toBe('Sage');
   });
 
+  it('does not report a successful save when the update matches no row', async () => {
+    await expect(saveMindMap(mockClient as any, mockUserId, 'nonexistent-map-id',
+      { topic: 'Missing map' }, { subTopics: [] }
+    )).rejects.toThrow('This mind map could not be found or is no longer editable.');
+  });
+
   it('updates summary and content independently', async () => {
     storeDefaultMap();
     const newSummary = 'An updated summary.';

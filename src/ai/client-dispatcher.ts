@@ -18,7 +18,7 @@ import { StructuredOutputError } from './providers/post-processor';
 export { StructuredOutputError };
 export type AIProvider = 'pollinations' | 'openrouter' | 'nvidia' | 'freellmapi';
 
-interface GenerateContentOptions {
+export interface GenerateContentOptions {
   provider?: AIProvider;
   apiKey?: string;
   apiKeys?: Record<string, string>;
@@ -31,6 +31,7 @@ interface GenerateContentOptions {
   model?: string;
   capability?: ModelCapability;
   strict?: boolean;
+  maxTokens?: number;
   options?: {
     model?: string;
     capability?: ModelCapability;
@@ -81,6 +82,7 @@ export async function generateContent(options: GenerateContentOptions): Promise<
       model: effectiveModel,
       capability: effectiveCapability as any,
       strict: strict ?? false,
+      maxTokens: options.maxTokens,
       apiKey,
       baseUrl: options.baseUrl,
     },

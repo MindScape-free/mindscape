@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MindMap } from '@/components/mind-map';
 import {
   getAccordionCategoryId,
@@ -27,6 +27,11 @@ jest.mock('@/hooks/use-toast', () => ({
     toasts: [],
     dismiss: jest.fn(),
   }),
+}));
+
+let mockDefaultView: 'explore' | 'branch' = 'explore';
+jest.mock('@/hooks/use-account-map-preferences', () => ({
+  useAccountMapPreferences: () => ({ defaultMapView: mockDefaultView, defaultDepth: 'auto' }),
 }));
 
 jest.mock('@/lib/auth-context', () => ({
@@ -325,7 +330,6 @@ function renderMindMap(data: MindMapWithId) {
       onStartQuiz={jest.fn()}
       generatingNode={null}
       selectedLanguage="en"
-      onLanguageChange={jest.fn()}
       onAIPersonaChange={jest.fn()}
       aiPersona="Teacher"
       onRegenerate={jest.fn()}
@@ -376,11 +380,7 @@ describe('mind-map-expansion helpers', () => {
   it('computes tree collapsed sets using real UUIDs and excludes leaf nodes', () => {
     const map = buildUuidSingleMap();
     const initial = getInitialTreeCollapsed(map);
-    expect(Array.from(initial)).toEqual([
-      '22222222-2222-4222-8222-222222222222',
-      '22222222-2222-4222-8222-222222222223',
-      '22222222-2222-4222-8222-222222222224',
-    ]);
+    expect(Array.from(initial)).toEqual(getAllTreeCollapsibleIds(map));
     expect(isTreeAllExpanded(map, initial)).toBe(false);
     expect(isTreeAllExpanded(map, new Set())).toBe(true);
 
@@ -419,6 +419,13 @@ describe('MindMap Expand All / Collapse All — Accordion Mode', () => {
 
     const toggleBtn = screen.getByRole('button', { name: 'Expand All' });
     fireEvent.click(toggleBtn);
+
+    const conceptActionGroups = screen.getAllByRole('group', { name: 'Concept actions' });
+    expect(conceptActionGroups.length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Generate sub-map for Supervised Learning' })).toHaveClass('bg-white/5', 'rounded-xl');
+    for (const group of conceptActionGroups) {
+      for (const button of within(group).getAllByRole('button')) expect(button).toHaveClass('bg-white/5', 'rounded-xl');
+    }
 
     // Every subtopic, category, and leaf card should now be visible
     expect(screen.getByText('Linear Regression')).toBeVisible();
@@ -501,20 +508,20 @@ describe('MindMap Expand All / Collapse All — Accordion Mode', () => {
   });
 });
 
-// ── Component Tests: Tree / Map View ─────────────────────────────────────────
+// ── Component Tests: Tree / Branch View ─────────────────────────────────────────
 
 describe('MindMap Expand All / Collapse All — Tree (Map) View', () => {
-  it('shows Expand/Collapse All button in Map View and expands/collapses UUID nodes cleanly', () => {
+  it('shows Expand/Collapse All button in Branch View and expands/collapses UUID nodes cleanly', () => {
     const map = buildUuidSingleMap();
     renderMindMap(map);
 
-    // Switch to Map View
-    fireEvent.click(screen.getByRole('button', { name: 'Map View' }));
-    expect(screen.getByText('TREE VIEW')).toBeInTheDocument();
+    // Switch to Branch View
+    fireEvent.click(screen.getByRole('button', { name: 'Branch View' }));
+    expect(screen.getByRole('region', { name: 'Branch View workspace' })).toBeInTheDocument();
 
-    // Initially categories are collapsed -> subcategories hidden, Expand All visible
+    // Initially only top-level branches are shown until explicitly expanded.
     expect(screen.getByText('Machine Learning')).toBeInTheDocument();
-    expect(screen.getByText('Supervised Learning')).toBeInTheDocument();
+    expect(screen.queryByText('Supervised Learning')).not.toBeInTheDocument();
     expect(screen.queryByText('Linear Regression')).not.toBeInTheDocument();
     expect(screen.queryByText('CNNs')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Expand All' })).toBeInTheDocument();
@@ -545,11 +552,11 @@ describe('MindMap Expand All / Collapse All — Tree (Map) View', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand All' }));
     expect(screen.getByRole('button', { name: 'Collapse All' })).toBeInTheDocument();
 
-    // Switch to Map View -> Map View starts partially collapsed, so toolbar must show Expand All!
-    fireEvent.click(screen.getByRole('button', { name: 'Map View' }));
+    // Switch to Branch View -> Branch View starts partially collapsed, so toolbar must show Expand All!
+    fireEvent.click(screen.getByRole('button', { name: 'Branch View' }));
     expect(screen.getByRole('button', { name: 'Expand All' })).toBeInTheDocument();
 
-    // Expand all in Map View
+    // Expand all in Branch View
     fireEvent.click(screen.getByRole('button', { name: 'Expand All' }));
     expect(screen.getByRole('button', { name: 'Collapse All' })).toBeInTheDocument();
 
@@ -572,38 +579,23 @@ describe('MindMap Expand All / Collapse All — Tree (Map) View', () => {
 // ── Component Tests: Compare Mode ────────────────────────────────────────────
 
 describe('MindMap Expand All / Collapse All — Compare Mode', () => {
-  it('expands and collapses all Insights and Sources panels and syncs with individual card toggles', () => {
-    const compareMap = buildCompareMapWithSources();
-    renderMindMap(compareMap as unknown as MindMapWithId);
-
-    // Initially synthesis insights & sources are collapsed
-    expect(screen.queryByText(/Both ecosystems have mature state management/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Pinia is the official Vue store.')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Vue is often quicker to pick up initially/)).not.toBeInTheDocument();
+  it('expands criterion actions and sources while keeping takeaways visible', () => {
+    renderMindMap(buildCompareMapWithSources() as unknown as MindMapWithId);
+    const actions = () => screen.getAllByRole('button', { name: 'Actions' });
+    expect(screen.getByText(/Both ecosystems have mature state management/)).toBeVisible();
+    expect(screen.getByText('Pinia is the official Vue store.')).not.toBeVisible();
+    expect(actions()[0]).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand All' }));
-
-    expect(screen.getByText(/Both ecosystems have mature state management/)).toBeInTheDocument();
-    expect(screen.getByText('Pinia is the official Vue store.')).toBeInTheDocument();
-    expect(screen.getByText(/Vue is often quicker to pick up initially/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Collapse All' })).toBeInTheDocument();
-
-    // Collapse a single card's Insights panel -> toolbar updates to Expand All
-    const insightButtons = screen.getAllByRole('button', { name: /Insights/i });
-    fireEvent.click(insightButtons[0]);
-    expect(screen.queryByText(/Both ecosystems have mature state management/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Expand All' })).toBeInTheDocument();
-
-    // Re-open that single card's Insights -> all panels open again -> Collapse All
-    fireEvent.click(insightButtons[0]);
-    expect(screen.getByRole('button', { name: 'Collapse All' })).toBeInTheDocument();
-
-    // Click Collapse All -> all Insights & Sources panels close
+    expect(screen.getByText('Pinia is the official Vue store.')).toBeVisible();
+    expect(actions()[0]).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(actions()[0]);
+    expect(screen.getByRole('button', { name: 'Expand All' })).toBeVisible();
+    fireEvent.click(actions()[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Collapse All' }));
-    expect(screen.queryByText(/Both ecosystems have mature state management/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Pinia is the official Vue store.')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Vue is often quicker to pick up initially/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Expand All' })).toBeInTheDocument();
+    expect(actions()[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Pinia is the official Vue store.')).not.toBeVisible();
+    expect(screen.getByText(/Both ecosystems have mature state management/)).toBeVisible();
   });
 });
 
@@ -670,4 +662,27 @@ describe('MindMap Expand All / Collapse All — Map Identity Reset', () => {
     expect(screen.queryByText('Raft')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Expand All' })).toBeInTheDocument();
   });
+});
+
+it('opens standard maps in the account’s preferred Branch View and allows a temporary override', () => {
+  mockDefaultView = 'branch';
+  try {
+    renderMindMap(buildUuidSingleMap());
+    expect(screen.queryByTestId('canvas-top-scrim')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Explore View' }));
+    expect(screen.getByTestId('canvas-top-scrim')).toBeInTheDocument();
+  } finally {
+    mockDefaultView = 'explore';
+  }
+});
+
+it('does not apply Branch View to a comparison', () => {
+  mockDefaultView = 'branch';
+  try {
+    renderMindMap(createMockCompareMindMap() as any);
+    expect(screen.getByTestId('canvas-top-scrim')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Branch View' })).not.toBeInTheDocument();
+  } finally {
+    mockDefaultView = 'explore';
+  }
 });

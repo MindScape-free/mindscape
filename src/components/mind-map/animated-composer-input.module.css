@@ -1,0 +1,21 @@
+.animatedInput::placeholder {
+  opacity: 0;
+}
+
+.cursor {
+  flex: none;
+  width: 1px;
+  height: 1em;
+  margin-inline-start: 2px;
+  background: currentColor;
+  opacity: 0.9;
+  animation: blink 1050ms step-end infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor { animation: none; }
+}

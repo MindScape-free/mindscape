@@ -5,7 +5,7 @@ export function FAQSection() {
   return (
     <BaseFAQSection
       title="Common Questions"
-      subtitle="Everything you need to know to get started."
+      subtitle="Quick answers about creating your first map."
       items={HOME_FAQS}
       showSearch={false}
     />

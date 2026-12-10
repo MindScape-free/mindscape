@@ -1,6 +1,17 @@
 # Removed & Archived Artifacts
 
+> Historical removal ledger. Paths, dependency state, and local archive availability below describe past cleanup, not a fresh inventory. Use [the current documentation index](docs/DOCUMENTATION_COVERAGE_REPORT.md) and the working tree for present behavior.
+
+
 All untracked artifacts moved to `.removed/` (preserving relative paths) and confirmed dead code/dependencies removed across the codebase are logged below with path, reason, and verification evidence.
+
+## Current cleanup: unreachable and unreferenced code
+
+- **Knowledge Alchemy:** Both Canvas controls had unconditional false guards. Removed the unreachable generation and node-selection flow, and corrected About page copy. Existing saved maps, historical XP events, Compare Mode, and multi-source synthesis are not changed.
+- **Unreferenced modules:** Removed the unused provider and mind-map re-export files, the standalone API cache (actions use their own TTL cache), the detached pinned-message dialog and performance monitor, and the unused table and loading components. The renderable pinned-message views stay.
+- **Unused variants and helpers:** Removed the unreferenced full model selector (Profile uses the compact selector) and unused helpers for depth, image size, timestamps, achievement progress, and session storage.
+
+Candidates were checked against the active checkout’s imports, module paths, tests, and scripts. Next.js file-based routes, database schemas and migrations, static assets, and archived artifacts were not treated as dead code.
 
 ## Untracked Artifacts Moved to `.removed/`
 

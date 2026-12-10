@@ -177,9 +177,15 @@ export async function updateUserField(supabase: SupabaseClient, userId: string, 
 
 export async function saveMindMap(supabase: SupabaseClient, userId: string, mapId: string | null, metadata: any, content: any) {
   if (mapId) {
-    const { error } = await supabase.from('mindmaps').update({ ...metadata, content, updated_at: new Date().toISOString() }).eq('id', mapId).eq('user_id', userId);
+    const { data, error } = await supabase.from('mindmaps')
+      .update({ ...metadata, content, updated_at: new Date().toISOString() })
+      .eq('id', mapId)
+      .eq('user_id', userId)
+      .select('id')
+      .maybeSingle();
     if (error) throw error;
-    return mapId;
+    if (!data?.id) throw new Error('This mind map could not be found or is no longer editable.');
+    return data.id as string;
   }
   const { data, error } = await supabase.from('mindmaps').insert({
     user_id: userId,

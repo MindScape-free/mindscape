@@ -1,36 +1,19 @@
 'use client';
 
+import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canvas-action-icons';
+
 import { memo } from 'react';
 import {
-    Zap,
     Minimize2,
     Maximize2,
     Check,
-    Share2,
     Save,
-    Rocket,
-    Library,
-    Network,
-    Image as ImageIcon,
     Loader2,
-    RefreshCw,
-    Copy,
-    Table,
-    Layers,
-    BookOpen,
-    BrainCircuit,
-    Sparkles,
     FileText,
     Pin,
     Globe,
     EyeOff,
 } from 'lucide-react';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-} from '@/components/ui/select';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -43,14 +26,11 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { languages } from '@/lib/languages';
 import { MindMapStatus } from '@/hooks/use-mind-map-stack';
 import { cn } from '@/lib/utils';
 
 interface MindMapToolbarProps {
-    languageUI: string;
-    onLanguageChange: (lang: string) => void;
-    isTranslating: boolean;
+    presentation?: 'canvas' | 'tour';
     isAllExpanded: boolean;
     onToggleExpandAll: () => void;
     isCopied: boolean;
@@ -68,6 +48,7 @@ interface MindMapToolbarProps {
     canRegenerate: boolean;
     nestedExpansionsCount: number;
     imagesCount: number;
+    generatingImageCount?: number;
     viewMode: 'accordion' | 'map' | 'roadmap';
     onViewModeChange: (mode: 'accordion' | 'map' | 'roadmap') => void;
     onPublish: () => void;
@@ -88,18 +69,10 @@ interface MindMapToolbarProps {
     onViewSource?: () => void;
     pinnedMessagesCount?: number;
     onOpenPinnedMessages?: () => void;
-    isSynthesisMode?: boolean;
-    onToggleSynthesis?: () => void;
-    dueReviewCount?: number;
-    hasNoSchedules?: boolean;
-    totalSchedulesCount?: number;
-    onOpenReviewDrawer?: () => void;
 }
 
 export const MindMapToolbar = memo(({
-    languageUI,
-    onLanguageChange,
-    isTranslating,
+    presentation = 'canvas',
     isAllExpanded,
     onToggleExpandAll,
     isCopied,
@@ -117,6 +90,7 @@ export const MindMapToolbar = memo(({
     canRegenerate,
     nestedExpansionsCount,
     imagesCount,
+    generatingImageCount = 0,
     viewMode,
     onViewModeChange,
     onPublish,
@@ -137,27 +111,22 @@ export const MindMapToolbar = memo(({
     onViewSource,
     pinnedMessagesCount = 0,
     onOpenPinnedMessages,
-    isSynthesisMode = false,
-    onToggleSynthesis,
-    dueReviewCount = 0,
-    hasNoSchedules = false,
-    totalSchedulesCount: _totalSchedulesCount = 0,
-    onOpenReviewDrawer,
 }: MindMapToolbarProps) => {
     // Helper to determine if interaction should be disabled
-    const isBusy = status !== 'idle' || isTranslating || isPublishing;
+    const isBusy = status !== 'idle' || isPublishing;
     const isSyncing = status === 'syncing';
+    const isTour = presentation === 'tour';
 
     return (
-        <div className="fixed top-[78px] left-0 right-0 z-50 transition-all duration-300 px-2 sm:px-4 flex justify-center pointer-events-none">
+        <div className={isTour ? "w-full" : "fixed top-[var(--canvas-toolbar-top)] left-0 right-0 z-50 px-2 sm:px-4 flex justify-center pointer-events-none"}>
             <div
                 role="toolbar"
                 aria-label="Mind map toolbar"
-                className="pointer-events-auto neural-glass p-1.5 rounded-2xl inline-flex max-w-[calc(100vw-1rem)] overflow-x-auto no-scrollbar items-center justify-start sm:justify-center gap-1 sm:gap-1.5 shadow-2xl border border-white/[0.12] ring-1 ring-black/45"
+                className={cn("pointer-events-auto neural-glass p-1.5 rounded-2xl inline-flex items-center justify-start shadow-2xl border border-white/[0.12] ring-1 ring-black/45", isTour ? "w-full flex-wrap gap-x-1 gap-y-2 overflow-visible p-2 sm:p-2.5" : "max-w-[calc(100vw-1rem)] gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar sm:justify-center")}
             >
 
                 {/* 1. LEFT SECTION: View & Navigation */}
-                <div className="flex items-center gap-1 pr-2 sm:pr-3 border-r border-white/10">
+                <div className={isTour ? "flex shrink-0 items-center gap-1 rounded-xl bg-white/[0.04] px-1" : "flex items-center gap-1 pr-2 sm:pr-3 border-r border-white/10"}>
 
                     {/* View Mode Toggle */}
                     {!isCompare && (
@@ -171,58 +140,42 @@ export const MindMapToolbar = memo(({
                                         aria-pressed={viewMode === 'accordion'}
                                         onClick={() => onViewModeChange('accordion')}
                                         className={cn(
-                                            "h-8 w-8 rounded-lg transition-all",
+                                            "h-8 w-auto gap-1.5 px-2 rounded-lg text-xs font-semibold transition-all",
                                             viewMode === 'accordion' ? "bg-white/[0.12] text-white shadow-sm" : "text-zinc-400 hover:text-zinc-100"
                                         )}
                                     >
-                                        <Table className="w-4 h-4" />
+                                        <CanvasActionIcon.Explore className="w-4 h-4" aria-hidden="true" /> Explore View
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent><p>Explore View</p></TooltipContent>
                             </Tooltip>
 
-                            <div className="hidden md:inline-flex">
+                            <div className={isTour ? "inline-flex" : "inline-flex"}>
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            aria-label="Map View"
+                                            aria-label="Branch View"
                                             aria-pressed={viewMode === 'map'}
                                             onClick={() => onViewModeChange('map')}
                                             className={cn(
-                                                "h-8 w-8 rounded-lg transition-all",
+                                                "h-8 w-auto gap-1.5 px-2 rounded-lg text-xs font-semibold transition-all",
                                                 viewMode === 'map' ? "bg-purple-500/20 text-purple-400 shadow-sm" : "text-zinc-400 hover:text-zinc-100"
                                             )}
                                         >
-                                            <Layers className="w-4 h-4" />
+                                            <CanvasActionIcon.Branch className="w-4 h-4" aria-hidden="true" /> Branch View
                                         </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent><p>Map View</p></TooltipContent>
+                                    <TooltipContent><p>Branch View</p></TooltipContent>
                                 </Tooltip>
                             </div>
 
                         </div>
                     )}
 
-                    {/* Language Selector - Hidden on mobile */}
-                    <div className="hidden lg:block">
-                        {(viewMode === 'accordion' || isCompare) && (
-                            <Select value={languageUI} onValueChange={onLanguageChange} disabled={isTranslating || isBusy}>
-                                <SelectTrigger className="h-9 w-[62px] px-2 bg-black/35 border border-white/[0.09] text-xs rounded-xl hover:bg-white/[0.08] transition-all font-semibold text-zinc-200 disabled:opacity-50 text-center">
-                                    <span className="w-full text-center">{(languages.find(l => l.code === languageUI)?.code || 'EN').toUpperCase()}</span>
-                                </SelectTrigger>
-                                <SelectContent className="z-[200] rounded-xl overflow-hidden min-w-[120px]">
-                                    {languages.map(l => (
-                                        <SelectItem key={l.code} value={l.code} className="text-xs font-space-grotesk">{l.name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        )}
-                    </div>
-
                     {/* Expand/Collapse - Hidden on mobile */}
-                    <div className="hidden sm:block">
+                    <div className={isTour ? "block" : "hidden sm:block"}>
                         {(viewMode === 'accordion' || viewMode === 'map' || isCompare) && (
                             <Tooltip>
                                 <TooltipTrigger asChild>
@@ -242,66 +195,19 @@ export const MindMapToolbar = memo(({
                     </div>
                 </div>
 
+                {/* Keep tour controls in one wrapping flow rather than wrapping whole sections. */}
                 {/* 2. CENTER SECTION: AI Creation Studio (Highlighted) */}
-                <div className="flex items-center gap-1 sm:gap-2 px-1 sm:px-2">
+                <div className={isTour ? "contents" : "flex items-center gap-1 sm:gap-2 px-1 sm:px-2"}>
 
-                    {/* Spaced Review Drawer Trigger */}
-                    {onOpenReviewDrawer && (
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={onOpenReviewDrawer}
-                                    className={cn(
-                                        "h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl transition-all active:scale-95",
-                                        hasNoSchedules
-                                            ? "bg-violet-500/12 text-violet-300 border border-violet-500/25 hover:bg-violet-500/20"
-                                            : (dueReviewCount && dueReviewCount > 0)
-                                                ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 shadow-[0_0_16px_-4px_rgba(16,185,129,0.4)]"
-                                                : "bg-white/[0.04] text-zinc-300 border border-white/[0.08] hover:bg-white/[0.09] hover:text-white"
-                                    )}
-                                >
-                                    {hasNoSchedules ? (
-                                        <>
-                                            <Sparkles className="h-3.5 w-3.5 text-violet-400" />
-                                            <span>Start practicing</span>
-                                        </>
-                                    ) : (dueReviewCount && dueReviewCount > 0) ? (
-                                        <>
-                                            <Zap className="h-3.5 w-3.5 text-emerald-400 fill-emerald-400 animate-pulse" />
-                                            <span>Review Due: {dueReviewCount}</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Check className="h-3.5 w-3.5 text-emerald-400" />
-                                            <span>All caught up</span>
-                                        </>
-                                    )}
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                <p>
-                                    {hasNoSchedules
-                                        ? 'Start practicing with spaced retrieval'
-                                        : (dueReviewCount && dueReviewCount > 0)
-                                            ? `${dueReviewCount} concept review${dueReviewCount > 1 ? 's' : ''} due on this map`
-                                            : 'All scheduled concept reviews on this map are up to date'}
-                                </p>
-                            </TooltipContent>
-                        </Tooltip>
-                    )}
-
-                    {/* Quiz - Hidden on small mobile */}
                     {(!isCompare && onStartGlobalQuiz) && (
                         <Button
                             variant="ghost"
                             size="sm"
                             onClick={onStartGlobalQuiz}
-                            className="hidden sm:flex h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-sky-500/12 text-sky-300 border border-sky-500/25 hover:bg-sky-500/20 transition-all active:scale-95"
+                            className={cn(isTour ? "flex" : "hidden sm:flex", "h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-sky-500/12 text-sky-300 border border-sky-500/25 hover:bg-sky-500/20 transition-all active:scale-95")}
                         >
-                            <BrainCircuit className="h-4 w-4" />
-                            <span className="hidden sm:inline">Quiz</span>
+                            <CanvasActionIcon.Quiz className="h-4 w-4" />
+                            <span className={isTour ? "inline" : "hidden sm:inline"}>{CanvasActionLabel.Quiz}</span>
                         </Button>
                     )}
 
@@ -312,16 +218,16 @@ export const MindMapToolbar = memo(({
                             size="sm"
                             onClick={onOpenSummary}
                             disabled={isSummarizing || isBusy}
-                            className="hidden sm:flex h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-all active:scale-95"
+                            className={cn(isTour ? "flex" : "hidden sm:flex", "h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-all active:scale-95")}
                         >
-                            {isSummarizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookOpen className="h-4 w-4" />}
-                            <span className="hidden sm:inline">Summary</span>
+                            {isSummarizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CanvasActionIcon.MapSummary className="h-4 w-4" />}
+                            <span className={isTour ? "inline" : "hidden sm:inline"}>{CanvasActionLabel.MapSummary}</span>
                         </Button>
                     )}
 
                     {/* File Aware Toggle - HIGHLIGHTED GOLD/YELLOW - Hidden on small mobile */}
                     {hasSourceFile && onToggleFileAware && (
-                        <div className="hidden sm:block">
+                        <div className={isTour ? "block" : "hidden sm:block"}>
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button
@@ -335,7 +241,7 @@ export const MindMapToolbar = memo(({
                                                 : "bg-white/[0.04] text-zinc-400 border border-white/[0.08] hover:bg-white/[0.08] hover:text-zinc-200"
                                         )}
                                     >
-                                        <Sparkles className={cn("h-4 w-4", useFileAware && "text-amber-400 animate-pulse")} />
+                                        <CanvasActionIcon.SourceContext className={cn("h-4 w-4", useFileAware && "text-amber-400 animate-pulse")} />
                                         {useFileAware ? 'Aware On' : 'Aware Off'}
                                     </Button>
                                 </TooltipTrigger>
@@ -348,7 +254,7 @@ export const MindMapToolbar = memo(({
 
                     {/* View Source File - BLUE - Hidden on small mobile */}
                     {hasSourceFile && onViewSource && (
-                        <div className="hidden md:block">
+                        <div className={isTour ? "block" : "hidden md:block"}>
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button
@@ -365,88 +271,63 @@ export const MindMapToolbar = memo(({
                             </Tooltip>
                         </div>
                     )}
-
-                    {/* Knowledge Alchemy - UI entry point disabled in Phase 1 */}
-                    {false && onToggleSynthesis && (
-                        <div className="hidden sm:block">
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={onToggleSynthesis}
-                                        className={cn(
-                                            "h-9 gap-2 text-[10px] font-black font-orbitron uppercase tracking-widest px-3 rounded-xl transition-all active:scale-95 shadow-[0_0_10px_-4px_rgba(245,158,11,0.3)]",
-                                            isSynthesisMode
-                                                ? "bg-amber-500/20 text-amber-400 border border-amber-500/40 hover:bg-amber-500/30 scale-105"
-                                                : "bg-white/5 text-zinc-500 border border-white/10 hover:bg-white/10 hover:text-amber-400/70"
-                                        )}
-                                    >
-                                        <Zap className={cn("h-4 w-4", isSynthesisMode && "text-amber-400 animate-pulse")} />
-                                        {isSynthesisMode ? 'Alchemy ON' : 'Alchemy'}
-                                    </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                    <p>{isSynthesisMode ? 'Exit Knowledge Alchemy mode' : 'Enter Knowledge Alchemy mode to fuse concepts'}</p>
-                                </TooltipContent>
-                            </Tooltip>
-                        </div>
-                    )}
                 </div>
 
                 {/* 3. RIGHT SECTION: Actions & Tools */}
-                <div className="flex items-center gap-1 pl-2 sm:pl-3 border-l border-white/10">
+                <div className={isTour ? "contents" : "flex items-center gap-1 pl-2 sm:pl-3 border-l border-white/10"}>
 
                     {/* View Tools Group - Hidden on very small screens */}
-                    <div className="hidden sm:flex items-center gap-1 mr-1 sm:mr-2">
+                    <div className={isTour ? "contents" : "hidden sm:flex items-center gap-1 mr-1 sm:mr-2"}>
                         {(viewMode === 'accordion' || isCompare) && (
                             <>
                                 {viewMode === 'accordion' && (
                                     <Tooltip>
                                         <TooltipTrigger asChild>
                                             <Button variant="ghost" size="icon" aria-label="Data View" onClick={onOpenAiContent} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-blue-400">
-                                                <Library className="h-4 w-4" />
+                                                <CanvasActionIcon.DataView className="h-4 w-4" />
                                             </Button>
                                         </TooltipTrigger>
                                         <TooltipContent><p>Data View</p></TooltipContent>
-                                    </Tooltip>
-                                )}
-
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" aria-label={`Nested Maps${nestedExpansionsCount > 0 ? ` (${nestedExpansionsCount})` : ''}`} onClick={onOpenNestedMaps} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-purple-400 relative">
-                                            <Network className="h-4 w-4" />
-                                            {nestedExpansionsCount > 0 && (
-                                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-purple-600 text-[10px] font-bold text-white">
-                                                    {nestedExpansionsCount}
-                                                </span>
-                                            )}
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent><p>Nested Maps</p></TooltipContent>
-                                </Tooltip>
-
-                                {viewMode === 'accordion' && (
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <Button variant="ghost" size="icon" aria-label={`Image Gallery${imagesCount > 0 ? ` (${imagesCount})` : ''}`} onClick={onOpenGallery} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-pink-400 relative">
-                                                <ImageIcon className="h-4 w-4" />
-                                                {imagesCount > 0 && (
-                                                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-pink-600 text-[10px] font-bold text-white">
-                                                        {imagesCount}
-                                                    </span>
-                                                )}
-                                            </Button>
-                                        </TooltipTrigger>
-                                        <TooltipContent><p>Image Gallery</p></TooltipContent>
                                     </Tooltip>
                                 )}
                             </>
                         )}
                     </div>
 
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button variant="ghost" size="icon" aria-label={`Nested Maps${nestedExpansionsCount > 0 ? ` (${nestedExpansionsCount})` : ''}`} onClick={onOpenNestedMaps} className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-purple-400 relative">
+                                <CanvasActionIcon.NestedMaps className="h-4 w-4" />
+                                {nestedExpansionsCount > 0 && (
+                                    <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-purple-600 text-[10px] font-bold text-white">
+                                        {nestedExpansionsCount}
+                                    </span>
+                                )}
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent><p>Nested Maps</p></TooltipContent>
+                    </Tooltip>
+
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button variant="ghost" size="icon" onClick={onOpenGallery}
+                                aria-label={`Image Gallery${imagesCount > 0 ? ` (${imagesCount})` : ''}${generatingImageCount ? `, ${generatingImageCount} generating` : ''}`}
+                                className="relative h-9 w-9 shrink-0 rounded-xl text-zinc-400 hover:bg-white/10 hover:text-pink-400">
+                                <CanvasActionIcon.Gallery className="h-4 w-4" aria-hidden="true" />
+                                {generatingImageCount > 0 ? (
+                                    <span className="absolute -right-0.5 -top-0.5 rounded-full bg-violet-700 p-0.5 text-white">
+                                        <Loader2 className="h-3 w-3 motion-safe:animate-spin" aria-hidden="true" />
+                                    </span>
+                                ) : imagesCount > 0 && (
+                                    <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-pink-600 px-0.5 text-[10px] font-bold text-white">{imagesCount}</span>
+                                )}
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent><p>{generatingImageCount ? 'Image Gallery: generating in background' : 'Image Gallery'}</p></TooltipContent>
+                    </Tooltip>
+
                     {/* Divider between tools and actions */}
-                    <div className="hidden sm:block h-6 w-px bg-white/10 mr-1" />
+                    {!isTour && <div aria-hidden="true" className="hidden sm:block h-6 w-px bg-white/10 mr-1" />}
 
                     {/* Primary Actions - Always visible */}
                     {(viewMode === 'accordion' || isCompare) && (
@@ -459,7 +340,7 @@ export const MindMapToolbar = memo(({
                                     onClick={onCopyPath}
                                     className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-emerald-400"
                                 >
-                                    {isCopied ? <Check className="h-4 w-4" /> : (isSharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />)}
+                                    {isCopied ? <Check className="h-4 w-4" /> : (isSharing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CanvasActionIcon.ShareLink className="h-4 w-4" />)}
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent><p>Share Link</p></TooltipContent>
@@ -508,7 +389,7 @@ export const MindMapToolbar = memo(({
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    aria-label={isPublic ? 'Fork Map' : 'Duplicate Map'}
+                                    aria-label="Make a copy"
                                     onClick={onDuplicate}
                                     disabled={isBusy || isDuplicating}
                                     className={cn(
@@ -518,10 +399,10 @@ export const MindMapToolbar = memo(({
                                           : "hover:bg-white/10 text-zinc-400 hover:text-white"
                                     )}
                                 >
-                                    {isDuplicating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+                                    {isDuplicating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CanvasActionIcon.CopyMap className="h-4 w-4" />}
                                 </Button>
                             </TooltipTrigger>
-                            <TooltipContent><p>{isPublic ? 'Fork Map' : 'Duplicate Map'}</p></TooltipContent>
+                            <TooltipContent><p>Make a copy</p></TooltipContent>
                         </Tooltip>
                     )}
 
@@ -537,7 +418,7 @@ export const MindMapToolbar = memo(({
                                             disabled={isBusy || isPublishing}
                                             className="h-9 w-9 rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20"
                                         >
-                                            {isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4 fill-current" />}
+                                            {isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}
                                         </Button>
                                     </DropdownMenuTrigger>
                                 </TooltipTrigger>
@@ -576,7 +457,7 @@ export const MindMapToolbar = memo(({
                                             : "hover:bg-white/10 text-zinc-400 hover:text-emerald-400"
                                     )}
                                 >
-                                    {isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className={cn("h-4 w-4", isPublic && "fill-current")} />}
+                                    {isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : (isPublic ? <Globe className="h-4 w-4" /> : <CanvasActionIcon.Publish className="h-4 w-4" />)}
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent><p>{isPublic ? 'View in Community' : 'Publish'}</p></TooltipContent>
@@ -606,7 +487,7 @@ export const MindMapToolbar = memo(({
 
 
                     {/* System Status - Hidden on mobile */}
-                    <div className="hidden sm:flex items-center gap-1 ml-1 pl-2 border-l border-white/10">
+                    <div className={isTour ? "contents" : "hidden sm:flex items-center gap-1 ml-1 pl-2 border-l border-white/10"}>
                         {canRegenerate && (
                             <Tooltip>
                                 <TooltipTrigger asChild>
@@ -618,7 +499,7 @@ export const MindMapToolbar = memo(({
                                         disabled={isRegenerating || isBusy}
                                         className="h-8 w-8 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-red-400 disabled:opacity-50"
                                     >
-                                        {isRegenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                                        {isRegenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CanvasActionIcon.RegenerateMap className="h-3.5 w-3.5" />}
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent><p>Regenerate</p></TooltipContent>

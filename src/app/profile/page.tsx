@@ -1,10 +1,13 @@
 'use client';
 
 import React, { Suspense, useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import ProfileLoading from './loading';
 import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { mapMindMapRows, mapUserProfileRow } from '@/lib/map-mappers';
+import { CANVAS_VIEW_OPTIONS, MAP_DEPTH_OPTIONS, normalizeCanvasView, normalizeMapDepth, normalizeMapPersona, readMapPreferences, saveAccountProfilePreference } from '@/lib/map-preferences';
+import { CanvasActionIcon } from '@/components/mind-map/canvas-action-icons';
 import { useAuth } from '@/lib/auth-context';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import { Card,  } from '@/components/ui/card';
@@ -202,7 +205,7 @@ function ProfileContent() {
 
                 if (profileData) {
                     const mappedData = mapUserProfileRow(profileData) as Record<string, unknown>;
-                    setProfile(mappedData as any);
+                    setProfile({ ...mappedData, preferences: { ...(mappedData.preferences as UserProfile['preferences']), ...readMapPreferences(profileData.preferences) } } as UserProfile);
                     setEditName(mappedData.displayName as string);
                 } else {
                     const defaultData: UserProfile = {
@@ -212,7 +215,7 @@ function ProfileContent() {
                         createdAt: undefined,
                         preferences: {
                             preferredLanguage: 'en',
-                            defaultAIPersona: 'concise',
+                            defaultAIPersona: 'teacher',
                             defaultDepth: 'auto',
                             autoGenerateImages: false,
                             deepExpansionMode: false,
@@ -306,23 +309,29 @@ function ProfileContent() {
         return () => { active = false; };
     }, [user, supabase, toast]);
 
-    const savePreference = async (key: string, value: string) => {
-        if (!user) return;
-        const updatedPrefs = { ...profile?.preferences, [key]: value };
+    const [savingPreference, setSavingPreference] = useState(false);
+    const savingPreferenceRef = useRef(false);
+    const savePreference = async (key: 'preferredLanguage' | 'defaultAIPersona' | 'defaultMapView' | 'defaultDepth', value: string) => {
+        if (!user || savingPreferenceRef.current) return;
+        savingPreferenceRef.current = true;
+        setSavingPreference(true);
         try {
-            await Promise.all([
-                supabase
-                    .from('users')
-                    .update({ preferences: updatedPrefs })
-                    .eq('id', user.id),
-                supabase
-                    .from('user_profiles')
-                    .update({ preferences: updatedPrefs })
-                    .eq('user_id', user.id),
-            ]);
-            toast({ title: 'Saved', description: 'Preference updated.' });
+            const mapPreferences = await saveAccountProfilePreference(supabase, user.id, key, value);
+            setProfile(prev => prev ? { ...prev, preferences: { ...prev.preferences, [key]: value, ...mapPreferences } } : prev);
+            if (key === 'preferredLanguage' || key === 'defaultAIPersona') {
+                // Legacy consumers of users.preferences still read these two existing options.
+                const { data: legacy, error } = await supabase.from('users').select('preferences').eq('id', user.id).maybeSingle();
+                if (!error && legacy) {
+                    const alias = key === 'preferredLanguage' ? 'preferred_language' : 'default_ai_persona';
+                    await supabase.from('users').update({ preferences: { ...legacy.preferences, [key]: value, [alias]: value } }).eq('id', user.id);
+                }
+            }
+            toast({ title: 'Preference saved' });
         } catch {
-            toast({ variant: 'destructive', title: 'Error', description: 'Failed to update preferences.' });
+            toast({ variant: 'destructive', title: 'Could not save preference', description: 'Your previous preference is still selected. Try again.' });
+        } finally {
+            savingPreferenceRef.current = false;
+            setSavingPreference(false);
         }
     };
 
@@ -674,21 +683,6 @@ function ProfileContent() {
         }
     };
 
-    const handleSaveImageModelPreference = async (modelId: string) => {
-        if (!user) return;
-        setIsSavingKey(true);
-        try {
-            setPreferredModel(modelId);
-            updateConfig({ imageModel: modelId });
-            await saveUserApiKey(supabase, user.id, apiKeyInput, modelId, preferredTextModel);
-            toast({ title: 'Vision Preference Saved', description: `Default image model set to ${modelId}` });
-        } catch (error: any) {
-            toast({ variant: 'destructive', title: 'Error', description: error.message });
-        } finally {
-            setIsSavingKey(false);
-        }
-    };
-
     const handleSaveTextModelPreference = async (modelId: string) => {
         if (!user) return;
         setIsSavingKey(true);
@@ -723,7 +717,7 @@ function ProfileContent() {
                 const { data: profileData } = await supabase.from('user_profiles').select('*').eq('user_id', user.id).single();
                 if (profileData) {
                     const mappedProfile = mapUserProfileRow(profileData) as Record<string, unknown>;
-                    setProfile(mappedProfile as any);
+                    setProfile({ ...mappedProfile, preferences: { ...(mappedProfile.preferences as UserProfile['preferences']), ...readMapPreferences(profileData.preferences) } } as UserProfile);
                     setEditName(mappedProfile.displayName as string);
                 }
                 
@@ -788,10 +782,10 @@ function ProfileContent() {
 
                         <div className="grid grid-cols-1 gap-3">
                             <Button
-                                onClick={() => window.dispatchEvent(new CustomEvent('mindscape:trigger-login'))}
+                                asChild
                                 className="h-12 rounded-xl font-bold text-base"
                             >
-                                Sign In to MindScape
+                                <Link href="/login?redirect=%2Fprofile">Sign In to MindScape</Link>
                             </Button>
                             <Button
                                 variant="ghost"
@@ -844,7 +838,7 @@ function ProfileContent() {
     // Helper for navigation items
     const navItems = [
         { id: 'overview', label: 'Dashboard', icon: Brain, desc: 'Your learning metrics and activity history' },
-        { id: 'lab', label: 'AI Lab', icon: Sparkles, desc: 'Experimental AI features and tools' },
+        { id: 'lab', label: 'AI Lab', icon: Sparkles, desc: 'One compatible AI connection is enough. Add a key here if a shared provider is unavailable or you want your own connection.' },
         { id: 'preferences', label: 'Preferences', icon: Settings, desc: 'Customize your MindScape experience' },
         { id: 'security', label: 'Security', icon: Lock, desc: 'Manage your personal access keys' },
     ] as const;
@@ -1648,8 +1642,8 @@ function ProfileContent() {
                                                         <div className="flex items-center gap-3">
                                                             <div className={`w-2.5 h-2.5 rounded-full ${profile.apiSettings?.pollinationsApiKey ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]' : 'bg-zinc-800'}`} />
                                                             <div className="space-y-0.5">
-                                                                <p className="text-[8px] text-zinc-600 uppercase tracking-widest font-black">Link State</p>
-                                                                <p className="text-xs font-black text-white">{profile.apiSettings?.pollinationsApiKey ? "BOUND" : "SHARED"}</p>
+                                                                <p className="text-[8px] text-zinc-600 uppercase tracking-widest font-black">Pollinations connection</p>
+                                                                <p className="text-xs font-black text-white">{profile.apiSettings?.pollinationsApiKey ? 'Connected' : 'Not connected'}</p>
                                                             </div>
                                                         </div>
                                                         <div className="space-y-0.5 text-right">
@@ -1821,7 +1815,7 @@ function ProfileContent() {
                                                     </div>
                                                 </div>
                                                 <div className="w-full sm:w-56">
-                                                    <Select value={profile.preferences.preferredLanguage} onValueChange={(v) => savePreference('preferredLanguage', v)}>
+                                                    <Select disabled={savingPreference} value={profile.preferences.preferredLanguage} onValueChange={(v) => savePreference('preferredLanguage', v)}>
                                                         <SelectTrigger aria-label="Default language" className="w-full h-9 bg-background/60 border-border rounded-lg px-3 text-xs font-semibold transition-colors">
                                                             <SelectValue />
                                                         </SelectTrigger>
@@ -1842,11 +1836,11 @@ function ProfileContent() {
                                                     </div>
                                                     <div>
                                                         <p className="text-sm font-bold text-foreground">AI Style</p>
-                                                        <p className="text-xs text-muted-foreground">Default explanation tone</p>
+                                                        <p className="text-xs text-muted-foreground">Default tone for new maps and Chat.</p>
                                                     </div>
                                                 </div>
                                                 <div className="w-full sm:w-56">
-                                                    <Select value={profile.preferences.defaultAIPersona?.toLowerCase() || 'concise'} onValueChange={(v) => savePreference('defaultAIPersona', v)}>
+                                                    <Select disabled={savingPreference} value={normalizeMapPersona(profile.preferences.defaultAIPersona)} onValueChange={(v) => savePreference('defaultAIPersona', v)}>
                                                         <SelectTrigger aria-label="Default AI style" className="w-full h-9 bg-background/60 border-border rounded-lg px-3 text-xs font-semibold transition-colors">
                                                             <SelectValue />
                                                         </SelectTrigger>
@@ -1862,6 +1856,42 @@ function ProfileContent() {
                                                         </SelectContent>
                                                     </Select>
                                                 </div>
+                                            </div>
+
+
+                                            <div className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+                                                <div className="flex items-center gap-4">
+                                                    <div className="rounded-xl border border-primary/25 bg-primary/15 p-2.5">
+                                                        <CanvasActionIcon.Branch className="size-4 text-accent" aria-hidden />
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-sm font-bold text-foreground">Default Canvas view</p>
+                                                        <p className="text-xs text-muted-foreground">Start standard maps in Explore View or Branch View.</p>
+                                                    </div>
+                                                </div>
+                                                <Select disabled={savingPreference} value={normalizeCanvasView(profile.preferences.defaultMapView)} onValueChange={value => savePreference('defaultMapView', value)}>
+                                                    <SelectTrigger aria-label="Default Canvas view" className="h-9 w-full rounded-lg border-border bg-background/60 px-3 text-xs font-semibold sm:w-56"><SelectValue /></SelectTrigger>
+                                                    <SelectContent className="rounded-xl border-border bg-popover">
+                                                        {CANVAS_VIEW_OPTIONS.map(option => <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            <div className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+                                                <div className="flex items-center gap-4">
+                                                    <div className="rounded-xl border border-primary/25 bg-primary/15 p-2.5">
+                                                        <CanvasActionIcon.MapSummary className="size-4 text-accent" aria-hidden />
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-sm font-bold text-foreground">Default map depth</p>
+                                                        <p className="text-xs text-muted-foreground">Set the starting detail for new maps. You can change it on Home.</p>
+                                                    </div>
+                                                </div>
+                                                <Select disabled={savingPreference} value={normalizeMapDepth(profile.preferences.defaultDepth)} onValueChange={value => savePreference('defaultDepth', value)}>
+                                                    <SelectTrigger aria-label="Default map depth" className="h-9 w-full rounded-lg border-border bg-background/60 px-3 text-xs font-semibold sm:w-56"><SelectValue /></SelectTrigger>
+                                                    <SelectContent className="rounded-xl border-border bg-popover">
+                                                        {MAP_DEPTH_OPTIONS.map(option => <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
                                             </div>
 
                                             {/* Intelligence Engine */}
@@ -1932,18 +1962,10 @@ function ProfileContent() {
                                                     </div>
                                                     <div>
                                                         <p className="text-sm font-bold text-foreground">Image Model</p>
-                                                        <p className="text-xs text-muted-foreground">Thumbnail &amp; node art</p>
+                                                        <p className="text-xs text-muted-foreground">Choose in Image Studio, separate from your text provider.</p>
                                                     </div>
                                                 </div>
-                                                <div className="w-full sm:w-56 flex justify-end">
-                                                    <CompactModelSelector
-                                                        type="image"
-                                                        value={preferredModel}
-                                                        onChange={handleSaveImageModelPreference}
-                                                        freeOnly={true}
-                                                        className="w-full h-9 bg-black/40 border-white/5 rounded-lg px-3 text-xs font-bold truncate"
-                                                    />
-                                                </div>
+
                                             </div>
                                         </div>
                                     </div>

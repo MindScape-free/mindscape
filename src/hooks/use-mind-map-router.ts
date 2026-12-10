@@ -28,6 +28,8 @@ export function useMindMapRouter() {
             sharedMapId: searchParams.get('sharedMapId'),
             publicMapId: searchParams.get('publicMapId'),
             studioId: searchParams.get('studioId'),
+            compareHistoryId: searchParams.get('compareHistoryId'),
+            guestMapId: searchParams.get('guestMapId'),
             challenge: searchParams.get('challenge'),
             lang: searchParams.get('lang') || 'en',
             depth,
@@ -42,18 +44,15 @@ export function useMindMapRouter() {
         };
     }, [searchParams]);
 
-    const navigateToMap = useCallback((id: string, topic?: string) => {
+    const navigateToMap = useCallback((id: string, topic?: string, nestedSwitch = false) => {
         const newParams = new URLSearchParams(searchParams.toString());
+        if (nestedSwitch) {
+            for (const key of ['publicMapId', 'sharedMapId', 'studioId', 'compareHistoryId', 'guestMapId', 'ownerId', 'ghost', 'selfReference', 'topic1', 'topic2', 'sessionId', 'parent']) newParams.delete(key);
+        }
         newParams.set('mapId', id);
         if (topic) newParams.delete('topic'); // Use ID as primary
         newParams.delete('_r');
         router.replace(`${window.location.pathname}?${newParams.toString()}`, { scroll: false });
-    }, [router, searchParams]);
-
-    const changeLanguage = useCallback((langCode: string) => {
-        const newParams = new URLSearchParams(searchParams.toString());
-        newParams.set('lang', langCode);
-        router.push(`/canvas?${newParams.toString()}`);
     }, [router, searchParams]);
 
     const regenerate = useCallback(() => {
@@ -71,12 +70,20 @@ export function useMindMapRouter() {
         }
     }, [router, searchParams]);
 
+    const retryWithoutWebSources = useCallback(() => {
+        const newParams = new URLSearchParams(searchParams.toString());
+        newParams.delete('useSearch');
+        router.replace('/canvas?' + newParams.toString(), { scroll: false });
+    }, [router, searchParams]);
+
     const getParamKey = useCallback(() => {
         return JSON.stringify({
             topic: params.topic,
             topic1: params.topic1,
             topic2: params.topic2,
             sessionId: params.sessionId,
+            compareHistoryId: params.compareHistoryId,
+            guestMapId: params.guestMapId,
             mapId: params.mapId,
             sharedMapId: params.sharedMapId,
             publicMapId: params.publicMapId,
@@ -86,15 +93,16 @@ export function useMindMapRouter() {
             isSelfReference: params.isSelfReference,
             isRegenerating: params.isRegenerating,
             ownerId: params.ownerId,
+            useSearch: params.useSearch,
         });
     }, [params]);
 
     return {
         params,
         navigateToMap,
-        changeLanguage,
         regenerate,
         clearRegenFlag,
+        retryWithoutWebSources,
         getParamKey,
         router
     };

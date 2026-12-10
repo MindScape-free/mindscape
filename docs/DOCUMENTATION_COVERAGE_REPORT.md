@@ -1,75 +1,36 @@
-# 📋 MindScape — Documentation Coverage & Operational Gap Report
+# Documentation index and coverage
 
-This document reports on the completeness, accuracy, and link integrity of the MindScape documentation network following a full repository reconciliation. It identifies operational gaps and outlines a blueprint for transition to an "Engineering Handbook."
+This index separates guides checked against the current local source from historical decision records and unshipped designs. It is not an operational audit of hosted services.
 
----
+## Product and implementation
 
-## 📊 Documentation Coverage Status Matrix
+| Topic | Guide |
+| --- | --- |
+| Start locally | [README](../README.md), [developer onboarding](DEVELOPER_ONBOARDING.md) |
+| User journeys | [Page walkthrough](PAGE_WISE_WALKTHROUGH.md), [onboarding flow](ONBOARDING_FLOW.md), [Compare Topics](../COMPARE_MODE.md) |
+| Product overview | [Website blueprint](blueprint.md), [product brief](PITCH_DECK.md) |
+| Architecture | [System architecture](ARCHITECTURE.md), [API and actions](API_REFERENCE.md), [component inventory](COMPONENT_INVENTORY.md) |
+| Storage and operations | [Database dictionary](DATABASE_DICTIONARY.md), [admin data flow](ADMIN_DATA_FLOW.md), [deployment handbook](DEPLOYMENT_HANDBOOK.md) |
+| Contribution and validation | [Coding standards](CODING_STANDARDS.md), [design system](DESIGN_SYSTEM.md), [testing guide](TESTING_GUIDE.md) |
+| Open work | [Master plan](../MASTER_PLAN.md), [improvement roadmap](IMPROVEMENT_ROADMAP.md), [technical debt](TECHNICAL_DEBT.md) |
+| Source-level reviews | [Security](SECURITY_AUDIT.md) and [performance](PERFORMANCE_AUDIT.md) |
 
-Following verification against the actual implementation, the status of the current files has been reconciled:
+## Decision records
 
-| File | Status | Scope Covered | Action Taken |
-|---|---|---|---|
-| [README.md](../README.md) | ✅ Reconciled | Project overview, setup, structure, scripts | Created new version; added links to 4 new docs |
-| [.env.example](../.env.example) | ✅ Reconciled | Environment variables and security keys | Updated with security warnings and debug flags |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | ✅ Reconciled | Architecture diagrams, client/server routing | Corrected React 18, OpenRouter status; added 4 new doc links |
-| [blueprint.md](blueprint.md) | ✅ Reconciled | Feature blueprints, UX flows, data schemas | Corrected React 18 and provider info |
-| [PAGE_WISE_WALKTHROUGH.md](PAGE_WISE_WALKTHROUGH.md) | ✅ Reconciled | Detailed pages walkthrough | Corrected React 18 and OpenRouter references |
-| [ONBOARDING_FLOW.md](ONBOARDING_FLOW.md) | ✅ Reconciled | Visual flow diagrams for student/sage paths | Confirmed 100% accurate |
-| [ADMIN_DATA_FLOW.md](ADMIN_DATA_FLOW.md) | ✅ Reconciled | Event pipeline, Postgres cron, dashboard | Confirmed 100% accurate |
-| [COMPONENT_INVENTORY.md](COMPONENT_INVENTORY.md) | ✅ Reconciled | Inventory of 115 components & code sizes | Verified against actual files |
-| [API_REFERENCE.md](API_REFERENCE.md) | ✅ Reconciled | Specs for 19 API routes & 16 Server Action modules | Verified against actual route files |
-| [SECURITY_AUDIT.md](SECURITY_AUDIT.md) | ✅ Reconciled | Vulnerability register, RLS, CSP | Fixed out-of-date UUID vulnerability; expanded CSP/RLS; added scoring |
-| [PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md) | ✅ Reconciled | Performance profiling, caching, bottlenecks | Verified against code; minor corrections |
-| [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md) | ✅ Reconciled | Technical debt registry, linter audits | Verified against current codebase state |
-| [IMPROVEMENT_ROADMAP.md](IMPROVEMENT_ROADMAP.md) | ✅ Reconciled | 3/6/12-month development timeline | Cross-linked to other docs |
-| [PITCH_DECK.md](PITCH_DECK.md) | ✅ Reconciled | Pitch deck slides, tech specs | Corrected React 18 and provider status |
-| [DEVELOPER_ONBOARDING.md](DEVELOPER_ONBOARDING.md) | ✅ **New** | Developer setup, codebase navigation, patterns | Created from scratch |
-| [DEPLOYMENT_HANDBOOK.md](DEPLOYMENT_HANDBOOK.md) | ✅ **New** | Production deployment, Vercel, Supabase | Created from scratch |
-| [TESTING_GUIDE.md](TESTING_GUIDE.md) | ✅ **New** | Test strategy, writing tests, CI | Created from scratch |
-| [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | ✅ **New** | Color tokens, typography, animations, patterns | Created from scratch |
+- [ADR 001: AI providers](adr/ADR-001-AI-Provider.md)
+- [ADR 002: State management](adr/ADR-002-State-Management.md)
+- [ADR 003: Caching](adr/ADR-003-Caching-Strategy.md)
+- [ADR 004: Document structure extraction](adr/ADR-004-SKEE-Engine.md)
+- [ADR 005: Supabase authentication](adr/ADR-005-Supabase-Auth.md)
 
----
+These ADRs open with a current-source status note. Their original rationale and historical claims remain archival. [Phase 20 external verification](PHASE20_EXTERNAL_VERIFICATION_ARCHITECTURE.md) is a design specification; it is not a current feature guide. [Removed and archived artifacts](../REMOVED.md) is a historical ledger.
 
-## 🔍 Link Integrity & Cross-Linking Network
+To recover historical material condensed in the current guides, inspect the local Git history. For example, `git show c52129c:docs/ARCHITECTURE.md` shows the prior architecture document; use it as background, not the current source of truth.
 
-All files now implement relative Markdown links that have been manually verified:
-- [README.md](../README.md) points directly to [ARCHITECTURE.md](ARCHITECTURE.md), [blueprint.md](blueprint.md), [PAGE_WISE_WALKTHROUGH.md](PAGE_WISE_WALKTHROUGH.md), [ONBOARDING_FLOW.md](ONBOARDING_FLOW.md), [ADMIN_DATA_FLOW.md](ADMIN_DATA_FLOW.md), [COMPONENT_INVENTORY.md](COMPONENT_INVENTORY.md), [API_REFERENCE.md](API_REFERENCE.md), [SECURITY_AUDIT.md](SECURITY_AUDIT.md), [PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md), [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md), [IMPROVEMENT_ROADMAP.md](IMPROVEMENT_ROADMAP.md), and [PITCH_DECK.md](PITCH_DECK.md).
-- [docs/ARCHITECTURE.md](ARCHITECTURE.md) contains a dedicated **Reference Handbooks** section cross-linking to [blueprint.md](blueprint.md), [COMPONENT_INVENTORY.md](COMPONENT_INVENTORY.md), [API_REFERENCE.md](API_REFERENCE.md), [SECURITY_AUDIT.md](SECURITY_AUDIT.md), [PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md), [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md), and [IMPROVEMENT_ROADMAP.md](IMPROVEMENT_ROADMAP.md).
-- [docs/IMPROVEMENT_ROADMAP.md](IMPROVEMENT_ROADMAP.md) contains cross-links to [ARCHITECTURE.md](ARCHITECTURE.md), [TECHNICAL_DEBT.md](TECHNICAL_DEBT.md), [CODING_STANDARDS.md](CODING_STANDARDS.md), and [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+## Verification boundaries
 
----
+- The working tree, test sources, generated types, and SQL establish what the repository defines. They do not establish which Vercel deployment or Supabase migration set is live.
+- There are no current production bundle-size, usage, quota, credit, or uptime figures in these guides. Capture and date actual measurements before publishing them.
+- [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md) are contributor tooling guidance, not product specifications. Bundled upstream skill Markdown in `.agents/skills` and generated or dependency Markdown are outside the product-doc scope.
 
-## 📝 Operational Documentation Status (Updated)
-
-Following the PRB documentation sweep, the following gaps have been closed:
-
-### ✅ Newly Created Documents (This Sweep)
-
-| Document | File | Purpose | Priority Before | Status |
-|---|---|---|---|---|
-| **Developer Onboarding Guide** | `DEVELOPER_ONBOARDING.md` | Step-by-step onboarding for new developers | 🔴 Critical | ✅ Created |
-| **Deployment Handbook** | `DEPLOYMENT_HANDBOOK.md` | Vercel/Supabase deployment, rollback, CI/CD | 🟡 Medium | ✅ Created |
-| **Testing Guide** | `TESTING_GUIDE.md` | Test strategy, writing tests, CI integration | 🟡 Medium | ✅ Created |
-| **Design System** | `DESIGN_SYSTEM.md` | Color tokens, typography, animations, patterns | 🟡 Medium | ✅ Created |
-| **.env.example** | `.env.example` | Improved env var documentation with security warnings | 🔴 Critical | ✅ Updated |
-
-### Closed Gaps
-| Gap | Status | Resolution |
-|---|---|---|
-| Hardcoded admin UUID vulnerability | 🟢 **Resolved** | Server-side admin auth checks `profiles.is_admin` plus `process.env.ADMIN_USER_IDS` (with legacy `NEXT_PUBLIC_ADMIN_USER_IDS` fallback) — no hardcoded UUID fallback. SECURITY_AUDIT.md updated to reflect this. |
-| React 19 vs React 18 | 🟢 **Resolved** | All docs consistently reflect React 18; multi-provider failover adapters (OpenRouter, NVIDIA, FreeLLMAPI) are documented alongside Pollinations.ai. |
-| Missing developer onboarding | 🟢 **Resolved** | `DEVELOPER_ONBOARDING.md` created with setup, navigation, and patterns |
-| Missing deployment guide | 🟢 **Resolved** | `DEPLOYMENT_HANDBOOK.md` created with full deployment workflow |
-| Missing testing guide | 🟢 **Resolved** | `TESTING_GUIDE.md` created with strategy and examples |
-| Missing design system doc | 🟢 **Resolved** | `DESIGN_SYSTEM.md` created with tokens and patterns |
-
-### Remaining Gaps (Not Yet Addressed)
-
-| Gap | Priority | Deliverable | Why Not Done |
-|---|---|---|---|
-| Feature specifications (modular handbooks) | 🔴 Critical | `docs/features/AI_CHAT.md`, `QUIZ_ENGINE.md`, etc. | Requires deep per-feature architectural analysis beyond the scope of this sweep |
-| Domain Model Handbook | 🟠 High | `docs/DOMAIN_MODEL.md` | Would duplicate content already in DATABASE_DICTIONARY.md entity diagram |
-| AI System Pipeline | 🟠 High | `docs/AI_SYSTEM.md` | Partially covered in ARCHITECTURE.md (AI flows layer) and blueprint.md; could be extracted |
-| Error Catalog | 🟡 Medium | `docs/ERROR_CATALOG.md` | Requires production error data collection |
-| ADR-006 (Server Actions) | 🟡 Low | `docs/adr/ADR-006-Server-Actions.md` | Lower priority; architecture is stable |
+When code changes, update the matching guide and run `npm run check:docs`. Review local links separately; the consistency script checks a defined set of stale names, not all factual claims.

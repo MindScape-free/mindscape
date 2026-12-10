@@ -20,10 +20,10 @@ import type {
   AnalyzeImageContentInput,
   AnalyzeImageContentOutput,
 } from '@/ai/schemas/analyze-image-content-schema';
-import { generateComparisonMapV2 } from '@/ai/compare/flow';
 import { GenerateComparisonMapInput } from '@/ai/compare/schema';
 import { MindMapData, CompareMindMapData } from '@/types/mind-map';
 import { resolveDepthFast } from '@/lib/depth-analysis';
+import { COMPARISON_RETIRED_MESSAGE } from '@/lib/retired-compare';
 import { generateSearchContext } from './generateSearchContext';
 import { resolveApiKey, AIActionOptions } from './core-actions';
 import { mapToMindMapData, normalizeDepth, apiCache, MAX_TOPIC_LENGTH, MAX_TEXT_LENGTH, MAX_IMAGE_DATA_URI_BYTES, IMAGE_DATA_URI_REGEX } from './core';
@@ -67,8 +67,9 @@ export async function generateMindMapAction(
     const keyTag = effectiveApiKey
       ? crypto.createHash('sha256').update(effectiveApiKey).digest('hex').slice(0, 12)
       : 'default';
-    const cacheKey = `map-${topic}-${rawDepth}-${input.persona || 'teacher'}-${input.targetLang || 'en'}-${keyTag}`;
-    const cached = apiCache.get(cacheKey) as MindMapData | undefined;
+    const cacheKey = `map-v3-${topic}-${rawDepth}-${input.persona || 'teacher'}-${input.targetLang || 'en'}-${keyTag}`;
+    const cacheable = !input.context && !input.useSearch;
+    const cached = cacheable ? apiCache.get(cacheKey) as MindMapData | undefined : undefined;
     if (cached) {
       console.log(`⚡ [Cache Hit] Found cached mind map for topic: "${topic}"`);
       return { data: cached, error: null };
@@ -79,10 +80,12 @@ export async function generateMindMapAction(
       topic,
       depth: rawDepth,
       persona: input.persona || 'teacher',
-      lang: input.targetLang || 'en'
+      lang: input.targetLang || 'en',
+      version: 2,
+      keyTag,
     })).digest('hex');
 
-    try {
+    if (cacheable) try {
       const { getSupabaseAdmin } = await import('@/lib/supabase-server');
       const supabase = getSupabaseAdmin();
       const { data: cachedDbMap } = await supabase
@@ -117,24 +120,13 @@ export async function generateMindMapAction(
 
     let searchContext = null;
     if (input.useSearch) {
-      const hasSearchKey = !!(options.apiKeys?.pollinations || process.env.POLLINATIONS_API_KEY || (options.provider === 'pollinations' ? effectiveApiKey : undefined));
-      if ((options.provider === 'openrouter' || options.provider === 'freellmapi' || options.provider === 'nvidia') && !hasSearchKey) {
-        console.log(`🔍 [Action] Skipping search context (${options.provider} active and no Pollinations API key available).`);
-      } else {
+      const searchKey = options.apiKeys?.pollinations || (options.provider === 'pollinations' ? effectiveApiKey : undefined) || process.env.POLLINATIONS_API_KEY;
+      if (searchKey) {
         try {
-          console.log(`🔍 [Action] Waiting for search context for: "${topic}"`);
-          const searchResult = await generateSearchContext({
-            query: topic,
-            depth: normalizedDepth === 'deep' ? 'deep' : 'basic',
-            apiKey: effectiveApiKey,
-            provider: options.provider,
-          });
-          if (searchResult.data) {
-            searchContext = searchResult.data;
-            console.log(`✅ [Action] Search context retrieved: ${searchContext.sources.length} sources`);
-          }
-        } catch (e) {
-          console.warn(`⚠️ [Action] Search failed, continuing without search context:`, e);
+          const grounded = await generateSearchContext({ query: topic, depth: normalizedDepth === 'deep' ? 'deep' : 'basic', apiKey: searchKey, provider: 'pollinations' });
+          searchContext = grounded.data || null;
+        } catch {
+          console.warn('[Action] Search unavailable; continuing without web sources.');
         }
       }
     }
@@ -146,6 +138,8 @@ export async function generateMindMapAction(
       searchContext, 
       ...options,
       apiKey: effectiveApiKey,
+      apiKeys: options.apiKeys,
+      baseUrls: options.baseUrls,
       capability: normalizedDepth === 'deep' ? 'reasoning' : 'fast'
     });
 
@@ -160,10 +154,10 @@ export async function generateMindMapAction(
     }
 
     // Save to memory cache
-    apiCache.set(cacheKey, sanitized);
+    if (cacheable) apiCache.set(cacheKey, sanitized);
 
     // Save to database cache (stale limit: 48 hours)
-    try {
+    if (cacheable) try {
       const { getSupabaseAdmin } = await import('@/lib/supabase-server');
       const supabase = getSupabaseAdmin();
       await supabase
@@ -203,7 +197,7 @@ export async function generateMindMapFromImageAction(
   try {
     const depth = input.depth || 'low';
     const effectiveApiKey = await resolveApiKey(options);
-    const rawResult = await generateMindMapFromImage({ ...input, depth, ...options, apiKey: effectiveApiKey });
+    const rawResult = await generateMindMapFromImage({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
     if (!rawResult) return { data: null, error: 'AI failed to process image.' };
 
     const sanitized = await mapToMindMapData(rawResult, depth);
@@ -237,7 +231,7 @@ export async function generateMindMapFromPdfAction(
     const depth = (rawDepth === 'auto')
       ? await resolveDepthFast(input.text.substring(0, 200))
       : normalizeDepth(String(rawDepth));
-    const result = await generateMindMapFromPdf({ ...input, depth, ...options, apiKey: effectiveApiKey });
+    const result = await generateMindMapFromPdf({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
     if (!result) return { data: null, error: 'AI failed to process PDF.' };
 
     const sanitized = await mapToMindMapData(result, depth);
@@ -275,7 +269,7 @@ export async function generateMindMapFromTextAction(
     const depth = (rawDepth === 'auto')
       ? await resolveDepthFast((textValue || input.context || '').substring(0, 300))
       : normalizeDepth(String(rawDepth));
-    const result = await generateMindMapFromText({ ...input, depth, ...options, apiKey: effectiveApiKey });
+    const result = await generateMindMapFromText({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
     if (!result) return { data: null, error: 'AI failed to process text.' };
     const sanitized = await mapToMindMapData(result, depth);
     sanitized.aiPersona = input.persona as string || 'Teacher';
@@ -308,6 +302,8 @@ export async function generateYouTubeMindMapAction(
       provider: options.provider || 'pollinations',
       apiKey: effectiveApiKey,
       model: options.model,
+      apiKeys: options.apiKeys,
+      baseUrls: options.baseUrls,
       userId: options.userId,
     };
 
@@ -334,7 +330,7 @@ export async function analyzeImageContentAction(
 ): Promise<{ data: AnalyzeImageContentOutput | null; error: string | null }> {
   try {
     const effectiveApiKey = await resolveApiKey(options);
-    const result = await analyzeImageContent({ ...input, ...options, apiKey: effectiveApiKey });
+    const result = await analyzeImageContent({ ...input, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
     return { data: result, error: null };
   } catch (error: any) {
     console.error('Error in analyzeImageContentAction:', error);
@@ -386,8 +382,10 @@ export async function generateMindMapFromWebsiteAction(
       depth: depth,
       context: input.context,
       sessionId: input.sessionId,
-      apiKey: effectiveApiKey,
       ...options,
+      apiKey: effectiveApiKey,
+      apiKeys: options.apiKeys,
+      baseUrls: options.baseUrls,
     });
 
     if (!result) return { data: null, error: 'AI failed to process website content.' };
@@ -411,105 +409,10 @@ export async function generateMindMapFromWebsiteAction(
   }
 }
 
+/** Retired. Keep this entry point fail-closed for older cached clients. */
 export async function generateComparisonMapAction(
-  input: GenerateComparisonMapInput & { useSearch?: boolean; images?: { inlineData: { mimeType: string; data: string } }[] },
-  options: { apiKey?: string; provider?: AIProvider; userId?: string; model?: string } = {}
+  _input: GenerateComparisonMapInput & { useSearch?: boolean; sourceA?: string; sourceB?: string; imageSides?: ('A' | 'B')[]; images?: { inlineData: { mimeType: string; data: string } }[] },
+  _options: AIActionOptions & { searchApiKey?: string } = {}
 ): Promise<{ data: CompareMindMapData | null; error: string | null }> {
-
-  if (!input.topic1 || !input.topic2) {
-    return { data: null, error: 'Both topics are required for comparison.' };
-  }
-
-  if (input.topic1.trim().toLowerCase() === input.topic2.trim().toLowerCase()) {
-    return { data: null, error: 'Topics must be different to generate a comparison.' };
-  }
-
-  try {
-    const effectiveApiKey = await resolveApiKey(options);
-    const rawDepth = input.depth || 'low';
-
-    // ⚡ Cache check to avoid redundant expensive AI calls
-    const cacheKey = `compare-${input.topic1}-${input.topic2}-${rawDepth}-${input.persona || 'teacher'}-${effectiveApiKey || 'default'}`;
-    const cached = apiCache.get(cacheKey) as CompareMindMapData | undefined;
-    if (cached) {
-      console.log(`⚡ [Cache Hit] Found cached comparison map for: "${input.topic1}" vs "${input.topic2}"`);
-      return { data: cached, error: null };
-    }
-
-    let searchContextA = null;
-    let searchContextB = null;
-
-    // Generate search contexts for both topics if requested
-    if (input.useSearch) {
-      console.log(`🔍 Search enabled for comparison: "${input.topic1}" vs "${input.topic2}"`);
-
-      // Execute searches in parallel for better performance
-      const [searchResultA, searchResultB] = await Promise.all([
-        generateSearchContext({
-          query: input.topic1,
-          depth: input.depth === 'deep' ? 'deep' : 'basic',
-          apiKey: effectiveApiKey,
-          provider: options.provider,
-        }),
-        generateSearchContext({
-          query: input.topic2,
-          depth: input.depth === 'deep' ? 'deep' : 'basic',
-          apiKey: effectiveApiKey,
-          provider: options.provider,
-        }),
-      ]);
-
-      if (searchResultA.data) {
-        searchContextA = searchResultA.data;
-        console.log(`✅ Search context A retrieved: ${searchContextA.sources.length} sources`);
-      } else {
-        console.warn(`⚠️ Search A failed: ${searchResultA.error}`);
-      }
-
-      if (searchResultB.data) {
-        searchContextB = searchResultB.data;
-        console.log(`✅ Search context B retrieved: ${searchContextB.sources.length} sources`);
-      } else {
-        console.warn(`⚠️ Search B failed: ${searchResultB.error}`);
-      }
-    }
-
-    const result = await generateComparisonMapV2({
-      ...input,
-      searchContextA,
-      searchContextB,
-      ...options,
-      apiKey: effectiveApiKey
-    });
-
-    if (!result) return { data: null, error: 'AI failed to generate comparison.' };
-
-    const sanitized = await mapToMindMapData(result, input.depth || 'low');
-    sanitized.aiPersona = input.persona as string || 'Teacher';
-    // Note: XP for MAP_COMPARE is awarded client-side via awardXP() to avoid double-counting
-
-    // Attach search metadata if search was used
-    if (searchContextA || searchContextB) {
-      // Store search sources in the mind map data
-      // We'll use a combined array for now, could be separated in the future
-      const allSources = [
-        ...(searchContextA?.sources || []),
-        ...(searchContextB?.sources || []),
-      ];
-      if (allSources.length > 0) {
-        sanitized.searchSources = allSources;
-        sanitized.searchTimestamp = searchContextA?.timestamp || searchContextB?.timestamp || new Date().toISOString();
-      }
-    }
-
-    apiCache.set(cacheKey, sanitized as CompareMindMapData);
-    return { data: sanitized as CompareMindMapData, error: null };
-  } catch (error) {
-    console.error('Error in generateComparisonMapAction:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return {
-      data: null,
-      error: `Failed to generate comparison map: ${errorMessage}`,
-    };
-  }
+  return { data: null, error: COMPARISON_RETIRED_MESSAGE };
 }

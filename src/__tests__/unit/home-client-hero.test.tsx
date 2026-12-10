@@ -10,15 +10,19 @@
  *      — previously that function was used but never imported.
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import HomeClient from '@/app/HomeClient';
+import { safeSetItem } from '@/lib/storage';
 
 // ── Shared mock state (jest.mock factories may only close over vars prefixed 'mock') ──
 
 const mockPush = jest.fn();
+const mockPreferenceRead = jest.fn().mockResolvedValue({ data: null, error: null });
+const mockSupabase = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mockPreferenceRead }) }) }) };
+let mockUser: { id: string } | null = { id: 'user-1' };
 const mockToast = jest.fn();
 const mockSources: any[] = [];
-const mockBuildPayload = jest.fn();
+const mockAddSource = jest.fn();
 const mockResolveDepth = jest.fn().mockReturnValue({
   depth: 'deep',
   confidence: 85,
@@ -50,8 +54,8 @@ jest.mock('@/hooks/use-toast', () => ({
 }));
 
 jest.mock('@/lib/auth-context', () => ({
-  useUser: () => ({ user: { id: 'user-1' }, isUserLoading: false }),
-  useAuth: () => ({ user: { id: 'user-1' }, supabase: {}, isUserLoading: false }),
+  useUser: () => ({ user: mockUser, isUserLoading: false }),
+  useAuth: () => ({ user: mockUser, supabase: mockSupabase, isUserLoading: false }),
 }));
 
 jest.mock('@/contexts/ai-config-context', () => ({
@@ -106,11 +110,10 @@ jest.mock('@/lib/depth-analysis', () => ({
 jest.mock('@/hooks/use-multi-source', () => ({
   useMultiSource: () => ({
     sources: mockSources,
-    addSource: jest.fn(),
+    addSource: mockAddSource,
     addFile: jest.fn(),
     removeSource: jest.fn(),
     clearSources: jest.fn(),
-    buildPayload: mockBuildPayload,
     isProcessing: false,
     canGenerate: mockSources.filter((s: any) => s.status === 'ready').length >= 1,
     contextUsage: 0,
@@ -118,15 +121,6 @@ jest.mock('@/hooks/use-multi-source', () => ({
 }));
 
 // ── Child components (mock to keep the hero focused) ───────────────────────
-
-jest.mock('@/components/mind-map/MultiSourceInput', () => ({
-  MultiSourceInput: (props: any) => (
-    <div data-testid="multi-source-input">
-      <button onClick={() => props.onAdd?.('https://example.com')}>Add source</button>
-      <button onClick={() => props.onGenerate?.()}>Generate</button>
-    </div>
-  ),
-}));
 
 // SourcePillList is NOT mocked — we assert the real component renders the sources.
 jest.mock('@/components/ui/select', () => {
@@ -268,13 +262,14 @@ describe('HomeClient hero — fixed behaviors', () => {
     mockPush.mockClear();
     mockToast.mockClear();
     mockResolveDepth.mockClear();
-    mockBuildPayload.mockReset(); // also clears any per-test return value
+    mockAddSource.mockReset();
+    jest.mocked(safeSetItem).mockReset().mockReturnValue({ success: true } as ReturnType<typeof safeSetItem>);
     mockSources.length = 0;
   });
 
   it('renders the topic input and the depth selector defaults to Auto', () => {
     render(<HomeClient />);
-    expect(screen.getByPlaceholderText(/What do you want to understand/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Enter a topic, PDF, or URL')).toHaveAttribute('placeholder', 'Try: Why do stars explode?');
     // Stronger than getAllByText('Auto'): the depth TRIGGER renders the label
     // resolved from `depth` state (DEPTHS.find(d => d.id === depth)?.label), so
     // it shows 'Auto' only when depth is actually wired to the 'auto' option.
@@ -298,7 +293,7 @@ describe('HomeClient hero — fixed behaviors', () => {
 
     // Non-auto depth skips resolveDepthWithConfidence and navigates with the
     // selected depth — end-to-end proof the selector is wired to generation.
-    const input = screen.getByPlaceholderText(/What do you want to understand/);
+    const input = screen.getByLabelText('Enter a topic, PDF, or URL');
     fireEvent.change(input, { target: { value: 'quantum computing' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(mockResolveDepth).not.toHaveBeenCalled();
@@ -307,7 +302,7 @@ describe('HomeClient hero — fixed behaviors', () => {
 
   it('typing in the topic input updates the controlled value (setTopic wiring)', () => {
     render(<HomeClient />);
-    const input = screen.getByPlaceholderText(/What do you want to understand/);
+    const input = screen.getByLabelText('Enter a topic, PDF, or URL');
     fireEvent.change(input, { target: { value: 'quantum computing' } });
     expect(input).toHaveValue('quantum computing');
   });
@@ -327,6 +322,8 @@ describe('HomeClient hero — fixed behaviors', () => {
     // Switch to multi-source mode
     fireEvent.click(screen.getByText('Combine Sources'));
 
+    expect(screen.getByLabelText('Add a topic, URL, YouTube link, or note')).toHaveAttribute('placeholder', 'Start with a topic or paste a link');
+
     // Real SourcePillList renders the source count + label pill
     expect(screen.getByText('1 source added')).toBeInTheDocument();
     expect(screen.getByText('My PDF')).toBeInTheDocument();
@@ -335,97 +332,145 @@ describe('HomeClient hero — fixed behaviors', () => {
   it('auto depth resolves via resolveDepthWithConfidence and navigates with the resolved depth', () => {
     render(<HomeClient />);
 
-    const input = screen.getByPlaceholderText(/What do you want to understand/);
+    const input = screen.getByLabelText('Enter a topic, PDF, or URL');
     fireEvent.change(input, { target: { value: 'quantum computing' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(mockResolveDepth).toHaveBeenCalledWith('quantum computing');
-    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('depth=deep'));
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('depth=detailed'));
   });
 
-  it('compare mode renders two topic inputs and navigates via onCompare', () => {
+
+  it('keeps Create Map and Combine Sources and does not offer Compare', () => {
     render(<HomeClient />);
-
-    // Switch to compare mode (mode toggle button labelled 'Compare Topics')
-    fireEvent.click(screen.getByText('Compare Topics'));
-
-    // Both topic inputs render with their distinct placeholders
-    const topic1Input = screen.getByPlaceholderText('First topic...');
-    const topic2Input = screen.getByPlaceholderText('Second topic...');
-
-    fireEvent.change(topic1Input, { target: { value: 'Artificial Intelligence' } });
-    fireEvent.change(topic2Input, { target: { value: 'Machine Learning' } });
-    fireEvent.keyDown(topic2Input, { key: 'Enter' });
-
-    // onCompare → handleCompare: no auto-depth resolution, navigates with both
-    // topics at the compare depth preset (balanced), and no validation toast.
-    expect(mockResolveDepth).not.toHaveBeenCalled();
-    expect(mockToast).not.toHaveBeenCalled();
-    expect(mockPush).toHaveBeenCalledTimes(1);
-    const url = mockPush.mock.calls[0][0] as string;
-    expect(url).toContain('topic1=Artificial%20Intelligence');
-    expect(url).toContain('topic2=Machine%20Learning');
-    expect(url).toContain('depth=balanced');
+    expect(screen.getByRole('tab', { name: 'Create Map' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Combine Sources' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Compare Topics' })).not.toBeInTheDocument();
   });
 
-  it('compare mode shows a toast and does not navigate when both topics are empty', () => {
+  it('generates from a topic directly in Combine Sources without requiring Add', () => {
     render(<HomeClient />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Combine Sources' }));
+    fireEvent.change(screen.getByLabelText('Add a topic, URL, YouTube link, or note'), { target: { value: 'How stars form' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate mind map' }));
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('topic=How%20stars%20form'));
+    expect(mockAddSource).not.toHaveBeenCalled();
+  });
 
-    fireEvent.click(screen.getByText('Compare Topics'));
-    fireEvent.keyDown(screen.getByPlaceholderText('First topic...'), { key: 'Enter' });
+  it('generates from a pasted link in Combine Sources through the existing single-link route', () => {
+    render(<HomeClient />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Combine Sources' }));
+    fireEvent.change(screen.getByLabelText('Add a topic, URL, YouTube link, or note'), { target: { value: 'https://example.org/article' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate mind map' }));
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('sessionId=web-'));
+    expect(mockAddSource).not.toHaveBeenCalled();
+  });
 
-    expect(mockToast).toHaveBeenCalledTimes(1);
-    expect(mockToast).toHaveBeenCalledWith(
-      expect.objectContaining({ variant: 'destructive', title: 'Topics Required' })
+  it('accepts one attached source, using its actual content without a stale Home topic', () => {
+    mockSources.push({ id: '1', type: 'pdf', label: 'Study PDF', status: 'ready', content: 'PDF text' });
+    render(<HomeClient />);
+    fireEvent.change(screen.getByLabelText('Enter a topic, PDF, or URL'), { target: { value: 'Unrelated' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Combine Sources' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate mind map' }));
+    expect(safeSetItem).toHaveBeenCalledWith(expect.stringContaining('session-content-multi-'), { file: expect.stringContaining('PDF text'), text: '' });
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('depth=balanced'));
+  });
+
+  it('includes all ready sources and an unadded draft', async () => {
+    mockSources.push(
+      { id: '1', type: 'pdf', label: 'Study PDF', status: 'ready', content: 'PDF text' },
+      { id: '2', type: 'website', label: 'Reference', status: 'ready', content: 'Article text' },
     );
+    mockAddSource.mockResolvedValue({ id: '3', type: 'text', label: 'Note', status: 'ready', content: 'My notes' });
+    render(<HomeClient />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Combine Sources' }));
+    fireEvent.change(screen.getByLabelText('Add a topic, URL, YouTube link, or note'), { target: { value: 'My notes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate mind map' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('depth=detailed')));
+    const storage = jest.mocked(safeSetItem).mock.calls.find(([key]) => key.startsWith('session-content-multi-'));
+    const sent = storage?.[1] as { file: string };
+    expect(sent.file).toContain('PDF text');
+    expect(sent.file).toContain('Article text');
+    expect(sent.file).toContain('My notes');
+  });
+
+  it.each(['loading', 'error'])('does not silently omit a %s source', status => {
+    mockSources.push(
+      { id: '1', type: 'pdf', label: 'Study PDF', status: 'ready', content: 'PDF text' },
+      { id: '2', type: 'website', label: 'Reference', status, content: '' },
+    );
+    render(<HomeClient />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Combine Sources' }));
+    expect(screen.getByRole('button', { name: 'Generate mind map' })).toBeDisabled();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('multi-source generate merges sources via buildPayload and navigates', async () => {
-    mockSources.push({
-      id: 's1',
-      type: 'pdf',
-      label: 'My PDF',
-      rawValue: 'file.pdf',
-      content: 'contents',
-      status: 'ready',
-    });
-    mockBuildPayload.mockReturnValue('merged: contents');
-
+  it('keeps the user on Home with a helpful error if the source cannot be stored', () => {
+    jest.mocked(safeSetItem).mockReturnValueOnce({ success: false } as ReturnType<typeof safeSetItem>);
+    mockSources.push({ id: '1', type: 'pdf', label: 'Study PDF', status: 'ready', content: 'PDF text' });
     render(<HomeClient />);
-
-    // Switch to multi-source mode, then trigger the Generate action
-    fireEvent.click(screen.getByText('Combine Sources'));
-    fireEvent.click(screen.getByText('Generate'));
-
-    // onGenerate is async (awaits buildPayload) — wait for the navigation
-    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
-
-    expect(mockBuildPayload).toHaveBeenCalled();
-    expect(mockResolveDepth).not.toHaveBeenCalled();
-    expect(mockToast).not.toHaveBeenCalled();
-    const url = mockPush.mock.calls[0][0] as string;
-    expect(url).toContain('sessionId=multi-');
-    expect(url).toContain('depth=detailed');
-  });
-
-  it('multi-source generate does not navigate when buildPayload is empty', async () => {
-    mockSources.push({
-      id: 's1',
-      type: 'text',
-      label: 'Note',
-      rawValue: 'note text',
-      content: 'note text',
-      status: 'ready',
-    });
-    mockBuildPayload.mockReturnValue('');
-
-    render(<HomeClient />);
-    fireEvent.click(screen.getByText('Combine Sources'));
-    fireEvent.click(screen.getByText('Generate'));
-
-    // Let the async onGenerate closure run its `if (p)` guard
-    await waitFor(() => expect(mockBuildPayload).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('tab', { name: 'Combine Sources' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate mind map' }));
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Could not prepare this map' }));
     expect(mockPush).not.toHaveBeenCalled();
   });
+});
+
+it('rotates an example in each Home mode without entering a value', () => {
+  jest.useFakeTimers();
+  try {
+    render(<HomeClient />);
+    act(() => jest.advanceTimersByTime(5400));
+    expect(screen.getByText('How do bees find flowers?')).toBeInTheDocument();
+    expect(screen.getByLabelText('Enter a topic, PDF, or URL')).toHaveValue('');
+
+    fireEvent.click(screen.getByText('Combine Sources'));
+    act(() => jest.advanceTimersByTime(5400));
+    expect(screen.getByText('Try: How do stars form?')).toBeInTheDocument();
+    expect(screen.getByLabelText('Add a topic, URL, YouTube link, or note')).toHaveValue('');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('shows guests the account requirement before they enter combined sources', () => {
+  mockUser = null;
+  try {
+    render(<HomeClient />);
+    expect(screen.getByRole('link', { name: 'Explore MindScape in Canvas' })).toHaveAttribute('href', '/canvas?tour=mindscape');
+    fireEvent.click(screen.getByRole('tab', { name: 'Combine Sources' }));
+    expect(screen.queryByLabelText('Add a topic, URL, YouTube link, or note')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in to combine sources' })).toHaveAttribute('href', '/login');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Create Map' }));
+    expect(screen.getByLabelText('Enter a topic, PDF, or URL')).toBeInTheDocument();
+  } finally {
+    mockUser = { id: 'user-1' };
+  }
+});
+
+it('uses the account depth on Home and applies a one-off choice to a pasted link', async () => {
+  mockPush.mockClear();
+  mockResolveDepth.mockClear();
+  mockPreferenceRead.mockClear();
+  mockPreferenceRead.mockResolvedValueOnce({ data: { preferences: { default_depth: 'balanced' } }, error: null });
+  render(<HomeClient />);
+  await screen.findByRole('button', { name: 'Balanced' });
+  fireEvent.click(screen.getByRole('option', { name: 'Quick' }));
+  const input = document.getElementById('hero-topic-input') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: 'https://example.org/article' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('depth=quick'));
+  expect(mockResolveDepth).not.toHaveBeenCalled();
+  expect(mockPreferenceRead).toHaveBeenCalledTimes(1);
+});
+
+it('starts map creation with the saved AI persona', async () => {
+  mockPush.mockClear();
+  mockPreferenceRead.mockResolvedValueOnce({ data: { preferences: { default_ai_persona: 'Cognitive Sage', default_depth: 'quick' } }, error: null });
+  render(<HomeClient />);
+  await screen.findByRole('button', { name: 'Cognitive Sage' });
+  const input = document.getElementById('hero-topic-input') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: 'How stars form' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('depth=quick&persona=sage'));
 });

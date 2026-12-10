@@ -15,57 +15,7 @@ import {
   AIStreamCallback,
 } from './types';
 import { postProcess, isReasoningOnly } from './post-processor';
-
-// ── Model Registry (synced with existing pollinations-client.ts) ──────
-
-interface ModelDef {
-  id: string;
-  feature: AIProviderCapability;
-  description: string;
-  context: number;
-  isFree: boolean;
-}
-
-const AVAILABLE_MODELS: ModelDef[] = [
-  // Fast & Search
-  { id: 'gemini-fast', feature: 'fast', description: 'Gemini Flash Lite 3.1', context: 32000, isFree: false },
-  { id: 'openai-fast', feature: 'fast', description: 'GPT-5 Nano', context: 128000, isFree: true },
-  { id: 'nova-fast', feature: 'fast', description: 'Amazon Nova Micro', context: 32000, isFree: true },
-  { id: 'step-flash', feature: 'fast', description: 'Step Flash', context: 32000, isFree: true },
-  { id: 'step-3.5-flash', feature: 'fast', description: 'Step 3.5 Flash', context: 32000, isFree: true },
-  { id: 'gemini-search-fast', feature: 'fast', description: 'Gemini Flash Lite + Search', context: 32000, isFree: false },
-  // Creative
-  { id: 'openai', feature: 'creative', description: 'GPT-5 Mini', context: 128000, isFree: true },
-  { id: 'claude-fast', feature: 'creative', description: 'Claude Haiku 4.5', context: 128000, isFree: false },
-  { id: 'claude', feature: 'creative', description: 'Claude Sonnet 4.5', context: 200000, isFree: false },
-  { id: 'minimax', feature: 'creative', description: 'MiniMax M2.5', context: 32000, isFree: true },
-  { id: 'minimax-m3', feature: 'creative', description: 'MiniMax M3', context: 32000, isFree: true },
-  { id: 'grok', feature: 'creative', description: 'Grok 3 Mini', context: 128000, isFree: true },
-  { id: 'llama', feature: 'creative', description: 'Llama 4 Maverick', context: 128000, isFree: true },
-  { id: 'gemini', feature: 'creative', description: 'Gemini 2.5 Flash', context: 32000, isFree: false },
-  // Reasoning
-  { id: 'deepseek', feature: 'reasoning', description: 'DeepSeek V3', context: 64000, isFree: true },
-  { id: 'deepseek-pro', feature: 'reasoning', description: 'DeepSeek R2', context: 64000, isFree: true },
-  { id: 'kimi', feature: 'reasoning', description: 'Kimi K2', context: 256000, isFree: false },
-  { id: 'kimi-k2.6', feature: 'reasoning', description: 'Kimi K2.6', context: 256000, isFree: true },
-  { id: 'perplexity-reasoning', feature: 'reasoning', description: 'Perplexity Sonar Reasoning', context: 32000, isFree: false },
-  { id: 'perplexity', feature: 'reasoning', description: 'Perplexity Sonar Pro', context: 32000, isFree: false },
-  { id: 'gemini-search', feature: 'reasoning', description: 'Gemini 2.5 Flash + Search', context: 32000, isFree: false },
-  // Coding
-  { id: 'qwen-coder', feature: 'coding', description: 'Qwen3 Coder 30B', context: 32000, isFree: true },
-  { id: 'qwen-coder-large', feature: 'coding', description: 'Qwen3 Coder 235B', context: 32000, isFree: false },
-  { id: 'mistral', feature: 'coding', description: 'Mistral Small 3.2', context: 32000, isFree: true },
-  { id: 'mistral-large', feature: 'coding', description: 'Mistral Large 3.2', context: 128000, isFree: true },
-  { id: 'qwen-safety', feature: 'coding', description: 'Qwen3Guard 8B', context: 125000, isFree: true },
-];
-
-function selectModel(capability: AIProviderCapability = 'creative', attempt: number = 0): string {
-  const validModels = AVAILABLE_MODELS.filter(m => m.feature === capability && m.isFree);
-  if (validModels.length > 0 && attempt < validModels.length) return validModels[attempt].id;
-  const allFree = AVAILABLE_MODELS.filter(m => m.isFree);
-  if (allFree.length === 0) return 'mistral';
-  return allFree[attempt % allFree.length].id;
-}
+import { discoverFreePollinationsModel } from './pollinations-free-catalog';
 
 // ── Health Tracking (internal to adapter) ──────────────────────────────
 
@@ -97,7 +47,7 @@ export class PollinationsAdapter implements IAIProvider {
   private readonly STREAM_URL = 'https://gen.pollinations.ai/v1/chat/completions';
 
   supports(capability: AIProviderCapability): boolean {
-    return AVAILABLE_MODELS.some(m => m.feature === capability && m.isFree);
+    return ['fast', 'creative', 'reasoning', 'coding'].includes(capability);
   }
 
   health(): ProviderHealthStatus {
@@ -119,27 +69,8 @@ export class PollinationsAdapter implements IAIProvider {
 
   async generate(request: AIRequest): Promise<AIResponse> {
     const startTime = Date.now();
-    const hasImages = request.images && request.images.length > 0;
     const attempt = request.attempt || 0;
-
-    // Model selection
-    let model = request.model || (hasImages ? 'openai' : selectModel(request.capability || 'creative', attempt));
-
-    // Validate model exists
-    if (request.model && !AVAILABLE_MODELS.find(m => m.id === request.model)) {
-      console.warn(`⚠️ Pollinations: Model "${request.model}" not found, falling back to auto-select.`);
-      model = hasImages ? 'openai' : selectModel(request.capability || 'creative', attempt);
-    }
-
-    // Vision model rotation
-    if (hasImages) {
-      const visionModels = ['openai', 'gemini', 'qwen-vl'];
-      model = visionModels[attempt % visionModels.length];
-    } else if (request.systemPrompt.toLowerCase().includes('search') && attempt === 0) {
-      model = request.model || 'openai';
-    }
-
-    console.log(`🤖 Pollinations: Model=${model}, Capability=${request.capability || 'creative'}, Attempt=${attempt}`);
+    const model = await discoverFreePollinationsModel(request);
 
     try {
       const raw = await this.callAPI(request, model, attempt);
@@ -177,7 +108,7 @@ export class PollinationsAdapter implements IAIProvider {
 
   async generateStream(request: AIRequest, onChunk: AIStreamCallback): Promise<AIResponse> {
     const startTime = Date.now();
-    const model = request.model || selectModel(request.capability || 'creative', request.attempt || 0);
+    const model = await discoverFreePollinationsModel(request, true);
     const apiKey = request.apiKey;
 
     const messages = this.buildMessages(request);
@@ -293,7 +224,6 @@ export class PollinationsAdapter implements IAIProvider {
 
     const isStructured = request.schema || request.systemPrompt.toLowerCase().includes('json');
     const messages = this.buildMessages(request, isStructured);
-    const targetModelDef = AVAILABLE_MODELS.find(m => m.id === model);
 
     const body: any = {
       messages,
@@ -306,16 +236,7 @@ export class PollinationsAdapter implements IAIProvider {
       body.response_format = { type: 'json_object' };
     }
 
-    // Token limits
-    if (targetModelDef && targetModelDef.context >= 16000) {
-      if (model?.includes('deepseek')) body.max_tokens = 8192;
-      else if (['qwen-coder', 'qwen-coder-large', 'gemini-fast', 'gemini-search', 'gemini-search-fast'].includes(model)) body.max_tokens = 16000;
-      else if (['openai', 'openai-fast', 'claude', 'claude-fast', 'mistral-large'].includes(model)) body.max_tokens = 12000;
-      else if (['kimi', 'kimi-k2.6'].includes(model)) body.max_tokens = 16000;
-      else body.max_tokens = 8192;
-    } else {
-      body.max_tokens = 8192;
-    }
+    body.max_tokens = request.maxTokens || 8192;
 
     const controller = new AbortController();
     const { getEnv } = await import('@/lib/env');

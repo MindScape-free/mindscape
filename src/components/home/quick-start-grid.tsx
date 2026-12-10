@@ -385,7 +385,7 @@ export function QuickStartGrid({ onSelectTopic, visible = true }: QuickStartGrid
             Try one of these — just click and go
           </h2>
           <p className="text-zinc-400 text-sm mt-2 max-w-md mx-auto">
-            No typing needed. Pick a topic and we&apos;ll generate a mind map instantly.
+            Pick a topic to start a new map. AI generation may take a moment.
           </p>
         </div>
 

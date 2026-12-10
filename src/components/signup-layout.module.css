@@ -1,0 +1,52 @@
+.scope { container-type: inline-size; }
+.fields { display: grid; gap: .55rem .75rem; }
+.field { min-width: 0; display: grid; gap: .25rem; }
+.field label { line-height: 1.25; }
+.field input { min-height: 2.75rem; }
+
+@container (min-width: 18.75rem) {
+  .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.page {
+  width: min(100%, 39rem);
+  margin-inline: auto;
+  padding: clamp(.65rem, 2.5dvh, 1.75rem) 1rem;
+}
+.card {
+  padding: clamp(1rem, 3.4dvh, 2rem) clamp(1rem, 4vw, 2rem);
+  border: 1px solid hsl(var(--border));
+  border-radius: 1.4rem;
+  background: hsl(var(--card));
+  box-shadow: 0 18px 55px rgb(0 0 0 / 24%);
+}
+.form { display: grid; gap: clamp(.55rem, 1.6dvh, 1rem); }
+
+/* The page uses the same field grid in both modes. Extra signup fields
+   occupy the reserved lower slots; the common controls never move. */
+.pageFields {
+  display: grid;
+  gap: .55rem .75rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(4, minmax(4.5rem, auto));
+  align-items: start;
+}
+.pageFields label { display: flex; align-items: center; min-height: 1.5rem; font-size: .875rem; font-weight: 500; line-height: 1.125rem; }
+.pageFields input { font-size: .875rem; line-height: 1.25rem; padding-inline-start: 2.25rem; }
+.pageFields [data-password-field] input { padding-inline-end: 2.25rem; }
+.pageSwitch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  align-items: center;
+  gap: .5rem;
+  font-size: .875rem;
+  min-height: 2rem;
+}
+.pageSwitch button { width: 100%; min-height: 2rem; font-size: inherit; }
+@container (min-width: 17.25rem) {
+  .pageFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(4.5rem, auto));
+  }
+  .pageFields[data-mode="signin"] { grid-template-columns: minmax(0, 1fr); }
+}

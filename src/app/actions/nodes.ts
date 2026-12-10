@@ -8,7 +8,6 @@ import {
   ExplainMindMapNodeOutput,
 } from '@/ai/flows/explain-mind-map-node';
 import { explainWithExample, ExplainWithExampleInput, ExplainWithExampleOutput } from '@/ai/flows/explain-with-example';
-import { synthesizeNodes } from '@/ai/flows/synthesize-nodes';
 import { generateRelatedQuestions } from '@/ai/flows/generate-related-questions';
 import type { RelatedQuestionsInput } from '@/ai/flows/generate-related-questions';
 import { RelatedQuestionsOutput } from '@/ai/schemas/related-questions-schema';
@@ -98,30 +97,6 @@ export async function explainWithExampleAction(
       example: null,
       error: `Failed to get example. ${errorMessage}`,
     };
-  }
-}
-
-export async function synthesizeNodesAction(
-  input: { nodeA: string; nodeB: string; topic: string; persona?: string },
-  options: AIActionOptions = {}
-): Promise<{ data: any | null; error: string | null }> {
-  try {
-    const effectiveApiKey = await resolveApiKey(options);
-    const effectivePersona = (input.persona === 'Teacher' || input.persona === 'Concise' || input.persona === 'Creative' || input.persona === 'Sage')
-      ? input.persona
-      : 'Teacher';
-    const result = await synthesizeNodes({
-      ...input,
-      ...options,
-      persona: effectivePersona,
-      apiKey: effectiveApiKey
-    });
-    
-    return { data: result, error: null };
-  } catch (error) {
-    console.error('Error in synthesizeNodesAction:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return { data: null, error: `Failed to synthesize nodes: ${errorMessage}` };
   }
 }
 
@@ -295,88 +270,6 @@ export async function enhanceImagePromptAction(
     return {
       enhancedPrompt: null,
       error: `Failed to enhance prompt: ${errorMessage}`,
-    };
-  }
-}
-
-export async function generateThumbnailAction(
-  input: {
-    topic: string;
-    context?: string;
-    width?: number;
-    height?: number;
-  },
-  options: AIActionOptions = {}
-): Promise<{
-  imageUrl: string | null;
-  enhancedPrompt: string | null;
-  error: string | null;
-}> {
-  try {
-    const effectiveApiKey = await resolveApiKey(options);
-
-    if (!input.topic || input.topic.trim().length === 0) {
-      return { imageUrl: null, enhancedPrompt: null, error: 'Topic is required' };
-    }
-
-    // 1. AI-enhance the prompt with topic-specific visual description
-    const promptInput = input.context
-      ? `${input.topic}: ${input.context}`
-      : input.topic;
-
-    const enhancement = await enhanceImagePrompt({
-      prompt: promptInput,
-      style: 'cinematic',
-      composition: 'close-up',
-      mood: 'dramatic',
-      apiKey: effectiveApiKey,
-    });
-
-    const enhancedPrompt = enhancement?.enhancedPrompt || null;
-
-    // 2. Fallback prompt if AI enhancement fails — still topic-specific
-    const finalPrompt = enhancedPrompt || `Cinematic educational documentary scene representing "${input.topic}", a detailed richly textured environment with visual elements directly related to the subject, dramatic professional lighting, warm amber and cool teal color grading, foreground subject in sharp focus with beautiful background bokeh, 8k resolution, National Geographic quality photography, sharp focus, no text, no watermarks`;
-
-    // 3. Generate the image via Pollinations API
-    const width = Math.min(Math.max(input.width || 512, 256), 1280);
-    const height = Math.min(Math.max(input.height || 288, 256), 1280);
-
-    const baseUrl = `https://gen.pollinations.ai/image/${encodeURIComponent(finalPrompt)}`;
-    const params = new URLSearchParams({
-      model: 'zimage',
-      width: width.toString(),
-      height: height.toString(),
-      seed: Math.floor(Math.random() * 1000000).toString(),
-      nologo: 'true',
-      enhance: 'false',
-    });
-
-    const fullUrl = `${baseUrl}?${params}`;
-
-    const resolvedImageKey = effectiveApiKey || process.env.POLLINATIONS_API_KEY || '';
-    // Verify the image URL is reachable with a HEAD request before returning it
-    const headResp = await fetch(fullUrl, {
-      method: 'HEAD',
-      ...(resolvedImageKey ? { headers: { 'Authorization': `Bearer ${resolvedImageKey}` } } : {}),
-      signal: AbortSignal.timeout(10000),
-    });
-
-    if (!headResp.ok && headResp.status !== 405) {
-      // HEAD not supported (405) is fine; actual errors are not
-      throw new Error(`Image generation failed (HTTP ${headResp.status})`);
-    }
-
-    return {
-      imageUrl: fullUrl,
-      enhancedPrompt: finalPrompt,
-      error: null,
-    };
-  } catch (error: any) {
-    console.error('❌ generateThumbnailAction failed:', error.message);
-    return {
-      imageUrl: null,
-      enhancedPrompt: null,
-      error: error instanceof Error ? error.message : 'Failed to generate thumbnail',
     };
   }
 }

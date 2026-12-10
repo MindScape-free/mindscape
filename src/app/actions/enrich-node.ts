@@ -11,7 +11,7 @@ export async function enrichNodeAction(
   try {
     const effectiveApiKey = await resolveApiKey(options);
 
-    const cacheKey = `enrich_${input.nodeName}_${input.mainTopic}`;
+    const cacheKey = `enrich_v2_${input.nodeName}_${input.mainTopic}`;
     const cached = apiCache.get(cacheKey) as NodeEnrichmentOutput | undefined;
     if (cached) {
       console.log(`⚡ Returning cached enrichment for: ${input.nodeName}`);

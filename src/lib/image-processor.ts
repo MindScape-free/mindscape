@@ -53,12 +53,3 @@ export async function resizeImage(dataUri: string, maxDimension = 2048, quality 
     img.src = dataUri;
   });
 }
-
-/**
- * Checks the approximate size of a base64 string in MB.
- */
-export function getBase64SizeMB(base64String: string): number {
-  const stringLength = base64String.length - (base64String.indexOf(',') + 1);
-  const sizeInBytes = (stringLength * 3) / 4;
-  return sizeInBytes / (1024 * 1024);
-}

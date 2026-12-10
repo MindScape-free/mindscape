@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from './ui/button';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { 
   DropdownMenu,
   DropdownMenuContent,
@@ -27,29 +27,17 @@ import { motion } from 'framer-motion';
 import { usePrefersReducedMotion } from './ui/use-reduced-motion';
 import { Icons } from './icons';
 import { cn } from '@/lib/utils';
-import dynamic from 'next/dynamic';
 import { NotificationCenter } from './notification-center';
 import { useAIConfig } from '@/contexts/ai-config-context';
-
-const LoginDialog = dynamic(
-  () => import('./login-dialog').then((m) => m.LoginDialog),
-  { ssr: false }
-);
 
 export function Navbar() {
   const { user, isUserLoading, isAdmin, signOut } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const isCanvasPage = pathname === '/canvas';
   const { config, resetConfig, pollenBalance, isBalanceLoading } = useAIConfig();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
   const shouldReduceMotion = usePrefersReducedMotion();
-
-  useEffect(() => {
-    const openLogin = () => setIsLoginOpen(true);
-    window.addEventListener('mindscape:trigger-login', openLogin);
-    return () => window.removeEventListener('mindscape:trigger-login', openLogin);
-  }, []);
 
   const displayName = user?.displayName || 'User';
 
@@ -124,15 +112,18 @@ export function Navbar() {
       );
     }
 
+    if (pathname === '/login') return null;
     return (
-      <Button className="rounded-xl clay-btn-primary px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm text-white shrink-0" onClick={() => setIsLoginOpen(true)}>
-        Login
+      <Button asChild className="rounded-xl clay-btn-primary px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm text-white shrink-0">
+        <Link href="/login">Login</Link>
       </Button>
     );
   };
 
   return (
-    <header className="sticky top-0 z-[100] w-full px-2 sm:px-4 py-3 pointer-events-none">
+    <>
+    {isCanvasPage && <div aria-hidden="true" className="h-[var(--navbar-height)]" />}
+    <header className={cn("top-0 z-[100] w-full px-2 sm:px-4 py-3 pointer-events-none", isCanvasPage ? "fixed inset-x-0" : "sticky")}>
       <div
         aria-hidden="true"
         data-testid="navbar-top-scrim"
@@ -285,7 +276,7 @@ export function Navbar() {
         </div>
       </div>
 
-      <LoginDialog open={isLoginOpen} onOpenChange={setIsLoginOpen} />
     </header>
+    </>
   );
 }

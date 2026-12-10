@@ -1,5 +1,6 @@
 'use client';
 
+import { CanvasActionIcon } from './canvas-action-icons';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Dialog,
@@ -16,18 +17,17 @@ import {
   Calendar,
   ArrowRight,
   Loader2,
-  History,
   AlertCircle,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { loadComparisonHistory, deleteComparison } from '@/lib/comparison-history';
-import type { SavedComparison, CompareMindMapData } from '@/types/mind-map';
+import type { SavedComparison } from '@/types/mind-map';
 import { formatDistanceToNow } from 'date-fns';
 
 interface ComparisonHistoryDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onLoadComparison: (data: CompareMindMapData, topicA: string, topicB: string) => void;
+  onLoadComparison: (entryId: string) => void;
 }
 
 export function ComparisonHistoryDialog({
@@ -95,7 +95,7 @@ export function ComparisonHistoryDialog({
   };
 
   const handleLoad = (entry: SavedComparison) => {
-    onLoadComparison(entry.data, entry.topicA, entry.topicB);
+    onLoadComparison(entry.id);
     onClose();
   };
 
@@ -113,7 +113,7 @@ export function ComparisonHistoryDialog({
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 flex items-center justify-center rounded-2xl bg-primary/20 border border-primary/30 text-primary">
-              <History className="h-5 w-5" />
+              <CanvasActionIcon.ComparisonHistory className="h-5 w-5" />
             </div>
             <div>
               <DialogTitle className="text-lg font-bold text-white">Comparison History</DialogTitle>

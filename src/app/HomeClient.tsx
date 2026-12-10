@@ -24,6 +24,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import Link from 'next/link';
+import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
 import { useRouter } from 'next/navigation';
 import { ghostGetMapCount } from '@/lib/ghost-storage';
 import { cn } from '@/lib/utils';
@@ -38,23 +39,27 @@ import { languages } from '@/lib/languages';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { useAuth, useUser } from '@/lib/auth-context';
+import { useAccountMapPreferences } from '@/hooks/use-account-map-preferences';
+import { normalizeMapDepth, normalizeMapPersona, resolveSelectedDepth, type MapDepth, type MapDepthPreference, type MapPersona } from '@/lib/map-preferences';
+import { useAuth } from '@/lib/auth-context';
 import { useAIConfig } from '@/contexts/ai-config-context';
-import { AI_PROVIDER_META, AI_PROVIDER_ORDER, getProviderMeta } from '@/lib/ai-provider-helpers';
+import { AI_PROVIDER_META, AI_PROVIDER_ORDER, getProviderMeta, resolveActiveProviderApiKey, resolveActiveProviderTextModel } from '@/lib/ai-provider-helpers';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { TRIGGER_ONBOARDING_EVENT } from '@/components/onboarding-wizard';
 import { trackGenerationStart } from '@/lib/tracker';
 import { analytics } from '@/lib/tracker';
 import { ErrorBoundary } from '@/components/error-boundary';
 
 import dynamic from 'next/dynamic';
+import { detectInputType } from '@/lib/detect-source-type';
+import { mergeSourceContents } from '@/lib/source-merger';
 import { useMultiSource } from '@/hooks/use-multi-source';
 import { MultiSourceInput } from '@/components/mind-map/MultiSourceInput';
+import { AnimatedComposerInput } from '@/components/mind-map/animated-composer-input';
 import { SourcePillList } from '@/components/mind-map/SourcePillList';
 import {
   COMPOSER_WELL_CLASS,
@@ -144,9 +149,14 @@ const HERO_CONTENT_OPTIONS = [
 ];
 
 // ---------- HERO ----------
+const CREATE_EXAMPLES = ['Try: Why do stars explode?', 'How do bees find flowers?', 'What makes a city walkable?'] as const;
+
+function getSourcesPreview() {
+  return new URLSearchParams(window.location.search).get('mode') === 'sources';
+}
+
 function Hero({
   onGenerate,
-  onCompare,
   onMultiGenerate,
   lang,
   setLang,
@@ -156,7 +166,6 @@ function Hero({
   setDepth,
   persona,
   setPersona,
-  onActiveModeChange,
   topic,
   setTopic,
   selectedSource,
@@ -167,8 +176,7 @@ function Hero({
     fileInfo?: { name: string; type: string; content: string; originalContent?: string },
     urlInfo?: { name: string; type: 'youtube' | 'website'; url: string } | null
   ) => void;
-  onCompare: (topic1: string, topic2: string, file1?: any, file2?: any) => void;
-  onMultiGenerate: (mergedContent: string, topic: string) => void;
+  onMultiGenerate: (mergedContent: string, sourceCount: number) => void;
   lang: string;
   setLang: (lang: string) => void;
   isGenerating: boolean;
@@ -177,22 +185,23 @@ function Hero({
   setDepth: (depth: string) => void;
   persona: string;
   setPersona: (persona: string) => void;
-  onActiveModeChange: (mode: 'single' | 'compare' | 'multi') => void;
   topic: string;
   setTopic: (topic: string) => void;
   selectedSource: { type: string; timestamp: number } | null;
   onScrollToInput?: () => void;
 }) {
-  const [topic2, setTopic2] = useState('');
-  const [activeMode, setActiveMode] = useState<'single' | 'compare' | 'multi'>('single');
+  const router = useRouter();
+  const [selectedMode, setActiveMode] = useState<'single' | 'multi' | null>(null);
+  const sourcesPreview = useSyncExternalStore(subscribeNoop, getSourcesPreview, getServerMounted);
+  const activeMode = selectedMode ?? (sourcesPreview ? 'multi' : 'single');
+  const [isPreparingSources, setIsPreparingSources] = useState(false);
+  const preparingSourcesRef = useRef(false);
   const [contentIndex, setContentIndex] = useState(0);
   const shouldReduceMotion = useReducedMotion();
   const mounted = useSyncExternalStore(subscribeNoop, getClientMounted, getServerMounted);
   const topicInputRef = useRef<HTMLInputElement>(null);
   const [uploadedUrl, setUploadedUrl] = useState<{ name: string; type: 'youtube' | 'website'; url: string } | null>(null);
   const [uploadedFile, setUploadedFile] = useState<any>(null);
-  const [uploadedFile2, setUploadedFile2] = useState<any>(null);
-  const [uploadTarget, setUploadTarget] = useState<'file1' | 'file2'>('file1');
   const [, setPdfProgress] = useState<any>(null);
   const { user } = useAuth();
   const storedGhostCount = useSyncExternalStore(subscribeNoop, getClientGhostCount, getServerGhostCount);
@@ -200,12 +209,14 @@ function Hero({
   const [ghostDismissed, setGhostDismissed] = useState<boolean>(false);
   const { toast } = useToast();
   const { config, updateConfig } = useAIConfig();
-  const isSetupComplete = !!user && !!(config?.pollinationsApiKey || config?.openrouterApiKey || config?.nvidiaApiKey || config?.freellmapiApiKey || config?.provider === 'freellmapi');
   // Ghost mode: unauthenticated users can still generate via ghost-actions
   const isGhostUser = !user;
 
-  const { sources, addSource, addFile, removeSource, buildPayload, contextUsage, canGenerate, clearSources } = useMultiSource({
-    apiKey: config.pollinationsApiKey || config.openrouterApiKey || config.nvidiaApiKey || config.freellmapiApiKey,
+  const { sources, addSource, addFile, removeSource, contextUsage, clearSources } = useMultiSource({
+    apiKey: resolveActiveProviderApiKey(config),
+    provider: config.provider,
+    baseUrl: config.provider === "freellmapi" ? config.freellmapiBaseUrl : undefined,
+    model: resolveActiveProviderTextModel(config),
     userId: user?.id
   });
 
@@ -217,39 +228,31 @@ function Hero({
     const scrollTimer = setTimeout(() => {
       if (type === 'pdf') {
         setActiveMode('single');
-        onActiveModeChange('single');
-        setUploadTarget('file1');
         setTimeout(() => {
           fileInputRef.current?.click();
         }, 50);
       } else if (type === 'image') {
         setActiveMode('single');
-        onActiveModeChange('single');
-        setUploadTarget('file1');
         setTimeout(() => {
           fileInputRef.current?.click();
         }, 50);
       } else if (type === 'youtube') {
         setActiveMode('single');
-        onActiveModeChange('single');
         setTimeout(() => {
           topicInputRef.current?.focus();
         }, 50);
       } else if (type === 'website') {
         setActiveMode('single');
-        onActiveModeChange('single');
         setTimeout(() => {
           topicInputRef.current?.focus();
         }, 50);
       } else if (type === 'text') {
         setActiveMode('single');
-        onActiveModeChange('single');
         setTimeout(() => {
           topicInputRef.current?.focus();
         }, 50);
       } else if (type === 'multi') {
         setActiveMode('multi');
-        onActiveModeChange('multi');
       }
     }, 600);
 
@@ -269,24 +272,20 @@ function Hero({
 
   const currentContent = HERO_CONTENT_OPTIONS[contentIndex];
 
-  const isCompareMode = activeMode === 'compare';
 
   // Mode = context (quiet). Hint copy explains each mode in plain language.
   const MODES = [
     { id: 'single', label: 'Create Map', hint: 'Topic, link, or file' },
-    { id: 'compare', label: 'Compare Topics', hint: 'Two topics, side by side' },
-    { id: 'multi', label: 'Combine Sources', hint: 'Merge PDFs, links & notes' },
+    { id: 'multi', label: 'Combine Sources', hint: 'One source or several' },
   ] as const;
 
-  const handleModeChange = (mode: 'single' | 'compare' | 'multi') => {
+  const handleModeChange = (mode: 'single' | 'multi') => {
     setActiveMode(mode);
-    onActiveModeChange(mode);
   };
 
   const handleInternalSubmit = () => {
-    // Ghost mode: let unauthenticated users generate maps
-    if (!isSetupComplete && !isGhostUser) {
-      window.dispatchEvent(new CustomEvent(TRIGGER_ONBOARDING_EVENT));
+    if (!user && activeMode !== 'single') {
+      router.push('/login');
       return;
     }
     // Track ghost generation attempt
@@ -296,57 +295,49 @@ function Hero({
         true
       );
     }
-    if (isCompareMode) {
-      if (!topic.trim() && !uploadedFile && !topic2.trim() && !uploadedFile2) {
-        toast({ variant: 'destructive', title: 'Topics Required', description: 'Please enter topics or attach files.' });
-        return;
+    if (!topic && !uploadedFile && !uploadedUrl) return;
+    onGenerate(topic, uploadedFile, uploadedUrl);
+  };
+
+  const handleCombinedSubmit = async (draft: string) => {
+    if (!user || isGenerating || preparingSourcesRef.current || sources.some(source => source.status !== 'ready')) return;
+    const value = draft.trim();
+    const type = detectInputType(value);
+    if (type === 'image') {
+      toast({ title: 'Upload the image instead', description: 'Download the image and use Add file to analyze it.' });
+      return;
+    }
+    if (!sources.length && value && (value.length <= 500 || type !== 'text')) {
+      onGenerate(type === 'text' || /^https?:\/\//i.test(value) ? value : 'https://' + value);
+      return;
+    }
+
+    preparingSourcesRef.current = true;
+    setIsPreparingSources(true);
+    try {
+      const added = value ? await addSource(value) : undefined;
+      if (value && !added) return;
+      const ready = added ? [...sources, added] : sources;
+      const payload = mergeSourceContents(ready);
+      if (!payload) return Boolean(added);
+      if (payload.length > 500_000) {
+        toast({ variant: 'destructive', title: 'Sources are too long', description: 'Remove a source or paste shorter excerpts.' });
+        return Boolean(added);
       }
-
-      // Input validation for text topics
-      const TOPIC_MIN_LEN = 2;
-      const TOPIC_MAX_LEN = 200;
-      const SPECIAL_CHAR_RE = /[!@#$%^&*()_+=\[\]{};':"\\|,.<>\/?`~]/;
-
-      const validateTopic = (t: string, label: string): boolean => {
-        if (!t.trim()) return true; // empty is OK if file attached
-        const trimmed = t.trim();
-        if (trimmed.length < TOPIC_MIN_LEN) {
-          toast({ variant: 'destructive', title: `${label} Too Short`, description: `Must be at least ${TOPIC_MIN_LEN} characters.` });
-          return false;
-        }
-        if (trimmed.length > TOPIC_MAX_LEN) {
-          toast({ variant: 'destructive', title: `${label} Too Long`, description: `Must be under ${TOPIC_MAX_LEN} characters.` });
-          return false;
-        }
-        if (SPECIAL_CHAR_RE.test(trimmed)) {
-          toast({ variant: 'destructive', title: `Invalid ${label}`, description: 'Avoid special characters like !@#$%^&*().' });
-          return false;
-        }
-        return true;
-      };
-
-      if (!validateTopic(topic, 'Topic A') || !validateTopic(topic2, 'Topic B')) return;
-      
-      const cleanName = (t: string, f?: any) => {
-        if (t.trim()) return t.trim();
-        if (f?.name) return f.name.replace(/\.[^/.]+$/, "").replace(/[_-]/g, ' ');
-        return 'Topic';
-      };
-
-      onCompare(cleanName(topic, uploadedFile), cleanName(topic2, uploadedFile2), uploadedFile, uploadedFile2);
-    } else {
-      if (!topic && !uploadedFile && !uploadedUrl) return;
-      onGenerate(topic, uploadedFile, uploadedUrl);
+      onMultiGenerate(payload, ready.length);
+      return Boolean(added);
+    } finally {
+      preparingSourcesRef.current = false;
+      setIsPreparingSources(false);
     }
   };
 
-  const handleFileIconClick = (target: 'file1' | 'file2' = 'file1') => {
-    setUploadTarget(target);
+  const handleFileIconClick = () => {
     fileInputRef.current?.click();
   };
 
   const processFiles = async (fileList: File[]) => {
-    if (!fileList.length) return;
+    if (isGenerating || preparingSourcesRef.current || !fileList.length || (!user && activeMode !== 'single')) return;
     if (activeMode === 'multi') {
       fileList.forEach(f => addFile(f));
       onScrollToInput?.();
@@ -385,16 +376,9 @@ function Hero({
       } else {
         content = await file.text();
       }
-      const data = { name: file.name, type, content };
-      if (uploadTarget === 'file2') {
-        setUploadedFile2(data);
-      } else {
-        setUploadedFile(data);
-        // Focus the text input so user can type prompt immediately
-        setTimeout(() => {
-          topicInputRef.current?.focus();
-        }, 100);
-      }
+      if (!content.trim()) throw new Error('The attachment has no readable content.');
+      setUploadedFile({ name: file.name, type, content });
+      setTimeout(() => topicInputRef.current?.focus(), 100);
       onScrollToInput?.();
     } catch {
       toast({
@@ -436,6 +420,7 @@ function Hero({
     dragDepth.current = 0;
     setIsDragging(false);
 
+    if (!user && activeMode !== 'single') return;
     const files = Array.from(event.dataTransfer.files || []);
     if (files.length) {
       await processFiles(files);
@@ -452,11 +437,6 @@ function Hero({
     if (activeMode === 'multi') {
       addSource(dropped);
       onScrollToInput?.();
-      return;
-    }
-    if (activeMode === 'compare') {
-      if (!topic.trim()) setTopic(dropped);
-      else setTopic2(dropped);
       return;
     }
     setTopic(dropped);
@@ -524,15 +504,15 @@ function Hero({
               </div>
               <div className="text-left">
                 <p className="text-sm font-semibold text-foreground">You have {ghostCount} unsaved mind map{ghostCount > 1 ? 's' : ''} in this browser</p>
-                <p className="text-xs text-amber-200/90">Resume working on your map or create a free account to save it.</p>
+                <p className="text-xs text-amber-200/90">These maps are kept in this browser for up to 24 hours.</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Link href="/canvas" className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition-colors">
-                Resume Canvas
+              <Link href="/canvas?guestMapId=latest" className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition-colors">
+                Open latest map
               </Link>
-              <Link href="/login?redirect=/canvas" className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-foreground text-xs font-medium border border-white/15 transition-colors">
-                Sign Up to Save
+              <Link href="/login?saveGuestMaps=1&redirect=%2Flibrary" className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-foreground text-xs font-medium border border-white/15 transition-colors">
+                Sign in to save
               </Link>
               <button
                 type="button"
@@ -577,7 +557,7 @@ function Hero({
                         ? "bg-primary/20 text-violet-100 ring-1 ring-inset ring-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                         : "text-muted-foreground hover:text-foreground hover:bg-white/[0.05]"
                     )}
-                    onClick={() => handleModeChange(m.id as 'single' | 'compare' | 'multi')}
+                    onClick={() => handleModeChange(m.id as 'single' | 'multi')}
                   >
                     {m.label}
                   </Button>
@@ -637,19 +617,35 @@ function Hero({
             </div>
 
             <div className="relative pt-2.5">
-              {activeMode === 'multi' ? (
+              {!user && activeMode !== 'single' ? (
+                <div className={cn(COMPOSER_WELL_CLASS, "space-y-3 text-left")}>
+                  <h2 className="text-base font-semibold text-foreground">
+                    Use one source or combine several
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    This mode requires an account. You can still try a basic map as a guest.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button asChild>
+                      <Link href="/login">Sign in to combine sources</Link>
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={() => handleModeChange('single')}>
+                      Back to Create Map
+                    </Button>
+                  </div>
+                </div>
+              ) : activeMode === 'multi' ? (
                 <>
                   <div className={COMPOSER_WELL_CLASS}>
-                    <MultiSourceInput 
-                        onAdd={addSource} 
-                        isGenerating={isGenerating} 
-                        onGenerate={async () => {
-                            const p = await buildPayload();
-                            if (p) onMultiGenerate(p, topic);
-                        }} 
-                        onAttachFile={() => handleFileIconClick('file1')}
-                        canGenerate={canGenerate}
-                        sourceCount={sources.length}
+                    <MultiSourceInput
+                      onAdd={addSource}
+                      isGenerating={isGenerating || isPreparingSources}
+                      onGenerate={handleCombinedSubmit}
+                      onAttachFile={handleFileIconClick}
+                      readyCount={sources.filter(source => source.status === 'ready').length}
+                      sourceCount={sources.length}
+                      isProcessing={sources.some(source => source.status === 'loading')}
+                      hasErrors={sources.some(source => source.status === 'error')}
                     />
                     <SourcePillList 
                         sources={sources} 
@@ -661,147 +657,14 @@ function Hero({
                 </>
               ) : (
                 <div className="relative">
-                  {isCompareMode ? (
-                    <div className={COMPOSER_WELL_CLASS}>
-                      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-1">
-                        <div className="relative">
-                          <label htmlFor="hero-topic-input" className="sr-only">First topic to compare</label>
-                          <input
-                            id="hero-topic-input"
-                            ref={topicInputRef}
-                            placeholder="First topic..."
-                            value={topic}
-                            onChange={(e) => setTopic(e.target.value)}
-                            className={cn(COMPOSER_FIELD_CLASS, 'pr-10')}
-                            onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
-                          />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleFileIconClick('file1')}
-                            aria-label="Attach file for first topic"
-                            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
-                          >
-                            <Paperclip className="h-4 w-4" />
-                          </Button>
-                        </div>
-
-                        <span aria-hidden="true" className="hidden md:flex items-center justify-center h-6 w-6 mx-auto rounded-full bg-white/[0.05] border border-white/[0.08] font-orbitron text-[8px] font-black tracking-wider text-muted-foreground">
-                          VS
-                        </span>
-
-                        <div className="relative">
-                          <label htmlFor="hero-topic-2-input" className="sr-only">Second topic to compare</label>
-                          <input
-                            id="hero-topic-2-input"
-                            placeholder="Second topic..."
-                            value={topic2}
-                            onChange={(e) => setTopic2(e.target.value)}
-                            className={cn(COMPOSER_FIELD_CLASS, 'pr-10')}
-                            onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
-                          />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleFileIconClick('file2')}
-                            aria-label="Attach file for second topic"
-                            className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 rounded-lg text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
-                          >
-                            <Paperclip className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {uploadedFile && (
-                            <span className={COMPOSER_CHIP_CLASS}>
-                              <span className="truncate">A · {uploadedFile.name}</span>
-                              <button type="button" aria-label="Remove attached file for first topic" onClick={() => setUploadedFile(null)} className="p-0.5 rounded hover:bg-white/10">
-                                <X className="h-3 w-3" />
-                              </button>
-                            </span>
-                          )}
-                          {uploadedFile2 && (
-                            <span className={COMPOSER_CHIP_CLASS}>
-                              <span className="truncate">B · {uploadedFile2.name}</span>
-                              <button type="button" aria-label="Remove attached file for second topic" onClick={() => setUploadedFile2(null)} className="p-0.5 rounded hover:bg-white/10">
-                                <X className="h-3 w-3" />
-                              </button>
-                            </span>
-                          )}
-                        </div>
-                        {user && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              {(() => {
-                                const meta = getProviderMeta(config.provider);
-                                return (
-                                  <button
-                                    type="button"
-                                    className={COMPOSER_CONTROL_CLASS}
-                                    aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
-                                    title={`Active provider: ${meta.label}. Click to switch.`}
-                                  >
-                                    <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
-                                    {meta.label}
-                                  </button>
-                                );
-                              })()}
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="w-44 z-[110]">
-                              {AI_PROVIDER_ORDER.map((providerId) => {
-                                const meta = AI_PROVIDER_META[providerId];
-                                const isActive = config.provider === providerId;
-                                return (
-                                  <DropdownMenuItem
-                                    key={providerId}
-                                    onClick={() => updateConfig({ provider: providerId })}
-                                    className={cn(
-                                      "text-xs font-medium gap-2 px-3 py-2.5 cursor-pointer",
-                                      isActive ? meta.menuActiveClass : "text-muted-foreground"
-                                    )}
-                                  >
-                                    <div className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
-                                    {meta.label}
-                                  </DropdownMenuItem>
-                                );
-                              })}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                        <Button
-                          type="button"
-                          onClick={handleInternalSubmit}
-                          disabled={isGenerating || (!topic && !uploadedFile && !topic2 && !uploadedFile2)}
-                          className={cn(COMPOSER_CTA_CLASS, 'ml-auto w-full sm:w-auto')}
-                          aria-label="Compare Topics"
-                        >
-                          {isGenerating ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>Generating...</span>
-                            </>
-                          ) : (
-                            <>
-                              <span>Compare</span>
-                              <ArrowRight className="w-4 h-4 text-white" aria-hidden="true" />
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
                     <div className={COMPOSER_WELL_CLASS}>
                       <label htmlFor="hero-topic-input" className="sr-only">
                         Enter a topic, PDF, or URL
                       </label>
-                      <input
+                      <AnimatedComposerInput
                         id="hero-topic-input"
                         ref={topicInputRef}
-                        placeholder="What do you want to understand?"
+                        examples={CREATE_EXAMPLES}
                         value={topic}
                         onChange={(e) => setTopic(e.target.value)}
                         className={COMPOSER_FIELD_CLASS}
@@ -810,7 +673,7 @@ function Hero({
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleFileIconClick('file1')}
+                          onClick={() => handleFileIconClick()}
                           title="Attach a PDF, image, or text file"
                           className={COMPOSER_CONTROL_CLASS}
                         >
@@ -893,11 +756,16 @@ function Hero({
                         </Button>
                       </div>
                     </div>
-                  )}
                 </div>
               )}
             </div>
           </div>
+        </div>
+        <div className="mt-4 flex w-full max-w-3xl flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+          {!user && <span>Try a basic map as a guest. No account needed.</span>}
+          <Link href={MINDSCAPE_TOUR_URL} className="inline-flex min-h-9 items-center gap-1.5 font-semibold text-violet-200 underline underline-offset-4 hover:text-white">
+            Explore MindScape in Canvas <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
         </div>
         <input type="file" ref={fileInputRef} aria-label="Upload file for mind map" className="hidden" multiple onChange={handleFileUpload} />
       </motion.div>
@@ -907,16 +775,21 @@ function Hero({
 
 // ---------- ROOT COMPONENT ----------
 export default function Home() {
+  const { toast } = useToast();
   const [isChatOpen, setIsChatOpen] = useState(false);
   const router = useRouter();
   const [isGenerating, setIsGenerating] = useState(false);
   const [lang, setLang] = useState('en');
-  const [depth, setDepth] = useState('auto');
-  const [persona, setPersona] = useState('teacher');
-  const [, setActiveMode] = useState<'single' | 'compare' | 'multi'>('single');
   const [topic, setTopic] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { user } = useUser();
+  const { user, supabase } = useAuth();
+  const { defaultDepth, defaultAIPersona } = useAccountMapPreferences(supabase, user?.id);
+  const [personaOverride, setPersonaOverride] = useState<{ account?: string; value: MapPersona }>();
+  const persona = personaOverride && personaOverride.account === user?.id ? personaOverride.value : defaultAIPersona;
+  const setPersona = (value: string) => setPersonaOverride({ account: user?.id, value: normalizeMapPersona(value) });
+  const [depthOverride, setDepthOverride] = useState<{ account?: string; value: MapDepthPreference }>();
+  const depth = depthOverride && depthOverride.account === user?.id ? depthOverride.value : defaultDepth;
+  const setDepth = (value: string) => setDepthOverride({ account: user?.id, value: normalizeMapDepth(value) });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedSource, setSelectedSource] = useState<{ type: string; timestamp: number } | null>(null);
 
@@ -939,15 +812,17 @@ export default function Home() {
     setIsGenerating(true);
     // Ghost mode: force quick depth, concise persona
     const isGhost = !user;
-    let resolvedDepth = isGhost ? 'quick' : (depth === 'auto' ? resolveDepthWithConfidence(topic).depth : depth);
-    if (!isGhost && fileInfo?.type && SOURCE_DEPTH_PRESETS[fileInfo.type]) resolvedDepth = SOURCE_DEPTH_PRESETS[fileInfo.type];
-    if (!isGhost && urlInfo?.type && SOURCE_DEPTH_PRESETS[urlInfo.type]) resolvedDepth = SOURCE_DEPTH_PRESETS[urlInfo.type];
+
     const effectivePersona = isGhost ? 'concise' : persona;
     const ghostParam = isGhost ? '&ghost=true' : '';
 
     const websiteRegex = /^(https?:\/\/)?(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)$/;
     const youtubeRegex = /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\/.+$/;
     const trimmed = topic.trim();
+    const automaticSource: MapDepth | undefined = SOURCE_DEPTH_PRESETS[fileInfo?.type || urlInfo?.type]
+      || (youtubeRegex.test(trimmed) ? SOURCE_DEPTH_PRESETS.youtube : websiteRegex.test(trimmed) ? SOURCE_DEPTH_PRESETS.website : undefined);
+    const resolvedDepth = isGhost ? 'quick' : resolveSelectedDepth(depth, () => automaticSource
+      || resolveSelectedDepth(normalizeMapDepth(resolveDepthWithConfidence(topic).depth), () => 'quick'));
 
     if (urlInfo) {
       if (urlInfo.type === 'youtube') {
@@ -955,13 +830,13 @@ export default function Home() {
         trackGenerationStart(sessionId, {
           sourceType: 'youtube',
           mode: 'single',
-          depth: getTrackerDepth(SOURCE_DEPTH_PRESETS.youtube),
+          depth: getTrackerDepth(resolvedDepth),
           persona: effectivePersona,
           userId: user?.id
         });
         safeSetItem(`session-type-${sessionId}`, 'youtube');
         safeSetItem(`session-content-${sessionId}`, { file: urlInfo.url, text: topic });
-        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${isGhost ? 'quick' : SOURCE_DEPTH_PRESETS.youtube}&persona=${effectivePersona}${ghostParam}`);
+        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
         return;
       }
       if (urlInfo.type === 'website') {
@@ -969,13 +844,13 @@ export default function Home() {
         trackGenerationStart(sessionId, {
           sourceType: 'website',
           mode: 'single',
-          depth: getTrackerDepth(SOURCE_DEPTH_PRESETS.website),
+          depth: getTrackerDepth(resolvedDepth),
           persona: effectivePersona,
           userId: user?.id
         });
         safeSetItem(`session-type-${sessionId}`, 'website');
         safeSetItem(`session-content-${sessionId}`, { file: urlInfo.url, text: topic });
-        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${isGhost ? 'quick' : SOURCE_DEPTH_PRESETS.website}&persona=${effectivePersona}${ghostParam}`);
+        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
         return;
       }
     }
@@ -986,13 +861,13 @@ export default function Home() {
       trackGenerationStart(sessionId, {
         sourceType: 'youtube',
         mode: 'single',
-        depth: getTrackerDepth(SOURCE_DEPTH_PRESETS.youtube),
+        depth: getTrackerDepth(resolvedDepth),
         persona: effectivePersona,
         userId: user?.id
       });
       safeSetItem(`session-type-${sessionId}`, 'youtube');
       safeSetItem(`session-content-${sessionId}`, { file: normalizedYt, text: '' });
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${isGhost ? 'quick' : SOURCE_DEPTH_PRESETS.youtube}&persona=${effectivePersona}${ghostParam}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
       return;
     }
 
@@ -1002,13 +877,13 @@ export default function Home() {
       trackGenerationStart(sessionId, {
         sourceType: 'website',
         mode: 'single',
-        depth: getTrackerDepth(SOURCE_DEPTH_PRESETS.website),
+        depth: getTrackerDepth(resolvedDepth),
         persona: effectivePersona,
         userId: user?.id
       });
       safeSetItem(`session-type-${sessionId}`, 'website');
       safeSetItem(`session-content-${sessionId}`, { file: normalizedWeb, text: '' });
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${isGhost ? 'quick' : SOURCE_DEPTH_PRESETS.website}&persona=${effectivePersona}${ghostParam}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
       return;
     }
 
@@ -1041,63 +916,35 @@ export default function Home() {
     router.push(`/canvas?topic=${encodeURIComponent(topic)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
   };
 
-  const handleCompare = (t1: string, t2: string, f1?: any, f2?: any) => {
+  const handleMultiGenerate = (merged: string, sourceCount: number) => {
+    if (!user || !merged.trim()) return;
     setIsGenerating(true);
-    const genId = `comp-${Date.now()}`;
-    
-    // Resolve depth: if 'auto', use 'balanced' as default for compare mode
-    const resolvedDepth = depth === 'auto' ? 'balanced' : depth;
-    
-    trackGenerationStart(genId, {
-      sourceType: (f1 || f2) ? 'image' : 'text', // simplified for tracking
-      mode: 'compare',
+    const sessionId = `multi-${Date.now()}`;
+    const resolvedDepth = resolveSelectedDepth(depth, () => sourceCount === 1 ? 'balanced' : 'detailed');
+    trackGenerationStart(sessionId, {
+      sourceType: 'multi',
+      mode: 'multi',
       depth: getTrackerDepth(resolvedDepth),
       persona,
       userId: user?.id
     });
-
-    if (f1 || f2) {
-      // Use session storage for comparison with files
-      safeSetItem(`session-type-${genId}`, 'compare');
-      safeSetItem(`session-content-${genId}`, { 
-        topic1: t1, 
-        topic2: t2, 
-        file1: f1?.content, 
-        file2: f2?.content,
-        file1Type: f1?.type,
-        file2Type: f2?.type
-      });
-      router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
-    } else {
-      router.push(`/canvas?topic1=${encodeURIComponent(t1)}&topic2=${encodeURIComponent(t2)}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
+    if (!safeSetItem(`session-content-${sessionId}`, { file: merged, text: '' }).success || !safeSetItem(`session-type-${sessionId}`, 'multi').success) {
+      setIsGenerating(false);
+      toast({ variant: 'destructive', title: 'Could not prepare this map', description: 'Try fewer sources or shorter excerpts.' });
+      return;
     }
-  };
-
-  const handleMultiGenerate = (merged: string, t: string) => {
-    setIsGenerating(true);
-    const sessionId = `multi-${Date.now()}`;
-    trackGenerationStart(sessionId, {
-      sourceType: 'multi',
-      mode: 'multi',
-      depth: 'deep',
-      persona,
-      userId: user?.id
-    });
-    safeSetItem(`session-type-${sessionId}`, 'multi');
-    safeSetItem(`session-content-${sessionId}`, { file: merged, text: t });
-    router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=detailed&persona=${persona}`);
+    router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
   };
 
   return (
     <div ref={scrollRef} className="min-h-screen flex flex-col bg-background overflow-y-auto overflow-x-hidden relative">
       <Hero 
         onGenerate={handleGenerate} 
-        onCompare={handleCompare} 
         onMultiGenerate={handleMultiGenerate}
         lang={lang} setLang={setLang} depth={depth} setDepth={setDepth}
         persona={persona} setPersona={setPersona} isGenerating={isGenerating}
         fileInputRef={fileInputRef}
-        onActiveModeChange={setActiveMode} topic={topic} setTopic={setTopic}
+        topic={topic} setTopic={setTopic}
         selectedSource={selectedSource}
         onScrollToInput={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
       />

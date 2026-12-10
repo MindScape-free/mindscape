@@ -1,5 +1,12 @@
 # ADR-001: AI Provider Decision — Pollinations.ai as Primary Inference Backend
 
+## Current checkout
+
+[The current dispatcher](../../src/ai/client-dispatcher.ts) and [orchestrator](../../src/ai/providers/orchestrator.ts) handle Pollinations, OpenRouter, NVIDIA and FreeLLMAPI. Selection and fallback depend on capability, options and configured keys. Image rendering is separate and no longer falls back to Pollinations. See [the API reference](../API_REFERENCE.md#image-rendering-is-separate-from-the-text-provider) for the opt-in Cloudflare free renderer. Old model names, costs, defaults and retry figures below are historical. Provider availability and charges were not verified live.
+
+## Original decision record
+
+
 | Field | Value |
 |---|---|
 | **Status** | ✅ Accepted (Implemented) |

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useUser } from '@/lib/auth-context';
 import { ChatSession } from '@/types/chat';
+import { normalizeLegacyNodeQA } from '@/lib/practice-scope';
 import { getSupabaseClient, saveChatSession, getChatSessions, deleteChatSession } from '@/lib/supabase-db';
 
 export function useChatPersistence() {
@@ -50,7 +51,7 @@ export function useChatPersistence() {
         mapId: row.map_id,
         mapTitle: row.map_title,
         title: row.title,
-        messages: row.messages || [],
+        messages: Array.isArray(row.messages) ? row.messages.map(normalizeLegacyNodeQA) : [],
         weakTags: row.weak_tags || [],
         quizHistory: row.quiz_history || [],
         createdAt: new Date(row.created_at).getTime(),

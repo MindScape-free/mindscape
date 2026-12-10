@@ -109,23 +109,9 @@ export function getTreeSubCategoryId(
   return subCategory?.id || `${categoryId}-sub-${subCategoryIndex}`;
 }
 
-/**
- * Generates the initial collapsed set for Tree View: sub-topics visible, categories collapsed.
- */
+/** Starts Branch View with the main topic and first-level branches visible. */
 export function getInitialTreeCollapsed(mapData: MindMapData): Set<string> {
-  const collapsed = new Set<string>();
-  if (mapData.mode !== 'single' || !mapData.subTopics) return collapsed;
-
-  mapData.subTopics.forEach((st, stIdx) => {
-    const stId = getTreeSubTopicId(st, stIdx);
-    (st.categories || []).forEach((cat, catIdx) => {
-      if ((cat.subCategories?.length || 0) > 0) {
-        collapsed.add(getTreeCategoryId(cat, stId, catIdx));
-      }
-    });
-  });
-
-  return collapsed;
+  return new Set(getAllTreeCollapsibleIds(mapData));
 }
 
 /**

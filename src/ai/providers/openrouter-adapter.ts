@@ -7,6 +7,7 @@ import {
   AIStreamCallback,
 } from './types';
 import { postProcess } from './post-processor';
+import { mapModel } from './model-mapper';
 
 export class OpenRouterAdapter implements IAIProvider {
   readonly name = 'openrouter';
@@ -19,9 +20,6 @@ export class OpenRouterAdapter implements IAIProvider {
     totalCalls: 0,
   };
 
-  // Track models that OpenRouter has rejected to avoid wasting requests on retry.
-  private rejectedModels = new Set<string>();
-
   supports(capability: AIProviderCapability): boolean {
     return ['fast', 'creative', 'reasoning', 'coding'].includes(capability);
   }
@@ -30,50 +28,8 @@ export class OpenRouterAdapter implements IAIProvider {
     return this.healthStatus;
   }
 
-  // Ordered fallback chain for free models. If the primary is rate-limited or deprecated,
-  // the adapter tries the next one before falling back to openrouter/free.
-  private readonly freeModelChain: string[] = [
-    'openrouter/free',
-    'google/gemma-4-31b-it:free',
-    'google/gemma-4-26b-a4b-it:free',
-    'nvidia/nemotron-3-ultra-550b-a55b:free',
-  ];
-  private fallbackIndex = 0;
-
-  private selectModel(_capability: AIProviderCapability = 'creative', _attempt: number = 0): string {
-    // Use the current fallback index to choose a model.
-    // This advances when a model is rejected by OpenRouter (400 invalid model).
-    const idx = Math.min(this.fallbackIndex, this.freeModelChain.length - 1);
-    return this.freeModelChain[idx];
-  }
-
-  /**
-   * Shared model resolution: uses mapped model or free model chain.
-   *
-   * The orchestrator now maps Pollinations model names (e.g. 'openai') to valid
-   * OpenRouter model IDs (e.g. 'openai/gpt-4o-mini') via the model-mapper before
-   * passing them here. If a mapped model is present and looks like a valid
-   * OpenRouter ID (contains '/'), trust it. Otherwise fall back to our free
-   * model chain (Gemma 4 → Nemotron → openrouter/free).
-   */
   private resolveModel(request: AIRequest): string {
-    // If the orchestrator mapped a provider-specific model ID, use it directly.
-    if (request.model && request.model.includes('/')) {
-      console.log(`🔀 [OpenRouter] Using mapped model: ${request.model}`);
-      return request.model;
-    }
-
-    // Fall back to the free model chain, skipping previously rejected models.
-    let model = this.selectModel(request.capability, request.attempt || 0);
-    if (this.rejectedModels.has(model)) {
-      const nextUnrejected = this.freeModelChain.find((m) => !this.rejectedModels.has(m));
-      if (nextUnrejected) {
-        model = nextUnrejected;
-        console.warn(`⚠️ [OpenRouter] Model already rejected, using ${model}`);
-      }
-    }
-
-    return model;
+    return mapModel(this.name, request.images?.length || request.schema ? undefined : request.model) || 'openrouter/free';
   }
 
   /**
@@ -97,7 +53,7 @@ export class OpenRouterAdapter implements IAIProvider {
     const startTime = Date.now();
     this.healthStatus.totalCalls++;
 
-    let model = this.resolveModel(request);
+    const model = this.resolveModel(request);
     const apiKey = request.apiKey || process.env.OPENROUTER_API_KEY || '';
 
     // Guard: Require API key
@@ -130,6 +86,7 @@ export class OpenRouterAdapter implements IAIProvider {
 
       if (request.schema) {
         body.response_format = { type: 'json_object' };
+        body.provider = { require_parameters: true };
       }
 
       return fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -139,53 +96,10 @@ export class OpenRouterAdapter implements IAIProvider {
     };
 
     try {
-      let response = await attemptStream(model);
-
+      const response = await attemptStream(model);
       if (!response.ok) {
-        let errDetails = response.statusText;
-        let errBody: any = null;
-        try {
-          errBody = await response.json();
-          console.error("OpenRouter error:", JSON.stringify(errBody, null, 2));
-          if (errBody?.error?.message) errDetails = errBody.error.message;
-        } catch {}
-
-        const isFallbackError = response.status === 429 || response.status === 503 || response.status === 402 || 
-          (response.status === 400 && errDetails.toLowerCase().match(/(not a valid model|invalid model|model not found)/));
-
-        if (isFallbackError) {
-          console.warn(`⚠️ [OpenRouter] Model "${model}" rejected or unavailable in stream (${errDetails}). Falling back.`);
-          this.rejectedModels.add(model);
-          this.fallbackIndex = Math.min(this.fallbackIndex + 1, this.freeModelChain.length - 1);
-          const fallbackModel = this.selectModel(request.capability, request.attempt || 0);
-          response = await attemptStream(fallbackModel);
-          model = fallbackModel;
-
-          if (!response.ok) {
-            errDetails = response.statusText;
-            try {
-              errBody = await response.json();
-              console.error("OpenRouter error (fallback stream):", JSON.stringify(errBody, null, 2));
-              if (errBody?.error?.message) errDetails = errBody.error.message;
-            } catch {}
-             
-            if (response.status === 429) {
-              const retryAfter = response.headers.get('Retry-After');
-              if (retryAfter) {
-                errDetails += ` (retry after ${retryAfter}s)`;
-              }
-            }
-            throw new Error(`OpenRouter stream error (${response.status}): ${errDetails}`);
-          }
-        } else {
-          if (response.status === 429) {
-            const retryAfter = response.headers.get('Retry-After');
-            if (retryAfter) {
-              errDetails += ` (retry after ${retryAfter}s)`;
-            }
-          }
-          throw new Error(`OpenRouter stream error (${response.status}): ${errDetails}`);
-        }
+        const detail = await response.json().catch(() => null);
+        throw new Error('OpenRouter request failed (' + response.status + '): ' + (detail?.error?.message || response.statusText));
       }
 
       const reader = response.body?.getReader();
@@ -278,7 +192,7 @@ export class OpenRouterAdapter implements IAIProvider {
     const startTime = Date.now();
     this.healthStatus.totalCalls++;
 
-    let model = this.resolveModel(request);
+    const model = this.resolveModel(request);
 
     const apiKey = request.apiKey || process.env.OPENROUTER_API_KEY || '';
 
@@ -310,6 +224,7 @@ export class OpenRouterAdapter implements IAIProvider {
       // If a JSON schema validation is requested, suggest JSON format
       if (request.schema) {
         body.response_format = { type: 'json_object' };
+        body.provider = { require_parameters: true };
       }
 
       return fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -330,73 +245,18 @@ export class OpenRouterAdapter implements IAIProvider {
     };
 
     try {
-      let response = await attemptGenerate(model);
-
+      const response = await attemptGenerate(model);
       if (!response.ok) {
-        let errDetails = response.statusText;
-        let errBody: any = null;
-        try {
-          errBody = await response.json();
-          console.error("OpenRouter error:", JSON.stringify(errBody, null, 2));
-          if (errBody?.error?.message) errDetails = errBody.error.message;
-        } catch {}
-
-        const isFallbackError = response.status === 429 || response.status === 503 || response.status === 402 || 
-          (response.status === 400 && errDetails.toLowerCase().match(/(not a valid model|invalid model|model not found)/));
-
-        if (isFallbackError) {
-          console.warn(`⚠️ [OpenRouter] Model "${model}" rejected or unavailable (${errDetails}). Falling back to default free model.`);
-          // Remember this model was rejected so retries skip straight to fallback
-          this.rejectedModels.add(model);
-          // Advance the fallback index so subsequent calls skip the rejected model
-          this.fallbackIndex = Math.min(this.fallbackIndex + 1, this.freeModelChain.length - 1);
-          const fallbackModel = this.selectModel(request.capability, request.attempt || 0);
-          response = await attemptGenerate(fallbackModel);
-          // Update model reference for the response metadata
-          model = fallbackModel;
-
-          if (!response.ok) {
-            errDetails = response.statusText;
-            try {
-              errBody = await response.json();
-              console.error("OpenRouter error (fallback):", JSON.stringify(errBody, null, 2));
-              if (errBody?.error?.message) errDetails = errBody.error.message;
-            } catch {}
-            
-            if (response.status === 429) {
-              const retryAfter = response.headers.get('Retry-After');
-              if (retryAfter) {
-                errDetails += ` (retry after ${retryAfter}s)`;
-              }
-            }
-            throw new Error(`OpenRouter Error (${response.status}): ${errDetails}`);
-          }
-        } else {
-          if (response.status === 429) {
-            const retryAfter = response.headers.get('Retry-After');
-            if (retryAfter) {
-              errDetails += ` (retry after ${retryAfter}s)`;
-            }
-          }
-          throw new Error(`OpenRouter Error (${response.status}): ${errDetails}`);
-        }
+        const detail = await response.json().catch(() => null);
+        throw new Error('OpenRouter request failed (' + response.status + '): ' + (detail?.error?.message || response.statusText));
       }
 
       const responseData = await response.json();
       const choice = responseData?.choices?.[0];
-      // Free routes frequently resolve to reasoning models that return
-      // content=null and put the answer in reasoning_content. Trust it only
-      // when the response was not cut off by the token limit.
-      const rawText =
-        choice?.message?.content ||
-        (choice?.finish_reason !== 'length' ? choice?.message?.reasoning_content : '') ||
-        '';
+      // Hidden reasoning isn't an answer and must not be used as final content.
+      const rawText = choice?.message?.content || '';
 
       if (!rawText) {
-        // Rotate away from this model so the orchestrator's retry does not
-        // hit the exact same empty response again.
-        this.rejectedModels.add(model);
-        this.fallbackIndex = Math.min(this.fallbackIndex + 1, this.freeModelChain.length - 1);
         throw new Error(`OpenRouter response contains empty content (model: ${model})`);
       }
 

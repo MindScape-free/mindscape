@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { generateContent } from '@/ai/client-dispatcher';
+import { generateContent, type GenerateContentOptions } from '@/ai/client-dispatcher';
 import { shuffleQuestionOptions } from '@/lib/quiz-shuffler';
 
 const MicroQuizOptionSchema = z.object({
@@ -18,10 +18,9 @@ export type MicroQuizOutput = z.infer<typeof MicroQuizSchema>;
 
 export async function regenerateMicroQuiz(
     nodeName: string,
-    _nodeDescription: string,
+    nodeDescription: string,
     mainTopic: string,
-    apiKey?: string,
-    model?: string
+    providerOptions: Pick<GenerateContentOptions, 'provider' | 'apiKey' | 'model'>
 ): Promise<MicroQuizOutput> {
     const systemPrompt = `You are a quiz generator for a mind map learning platform.
 
@@ -42,13 +41,12 @@ Return ONLY this JSON:
   "explanation": "..."
 }`;
 
-    const userPrompt = `Generate a new quiz question about "${nodeName}".`;
+    const userPrompt = `Generate a new quiz question about "${nodeName}". Concept notes: ${nodeDescription}`;
 
     for (let attempt = 1; attempt <= 2; attempt++) {
         try {
             const result = await generateContent({
-                apiKey,
-                model,
+                ...providerOptions,
                 systemPrompt,
                 userPrompt,
                 schema: MicroQuizSchema,

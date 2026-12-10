@@ -7,15 +7,16 @@ import { parsePdfContent } from '@/lib/pdf-processor';
 import { parseDocxContent } from '@/lib/doc-processor';
 import { mergeSourceContents, calculateContextUsage } from '@/lib/source-merger';
 import { analyzeImageContentAction } from '@/app/actions';
+import type { AIActionOptions } from '@/app/actions/core-actions';
 
-export interface MultiSourceOptions {
-  apiKey?: string;
-  userId?: string;
-}
+export type MultiSourceOptions = Pick<AIActionOptions, "apiKey" | "userId" | "provider" | "baseUrl" | "model">;
 
 export function useMultiSource(options?: MultiSourceOptions) {
   const apiKey = options?.apiKey;
   const userId = options?.userId;
+  const provider = options?.provider;
+  const baseUrl = options?.baseUrl;
+  const model = options?.model;
   const [sources, setSources] = useState<SourceItem[]>([]);
 
   const addSourceItem = useCallback((item: SourceItem) => {
@@ -30,7 +31,9 @@ export function useMultiSource(options?: MultiSourceOptions) {
     setSources(prev => prev.filter(s => s.id !== id));
   }, []);
 
-  const addTextOrUrl = useCallback(async (value: string) => {
+  const addTextOrUrl = useCallback(async (rawValue: string): Promise<SourceItem | null> => {
+    const value = rawValue.trim();
+    if (!value) return null;
     const type = detectInputType(value);
     const id = Math.random().toString(36).substr(2, 9);
       
@@ -45,46 +48,37 @@ export function useMultiSource(options?: MultiSourceOptions) {
 
     addSourceItem(newItem);
 
-    try {
-      if (type === 'text') {
-        updateSourceItem(id, { content: value, status: 'ready' });
-      } else if (type === 'youtube') {
-        // Extract video ID using shared utility
-        const { getVideoId } = await import('@/utils/youtube/extract-id');
-        const videoId = getVideoId(value);
-        
-        if (!videoId) throw new Error('Invalid YouTube URL');
+    const markReady = (content: string, label = newItem.label) => {
+      if (!content?.trim()) throw new Error('No readable content. Paste an excerpt or try a different source.');
+      const item: SourceItem = { ...newItem, label, content, status: 'ready' };
+      updateSourceItem(id, item);
+      return item;
+    };
 
-        const res = await fetch(`/api/youtube-transcript?videoId=${videoId}`);
-        if (!res.ok) throw new Error('Failed to fetch transcript');
+    try {
+      if (type === 'text') return markReady(value);
+      if (type === 'image') throw new Error('Use Add file to upload the image.');
+      const url = new URL(/^https?:\/\//i.test(value) ? value : 'https://' + value);
+      if (type === 'youtube') {
+        const { getVideoId } = await import('@/utils/youtube/extract-id');
+        const videoId = getVideoId(url.href);
+        if (!videoId) throw new Error('Invalid YouTube URL.');
+        const res = await fetch('/api/youtube-transcript?videoId=' + encodeURIComponent(videoId));
+        if (!res.ok) throw new Error('No usable transcript. Try pasting the transcript or a note.');
         const data = await res.json();
-        
-        updateSourceItem(id, { 
-          label: data.title || newItem.label, 
-          content: data.transcript, 
-          status: 'ready' 
-        });
-      } else if (type === 'website') {
-        const res = await fetch('/api/scrape-url', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: value })
-        });
-        if (!res.ok) throw new Error('Failed to scrape URL');
-        const data = await res.json();
-        
-        updateSourceItem(id, { 
-          label: data.title || new URL(value).hostname, 
-          content: data.content, 
-          status: 'ready' 
-        });
-      } else if (type === 'image') {
-        // For image URLs, we treat it as a website for now or show error if scrape-url doesn't handle images
-        // Ideal: convert to data URI and analyze. For now, let's treat it as a note or use scrape-url
-        updateSourceItem(id, { content: `Image URL: ${value}`, status: 'ready' });
+        return markReady(data.transcript, data.title || newItem.label);
       }
-    } catch (err: any) {
-      updateSourceItem(id, { status: 'error', error: err.message });
+      const res = await fetch('/api/scrape-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: url.href }),
+      });
+      if (!res.ok) throw new Error('Could not read this page. Try pasting the relevant text.');
+      const data = await res.json();
+      return markReady(data.content, data.title || url.hostname);
+    } catch (error) {
+      updateSourceItem(id, { status: 'error', error: error instanceof Error ? error.message : 'Could not read this source.' });
+      return null;
     }
   }, [addSourceItem, updateSourceItem]);
 
@@ -106,17 +100,26 @@ export function useMultiSource(options?: MultiSourceOptions) {
 
     addSourceItem(newItem);
 
+    const setReady = (content: string, originalFile?: string) => {
+      if (!content?.trim()) throw new Error('No readable content. Try a text-based file, image, or paste an excerpt.');
+      updateSourceItem(id, { content, status: 'ready', originalFile });
+    };
+
     try {
+      if (file.size > 20 * 1024 * 1024) throw new Error('File is too large. Use a file under 20 MB.');
+      if (type === 'text' && file.type && !file.type.startsWith('text/') && !/\.(txt|md|csv)$/i.test(file.name)) {
+        throw new Error('Choose a PDF, DOCX, image, or text file.');
+      }
       if (type === 'pdf') {
         const buffer = await file.arrayBuffer();
         const { content } = await parsePdfContent(buffer, (progress) => {
            updateSourceItem(id, { progress: (progress.current / progress.total) * 100 });
         });
-        updateSourceItem(id, { content, status: 'ready' });
+        setReady(content);
       } else if (type === 'doc') {
         const buffer = await file.arrayBuffer();
         const { content } = await parseDocxContent(buffer);
-        updateSourceItem(id, { content, status: 'ready' });
+        setReady(content);
       } else if (type === 'image') {
         // P0 SECURITY: image analysis hits a server action that requires an
         // authenticated session. Guard client-side so anonymous visitors get
@@ -151,26 +154,22 @@ export function useMultiSource(options?: MultiSourceOptions) {
         // Analyze image content using AI flow
         const result = await analyzeImageContentAction(
           { imageDataUri: dataUri },
-          { apiKey, userId }
+          { apiKey, userId, provider, baseUrl, model }
         );
         
         if (result.error || !result.data) {
           throw new Error(result.error || 'Failed to analyze image');
         }
 
-        updateSourceItem(id, { 
-          content: result.data.content, 
-          status: 'ready', 
-          originalFile: dataUri 
-        });
+        setReady(result.data.content, dataUri);
       } else {
         const content = await file.text();
-        updateSourceItem(id, { content, status: 'ready' });
+        setReady(content);
       }
     } catch (err: any) {
       updateSourceItem(id, { status: 'error', error: err.message });
     }
-  }, [addSourceItem, updateSourceItem, apiKey, userId]);
+  }, [addSourceItem, updateSourceItem, apiKey, userId, provider, baseUrl, model]);
 
   const clearSources = useCallback(() => {
     setSources([]);

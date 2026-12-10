@@ -443,6 +443,19 @@ describe('Explain in Chat render-loop regression', () => {
     expect(errorCalls.some((msg) => msg.includes('Maximum update depth exceeded'))).toBe(false);
   });
 
+
+  it('shows only the Q&A question while passing answer length and scope to the model', () => {
+    const question = 'Why does tunneling happen?';
+    const modelPrompt = 'Give a detailed answer about the selected concept. ' + question;
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" initialMessage={{ content: question, modelPrompt }} initialMode="chat" />);
+    act(() => { jest.runAllTimers(); });
+    expect(screen.getByText(question, { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(modelPrompt, { exact: true })).not.toBeInTheDocument();
+    expect(mockStartStream).toHaveBeenCalledWith(expect.objectContaining({ question: modelPrompt }));
+    const userTurn = harnessSessions.find(s => s.id === 'session-1')?.messages.find(message => message.role === 'user');
+    expect(userTurn).toMatchObject({ content: question, modelPrompt });
+  });
+
   it('handles stream errors during Explain in Chat once without re-entering a render loop', () => {
     const onLatestResponseSpy = jest.fn();
 
@@ -491,7 +504,6 @@ describe('Explain in Chat render-loop regression', () => {
     const onSaveMap = jest.fn();
     const onGenerateNewMap = jest.fn();
     const onStartQuiz = jest.fn();
-    const onLanguageChange = jest.fn();
     const onAIPersonaChange = jest.fn();
     const onRegenerate = jest.fn();
 
@@ -507,7 +519,6 @@ describe('Explain in Chat render-loop regression', () => {
             onStartQuiz={onStartQuiz}
             generatingNode={null}
             selectedLanguage="en"
-            onLanguageChange={onLanguageChange}
             onAIPersonaChange={onAIPersonaChange}
             aiPersona="Teacher"
             onRegenerate={onRegenerate}

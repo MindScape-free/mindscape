@@ -344,7 +344,10 @@ export function performSchemaValidation(
   console.log(`🔍 Schema validation: success=${result.success}, keys=${result.success ? Object.keys(result.data || {}).join(',') : 'N/A'}`);
 
   if (!result.success) {
-    const partial = parsed as any;
+    if (strict && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
+      throw new StructuredOutputError('AI response did not match the required schema structure.', originalRaw, result.error);
+    }
+    const partial = (parsed && typeof parsed === 'object' ? parsed : {}) as any;
 
     const isMindMapSchema = isMindMapSchemaObject(schema);
 
@@ -384,7 +387,10 @@ export function performSchemaValidation(
         });
       });
 
-      if (partial.subTopics.length >= 1 || !strict) {
+      const recovered = schema.safeParse(partial);
+      if (recovered.success) return recovered.data;
+
+      if (!strict) {
         console.warn('⚠️ Salvaging partial mind map after schema mismatch. Zod Error:', result.error.message);
         return partial;
       }

@@ -43,7 +43,7 @@ export function OnboardingWizard() {
     const hasValidKey = !!(config.pollinationsApiKey || config.openrouterApiKey || config.nvidiaApiKey || config.freellmapiApiKey || config.provider === 'freellmapi');
 
     // Exclude auth, profile, and admin pages from auto-showing onboarding
-    const isExcludedPage = pathname === '/signup' || pathname === '/profile' || pathname?.startsWith('/admin');
+    const isExcludedPage = pathname === '/login' || pathname === '/signup' || pathname === '/profile' || pathname?.startsWith('/admin');
 
     const checkAndShow = useCallback((isManual = false) => {
         if (isUserLoading || isExcludedPage) return;
@@ -77,12 +77,7 @@ export function OnboardingWizard() {
             return;
         }
 
-        // Auto-show logic for authenticated users without API keys
-        if (!hasValidKey) {
-            if (dismissed !== 'true') {
-                setIsOpen(true);
-            }
-        }
+        // No automatic key prompt: a server-managed provider may already be configured.
     }, [user, isUserLoading, hasValidKey, isExcludedPage]);
 
     useEffect(() => {
@@ -113,8 +108,7 @@ export function OnboardingWizard() {
 
     const handleLogin = () => {
         setIsOpen(false);
-        // Dispatch event so Navbar opens its LoginDialog (no /login page exists)
-        window.dispatchEvent(new CustomEvent('mindscape:trigger-login'));
+        router.push('/login');
     };
 
     const handleConnectPollinations = () => {

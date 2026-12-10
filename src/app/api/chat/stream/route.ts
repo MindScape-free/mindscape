@@ -302,7 +302,7 @@ ${historyText}
 - Use Markdown formatting (bullets, bold, tables for comparisons).
 - Use standard LaTeX for mathematical formulas (wrap in $...$ for inline or $$...$$ for display).
 - **Use [[Topic Name]] syntax for key entities, concepts, or terms that the user might want to explore further in a mind map.**
-- Provide YouTube links or direct image URLs when a visual reference would significantly enhance the explanation.
+- When helpful, end with one or two plain Markdown links under Further reading. Use a relevant YouTube watch link only if it is provided by the user or present in retrieved sources. Otherwise, link to a YouTube search for the specific topic or to a reputable public learning page, such as a university, museum, public agency, or Wikimedia Commons source page. Do not invent video IDs, source URLs, or license claims. Do not output embedded players, Markdown images, HTML media, or direct image file URLs.
 - Start with a brief intro.
 - Maintain conversation continuity - refer to previous exchanges when relevant.
 - NO HALLUCINATION: If unsure → say "Not in current context" rather than guessing.

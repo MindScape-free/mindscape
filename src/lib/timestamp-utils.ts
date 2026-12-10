@@ -9,12 +9,6 @@ export function normalizeTimestamp(value: any): Date {
   return new Date(0);
 }
 
-export function toISOTimestamp(value: any): string | null {
-  const normalized = normalizeTimestamp(value);
-  if (normalized.getTime() === 0) return null;
-  return normalized.toISOString();
-}
-
 export function parseTimestamp(value: any): number {
   return normalizeTimestamp(value).getTime();
 }

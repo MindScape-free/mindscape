@@ -6,30 +6,27 @@ import { MindMapData } from '@/types/mind-map';
 import { useToast } from '@/hooks/use-toast';
 import { trackMapCreated, trackStudyTime, trackNodesAdded, trackNestedExpansion } from '@/lib/tracker';
 import { Achievement } from '@/lib/achievements';
-import { saveMindMap, updateMindMapField, getUserProfile, updateUserField, saveMapSource } from '@/lib/supabase-db';
+import { saveMindMap, getUserProfile, updateUserField, saveMapSource } from '@/lib/supabase-db';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
 import { mapMindMapRow } from '@/lib/map-mappers';
-import type { AIProvider } from '@/ai/client-dispatcher';
+import { queueAutomaticLibraryCover } from '@/lib/automatic-library-cover';
+import type { CanvasSaveConfirmation } from '@/lib/canvas-save-guard';
 
 interface PersistenceOptions {
+  generateNewCover?: boolean;
   onRemoteUpdate?: (data: MindMapData) => void;
-  userApiKey?: string;
-  preferredModel?: string;
-  provider?: AIProvider;
 }
 
 export function useMindMapPersistence(options: PersistenceOptions = {}) {
+  const { generateNewCover = false } = options;
   const { user, supabase } = useAuth();
   const { toast } = useToast();
-  const isSavingRef = useRef(false);
-  const saveQueueRef = useRef<{ mapToSave: MindMapData; existingId?: string; isSilent: boolean; retryCount?: number } | null>(null);
+  const activeSaveRef = useRef<Promise<void> | null>(null);
+  const saveQueueRef = useRef<{ mapToSave: MindMapData; existingId?: string; isSilent: boolean; retryCount?: number; confirmation?: CanvasSaveConfirmation } | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedTopicMapIdRef = useRef<Record<string, string>>({});
-  const generatingThumbnailsRef = useRef<Set<string>>(new Set());
   const [aiPersona, setAiPersona] = useState<string>('Teacher');
-  const optionsRef = useRef(options);
-  useEffect(() => { optionsRef.current = options; });
-  const saveMapRef = useRef<((mapToSave: MindMapData, existingId?: string, isSilent?: boolean, retryCount?: number) => Promise<string | undefined>) | null>(null);
+  const saveMapRef = useRef<((mapToSave: MindMapData, existingId?: string, isSilent?: boolean, retryCount?: number, confirmation?: CanvasSaveConfirmation, stackWrite?: boolean) => Promise<string | undefined>) | null>(null);
 
   useEffect(() => {
     return () => {
@@ -107,30 +104,47 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
     return () => { supabase.removeChannel(channel); };
   }, [user, supabase]);
 
-  const saveMap = useCallback(async (mapToSave: MindMapData, existingId?: string, isSilent = false, currentRetryCount = 0) => {
-    if (!mapToSave || !user || !supabase) return;
+  const saveMap = useCallback(async (mapToSave: MindMapData, existingId?: string, isSilent = false, currentRetryCount = 0, confirmation?: CanvasSaveConfirmation, stackWrite = false) => {
+    if (!mapToSave || !user || !supabase) {
+      if (stackWrite) throw new Error('Sign in to save sub-maps with their parent.');
+      return;
+    }
+    // Stack operations need confirmation for this exact write, not a queued snapshot.
+    if (stackWrite) while (activeSaveRef.current) await activeSaveRef.current;
     if (mapToSave.mode === 'compare' && !mapToSave.compareData) { console.warn('Refused to save empty comparison map'); return; }
     if (mapToSave.mode !== 'compare' && (!mapToSave.subTopics || mapToSave.subTopics.length === 0)) { console.warn('Refused to save empty mind map'); return; }
 
-    const topicKey = mapToSave.topic?.toLowerCase().trim();
+    const topicKey = mapToSave.mode === 'compare' || mapToSave.isSubMap || mapToSave.parentMapId ? undefined : mapToSave.topic?.toLowerCase().trim();
     const cachedMapId = topicKey ? lastSavedTopicMapIdRef.current[topicKey] : undefined;
 
     // Queue if a save is already in progress — replaces the stale pending save with latest data
-    if (isSavingRef.current) {
+    if (activeSaveRef.current) {
       saveQueueRef.current = { 
         mapToSave, 
         existingId: existingId || mapToSave.id || cachedMapId, 
         isSilent,
         retryCount: currentRetryCount,
+        confirmation,
       };
       return;
     }
 
-    isSavingRef.current = true;
+    let releaseSave!: () => void;
+    activeSaveRef.current = new Promise<void>(resolve => { releaseSave = resolve; });
     const targetId = existingId || mapToSave.id || cachedMapId || null;
     let finalId: string | undefined;
 
     try {
+      if (mapToSave.isSubMap && !mapToSave.parentMapId) {
+        throw new Error('The parent map is missing. Open the main map and try again.');
+      }
+      if (mapToSave.parentMapId && !targetId) {
+        const { data: parent, error: parentError } = await supabase.from('mindmaps').select('id')
+          .eq('id', mapToSave.parentMapId).eq('user_id', user.id).maybeSingle();
+        if (parentError) throw parentError;
+        if (!parent) throw new Error('The parent map must be saved in your Library first.');
+      }
+      if (targetId && targetId === mapToSave.parentMapId) throw new Error('A map cannot be its own parent.');
       // PHASE 1: Ensure all nodes have valid immutable UUIDv4 IDs before persisting
       const { data: normalizedMap } = normalizeMindMapNodeIds(mapToSave);
 
@@ -175,7 +189,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         thumbnail_prompt: mapToSave.thumbnailPrompt || '',
         node_count: nodeCount || mapNodeCount || 0,
         is_public: effectiveIsPublic,
-        is_sub_map: mapToSave.mode === 'single' ? (mapIsSubMap || mapToSave.isSubMap || false) : false,
+        is_sub_map: Boolean(mapToSave.parentMapId || mapIsSubMap || mapToSave.isSubMap),
         parent_map_id: mapToSave.parentMapId || null,
         pinned_messages: mapToSave.pinnedMessages || [],
         search_sources: mapToSave.searchSources || null,
@@ -202,6 +216,14 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       finalId = await saveMindMap(supabase, user.id, targetId, metadataToSave, contentToSave);
       if (topicKey && finalId) {
         lastSavedTopicMapIdRef.current[topicKey] = finalId;
+      }
+      if (!finalId) throw new Error('The database did not confirm that the map was saved.');
+      confirmation?.markCommitted();
+
+      if (generateNewCover && finalId && !targetId && !metadataToSave.is_sub_map && !mapToSave.parentMapId && !effectiveIsPublic && !metadataToSave.thumbnail_url) {
+        void queueAutomaticLibraryCover(supabase, user.id, finalId, safeTopic).then(status => {
+          if (status === 'failed') toast({ title: 'Map saved with the default cover', description: 'You can generate a thumbnail later in Library.' });
+        });
       }
 
       // Sync updates to public_mindmaps if updating an already-published map
@@ -236,7 +258,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       }
 
       // RULE-NODE-06 & RULE-03: Ensure client state adopts canonical normalized node IDs
-      if (onRemoteUpdateRef.current && normalizedMap) {
+      if (!stackWrite && onRemoteUpdateRef.current && normalizedMap && (!confirmation || confirmation.isCurrent())) {
         onRemoteUpdateRef.current({
           ...normalizedMap,
           id: finalId || targetId || normalizedMap.id,
@@ -245,7 +267,19 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
 
       // Phase 2: Store raw source content in dedicated map_sources table
       const rawSourcePayload = originalPdfFileContent || sourceFileContent;
-      if (rawSourcePayload && finalId) {
+      if (mapToSave.mode === 'compare' && !targetId && finalId) {
+        const sources = [
+          { side: 'A', type: mapSourceFileType, content: rawSourcePayload, original: !!originalPdfFileContent },
+          { side: 'B', type: mapToSave.sourceFile2Type, content: mapToSave.originalPdf2FileContent || mapToSave.sourceFile2Content, original: !!mapToSave.originalPdf2FileContent },
+        ];
+        const writes = sources.flatMap(source => source.content ? [saveMapSource(supabase, {
+          userId: user.id, mapId: finalId!, sourceType: source.type || 'document',
+          rawContent: source.content, metadata: { compareSide: source.side, hasPdf: source.original },
+        })] : []);
+        for (const save of await Promise.allSettled(writes)) {
+          if (save.status === 'rejected') console.warn('Could not store a comparison attachment.', save.reason);
+        }
+      } else if (mapToSave.mode !== 'compare' && rawSourcePayload && finalId) {
         try {
           await saveMapSource(supabase, {
             userId: user.id,
@@ -285,128 +319,6 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         })();
       }
 
-      // Background thumbnail generation - Only if missing, not already generating, and not a temporary synthesis state
-      // Skip for nested/sub-maps — they use icon-based cards instead of images
-      const isSynthesizing = (mapToSave as any).subTopics?.some((st: any) => st.name === "Synthesizing...");
-      const isSubMap = (mapToSave as any).isSubMap || metadataToSave.is_sub_map || !!(mapToSave as any).parentMapId || !!metadataToSave.parent_map_id;
-      
-      // ONLY trigger background generation for BRAND NEW root maps (no existingId)
-      if (finalId && !existingId && !isSubMap && !mapToSave.thumbnailUrl && !generatingThumbnailsRef.current.has(finalId) && !isSynthesizing) {
-        generatingThumbnailsRef.current.add(finalId);
-        const currentFinalId = finalId;
-        // Don't await — fire and forget async thumbnail generation
-        (async () => {
-          try {
-            console.log(`🖼️ Auto-generating topic-oriented thumbnail for map: ${currentFinalId} (Topic: ${safeTopic})`);
-            
-            const { enhanceImagePromptAction } = await import('@/app/actions');
-            
-            // Determine best mood and composition based on topic type for richer enhancement
-            const t = safeTopic.toLowerCase();
-            let mood = 'dramatic';
-            let composition = 'close-up';
-            let style = 'cinematic';
-            
-            if (/\b(nature|forest|ocean|mountain|landscape|sunset|cosmos|space|universe|galaxy|planet|astronomy)\b/i.test(t)) {
-              mood = 'golden-hour';
-              composition = 'wide-shot';
-            } else if (/\b(person|people|leader|scientist|artist|inventor|biography|figure|portrait)\b/i.test(t)) {
-              mood = 'dramatic';
-              composition = 'close-up';
-            } else if (/\b(ai|neural|machine learning|deep learning|algorithm|programming|code|software|data|quantum)\b/i.test(t)) {
-              mood = 'neon';
-              composition = 'bird-eye';
-            } else if (/\b(cell|dna|biology|microscope|molecule|chemistry|genetics|microbiology)\b/i.test(t)) {
-              mood = 'mystical';
-              composition = 'macro';
-            } else if (/\b(history|roman|greek|ancient|medieval|renaissance|war|empire)\b/i.test(t)) {
-              mood = 'golden-hour';
-              composition = 'wide-shot';
-            }
-            
-            // 1. Enhance the prompt based on the topic
-            const currentOptions = optionsRef.current;
-            const enhancement = await enhanceImagePromptAction({
-              prompt: safeTopic,
-              style,
-              mood,
-              composition
-            }, { 
-              provider: currentOptions.provider,
-              apiKey: currentOptions.userApiKey, 
-              userId: user.id 
-            });
-
-            const finalPrompt = enhancement.enhancedPrompt?.enhancedPrompt || 
-                               `Cinematic educational documentary scene representing "${safeTopic}", detailed richly textured environment with visual elements directly related to the subject, dramatic professional lighting, warm amber and cool teal color grading, foreground subject in sharp focus with beautiful background bokeh, 8k resolution, National Geographic quality photography, no text, no watermarks`;
-
-            // 2. Generate the image
-            const response = await fetch('/api/generate-image', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ 
-                prompt: finalPrompt, 
-                model: 'zimage', 
-                width: 512, 
-                height: 288, 
-                userId: user.id, 
-                userApiKey: currentOptions.userApiKey 
-              }),
-            });
-            
-            if (response.ok) {
-              const data = await response.json();
-              if (data.imageUrl) {
-                // Save to DB
-                await updateMindMapField(supabase, currentFinalId, { thumbnail_url: data.imageUrl }, user.id);
-
-                if (effectiveIsPublic) {
-                  const { data: pubRow, error: pubFetchErr } = await supabase
-                    .from('public_mindmaps')
-                    .select('content')
-                    .eq('id', currentFinalId)
-                    .eq('original_author_id', user.id)
-                    .maybeSingle();
-                  if (!pubFetchErr && pubRow) {
-                    const existingContent = (pubRow.content as Record<string, any>) || {};
-                    const { error: pubThumbErr } = await supabase
-                      .from('public_mindmaps')
-                      .update({
-                        content: { ...existingContent, thumbnailUrl: data.imageUrl },
-                        updated_at: new Date().toISOString(),
-                      })
-                      .eq('id', currentFinalId)
-                      .eq('original_author_id', user.id);
-                    if (pubThumbErr) {
-                      console.error('Failed to sync thumbnail to public_mindmaps:', pubThumbErr);
-                    }
-                  }
-                }
-
-                console.log(`✅ Thumbnail generated and saved for map: ${currentFinalId}`);
-                
-                // Update locally if callback provided
-                if (onRemoteUpdateRef.current) {
-                  onRemoteUpdateRef.current({ ...normalizedMap, id: currentFinalId, thumbnailUrl: data.imageUrl } as any);
-                }
-              } else {
-                console.warn(`⚠️ API responded OK but missing imageUrl field`);
-              }
-            } else {
-              const errText = await response.text();
-              console.warn(`⚠️ Thumbnail generation API error [${response.status}]:`, errText.substring(0, 200));
-            }
-          } catch (err) {
-            console.error('❌ Background thumbnail generation fatal error:', err);
-          } finally {
-            // Keep in set for a bit to prevent immediate retry if it failed or was slow
-            setTimeout(() => {
-              generatingThumbnailsRef.current.delete(currentFinalId);
-            }, 60000); // 1m lockout
-          }
-        })();
-      }
-
       if (!targetId && finalId) {
         // New map — log activity
         try {
@@ -436,28 +348,31 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       return finalId;
     } catch (err: any) {
       console.error('Supabase save failed:', err);
+      if (stackWrite) throw err;
       toast({ variant: 'destructive', title: 'Save Failed', description: err.message || 'An unknown error occurred.' });
     } finally {
-      isSavingRef.current = false;
+      activeSaveRef.current = null;
+      releaseSave();
       // Process queued save (latest pending data) after current one completes
       const pending = saveQueueRef.current;
       if (pending) {
         saveQueueRef.current = null;
         const retryCount = pending.retryCount ?? 0;
         if (retryCount < 3) {
-          const pendingTopicKey = pending.mapToSave.topic?.toLowerCase().trim();
-          const effectiveId = pending.existingId || finalId || pending.mapToSave.id || (pendingTopicKey ? lastSavedTopicMapIdRef.current[pendingTopicKey] : undefined);
+          const pendingTopicKey = pending.mapToSave.mode === 'compare' || pending.mapToSave.isSubMap || pending.mapToSave.parentMapId ? undefined : pending.mapToSave.topic?.toLowerCase().trim();
+          const effectiveId = pending.existingId || pending.mapToSave.id || (pendingTopicKey ? lastSavedTopicMapIdRef.current[pendingTopicKey] : undefined);
           if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
           retryTimerRef.current = setTimeout(() => {
             retryTimerRef.current = null;
-            saveMapRef.current?.(pending.mapToSave, effectiveId, pending.isSilent, retryCount + 1);
+            if (pending.confirmation && !pending.confirmation.isCurrent()) return;
+            saveMapRef.current?.(pending.mapToSave, effectiveId, pending.isSilent, retryCount + 1, pending.confirmation);
           }, 500 * Math.pow(2, retryCount));
         } else {
           console.warn('⚠️ Max save retries reached. Abandoning queued save.');
         }
       }
     }
-  }, [user, supabase, toast, aiPersona, showAchievementToasts]);
+  }, [user, supabase, toast, aiPersona, showAchievementToasts, generateNewCover]);
 
   useEffect(() => {
     saveMapRef.current = saveMap;

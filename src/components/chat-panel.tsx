@@ -1,5 +1,7 @@
 'use client';
 
+import { CanvasActionIcon, CanvasActionLabel, buildDeepDivePrompt } from '@/components/mind-map/canvas-action-icons';
+
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
@@ -18,9 +20,7 @@ import {
   User,
   Bot,
   X,
-  Wand2,
   HelpCircle,
-  Plus,
   History,
   ArrowLeft,
   Copy,
@@ -38,7 +38,6 @@ import {
   FileDigit,
   FileText,
   Pin,
-  Brain
 } from 'lucide-react';
 import { parsePdfContent } from '@/lib/pdf-processor';
 import { processQuizSubmission } from '@/lib/quiz-engine';
@@ -65,7 +64,7 @@ import { QuizCard } from './chat/quiz-card';
 import { QuizResultCard } from './chat/quiz-result';
 
 // mindscape-native data types
-import { ChatMessage, PinnedMessage, toDate } from '@/types/chat';
+import { ChatMessage, PinnedMessage, toDate, type ChatLaunchMessage } from '@/types/chat';
 
 const QuickExplainDrawer = dynamic(
   () => import('./chat/quick-explain-dialog').then((m) => m.QuickExplainDrawer),
@@ -117,7 +116,7 @@ interface ChatPanelProps {
   isOpen: boolean;
   onClose: () => void;
   topic: string;
-  initialMessage?: string;
+  initialMessage?: ChatLaunchMessage;
   initialMode?: 'chat' | 'quiz';
   mindMapData?: MindMapData;
   sessionId?: string;
@@ -599,8 +598,9 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   /**
    * Sends a message to the AI assistant and updates the current session.
    */
-  const handleSend = useCallback(async (messageToSend?: string) => {
-    const content = (messageToSend || input).trim();
+  const handleSend = useCallback(async (messageToSend?: ChatLaunchMessage) => {
+    const content = (typeof messageToSend === 'object' ? messageToSend.content : messageToSend || input).trim();
+    const modelPrompt = typeof messageToSend === 'object' ? messageToSend.modelPrompt : undefined;
     if (!content || !activeSessionId) return;
 
     const currentAttachments = [...attachments];
@@ -608,6 +608,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       id: `msg-${Date.now()}-user`,
       role: 'user', 
       content,
+      ...(modelPrompt ? { modelPrompt } : {}),
       type: 'text',
       attachments: currentAttachments.map(a => ({ name: a.name, type: a.type, content: a.content })),
       timestamp: Date.now()
@@ -665,7 +666,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
     // Start streaming
     startStream({
-      question: content,
+      question: modelPrompt ?? content,
       topic: activeSession?.title || topic,
       history: history.map(m => ({
         role: m.role === 'ai' ? 'assistant' : 'user',
@@ -1001,7 +1002,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   const handleEntityAction = useCallback((action: EntityAction, topic: string) => {
     switch (action) {
       case 'ask':
-        handleSend(`Tell me more about ${topic}`);
+        handleSend(buildDeepDivePrompt(topic));
         break;
       case 'explore':
         toast({ title: 'Exploring', description: `Navigating to "${topic}"...` });
@@ -1531,7 +1532,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     const userMessageIndex = index - 1;
     if (userMessageIndex < 0 || messages[userMessageIndex].role !== 'user') return;
 
-    const userMessage = messages[userMessageIndex].content;
+    const userMessage = messages[userMessageIndex].modelPrompt ?? messages[userMessageIndex].content;
 
     // Remove the assistant message we're regenerating
     const updatedMessages = messages.slice(0, index);
@@ -1744,16 +1745,16 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                     
                     return [
                     {
-                      title: "Deep Dive",
-                      icon: Wand2,
-                      prompt: `Give me a comprehensive deep dive into ${isGeneral ? 'a random interesting topic' : effectiveTopic}`,
+                      title: CanvasActionLabel.DeepDive,
+                      icon: CanvasActionIcon.DeepDive,
+                      prompt: buildDeepDivePrompt(isGeneral ? 'a random interesting topic' : effectiveTopic),
                       color: "bg-purple-500/10 hover:bg-purple-500/20",
                       border: "border-purple-500/20",
                       iconColor: "text-purple-400"
                     },
                     {
-                      title: "Quick Quiz",
-                      icon: BrainCircuit,
+                      title: CanvasActionLabel.Quiz,
+                      icon: CanvasActionIcon.Quiz,
                       prompt: "quiz",
                       color: "bg-emerald-500/10 hover:bg-emerald-500/20",
                       border: "border-emerald-500/20",
@@ -1768,8 +1769,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                       iconColor: "text-blue-400"
                     },
                     {
-                      title: "Fact Check",
-                      icon: History,
+                      title: "Interesting Facts",
+                      icon: CanvasActionIcon.InterestingFacts,
                       prompt: `Surprise me with some incredible facts about ${isGeneral ? 'the universe' : effectiveTopic}`,
                       color: "bg-orange-500/10 hover:bg-orange-500/20",
                       border: "border-orange-500/20",
@@ -2112,7 +2113,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                     <Button 
                                       variant="ghost" 
                                       size="icon" 
-                                      aria-label="Create mind map from message"
+                                      aria-label={CanvasActionLabel.CreateMap + " from message"}
                                       className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
                                       onClick={() => {
                                         const userMsg = index > 0 && messages[index - 1]?.role === 'user'
@@ -2123,9 +2124,9 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                         setCreateMindmapOpen(true);
                                       }}
                                     >
-                                      <Brain className="h-3.5 w-3.5" />
+                                      <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
                                     </Button>
-                                  </TooltipTrigger><TooltipContent side="top">Create Mind Map</TooltipContent></Tooltip></TooltipProvider>
+                                  </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
                                 )}
                                 {!isCurrentlyStreaming && message.role === 'ai' && (
                                   <TooltipProvider><Tooltip><TooltipTrigger asChild>
@@ -2611,11 +2612,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                             : "text-zinc-500 hover:text-zinc-400 bg-white/5 border border-white/10"
                         )}
                       >
-                        {sourceFileType === 'image' ? (
-                          <ImageIcon className={cn("h-4 w-4", usePdfContext && "animate-pulse")} />
-                        ) : (
-                          <FileText className={cn("h-4 w-4", usePdfContext && "animate-pulse")} />
-                        )}
+                        <CanvasActionIcon.SourceContext className={cn("h-4 w-4", usePdfContext && "animate-pulse")} />
                       </Button>
                     </TooltipTrigger>                     <TooltipContent>
                       <p>{usePdfContext ? 'File Aware: ON' : 'File Aware: OFF'}</p>
@@ -2754,7 +2751,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                         }}
                         className={cn('relative', (explainTopic !== null || isExplainHistoryOpen) && 'text-primary bg-white/5')}
                       >
-                        <Sparkles className="h-5 w-5" />
+                        <CanvasActionIcon.QuickExplain className="h-5 w-5" />
                         {historyExplanations.length > 0 && (
                           <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-white">
                             {historyExplanations.length}
@@ -2773,7 +2770,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                 </Button>
 
                 <Button type="button" variant="ghost" size="icon" onClick={() => startNewChat(topic)}>
-                  <Plus className="h-5 w-5" />
+                  <CanvasActionIcon.NewChat className="h-5 w-5" />
                   <span className="sr-only">New Chat</span>
                 </Button>
               </>

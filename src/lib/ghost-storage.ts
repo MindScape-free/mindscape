@@ -5,8 +5,8 @@
  * instead of sessionStorage (lost on tab close). Each ghost map is keyed by
  * a timestamp-based ID and auto-cleaned after 24 hours.
  * 
- * When a user signs up, ghostMigrate() moves all ghost maps to their Supabase
- * account and clears local storage.
+ * The guest map importer moves drafts to an authenticated account
+ * and clears only drafts acknowledged by the database.
  */
 
 import type { MindMapData } from '@/types/mind-map';
@@ -139,35 +139,6 @@ export function ghostDeleteMap(id: string): void {
   localStorage.removeItem(`${GHOST_PREFIX}${id}`);
   const meta = ghostGetAllMeta().filter(m => m.id !== id);
   localStorage.setItem(GHOST_META_KEY, JSON.stringify(meta));
-}
-
-// ── Clear all ghost maps ────────────────────────────────────────────
-
-export function ghostClearAll(): void {
-  if (!isBrowser()) return;
-
-  const meta = ghostGetAllMeta();
-  meta.forEach(m => localStorage.removeItem(`${GHOST_PREFIX}${m.id}`));
-  localStorage.removeItem(GHOST_META_KEY);
-}
-
-// ── Migrate ghost maps to authenticated user ────────────────────────
-// Returns the ghost map data so the caller can save to Supabase.
-
-export function ghostMigrateAll(): Array<{ meta: GhostMapMeta; data: MindMapData }> {
-  const allMeta = ghostGetAllMeta();
-  const results: Array<{ meta: GhostMapMeta; data: MindMapData }> = [];
-
-  for (const meta of allMeta) {
-    const data = ghostGetMap(meta.id);
-    if (data) {
-      results.push({ meta, data });
-    }
-  }
-
-  // Clear all ghost data after extraction
-  ghostClearAll();
-  return results;
 }
 
 // ── Check if user is in ghost mode ──────────────────────────────────

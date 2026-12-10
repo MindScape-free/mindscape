@@ -76,8 +76,6 @@ Identify and provide direct image URLs (jpg, png, webp) for visual reference.`
             max_tokens: 4096,
         };
 
-        console.log(`🔑 Using Pollinations Search Key: ${effectiveApiKey.substring(0, 7)}... (Client-side)`);
-
         // Make API request to Pollinations
         const response = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
             method: 'POST',

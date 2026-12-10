@@ -5,11 +5,11 @@ import { FAQClient } from './FAQClient';
 
 export const metadata: Metadata = {
   title: 'Frequently Asked Questions (FAQ) - MindScape',
-  description: 'Find answers to common questions about MindScape AI mind map generation, PDF/video synthesis, quiz system, export features, and account settings.',
+  description: 'Learn how to create mind maps from topics and sources, study in Canvas, save or share your work, and connect an AI provider.',
   keywords: ['MindScape FAQ', 'AI mind map help', 'how to use MindScape', 'knowledge graph questions'],
   openGraph: {
     title: 'MindScape FAQ & Help Center',
-    description: 'Everything you need to know about generating, customizing, and sharing AI mind maps with MindScape.',
+    description: 'Help with creating and studying mind maps, finding saved maps, sharing, and setting up your AI provider.',
     images: ['/MindScape-Logo.png'],
   },
   alternates: {

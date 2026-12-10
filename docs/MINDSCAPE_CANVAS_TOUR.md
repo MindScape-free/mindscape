@@ -1,0 +1,44 @@
+# MindScape Canvas tour
+
+The public entry is `/canvas?tour=mindscape`. Home shows it whether or not the visitor is signed in. Library and guest error recovery also link there. The previous `/demo` URL redirects to the tour.
+
+Guest map recovery is separate from the tour. Unexpired guest maps can be imported privately from the original browser after signup or with **Save guest maps to Library** while signed in. A draft is removed only when its account copy is confirmed.
+
+## First-visit path
+
+1. Select **Explore MindScape in Canvas** from Home.
+2. Try the actual Canvas toolbar above the sample map. Explore View shows the outline and keeps concept actions in one row. Branch View shows connected cards. Select a card to open notes. The map automatically fits in the space beside the panel (above it on narrow screens). Hide details for more map space. Explore View’s hero keeps the title, parent navigation, and settings on the left and shows Map at a glance beside it (below on smaller screens). The overview counts sub-topics, categories, concepts, direct sub-maps and completed images from the current map. Nonzero sub-map and image counts open Nested Maps and Image Gallery. The tour uses its own sample data. On live maps the page does not scroll in Branch View, but long notes still scroll in the panel. The tour itself stays scrollable. **Download branches** saves the visible sample diagram as PDF, PNG, or PowerPoint, without the notes or toolbar. Try Jump to a branch, Fit map, and Expand All or Collapse All. In Branch View, try View details or Generate image to open a local example.
+3. Saved sub-maps stay with their parent and do not get separate Library cards. On live Canvas, switching through Nested Maps or the map path shows the destination while it opens and confirms the map level once it is active. If a live lookup fails, **Retry loading sub-maps** keeps the current map open; the tour uses local sample data. Open **Nested Maps** in either view to see a Branch View-style diagram: a main map card on the left, then level-by-level sub-map cards connected by curves. Drag or scroll, zoom, or use Fit map. Connectors start muted; selecting a card lights up only its route and shows its actions. The green Current label marks the map open in Canvas. Try Center on current map, Open map, Back to Canvas, or Explain connection. The side panel uses purple for opening a map and a separate red action for deletion. A sub-map with children shows a protection notice instead of a disabled delete button. For an owned sub-map without children, Delete sub-map asks for confirmation in the same side panel. The tour uses sample data and never deletes anything. You can also open **Map Summary**, **Quiz**, or **Image Gallery** for other local examples. Use **Ask in Chat** on a subtopic, category, or concept in either view to preview the prompt without sending it. The button tooltip says Ask in Chat. The Quiz button on a sub-topic opens a quiz for that branch on live Canvas and previews it in the tour. In Explore and Branch View, Practice Questions focuses on the selected sub-topic, category, or concept. Choosing a question keeps that scope in Chat. The tour previews a question without calling AI. Hover or move keyboard focus over a menu option to reveal its short hint. Map Summary recaps the whole map. **View details** on a concept offers Beginner, Intermediate, and Expert in a compact menu before opening the explanation preview. The live explanation panel keeps its level picker and close button separate, and study tools expand individually below the text. Related concepts suggests what to learn next; Real-world examples shows where it is used. Misconceptions appears only when a correction is available. **Ask in Chat** lists Summarize, Explain, then Deep Dive, from shortest to most detailed. Explore actions use the same subtle button background at each level. The live Canvas keeps its toolbar below the site menu during scrolling; the tour uses an inline toolbar. Tap other controls for a short explanation and a sample of the result. The tour shows source-file controls with sample notes; they appear on applicable file-based maps.
+4. Try **Save Map**, **Share Link**, **Make a copy**, or **Publish to Community** to learn the difference. These are demonstrations and do not write to an account, clipboard, or Community.
+5. Follow the links to create a map, browse Community, open Library, or read the FAQ.
+
+The tour uses the shared Canvas outline and branch views, with local callbacks. It never opens a guest or account map, calls an AI action, consumes generation quota, publishes, or saves the tour as a user's map. Buttons that normally call AI explain the actual feature and do not fake a generation result. Do not reuse the full editable Canvas runtime for this route without checking these guarantees.
+
+Output language is chosen before generating in Home’s map settings. The Canvas toolbar and sample tour do not include a second language selector.
+
+## Keep it accurate with every product update
+
+Run `node scripts/check-canvas-tour-sync.mjs --staged` to check staged changes. GitHub CI runs the same review check on the changed paths. If the check flags a change, update the tour or record what you reviewed and why the existing tour remains accurate. The check flags missing review evidence; it does not rewrite or validate prose.
+
+- When a user-facing capability, route label, guest restriction, provider requirement, or save/share behavior changes, review `src/lib/mindscape-tour.ts` in the **same change** and update the relevant cards, toolbar demos, and quiz wording. Remove retired or experimental features rather than presenting them as live.
+- Review each tour claim against the current implementation, not a roadmap or a model's description. Cross-check the Home/FAQ wording and links when appropriate.
+- For every application version bump, review all five branches and update `TOUR_REVIEWED_FOR_VERSION` to the new `package.json` version even when the tour text needs no change. The blocking Home/Canvas CI tests enforce version alignment; they cannot verify prose claims by themselves.
+- Before release, open the tour signed out on desktop and a phone-size viewport. Switch views, open a card, expand a map node, complete the local quiz, and follow Home/Library/Community/FAQ. Confirm the tour does not require live AI, a provider key, or a login. Verify that the old demo URL redirects.
+
+Compare Topics now leads with the takeaway and criterion-by-criterion contrast, followed by shared ideas. Each criterion can be recalled and revealed without AI. The signed-out interactive comparison sample is at `/demo/compare`; generating a new comparison still uses the normal Home flow.
+
+Profile → Preferences includes Default Canvas view and Default map depth. The tour still starts in Explore View so the walkthrough stays consistent. Switching views or depth in the working app does not save a new account default.
+
+The existing Profile AI Style preference preselects the persona on Home for Create Map, Compare Topics and Combine Sources. Selecting another persona on Home only applies to that visit; depth stays independent from tone.
+
+The Compare Topics sample uses the same compact cards as Canvas. On your own maps, the Actions control reveals tools for that criterion; Generate image then lets you choose a topic.
+
+Canvas hero metrics share one visual system with the tour. Create Map and Combine Sources show a branch, group and individual node; Compare Topics uses paired topics, aligned criteria and overlapping circles for similarities. The existing labels and real counts stay visible.
+
+Canvas now shows Q&A on node actions and keeps only Canvas help in the end-of-page FAQ. The tour no longer previews the retired review toolbar action. Quiz and Map Summary remain separate.
+
+Node Q&A uses a question-mark bubble and lets visitors pick Short, Standard, or Detailed before choosing a question. The tour opens a sample Chat prompt; it makes no AI request.
+
+The Q&A Chat preview shows only the selected question, like the live chat bubble. Node context and answer-length guidance are used to generate the answer, not displayed as part of the question.
+
+Compare creation and its sample have been retired; saved comparison maps remain compatible. Home retains Create Map while Combine Sources supports a single topic or source as well as several files, links, or notes.

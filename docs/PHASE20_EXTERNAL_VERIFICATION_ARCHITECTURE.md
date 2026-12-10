@@ -1,5 +1,10 @@
 # Phase 20 — External Credential Consumption, Presentation & Attestation Layer
 
+## Current checkout status
+
+This is a **proposed design**, not a feature, API contract, or deployment runbook. No matching Phase 20 migration or external verification route was found in the current checkout. [Phase 18 credential SQL](../supabase/migrations/20260920000001_p18_synoptic_credentials.sql) and [Phase 19 trust SQL](../supabase/migrations/20260920000002_p19_credential_trust.sql) are separate repository artifacts; their presence does not prove they are deployed. Preserve the specification below as historical design material.
+
+
 ## Gate Y Revision 4
 
 | Field            | Value                                              |

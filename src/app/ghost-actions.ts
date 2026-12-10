@@ -63,7 +63,7 @@ async function checkGhostRateLimit(): Promise<{ allowed: boolean; remaining: num
     return {
       allowed: false,
       remaining: 0,
-      error: 'You\'ve reached the daily limit for free map generation. Sign up for unlimited access!',
+      error: 'You\'ve reached the daily limit for free map generation. Sign in to continue with an account, or explore the sample map.',
     };
   }
 

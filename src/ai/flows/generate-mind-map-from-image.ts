@@ -25,7 +25,7 @@ GLOBAL RULES:
 - Optional fields (thought, insight, tags): omit if not adding value — never fabricate`;
 
 export async function generateMindMapFromImage(
-  input: GenerateMindMapFromImageInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }
+  input: GenerateMindMapFromImageInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean; apiKeys?: Record<string, string>; baseUrls?: Record<string, string> }
 ): Promise<GenerateMindMapFromImageOutput> {
   const { provider, apiKey, model, strict, depth = 'low' } = input;
 
@@ -98,7 +98,8 @@ RULES:
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      return await generateContent({ provider, apiKey, model, systemPrompt, userPrompt, images, schema: AIGeneratedMindMapSchema, strict });
+      return await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
+provider, apiKey, model, systemPrompt, userPrompt, images, schema: AIGeneratedMindMapSchema, strict: strict ?? true });
     } catch (e: any) {
       console.error(`❌ Image-to-map attempt ${attempt} failed:`, e.message);
       if (attempt === 2) throw e;

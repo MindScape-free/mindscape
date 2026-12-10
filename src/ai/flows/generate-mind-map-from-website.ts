@@ -18,7 +18,7 @@ GLOBAL RULES:
 - Optional fields (thought, insight, tags): omit if not adding value — never fabricate`;
 
 export async function generateMindMapFromWebsite(
-  input: GenerateMindMapFromWebsiteInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }
+  input: GenerateMindMapFromWebsiteInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean; apiKeys?: Record<string, string>; baseUrls?: Record<string, string> }
 ): Promise<GenerateMindMapFromWebsiteOutput> {
   const { provider, apiKey, model, context, targetLang, content, persona, strict, depth = 'low' } = input;
 
@@ -115,14 +115,14 @@ RULES:
   const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
 
   try {
-    return await generateContent({ 
-      provider, 
+    return await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
+provider, 
       apiKey,
       model, 
       systemPrompt, 
       userPrompt, 
       schema: GenerateMindMapFromWebsiteOutputSchema, 
-      strict,
+      strict: strict ?? true,
       capability,
       taskType: 'generate-mindmap-website'
     });

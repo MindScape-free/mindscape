@@ -12,6 +12,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { AnimatedComposerInput } from '@/components/mind-map/animated-composer-input';
 import { cn } from '@/lib/utils';
 import { detectInputType, SourceType } from '@/lib/detect-source-type';
 import { useAIConfig } from '@/contexts/ai-config-context';
@@ -28,13 +29,17 @@ import {
   COMPOSER_FIELD_CLASS,
 } from '@/components/mind-map/composer-styles';
 
+const SOURCE_EXAMPLES = ['Start with a topic or paste a link', 'Try: How do stars form?', 'Paste notes or a YouTube lecture'] as const;
+
 interface MultiSourceInputProps {
   onAdd: (value: string) => void;
   onAttachFile: () => void;
-  onGenerate: () => void;
+  onGenerate: (draft: string) => Promise<boolean | void>;
   isGenerating: boolean;
-  canGenerate: boolean;
+  readyCount: number;
   sourceCount: number;
+  isProcessing: boolean;
+  hasErrors: boolean;
 }
 
 export function MultiSourceInput({
@@ -42,26 +47,22 @@ export function MultiSourceInput({
   onAttachFile,
   onGenerate,
   isGenerating,
-  canGenerate,
+  readyCount, sourceCount, isProcessing, hasErrors,
 }: MultiSourceInputProps) {
   const { config, updateConfig } = useAIConfig();
   const [value, setValue] = useState('');
   const detectedType: SourceType = !value.trim() ? 'text' : detectInputType(value);
 
   const handleAdd = () => {
-    if (!value.trim()) return;
+    if (!value.trim() || isGenerating) return;
     onAdd(value);
     setValue('');
   };
 
-  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
-    if (isGenerating) return;
-    const pasted = event.clipboardData.getData('text/plain').trim();
-    // Only auto-add pasted links; plain text pastes stay in the field for editing.
-    if (!pasted || detectInputType(pasted) === 'text') return;
-    event.preventDefault();
-    onAdd(pasted);
-  };
+  const canGenerate = !isGenerating && !isProcessing && !hasErrors && (readyCount > 0 || Boolean(value.trim()));
+  const status = isProcessing ? 'Reading sources…' : hasErrors ? 'Remove any failed source before generating.'
+    : sourceCount ? readyCount + (readyCount === 1 ? ' source ready' : ' sources ready')
+    : 'One source is enough. Add more any time before generating.';
 
   const getIcon = () => {
     if (!value.trim()) return <Sparkles className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
@@ -72,29 +73,33 @@ export function MultiSourceInput({
     }
   };
 
-  const getPlaceholder = () => {
-    if (!value.trim()) return "Paste a URL, YouTube link, or type a note...";
-    if (detectedType === 'youtube') return "Add YouTube video...";
-    if (detectedType === 'website') return "Add website link...";
-    return "Add text note...";
-  };
-
   return (
     <div>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-0.5 text-left">
+        <label htmlFor="unified-source-input" className="text-sm font-semibold">Start with a topic or source</label>
+        <p role="status" className={cn("text-xs", hasErrors ? "text-amber-300" : "text-muted-foreground")}>{status}</p>
+      </div>
       <div className="relative">
         <span className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2">
           {getIcon()}
         </span>
-        <input
-          aria-label="Add a URL, YouTube link, or note"
-          placeholder={getPlaceholder()}
+        <AnimatedComposerInput
+          id="unified-source-input"
+          aria-label="Add a topic, URL, YouTube link, or note"
+          examples={SOURCE_EXAMPLES}
+          exampleClassName="left-[37px]"
           value={value}
+          onPaste={event => {
+            const notes = event.clipboardData.getData('text/plain').trim();
+            if (isGenerating || value.trim() || !notes.includes('\n')) return;
+            event.preventDefault();
+            onAdd(notes);
+          }}
           onChange={(e) => setValue(e.target.value)}
-          onPaste={handlePaste}
           className={cn(COMPOSER_FIELD_CLASS, 'pl-9 pr-20')}
           disabled={isGenerating}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') handleAdd();
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleAdd(); }
           }}
         />
         {value.trim() !== '' && (
@@ -117,7 +122,7 @@ export function MultiSourceInput({
           type="button"
           onClick={onAttachFile}
           disabled={isGenerating}
-          title="Attach a PDF, image, or text file"
+          title="Attach a PDF, DOCX, image, or text file"
           className={COMPOSER_CONTROL_CLASS}
         >
           <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
@@ -166,8 +171,8 @@ export function MultiSourceInput({
           <Button
             type="button"
             aria-label="Generate mind map"
-            onClick={onGenerate}
-            disabled={isGenerating || !canGenerate}
+            onClick={async () => { if (await onGenerate(value)) setValue(''); }}
+            disabled={!canGenerate}
             className={cn(COMPOSER_CTA_CLASS, "flex-1 sm:flex-none")}
           >
             {isGenerating ? (

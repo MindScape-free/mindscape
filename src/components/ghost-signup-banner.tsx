@@ -51,29 +51,22 @@ export function GhostSignupBanner({ trigger = 'auto', delay = 0 }: GhostSignupBa
       case 'share':
         return 'Create an account to share your mind maps with others';
       case 'limit':
-        return 'You\'ve used your free maps for today. Sign up for unlimited access!';
+        return 'You\'ve used your free maps for today. Sign in to continue with an account.';
       default:
         return ghostCount > 0
           ? `You've created ${ghostCount} map${ghostCount > 1 ? 's' : ''}. Sign up to save them permanently!`
-          : 'Sign up to save your maps, take quizzes, and unlock unlimited access';
+          : 'Sign up to save maps and use account features';
     }
   };
 
   const handleSignup = () => {
     analytics.trackSignupPromptClicked(trigger);
-    // Store current URL so we can redirect back after auth
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('ms_ghost_return_url', window.location.href);
-    }
     router.push('/signup');
   };
 
   const handleLogin = () => {
     analytics.trackSignupPromptClicked(trigger);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('ms_ghost_return_url', window.location.href);
-    }
-    router.push('/login');
+    router.push(ghostCount > 0 ? '/login?saveGuestMaps=1&redirect=%2Flibrary' : '/login');
   };
 
   const handleDismiss = () => {

@@ -7,10 +7,14 @@ export interface ChatAttachment {
   content?: string;
 }
 
+export type ChatLaunchMessage = string | { content: string; modelPrompt: string };
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'ai';
   content: string;
+  /** Instructions for this turn only; never used as visible chat text. */
+  modelPrompt?: string;
   type: 'text' | 'quiz' | 'quiz-result' | 'quiz-selector' | 'file' | 'quick-explain';
   timestamp: string | number | Date;
   topic?: string;

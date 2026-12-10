@@ -4,7 +4,7 @@ import { SourceItem } from '@/types/multi-source';
  * Merges multiple source contents into a single formatted string for AI processing.
  */
 export function mergeSourceContents(sources: SourceItem[]): string {
-  const readySources = sources.filter(s => s.status === 'ready');
+  const readySources = sources.filter(s => s.status === 'ready' && Boolean(s.content?.trim()));
   
   if (readySources.length === 0) return '';
 

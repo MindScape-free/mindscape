@@ -10,7 +10,7 @@ import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 import { SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 export async function analyzeImageContent(
-  input: AnalyzeImageContentInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }
+  input: AnalyzeImageContentInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean; apiKeys?: Record<string, string>; baseUrls?: Record<string, string> }
 ): Promise<AnalyzeImageContentOutput> {
   const { provider, apiKey, model, imageDataUri, strict } = input;
 
@@ -33,7 +33,7 @@ RULES:
   if (!matches) throw new Error('Invalid image data URI format');
   const images = [{ inlineData: { mimeType: matches[1], data: matches[2] } }];
 
-  const result = await generateContent({ provider, apiKey, model, systemPrompt, userPrompt, images, schema: AnalyzeImageContentOutputSchema, strict });
+  const result = await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls, provider, apiKey, model, systemPrompt, userPrompt, images, schema: AnalyzeImageContentOutputSchema, strict });
 
   if (!result.content) {
     const parts = [

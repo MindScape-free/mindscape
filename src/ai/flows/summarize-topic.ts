@@ -11,7 +11,7 @@ const SummarizeTopicOutputSchema = z.object({
 });
 
 export async function summarizeTopic(
-    input: { mindMapData: MindMapData; apiKey?: string; provider?: AIProvider; model?: string }
+    input: { mindMapData: MindMapData; apiKey?: string; provider?: AIProvider; model?: string; apiKeys?: Record<string, string>; baseUrls?: Record<string, string> }
 ): Promise<z.infer<typeof SummarizeTopicOutputSchema>> {
     const { provider, apiKey, model, mindMapData } = input;
     const topic = mindMapData.topic;
@@ -74,7 +74,11 @@ Return ONLY: { "summary": "text" }`;
         const result = await generateContent({
           provider,
           apiKey,
+          apiKeys: input.apiKeys,
+          baseUrls: input.baseUrls,
           model,
+          strict: true,
+          capability: 'fast',
           systemPrompt,
           userPrompt,
           schema: SummarizeTopicOutputSchema,

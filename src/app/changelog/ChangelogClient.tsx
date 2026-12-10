@@ -1,119 +1,83 @@
-import { CHANGELOG_DATA } from '@/lib/changelog-data';
-import { cn } from '@/lib/utils';
-import Image from 'next/image';
 import Link from 'next/link';
-import { Sparkles, ArrowUpRight, Rocket } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, GitPullRequest } from 'lucide-react';
+import { CHANGELOG_DATA, UNRELEASED_UPDATE } from '@/lib/changelog-data';
 
-const impactConfig = {
-  major: { label: 'Major', dot: 'bg-violet-400', text: 'text-violet-300' },
-  minor: { label: 'Minor', dot: 'bg-blue-400', text: 'text-blue-300' },
-  patch: { label: 'Patch', dot: 'bg-muted-foreground', text: 'text-muted-foreground' },
-};
+import { RELEASE_PREVIEWS, releasePreviewHref } from '@/lib/changelog-preview';
 
-export function ChangelogClient() {
+const linkFocus = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring';
+const latest = UNRELEASED_UPDATE;
+
+export function ChangelogIndex() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Header */}
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-16 sm:pt-20 pb-12 sm:pb-16">
-        <div className="flex items-center gap-2 mb-5">
-          <Rocket className="h-4 w-4 text-accent" aria-hidden="true" />
-          <span className="text-xs font-bold uppercase tracking-[0.2em] text-muted-foreground">Product Updates</span>
-        </div>
-        <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-foreground tracking-tight mb-3">
-          What&apos;s new in Mind<span className="text-accent">Scape</span>
-        </h1>
-        <p className="text-muted-foreground text-base max-w-xl">
-          Every improvement, new feature, and bug fix — in one place.
+    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-5 text-foreground sm:px-6 sm:pb-24 sm:pt-8">
+      <header className="border-b border-border pb-7 sm:pb-9">
+        <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-violet-700 dark:text-violet-300">
+          <GitPullRequest aria-hidden="true" className="size-4" />
+          MindScape release notes
         </p>
-      </div>
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <div>
+            <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl">Changelog</h1>
+            <p className="mt-3 max-w-lg leading-relaxed text-muted-foreground">
+              See what’s changed in MindScape and look back at earlier versions.
+            </p>
+          </div>
+          <a href="#release-history" className={`inline-flex min-h-11 items-center gap-2 rounded px-1 text-sm font-semibold hover:underline ${linkFocus}`}>
+            Jump to release history <ArrowDown aria-hidden="true" className="size-4" />
+          </a>
+        </div>
+      </header>
 
-      {/* Timeline */}
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-24">
-        <div className="relative">
-          {/* Vertical line */}
-          <div className="absolute left-[7px] top-2 bottom-0 w-px bg-border" aria-hidden="true" />
-
-          <div className="space-y-0">
-            {CHANGELOG_DATA.map((entry, idx) => {
-              const impact = impactConfig[entry.impact];
-              return (
-                <div
-                  key={entry.slug}
-                  className="relative pl-8 sm:pl-10 pb-12 sm:pb-14"
-                >
-                  {/* Dot */}
-                  <div
-                    aria-hidden="true"
-                    className={cn(
-                      "absolute left-0 top-1.5 w-3.5 h-3.5 rounded-full ring-4 ring-background",
-                      impact.dot,
-                      idx === 0 && "shadow-[0_0_10px_hsl(var(--primary)/0.55)]"
-                    )}
-                  />
-
-                  {/* Date + version */}
-                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mb-3">
-                    <span className="text-xs text-muted-foreground font-mono">{entry.date}</span>
-                    <span className={cn("text-[11px] font-bold uppercase tracking-widest", impact.text)}>
-                      {impact.label}
-                    </span>
-                    <span className="text-[11px] font-mono text-muted-foreground">v{entry.version}</span>
-                    {idx === 0 && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-[11px] font-bold text-accent uppercase tracking-wider">
-                        <Sparkles className="h-2.5 w-2.5" aria-hidden="true" /> Latest
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Card */}
-                  <Link href={`/changelog/${entry.slug}`} className="group block rounded-2xl">
-                    <div className="clay-card rounded-2xl overflow-hidden">
-                      {/* Cover image */}
-                      <div className="relative h-44 overflow-hidden">
-                        <Image
-                          src={entry.coverImage}
-                          alt={entry.title}
-                          fill
-                          sizes="(max-width: 768px) 100vw, 832px"
-                          className="object-cover opacity-55 group-hover:opacity-75 group-hover:scale-[1.02] transition-all duration-500"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent" />
-                      </div>
-
-                      {/* Body */}
-                      <div className="px-5 sm:px-6 py-5">
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="flex-1 min-w-0">
-                            <h2 className="text-lg font-bold text-foreground group-hover:text-accent transition-colors leading-snug mb-2">
-                              {entry.title}
-                            </h2>
-                            <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">
-                              {entry.summary}
-                            </p>
-                          </div>
-                          <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-accent group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition-all shrink-0 mt-1" aria-hidden="true" />
-                        </div>
-
-                        {/* Tags */}
-                        <div className="flex flex-wrap gap-1.5 mt-4">
-                          {entry.tags.map(tag => (
-                            <span
-                              key={tag}
-                              className="px-2.5 py-0.5 rounded-md bg-white/5 border border-white/10 text-[11px] text-muted-foreground uppercase tracking-wider font-semibold"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
+      <section aria-labelledby="latest-update" className="mt-7 overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/10 via-card to-card sm:mt-9">
+        <div className="grid gap-7 p-5 sm:p-8 lg:grid-cols-[1fr_1.1fr] lg:gap-10">
+          <div>
+            <p className="mb-4 inline-flex rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-200">
+              Unreleased
+            </p>
+            <h2 id="latest-update" className="max-w-lg scroll-mt-28 text-2xl font-bold tracking-tight sm:text-4xl">{latest.title}</h2>
+            <p className="mt-3 max-w-md leading-relaxed text-muted-foreground">{latest.summary}</p>
+            <Link href={`/changelog/${latest.slug}`} className={`mt-4 inline-flex min-h-11 items-center gap-2 rounded text-sm font-semibold text-violet-700 hover:underline dark:text-violet-200 ${linkFocus}`}>
+              Read update details <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>
+          </div>
+          <ul className="divide-y divide-border border-t border-border lg:border-l lg:border-t-0 lg:pl-8">
+            {latest.highlights.map(({ title, description, feature }, index) => (
+              <li key={title} className="grid grid-cols-[auto_1fr] gap-3 py-3 last:pb-0 lg:first:pt-0">
+                <span aria-hidden="true" className="pt-1 font-mono text-xs text-violet-700 dark:text-violet-300">0{index + 1}</span>
+                <div>
+                  <h3 className="text-sm font-semibold sm:text-base">{title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>
+                  <Link href={releasePreviewHref(feature, 'overview')} className={`mt-1 inline-flex min-h-9 items-center gap-1.5 rounded text-sm font-semibold text-violet-700 hover:underline dark:text-violet-200 ${linkFocus}`}>
+                    {RELEASE_PREVIEWS[feature].label} <ArrowRight aria-hidden="true" className="size-3.5" />
                   </Link>
                 </div>
-              );
-            })}
-          </div>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
+      </section>
+
+      <section id="release-history" tabIndex={-1} aria-labelledby="history-heading" className="mt-12 scroll-mt-28 sm:mt-16">
+        <h2 id="history-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">Release history</h2>
+        <p className="mt-2 text-sm text-muted-foreground">Earlier release notes, listed by version.</p>
+        <ol className="mt-5 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/50">
+          {CHANGELOG_DATA.map((entry) => (
+            <li key={entry.slug}>
+              <Link href={`/changelog/${entry.slug}`} className="group grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-2 px-4 py-4 transition-colors hover:bg-primary/5 focus-visible:bg-primary/10 focus-visible:outline-none sm:grid-cols-[8.5rem_1fr_auto] sm:px-6">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-start">
+                  <span className="font-mono text-sm font-semibold">v{entry.version}</span>
+                  <span className="text-xs text-muted-foreground">{entry.version === '1.6.7' ? 'Date unconfirmed' : entry.date}</span>
+                </div>
+                <div className="col-span-2 col-start-1 row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                  <h3 className="text-base font-semibold tracking-tight group-hover:underline group-focus-visible:underline">{entry.title}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{entry.tags.join(' · ')}</p>
+                </div>
+                <ArrowUpRight aria-hidden="true" className="col-start-2 row-start-1 size-4 shrink-0 self-center text-muted-foreground sm:col-start-3" />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }

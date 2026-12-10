@@ -38,12 +38,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
+
+      - name: Canvas tour review check
+        env:
+          TOUR_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TOUR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          node --test scripts/check-canvas-tour-sync.test.mjs
+          node scripts/check-canvas-tour-sync.mjs --range "$TOUR_BASE" "$TOUR_HEAD"
 
       - name: Install dependencies
         run: npm ci
@@ -94,8 +104,8 @@ jobs:
       # topic input wiring (setTopic), real SourcePillList multi-source
       # rendering, auto-depth resolution via resolveDepthWithConfidence,
       # and compare-mode navigation. A regression here fails CI on push/PR.
-      - name: Home hero smoke test
-        run: npx jest --ci src/__tests__/unit/home-client-hero.test.tsx
+      - name: Home and Canvas tour smoke tests
+        run: npx jest --ci src/__tests__/unit/home-client-hero.test.tsx src/__tests__/unit/mindscape-tour.test.tsx src/__tests__/unit/stats-counter.test.tsx src/__tests__/unit/image-studio-jobs.test.ts src/__tests__/unit/navbar-toolbar-plate.test.tsx src/__tests__/unit/guest-map-import.test.tsx
 
       # ── 6. ESLint (NON-BLOCKING) ─────────────────────────────────────
       # Pre-existing issues (471 errors) don't block CI.

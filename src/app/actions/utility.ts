@@ -317,7 +317,7 @@ export async function forkCommunityMapAction(publicMapId: string): Promise<{ suc
     return { success: true, newMapId };
   } catch (error: any) {
     console.error('Error forking community map:', error);
-    return { success: false, error: error.message || 'Failed to fork map' };
+    return { success: false, error: error.message || 'Could not make a copy of this map.' };
   }
 }
 

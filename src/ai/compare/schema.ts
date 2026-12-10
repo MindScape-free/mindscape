@@ -64,8 +64,8 @@ export const CompareMindMapSchema = z.object({
             topics: z.array(z.string()).optional().describe('All topics being compared (3+ for multi-party). Falls back to [topicA, topicB] if not provided.'),
             audience: z.enum(['executive', 'technical', 'general']).optional().describe('Target audience for tone/depth adjustment: executive (concise, strategic), technical (detailed, precise), general (accessible, balanced).'),
         }),
-        unityNexus: z.array(CompareNodeSchema).min(4).describe('Shared core principles.'),
-        dimensions: z.array(ComparisonDimensionSchema).min(5).describe('Bento grid dimensions.'),
+        unityNexus: z.array(CompareNodeSchema).describe('Genuine shared ideas, or an empty array when there are none.'),
+        dimensions: z.array(ComparisonDimensionSchema).min(1).describe('Meaningful criteria with matched insights for each side.'),
         synthesisHorizon: z.object({
             expertVerdict: z.string().describe('Expert stand or professional judgment.'),
             futureEvolution: z.string().describe('Potential convergence or evolution.'),
@@ -81,7 +81,7 @@ export const CompareMindMapSchema = z.object({
                 url: z.string().url(),
                 description: z.string().optional().describe('Description of the link.'),
             })
-        ).min(3),
+        ).default([]),
         radarScores: z.array(z.object({
             name: z.string().describe('Name of the dimension being rated (e.g., "Performance").'),
             topicAScore: z.number().min(1).max(10).describe('Score for Topic A (1-10).'),

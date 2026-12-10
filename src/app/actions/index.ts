@@ -45,13 +45,11 @@ export {
   // Node actions
   explainNodeAction,
   explainWithExampleAction,
-  synthesizeNodesAction,
   generateRelatedQuestionsAction,
   generateQuizAction,
   generateQuizDepthNodesAction,
   enrichNodeAction,
   enhanceImagePromptAction,
-  generateThumbnailAction,
 } from './nodes';
 
 export {

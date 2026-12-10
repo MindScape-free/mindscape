@@ -95,12 +95,9 @@ export class NvidiaAdapter implements IAIProvider {
         model,
         messages,
         stream: true,
-        temperature: 0.7,
+        temperature: .7,
+        max_tokens: request.maxTokens || 4096,
       };
-
-      if (request.schema) {
-        body.response_format = { type: 'json_object' };
-      }
 
       const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
         ...this.buildFetchOptions(body, apiKey),
@@ -217,12 +214,9 @@ export class NvidiaAdapter implements IAIProvider {
       const body: any = {
         model,
         messages,
-        temperature: 0.7,
+        temperature: .7,
+        max_tokens: request.maxTokens || 4096,
       };
-
-      if (request.schema) {
-        body.response_format = { type: 'json_object' };
-      }
 
       const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
         ...this.buildFetchOptions(body, apiKey),
@@ -244,12 +238,7 @@ export class NvidiaAdapter implements IAIProvider {
 
       const responseData = await response.json();
       const choice = responseData?.choices?.[0];
-      // Reasoning models can return content=null with the answer in
-      // reasoning_content. Only trust it when the response was not truncated.
-      const rawText =
-        choice?.message?.content ||
-        (choice?.finish_reason !== 'length' ? choice?.message?.reasoning_content : '') ||
-        '';
+      const rawText = choice?.message?.content || '';
 
       if (!rawText) {
         throw new Error('NVIDIA response contains empty content');

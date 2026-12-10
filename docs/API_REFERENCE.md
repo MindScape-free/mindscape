@@ -1,203 +1,49 @@
-# 📡 MindScape — API & Server Actions Reference
+# API and server action reference
 
-This document serves as the technical reference for all API routes and Next.js Server Actions implemented in MindScape.
+These are application internals. Handlers and their schemas are authoritative; no public SDK compatibility is implied.
 
----
+## HTTP route inventory
 
-## ⚡ Server Actions (`src/app/actions/` & `src/app/ghost-actions.ts`)
+| Route | Methods | Current purpose and access |
+| --- | --- | --- |
+| [`/api/chat/stream`](../src/app/api/chat/stream/route.ts) | POST | Requires a verified bearer session. Streams chat text/reasoning; the client reader and parser define the application framing. |
+| [`/api/generate-image`](../src/app/api/generate-image/route.ts) | GET, POST | Signed-in GET returns the Studio's image options. POST generates with the configured free renderer and never uses the text provider. |
+| [`/api/generate-audio`](../src/app/api/generate-audio/route.ts) | POST | Verified session and rate limit; forwards text-to-speech requests using the supported provider flow. |
+| [`/api/generate-quiz-direct`](../src/app/api/generate-quiz-direct/route.ts) | POST | Verified session and rate limit; direct quiz generation. Other quiz paths use server actions. |
+| [`/api/scrape-url`](../src/app/api/scrape-url/route.ts) | POST | Authenticated extraction from a supported URL, with outbound URL validation. |
+| [`/api/extract`](../src/app/api/extract/route.ts) | POST | Authenticated readability extraction from submitted HTML; distinct from fetching a website. |
+| [`/api/youtube-transcript`](../src/app/api/youtube-transcript/route.ts) | GET | Authenticated transcript/metadata lookup using `videoId`. An unavailable transcript can be returned as a fallback message. |
+| [`/api/models`](../src/app/api/models/route.ts) | GET | Rate-limited model discovery, filtered by provider and request type. |
+| [`/api/health/ai`](../src/app/api/health/ai/route.ts) | GET | Rate-limited provider health response. Not a promise of account entitlements or availability. |
+| [`/api/analytics/track`](../src/app/api/analytics/track/route.ts) | POST | Rate-limited event batch intake; identity comes from a verified session when present. |
+| [`/api/stats/public`](../src/app/api/stats/public/route.ts) | GET | Rate-limited public aggregate statistics. |
+| [`/api/og`](../src/app/api/og/route.tsx) | GET | Generates an Open Graph preview, not a map illustration. |
+| [`/api/admin-sync`](../src/app/api/admin-sync/route.ts) | GET, POST | Synchronization using authorized cron or admin access. |
+| [`/api/admin/dashboard`](../src/app/api/admin/dashboard/route.ts) | GET | Admin dashboard data. |
+| [`/api/admin/debug`](../src/app/api/admin/debug/route.ts) | GET | Admin-only diagnostics. |
+| [`/api/admin/recompute`](../src/app/api/admin/recompute/route.ts) | POST | Admin recomputation of aggregate statistics based on scope. |
+| [`/api/admin/stats`](../src/app/api/admin/stats/route.ts) | GET | Admin statistics or paginated map data, depending on arguments. |
+| [`/api/admin/unified`](../src/app/api/admin/unified/route.ts) | GET | Admin queries plus a separately verified self-query path. |
+| [unmatched API handlers](../src/app/api/) | GET, POST, PUT, DELETE, PATCH | Catch-all response for unsupported API paths; no feature API. |
 
-All AI-generation and mutation actions run server-side as Next.js Server Actions, organized into domain modules under `src/app/actions/` (`core.ts`, `core-actions.ts`, `generation.ts`, `nodes.ts`, `chat.ts`, `admin.ts`, `utility.ts`, `learning-actions.ts`, `community.ts`, `feedback.ts`, `award-points.ts`, `enrich-node.ts`, `generateSearchContext.ts`, `knowledge-search.ts`, `website.ts`, with barrel re-exports in `src/app/actions/index.ts`) plus `src/app/ghost-actions.ts` for anonymous Ghost Mode generation. They automatically resolve API keys from `user_settings`/env, enforce rate limiting, call AI flows, validate schema outputs, log events, and award XP.
+## Server actions
 
-### Core Map Generation Actions
+Actions are imported by the application, not called as stable HTTP routes. The [action index](../src/app/actions/index.ts) is the export surface.
 
-#### `generateMindMapAction`
-- **Purpose**: Generates a standard hierarchical mind map from a text topic.
-- **Input**:
-  ```typescript
-  topic: string,
-  depth: 'low' | 'medium' | 'deep' | 'auto',
-  persona: 'Teacher' | 'Concise' | 'Creative' | 'Sage',
-  language: string,
-  options?: AIActionOptions
-  ```
-- **Returns**: `Promise<{ data?: MindMapData; error?: string }>`
-- **XP Awarded**: `MAP_CREATED` (+20 XP)
+| Group | Sources |
+| --- | --- |
+| Text, image, PDF, website, YouTube, and comparison map generation | [generation actions](../src/app/actions/generation.ts), [guest generation](../src/app/ghost-actions.ts) |
+| Chat, summaries, translation, study FAQs | [chat actions](../src/app/actions/chat.ts) |
+| Explanations, questions, quizzes, synthesis, and image prompts | [node actions](../src/app/actions/nodes.ts) |
+| Reviews and mastery | [learning actions](../src/app/actions/learning-actions.ts), [knowledge search](../src/app/actions/knowledge-search.ts) |
+| Publishing, moderation, feedback | [community](../src/app/actions/community.ts), [admin](../src/app/actions/admin.ts), [feedback](../src/app/actions/feedback.ts) |
 
-#### `generateMindMapFromImageAction`
-- **Purpose**: Generates a mind map from an uploaded image (extracts context using OCR/vision first).
-- **Input**: `base64Image: string, depth: string, persona: string, language: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: MindMapData; error?: string }>`
-- **XP Awarded**: `MAP_CREATED` (+20 XP)
+See [Architecture](ARCHITECTURE.md) for the request lifecycle and [Deployment](DEPLOYMENT_HANDBOOK.md) for environment verification.
 
-#### `generateMindMapFromPdfAction`
-- **Purpose**: Generates a mind map from parsed PDF text content.
-- **Input**: `pdfText: string, depth: string, persona: string, language: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: MindMapData; error?: string }>`
-- **XP Awarded**: `MAP_CREATED` (+20 XP)
+## Image rendering is separate from the text provider
 
-#### `generateMindMapFromTextAction`
-- **Purpose**: Generates a mind map from raw pasted text/notes.
-- **Input**: `text: string, depth: string, persona: string, language: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: MindMapData; error?: string }>`
-- **XP Awarded**: `MAP_CREATED` (+20 XP)
+Canvas Image Studio, Library custom thumbnails, and one-click thumbnail regeneration use the same authenticated Image Studio route. The approved Cloudflare Workers Free connection is opt-in. With no configured connection or quota remaining, the application does not call another provider. See [deployment instructions](DEPLOYMENT_HANDBOOK.md#image-studio-optional).
 
-#### `generateYouTubeMindMapAction`
-- **Purpose**: Generates a mind map from a YouTube video transcript.
-- **Input**: `youtubeUrl: string, depth: string, persona: string, language: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: MindMapData; error?: string }>`
-- **XP Awarded**: `MAP_CREATED` (+20 XP)
+Map creation no longer sends background image or image-prompt requests. Maps without a usable thumbnail use a local cover. New Library thumbnails store validated raster bytes in the existing map thumbnail field rather than saving a provider URL. Legacy Pollinations thumbnail URLs are not loaded by Library and Community. Existing saved image bytes are unchanged.
 
-#### `generateMindMapFromWebsiteAction`
-- **Purpose**: Scrapes a URL and generates a mind map from the scraped content.
-- **Input**: `url: string, depth: string, persona: string, language: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: MindMapData; error?: string }>`
-- **XP Awarded**: `MAP_CREATED` (+20 XP)
-
-#### `generateComparisonMapAction`
-- **Purpose**: Generates a side-by-side comparative knowledge structure for two topics.
-- **Input**: `topicA: string, topicB: string, depth: string, persona: string, language: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: CompareMindMapData; error?: string }>`
-- **XP Awarded**: `MAP_COMPARE` (+20 XP)
-
----
-
-### Node Interaction Actions
-
-#### `explainNodeAction`
-- **Purpose**: Generates a 3-level explanation (Beginner, Intermediate, Expert) for a specific concept node.
-- **Input**: `topic: string, nodeName: string, nodeContext: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: ExplainMindMapNodeOutput; error?: string }>` (Cached using server `apiCache`)
-- **XP Awarded**: `EXPLANATION_OPENED` (+5 XP)
-
-#### `explainWithExampleAction`
-- **Purpose**: Generates a real-world analogy/example to explain a node.
-- **Input**: `nodeName: string, nodeContext: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: ExplainWithExampleOutput; error?: string }>`
-- **XP Awarded**: `EXPLANATION_COMPLETED` (+5 XP)
-
-#### `synthesizeNodesAction`
-- **Purpose**: Integrates/fuses two nodes together to generate a hybrid conceptual node (Knowledge Alchemy).
-- **Input**: `nodeA: string, nodeB: string, mapContext: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: any; error?: string }>`
-- **XP Awarded**: `ALCHEMY_FUSION` (+10 XP)
-
----
-
-### Chat & Study Actions
-
-#### `chatAction`
-- **Purpose**: Single-turn chat QA with the map assistant (non-streaming, mostly fallback).
-- **Input**: `messages: any[], mapContext: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: ChatWithAssistantOutput; error?: string }>`
-- **XP Awarded**: `CHAT_MESSAGE` (+2 XP)
-
-#### `generateQuizAction`
-- **Purpose**: Generates a multi-question quiz based on the map's concepts.
-- **Input**: `topic: string, mapData: any, difficulty: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: Quiz; error?: string }>`
-- **XP Awarded**: `QUIZ_COMPLETED` (+15 XP)
-
-#### `generateQuizDepthNodesAction`
-- **Purpose**: Generates remedial sub-nodes to help the user learn weak quiz areas (Adaptive Deepening).
-- **Input**: `mapData: any, weakTags: string[], options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: any; error?: string }>`
-
----
-
-### Utility Actions
-
-#### `checkPollenBalanceAction`
-- **Purpose**: Fetches the user's current Pollen balance from Pollinations.ai.
-- **Input**: `apiKey: string`
-- **Returns**: `Promise<{ balance: number }>`
-
-#### `translateMindMapAction`
-- **Purpose**: Translates an entire mind map structure into a target language.
-- **Input**: `mapData: any, targetLanguage: string, options?: AIActionOptions`
-- **Returns**: `Promise<{ data?: MindMapData; error?: string }>`
-- **XP Awarded**: `MAP_TRANSLATED` (+10 XP)
-
-#### `awardPointsAction` (`src/app/actions/award-points.ts`)
-- **Purpose**: Direct client trigger to award XP for gamified activities.
-- **Input**: `userId: string, eventType: PointEventType, metadata?: any`
-- **Returns**: `Promise<{ data?: AwardResult; error?: string }>`
-
----
-
-## 🌐 API Routes (`src/app/api/`)
-
-These endpoints handle streaming chat sessions, external integrations (scraping, audio), client-side telemetry ingestion, and admin actions.
-
-### 1. Streaming Chat (`POST /api/chat/stream`)
-- **Purpose**: Server-Sent Events (SSE) streaming endpoint for the AI Chat Panel.
-- **Payload**:
-  ```json
-  {
-    "messages": [ { "role": "user", "content": "..." } ],
-    "mapId": "uuid",
-    "useSourceContext": true,
-    "sourceText": "optional parsed file content"
-  }
-  ```
-- **Response**: `text/event-stream` stream containing raw tokens, tool execution tags, and recommended follow-up questions.
-
-### 2. Conceptual Image Generation (`POST /api/generate-image`)
-- **Purpose**: Generates an image representing a concept node via Pollinations Flux.
-- **Payload**: `{ "prompt": "concept description" }`
-- **Response**: JSON containing the generated image URL. Rate-limited per IP.
-
-### 3. Text-to-Speech (`POST /api/generate-audio`)
-- **Purpose**: Generates an audio reading of the mind map summary.
-- **Payload**: `{ "text": "summary content" }`
-- **Response**: Audio stream (mp3/wav) for immediate browser playback.
-- **XP Awarded**: `AUDIO_GENERATED` (+10 XP)
-
-### 4. Website Content Scraper (`POST /api/scrape-url`)
-- **Purpose**: Extract text content from URLs using Jina or Cheerio fallback.
-- **Payload**: `{ "url": "https://example.com" }`
-- **Response**: `{ "text": "raw markdown or text contents", "title": "page title" }`
-
-### 5. YouTube Transcript Extractor (`POST /api/youtube-transcript`)
-- **Purpose**: Retrieves transcripts/captions from a video ID.
-- **Payload**: `{ "url": "https://youtube.com/watch?v=..." }`
-- **Response**: `{ "transcript": "video captions text concatenated" }`
-
-### 6. PDF Extractor (`POST /api/extract`)
-- **Purpose**: Backend file parser fallback for document analysis.
-- **Payload**: Multi-part form data containing a file.
-- **Response**: `{ "text": "extracted document text" }`
-
-### 7. Ingest Telemetry (`POST /api/analytics/track`)
-- **Purpose**: Client-side AnalyticsTracker flush destination. Ingests page performance and event logs in batches.
-- **Payload**: `{ "events": [ { "eventName": "...", "properties": {} } ] }`
-- **Response**: `{ "status": "success", "processed": N }`
-
-### 8. Direct Quiz Generation (`POST /api/generate-quiz-direct`)
-- **Purpose**: Authenticated direct quiz generation endpoint.
-
-### 9. Models & Health (`GET /api/models`, `GET /api/health/ai`)
-- **Purpose**: Returns available AI models/tiers (`GET /api/models`) and probes Pollinations/FreeLLMAPI health (`GET /api/health/ai`).
-
-### 10. Public Stats & Open Graph (`GET /api/stats/public`, `GET /api/og`)
-- **Purpose**: Public platform counters (`GET /api/stats/public`) and dynamic Open Graph image rendering (`GET /api/og`).
-
-### 11. Catch-All 404 Handler (`src/app/api/[[...slug]]/route.ts`)
-- **Purpose**: Returns a structured JSON 404 for unmatched `/api/*` paths instead of an HTML error page.
-
----
-
-## 🔒 Admin API Routes (`src/app/api/admin/`)
-
-*All requests must be accompanied by an authenticated session / Supabase JWT Bearer token verifying admin status via `isUserAdminServer()` / `requireAdmin()`.*
-
-### 1. Admin Dashboard Metrics (`GET /api/admin/unified`)
-- **Purpose**: Aggregates users list, activity logs, public feedback lists, health logs, and platform counters in one unified response.
-- **Query Params**: `scope=full` or `userId=<uuid>`
-- **Response**: Combined dashboard payload (cached with 60s TTL).
-
-### 2. Additional Admin Endpoints
-- `GET /api/admin/dashboard` — Dashboard bundle endpoint
-- `GET /api/admin/stats` — Admin statistics endpoint
-- `GET /api/admin/debug` — Admin diagnostic endpoint
-- `POST /api/admin/recompute` — Triggers database execution of `recompute_all_user_profiles()` and/or `recompute_platform_stats()`.
-- `POST /api/admin-sync` — Cron / admin trigger for `recompute_platform_stats()`.
+Visible logos and signatures are excluded in the prompt; the app adds no watermark and does not crop or erase one. Render output and quota still need a live smoke test on the deployment account. Optional prompt enhancement remains a separate text-provider request.

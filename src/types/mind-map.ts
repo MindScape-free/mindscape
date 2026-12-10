@@ -156,6 +156,7 @@ export interface GeneratedImage {
 
 export interface NestedExpansionItem {
   id: string;
+  parentMapId?: string;
   parentName: string;
   topic: string;
   icon: string;
@@ -175,6 +176,7 @@ export interface BaseMindMapData {
   icon?: string;
   userId?: string;
   uid?: string; // Legacy alias
+  isSubMap?: boolean;
   parentMapId?: string;
   createdAt?: string | number | Date;
   updatedAt?: string | number | Date;
@@ -255,6 +257,7 @@ export type MindMapData = SingleMindMapData | CompareMindMapData;
 export type MindMapWithId = MindMapData & { id: string };
 
 export interface SubCategoryInfo {
+  id?: string;
   name: string;
   description: string;
 }

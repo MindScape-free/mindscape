@@ -1,11 +1,10 @@
 'use client';
 
+import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canvas-action-icons';
+
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MessageSquare,
-  Map,
-  Sparkles,
   ChevronDown,
 } from 'lucide-react';
 import {
@@ -27,18 +26,18 @@ interface ActionItem {
 const ACTIONS: ActionItem[] = [
   {
     id: 'ask',
-    icon: MessageSquare,
-    label: 'Deep Dive',
+    icon: CanvasActionIcon.DeepDive,
+    label: CanvasActionLabel.DeepDive,
   },
   {
     id: 'explore',
-    icon: Map,
-    label: 'Mind Map',
+    icon: CanvasActionIcon.SubMap,
+    label: CanvasActionLabel.SubMap,
   },
   {
     id: 'explain',
-    icon: Sparkles,
-    label: 'Quick Explain',
+    icon: CanvasActionIcon.QuickExplain,
+    label: CanvasActionLabel.QuickExplain,
   },
 ];
 
@@ -140,6 +139,8 @@ export function EntityActionMenu({ topic, children, onAction }: EntityActionMenu
                       <Tooltip key={action.id}>
                         <TooltipTrigger asChild>
                           <button
+                            type="button"
+                            aria-label={action.label}
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
@@ -151,7 +152,7 @@ export function EntityActionMenu({ topic, children, onAction }: EntityActionMenu
                               "text-zinc-500 hover:text-white hover:bg-white/10 active:scale-90"
                             )}
                           >
-                            <Icon className="w-3.5 h-3.5" />
+                            <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                         </TooltipTrigger>
                         <TooltipContent

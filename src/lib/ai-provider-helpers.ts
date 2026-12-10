@@ -1,4 +1,5 @@
 import type { AIProvider } from '@/ai/client-dispatcher';
+import { mapModel } from '@/ai/providers/model-mapper';
 
 export interface ProviderMeta {
   id: AIProvider;
@@ -86,4 +87,8 @@ export function resolveActiveProviderApiKey(config: ProviderKeyConfigLike): stri
     return config.openrouterApiKey || config.apiKey || '';
   }
   return config.apiKey || '';
+}
+export function resolveActiveProviderTextModel(config: { provider?: string; textModel?: string; pollinationsModel?: string }) {
+  const provider = config.provider || 'pollinations';
+  return mapModel(provider, config.textModel || (provider === 'pollinations' ? config.pollinationsModel : undefined));
 }

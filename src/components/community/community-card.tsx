@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { DepthBadge } from '@/components/mind-map/depth-badge';
 import { TextOverflowTooltip } from '@/components/ui/text-overflow-tooltip';
 import { removeFromCommunityAction } from '@/app/actions/community';
+import { DEFAULT_MAP_COVER, getMapCover } from '@/lib/image-studio-client';
 
 import {
     DropdownMenu,
@@ -62,10 +63,8 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
     const [isRemoving, setIsRemoving] = useState(false);
     const [failedThumbnailSrc, setFailedThumbnailSrc] = useState<string | null>(null);
 
-    const thumbnailSrc =
-        map.thumbnailUrl && failedThumbnailSrc !== map.thumbnailUrl
-            ? map.thumbnailUrl
-            : null;
+    const safeThumbnail = getMapCover(map.thumbnailUrl);
+    const thumbnailSrc = safeThumbnail !== DEFAULT_MAP_COVER && failedThumbnailSrc !== safeThumbnail ? safeThumbnail : null;
 
 
     // Check if current user can remove this map (original author or admin)

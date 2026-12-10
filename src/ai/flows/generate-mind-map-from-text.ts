@@ -40,7 +40,7 @@ function extractSourceLabels(context: string): string[] {
 }
 
 export async function generateMindMapFromText(
-  input: GenerateMindMapFromTextInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }
+  input: GenerateMindMapFromTextInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean; apiKeys?: Record<string, string>; baseUrls?: Record<string, string> }
 ): Promise<GenerateMindMapFromTextOutput> {
   const { provider, apiKey, model, context, targetLang, text, persona, strict, depth = 'low' } = input;
 
@@ -156,7 +156,8 @@ RULES:
   const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
 
   try {
-    return await generateContent({ provider, apiKey, model, systemPrompt, userPrompt, schema: GenerateMindMapFromTextOutputSchema, strict, capability, taskType: 'generate-mind-map-from-text' });
+    return await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
+provider, apiKey, model, systemPrompt, userPrompt, schema: GenerateMindMapFromTextOutputSchema, strict: strict ?? true, capability, taskType: 'generate-mind-map-from-text' });
   } catch (e: any) {
     console.error(`❌ Text-to-map failed:`, e.message);
     throw e;

@@ -26,7 +26,7 @@ export interface BalanceCacheEntry {
 // Server-side API key cache: userId -> { key, timestamp }
 // Avoids repeated supabase reads for the same user within a short window
 // Evicts entries older than TTL on every access
-const apiKeyCache = new Map<string, { key: string | undefined; apiKeys?: Record<string, string>; timestamp: number }>();
+const apiKeyCache = new Map<string, { apiKeys: Record<string, string>; baseUrls: Record<string, string>; timestamp: number }>();
 const API_KEY_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 // Periodically sweep stale entries to prevent unbounded growth
@@ -63,146 +63,61 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
     throw new Error(`Rate limit reached for AI generation. Please wait ${retrySeconds}s before trying again.`);
   }
 
-  let effectiveApiKey = options.apiKey;
-  const provider = options.provider || 'pollinations';
-  let source = effectiveApiKey ? 'options' : 'none';
+  const explicitKey = options.apiKey?.trim();
+  const names: AIProvider[] = ['freellmapi', 'openrouter', 'nvidia', 'pollinations'];
+  const requested = names.find(name => name === options.provider);
+  const envKeys: Record<AIProvider, string | undefined> = {
+    freellmapi: process.env.FREELLMAPI_API_KEY,
+    openrouter: process.env.OPENROUTER_API_KEY,
+    nvidia: process.env.NVIDIA_API_KEY,
+    pollinations: process.env.POLLINATIONS_API_KEY,
+  };
+  const explicitProvider = explicitKey?.startsWith('freellmapi-') ? 'freellmapi'
+    : explicitKey?.startsWith('sk-or-') ? 'openrouter'
+    : explicitKey?.startsWith('nvapi-') ? 'nvidia' : requested || 'pollinations';
 
-  // If no API key provided, try to fetch from user profile on server
-  if (!effectiveApiKey && options.userId) {
-    const cacheKey = `${options.userId}-${provider}`;
-    const cached = apiKeyCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < API_KEY_CACHE_TTL) {
-      effectiveApiKey = cached.key;
-      if (cached.apiKeys) {
-        Object.defineProperty(options, 'apiKeys', {
-          value: cached.apiKeys,
-          enumerable: false,
-          writable: true,
-          configurable: true,
-        });
-      }
-      source = `supabase-cache-${provider}`;
-    } else {
-      try {
-        const { getUserImageSettingsAdmin } = await import('@/lib/supabase-server');
-        if (typeof getUserImageSettingsAdmin !== 'function') {
-          throw new Error('getUserImageSettingsAdmin is not a function');
+  let cached = apiKeyCache.get(verifiedUserId);
+  if (!cached || Date.now() - cached.timestamp >= API_KEY_CACHE_TTL) {
+    cached = undefined;
+    try {
+      const { getUserImageSettingsAdmin } = await import('@/lib/supabase-server');
+      const settings = await getUserImageSettingsAdmin(verifiedUserId);
+      const apiKeys = {
+        freellmapi: settings?.freellmapiApiKey || '',
+        openrouter: settings?.openrouterApiKey || '',
+        nvidia: settings?.nvidiaApiKey || '',
+        pollinations: settings?.pollinationsApiKey || '',
+      };
+      const baseUrls: Record<string, string> = {};
+      if (settings?.freellmapiBaseUrl) {
+        try {
+          const { assertSafeFreeLlmBaseUrl } = await import('@/lib/ssrf-guard');
+          baseUrls.freellmapi = await assertSafeFreeLlmBaseUrl(settings.freellmapiBaseUrl);
+        } catch {
+          console.warn('[resolveApiKey] Ignored an invalid FreeLLMAPI URL.');
         }
-        const userSettings = await getUserImageSettingsAdmin(options.userId);
-        if (userSettings) {
-          const resolvedKeys = {
-            freellmapi: userSettings.freellmapiApiKey || '',
-            openrouter: userSettings.openrouterApiKey || '',
-            pollinations: userSettings.pollinationsApiKey || '',
-            nvidia: userSettings.nvidiaApiKey || '',
-          };
-          Object.defineProperty(options, 'apiKeys', {
-            value: resolvedKeys,
-            enumerable: false,
-            writable: true,
-            configurable: true,
-          });
-
-          if (userSettings.freellmapiBaseUrl) {
-            try {
-              const { assertSafeFreeLlmBaseUrl } = await import('@/lib/ssrf-guard');
-              const safeBaseUrl = await assertSafeFreeLlmBaseUrl(userSettings.freellmapiBaseUrl);
-              Object.defineProperty(options, 'baseUrls', {
-                value: { freellmapi: safeBaseUrl },
-                enumerable: false,
-                writable: true,
-                configurable: true,
-              });
-            } catch {
-              console.warn('[resolveApiKey] Ignoring unsafe freellmapiBaseUrl in user_settings');
-            }
-          }
-
-          const hasFreeLlmApiKey = !!(userSettings.freellmapiApiKey || process.env.FREELLMAPI_API_KEY);
-          const hasNvidiaKey = !!(userSettings.nvidiaApiKey || process.env.NVIDIA_API_KEY);
-          const hasOpenRouterKey = !!(userSettings.openrouterApiKey || process.env.OPENROUTER_API_KEY);
-          const hasPollinationsKey = !!(userSettings.pollinationsApiKey || process.env.POLLINATIONS_API_KEY);
-
-          // Determine effective provider
-          let effectiveProvider = provider;
-
-          // Only switch away from the requested provider if neither user nor env has a key for it
-          if (effectiveProvider === 'freellmapi' && !hasFreeLlmApiKey) {
-            effectiveProvider = hasNvidiaKey ? 'nvidia' : (hasOpenRouterKey ? 'openrouter' : (hasPollinationsKey ? 'pollinations' : 'freellmapi'));
-          } else if (effectiveProvider === 'nvidia' && !hasNvidiaKey) {
-            effectiveProvider = hasFreeLlmApiKey ? 'freellmapi' : (hasOpenRouterKey ? 'openrouter' : (hasPollinationsKey ? 'pollinations' : 'nvidia'));
-          } else if (effectiveProvider === 'openrouter' && !hasOpenRouterKey) {
-            effectiveProvider = hasFreeLlmApiKey ? 'freellmapi' : (hasNvidiaKey ? 'nvidia' : (hasPollinationsKey ? 'pollinations' : 'openrouter'));
-          } else if (effectiveProvider === 'pollinations' && !hasPollinationsKey) {
-            effectiveProvider = hasFreeLlmApiKey ? 'freellmapi' : (hasNvidiaKey ? 'nvidia' : (hasOpenRouterKey ? 'openrouter' : 'pollinations'));
-          }
-
-          // If no provider override was requested, set the primary one
-          if (!options.provider) {
-            if (userSettings.freellmapiApiKey || process.env.FREELLMAPI_API_KEY) {
-              effectiveProvider = 'freellmapi';
-            } else if (userSettings.nvidiaApiKey) {
-              effectiveProvider = 'nvidia';
-            } else if (userSettings.openrouterApiKey) {
-              effectiveProvider = 'openrouter';
-            } else if (userSettings.pollinationsApiKey) {
-              effectiveProvider = 'pollinations';
-            }
-          }
-
-          options.provider = effectiveProvider as any;
-
-          if (effectiveProvider === 'freellmapi' && (userSettings.freellmapiApiKey || process.env.FREELLMAPI_API_KEY)) {
-            effectiveApiKey = userSettings.freellmapiApiKey || process.env.FREELLMAPI_API_KEY;
-            source = userSettings.freellmapiApiKey ? 'supabase-admin-freellmapi' : 'system-default-freellmapi';
-          } else if (effectiveProvider === 'nvidia' && userSettings.nvidiaApiKey) {
-            effectiveApiKey = userSettings.nvidiaApiKey;
-            source = 'supabase-admin-nvidia';
-          } else if (effectiveProvider === 'openrouter' && userSettings.openrouterApiKey) {
-            effectiveApiKey = userSettings.openrouterApiKey;
-            source = 'supabase-admin-openrouter';
-          } else if (effectiveProvider === 'pollinations' && userSettings.pollinationsApiKey) {
-            effectiveApiKey = userSettings.pollinationsApiKey;
-            source = 'supabase-admin-pollinations';
-          }
-
-          // Cache the result
-          apiKeyCache.set(cacheKey, { key: effectiveApiKey, apiKeys: resolvedKeys, timestamp: Date.now() });
-          console.log(`🔑 Using ${effectiveProvider} API key from supabase Admin for user: ${options.userId?.slice(0, 8)}...`);
-        } else {
-          // Cache the miss too (avoid repeated supabase reads)
-          apiKeyCache.set(cacheKey, { key: undefined, timestamp: Date.now() });
-        }
-      } catch (err: any) {
-        console.warn(`⚠️ resolveApiKey: Failed to fetch user API key from supabase Admin (${err.message}). Using server default.`);
       }
+      cached = { apiKeys, baseUrls, timestamp: Date.now() };
+      apiKeyCache.set(verifiedUserId, cached);
+    } catch {
+      console.warn('[resolveApiKey] Stored provider settings unavailable; using configured defaults.');
     }
   }
 
-  // Use server-side environment variable as primary default
-  if (!effectiveApiKey) {
-    if (provider === 'freellmapi') {
-      effectiveApiKey = process.env.FREELLMAPI_API_KEY;
-      if (effectiveApiKey) {
-        source = 'system-default-freellmapi';
-      }
-    } else if (provider === 'nvidia') {
-      effectiveApiKey = process.env.NVIDIA_API_KEY;
-      if (effectiveApiKey) {
-        source = 'system-default-nvidia';
-      }
-    } else if (provider === 'openrouter') {
-      effectiveApiKey = process.env.OPENROUTER_API_KEY;
-      if (effectiveApiKey) {
-        source = 'system-default-openrouter';
-      }
-    } else {
-      effectiveApiKey = process.env.POLLINATIONS_API_KEY;
-      if (effectiveApiKey) {
-        source = 'system-default-pollinations';
-      }
-    }
+  const apiKeys = { ...cached?.apiKeys };
+  for (const name of names) {
+    const provided = options.apiKeys?.[name];
+    if (typeof provided === 'string' && provided.trim()) apiKeys[name] = provided.trim();
   }
+  if (explicitKey) apiKeys[explicitProvider] = explicitKey;
+  const hasConnection = (name: AIProvider) => Boolean(apiKeys[name] || envKeys[name]);
+  const provider = requested && hasConnection(requested) ? requested : names.find(hasConnection);
+  options.provider = provider || requested;
+  const effectiveApiKey = provider ? apiKeys[provider] || envKeys[provider] : undefined;
+  Object.defineProperty(options, 'apiKeys', { value: apiKeys, enumerable: false, writable: true, configurable: true });
+  Object.defineProperty(options, 'baseUrls', {
+    value: { ...options.baseUrls, ...cached?.baseUrls }, enumerable: false, writable: true, configurable: true,
+  });
 
   // Strip plain enumerable API keys to prevent log exposure in Next.js action serializations
   if ('apiKey' in options) delete (options as any).apiKey;
@@ -220,7 +135,6 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
     });
   }
 
-  console.log(`🔑 resolveApiKey -> [${source}] ${effectiveApiKey ? 'Success' : 'Missing'}`);
 
   return effectiveApiKey;
 }

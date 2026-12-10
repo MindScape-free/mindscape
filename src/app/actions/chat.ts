@@ -177,7 +177,7 @@ export async function summarizeTopicAction(
       return { summary: cached.summary, error: null };
     }
 
-    const result = await summarizeTopic({ ...input, ...options, apiKey: effectiveApiKey });
+    const result = await summarizeTopic({ ...input, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
 
     if (result && result.summary) {
       apiCache.set(cacheKey, { summary: result.summary });

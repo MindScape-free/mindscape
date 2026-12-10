@@ -30,28 +30,12 @@ GLOBAL RULES:
 - insight fields (subTopic + category level): ALWAYS include — one sharp, non-obvious sentence
 - Optional fields (thought, tags, timestamp): omit if not adding value — never fabricate`;
 
-// ── Persona × Depth resolution matrix (#3) ───────────────────────────
-// Resolves contradictions before hitting the AI
-function resolvePersonaDepth(
-  persona: string,
-  depth: 'quick' | 'balanced' | 'detailed'
-): { depth: 'quick' | 'balanced' | 'detailed'; note: string } {
+function buildPersona(persona: string): string {
   const p = persona.toLowerCase().trim();
-  if (p === 'concise' && depth === 'detailed')
-    return { depth: 'balanced', note: 'Concise persona: depth capped at balanced — dense but focused.' };
-  if ((p === 'sage' || p === 'cognitive sage') && depth === 'quick')
-    return { depth: 'balanced', note: 'Cognitive Sage: depth raised to balanced for analytical richness.' };
-  return { depth, note: '' };
-}
-
-// ── Centralized persona block ─────────────────────────────────────────
-function buildPersona(persona: string, note: string): string {
-  const p = persona.toLowerCase().trim();
-  const noteBlock = note ? `\nDEPTH ADJUSTMENT: ${note}` : '';
-  if (p === 'concise') return `PERSONA: Concise — keywords only, no explanations, ≤12 words per description.${noteBlock}`;
-  if (p === 'creative') return `PERSONA: Creative — metaphors, analogies, non-obvious lateral connections.${noteBlock}`;
-  if (p === 'sage' || p === 'cognitive sage') return `PERSONA: Cognitive Sage — hidden patterns, cross-domain links, second-order effects.${noteBlock}`;
-  return `PERSONA: Structured Expert — clear, specific, curriculum-style, pedagogically ordered.${noteBlock}`;
+  if (p === 'concise') return 'PERSONA: Concise. Use direct wording and short descriptions without reducing the requested map coverage.';
+  if (p === 'creative') return 'PERSONA: Creative. Use helpful analogies and non-obvious connections while preserving factual accuracy.';
+  if (p === 'sage' || p === 'cognitive sage') return 'PERSONA: Cognitive Sage. Highlight patterns, relationships and second-order effects at the requested depth.';
+  return 'PERSONA: Teacher. Use clear explanations and order concepts so they build on each other.';
 }
 
 export async function generateMindMap(
@@ -61,35 +45,29 @@ export async function generateMindMap(
     searchContext?: SearchContext | null; 
     model?: string;
     apiKeys?: Record<string, string>;
+    baseUrls?: Record<string, string>;
+    baseUrl?: string;
   }
 ): Promise<GenerateMindMapOutput> {
-  const { topic, parentTopic, targetLang, persona, depth: rawDepth = 'quick', provider, apiKey, searchContext, model, context } = input;
-
-  // #3 — Resolve persona×depth contradictions before generation
-  const { depth, note: personaDepthNote } = resolvePersonaDepth(persona || 'teacher', rawDepth);
+  const { topic, parentTopic, targetLang, persona, depth = 'quick', provider, apiKey, searchContext, model, context } = input;
 
   // ── Density map: 3 variants per level (#5 progressive density) ──────
   const hasContext = !!context && context.trim().length > 0;
-  const isConcise = (persona || '').toLowerCase().trim() === 'concise';
   const densityMap = {
     quick: {
       base:    `subTopics: 2–3 | categories per subTopic: 2 | subCategories per category: 2–3`,
       context: `subTopics: 4–5 | categories per subTopic: 3–4 | subCategories per category: 3–4`,
-      concise: `subTopics: 2–3 | categories per subTopic: 2 | subCategories per category: 2`,
     },
     balanced: {
       base:    `subTopics: 3–5 | categories per subTopic: 3 | subCategories per category: 3–4`,
       context: `subTopics: 5–7 | categories per subTopic: 4–5 | subCategories per category: 4–5`,
-      concise: `subTopics: 3–4 | categories per subTopic: 2–3 | subCategories per category: 2–3`,
     },
     detailed: {
-      base:    `subTopics: 5–7 | categories per subTopic: 3–4 | subCategories per category: 4–6`,
-      context: `subTopics: 7–9 | categories per subTopic: 4–5 | subCategories per category: 5–6`,
-      concise: `subTopics: 4–5 | categories per subTopic: 3 | subCategories per category: 3–4`,
+      base:    'subTopics: 4–6 | categories per subTopic: 2–3 | subCategories per category: 3–4',
+      context: 'subTopics: 4–6 | categories per subTopic: 2–3 | subCategories per category: 3–5',
     },
   };
-  const densityVariant: 'concise' | 'context' | 'base' = isConcise ? 'concise' : hasContext ? 'context' : 'base';
-  const density = densityMap[depth][densityVariant];
+  const density = densityMap[depth][hasContext ? 'context' : 'base'];
 
   // ── Context block ───────────────────────────────────────────────────
   let contextBlock = '';
@@ -127,7 +105,7 @@ SOURCES: ${searchContext.sources.slice(0, 5).map((s, i) => `[${i + 1}] ${s.title
 
   const prompt = `${SYSTEM_GUARANTEES}
 
-${buildPersona(persona || 'teacher', personaDepthNote)}
+${buildPersona(persona || 'teacher')}
 LANGUAGE: ${targetLang ? targetLang : 'en'}
 ${parentTopic ? `PARENT CONTEXT: This map for "${topic}" is a sub-map of "${parentTopic}". Keep content interconnected.` : ''}
 ${contextBlock}
@@ -185,6 +163,8 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
 
   const TEMPLATE_MARKERS = ['Subtopic Name', 'Category Name', 'Subcategory Name', 'One sentence explanation', 'Specific Dimension Name', 'Reasoning about this'];
   const MAX_RETRIES = 2;
+  const minBranches = depth === 'detailed' ? 4 : depth === 'balanced' ? 3 : 2;
+  const schema = AIGeneratedMindMapSchema.extend({ subTopics: AIGeneratedMindMapSchema.shape.subTopics.min(minBranches) });
   let lastError: any = null;
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
@@ -193,7 +173,11 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
       apiKey,
       systemPrompt: `You are a mind map generator. Output MUST be strictly valid JSON. DO NOT echo the template — generate REAL content about "${topic}".`,
       userPrompt: prompt,
-      schema: AIGeneratedMindMapSchema,
+      schema,
+      strict: true,
+      maxTokens: depth === 'detailed' ? 12_000 : depth === 'balanced' ? 8_000 : 4_500,
+      baseUrl: input.baseUrl,
+      baseUrls: input.baseUrls,
       apiKeys: input.apiKeys,
       taskType: 'generate-mind-map',
       options: { model: attempt === 0 ? model : undefined, capability },

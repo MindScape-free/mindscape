@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 510 318" fill="none">
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#8b5cf6" stop-opacity=".29"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="card" x1="182" y1="101" x2="313" y2="225" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3f267f"/>
+      <stop offset="1" stop-color="#201b48"/>
+    </linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#a78bfa" opacity=".26"/>
+    </pattern>
+  </defs>
+  <ellipse cx="255" cy="156" rx="213" ry="149" fill="url(#glow)"/>
+  <rect x="22" y="19" width="466" height="276" rx="32" fill="url(#dots)"/>
+  <circle cx="255" cy="159" r="106" stroke="#a78bfa" stroke-opacity=".20"/>
+  <circle cx="255" cy="159" r="133" stroke="#a78bfa" stroke-opacity=".22" stroke-dasharray="3 7"/>
+  <path d="M185 135H172C141 135 154 77 116 77H102M185 180H157C127 180 139 245 108 245H86M325 137H345C373 137 361 74 393 74H414M325 158H391M325 183H347C373 183 366 244 398 244H434" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-opacity=".65"/>
+  <path d="M185 158H133" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" stroke-opacity=".72"/>
+  <rect x="37" y="51" width="78" height="51" rx="12" fill="#211c41" stroke="#8b5cf6" stroke-opacity=".55"/>
+  <rect x="408" y="50" width="62" height="47" rx="12" fill="#211c41" stroke="#8b5cf6" stroke-opacity=".55"/>
+  <rect x="388" y="132" width="85" height="52" rx="12" fill="#211c41" stroke="#8b5cf6" stroke-opacity=".55"/>
+  <rect x="404" y="219" width="70" height="50" rx="12" fill="#211c41" stroke="#8b5cf6" stroke-opacity=".55"/>
+  <rect x="29" y="220" width="79" height="50" rx="12" fill="#211c41" stroke="#8b5cf6" stroke-opacity=".55"/>
+  <rect x="53" y="133" width="84" height="50" rx="12" fill="#211c41" stroke="#8b5cf6" stroke-opacity=".55"/>
+  <path d="M54 70h39m-39 12h25m345-12h29m-29 11h19m-20 159h34m-34 12h21m-391-12h35m-35 12h20m4-99h37m-37 11h24m307-11h43m-43 12h26" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" stroke-opacity=".64"/>
+  <rect x="175" y="91" width="160" height="136" rx="27" fill="#160f34" fill-opacity=".2" stroke="#a78bfa" stroke-opacity=".34"/>
+  <rect x="184" y="100" width="142" height="118" rx="22" fill="url(#card)" stroke="#a78bfa"/>
+  <circle cx="255" cy="135" r="6" fill="#ddd6fe"/>
+  <path d="M255 143v12m0 0h-25v15m25-15h25v15m-25-15v22" stroke="#ddd6fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="230" cy="173" r="5" fill="#c4b5fd"/>
+  <circle cx="255" cy="181" r="5" fill="#c4b5fd"/>
+  <circle cx="280" cy="173" r="5" fill="#c4b5fd"/>
+  <circle cx="158" cy="73" r="3" fill="#a78bfa"/>
+  <circle cx="349" cy="210" r="3" fill="#a78bfa"/>
+  <circle cx="172" cy="246" r="2.5" fill="#c4b5fd"/>
+  <circle cx="350" cy="81" r="2.5" fill="#c4b5fd"/>
+</svg>

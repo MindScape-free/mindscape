@@ -11,405 +11,168 @@ export interface FAQCategory {
   items: FAQItem[];
 }
 
-export const GENERAL_FAQS: FAQCategory[] = [
-  {
-    id: 'getting-started',
-    title: 'Getting Started',
-    items: [
-      {
-        question: 'What is MindScape?',
-        answer: 'MindScape is an AI-powered visual learning platform that transforms any topic, document, video, or website into an interactive mind map. It helps you learn faster through structured knowledge graphs, adaptive quizzes, multi-source synthesis, and knowledge alchemy — all powered by AI.'
-      },
-      {
-        question: 'Is MindScape free to use?',
-        answer: 'Yes! MindScape is completely free. It runs on your own AI keys (BYOP — Bring Your Own Provider) or a local FreeLLMAPI router. You can also use OpenRouter free models or connect a free Pollinations or NVIDIA NIM API key in Profile > AI Lab.'
-      },
-      {
-        question: 'Do I need an account?',
-        answer: 'No account is needed to generate maps. However, creating a free account lets you save maps to your Library, sync across devices, track XP and rank, publish to the Community Dashboard, and access your full history.'
-      },
-      {
-        question: 'What AI provider does MindScape use?',
-        answer: 'MindScape supports four AI providers: FreeLLMAPI (local OpenAI-compatible auto router), OpenRouter (free model chain), Pollinations (unified API access to models like GPT-5 Mini, Claude Sonnet 4.5, Gemini 2.5 Flash, Grok 3 Mini, Llama 4, DeepSeek, and more), and NVIDIA NIM (Llama 3.1 & Nemotron). You can choose your active provider and connect API keys in Profile > AI Lab, and select your reasoning and image models in Profile > Preferences.'
-      },
-      {
-        question: 'How is MindScape different from ChatGPT?',
-        answer: 'ChatGPT gives you text. MindScape gives you an interactive, visual knowledge graph you can explore, expand, quiz yourself on, fuse concepts together, and build upon. Our deterministic engine ensures structural accuracy with no hallucinated headings.'
-      },
-      {
-        question: 'What languages does MindScape support?',
-        answer: 'MindScape supports 50+ languages for both mind map generation and the UI. You can enter topics in any language, generate maps in your preferred language, set your preferred language in Profile > Preferences, and translate maps after generation.'
-      },
-      {
-        question: 'Is my data private?',
-        answer: 'Your mind maps are private by default and stored securely in your account. Only maps you explicitly publish to the Community Dashboard become visible to others. We do not use your content for training AI models without your consent.'
-      },
-    ],
+// Product help is shared across the help center and page-level FAQs so the
+// same question cannot silently acquire a different answer on another page.
+const FAQ = {
+  product: {
+    question: 'What is MindScape?',
+    answer: 'MindScape turns a topic or source into a mind map you can explore in Canvas. Expand branches, open explanations, and use tools such as quizzes or chat to study the material.',
   },
-  {
-    id: 'mind-maps',
-    title: 'Mind Maps & Generation',
-    items: [
-      {
-        question: 'How do I generate a mind map?',
-        answer: 'Type any topic into the home page input field and click the arrow button. You can also upload a file (PDF, image, text, .doc), paste a YouTube or website URL. MindScape extracts key concepts and builds an interactive mind map automatically.'
-      },
-      {
-        question: 'What generation modes are available?',
-        answer: 'Three modes: Single creates a standard mind map from one topic or source. Compare analyzes two topics side-by-side with similarities and differences highlighted, plus features like Clash Arena and Synthetic Hybrid fusion. Multi-Source combines multiple files, links, and topics into one unified mind map.'
-      },
-      {
-        question: 'What does the depth setting do?',
-        answer: 'Depth controls map detail: Quick gives a high-level overview, Balanced provides moderate sub-topics, Detailed creates an extensive richly-layered map. Auto lets the AI decide the best depth based on your topic complexity.'
-      },
-      {
-        question: 'What can I upload as a source?',
-        answer: 'MindScape accepts PDFs, images (JPG, PNG), text files (.txt, .doc), YouTube video links (auto-transcribed), and any website URL. Multi-Source mode lets you combine multiple formats into one map.'
-      },
-      {
-        question: 'What personas are available?',
-        answer: 'Choose from Teacher (structured teaching with examples), Concise (direct, to-the-point), Creative (imaginative, brainstorming), and Cognitive Sage (deep philosophical analysis). Each tailors the map\'s perspective and depth.'
-      },
-      {
-        question: 'Can I generate images within a mind map?',
-        answer: 'Yes! The Visual Insight Lab lets you generate AI images for any node. You can set the model, aspect ratio, style preset, composition, mood, color palette, and lighting to create custom visuals that make your maps more engaging.'
-      },
-    ],
+  start: {
+    question: 'How do I create my first mind map?',
+    answer: 'On Home, choose Create Map, enter a topic, paste a link, or attach a supported file. Select Generate to open the result in Canvas.',
   },
-  {
-    id: 'canvas-features',
-    title: 'Canvas & Exploration',
-    items: [
-      {
-        question: 'How do I navigate a mind map?',
-        answer: 'Switch between Explore View (structured accordion tree layout) and Map View (interactive full-screen tree canvas visualization). Click any node to expand sub-topics and use the search bar to find specific concepts.'
-      },
-      {
-        question: 'What is the explanation feature?',
-        answer: 'Click any subcategory node to open the Explanation Dialog with three modes: Beginner, Intermediate, and Expert. Each provides a detailed breakdown of the concept. Completing all sections earns XP and deepens your understanding.'
-      },
-      {
-        question: 'How does the quiz system work?',
-        answer: 'Click the Quiz button in the toolbar. The Practice Questions dialog generates adaptive questions based on your map. After answering, weak areas (tag + score) are identified, and MindScape can automatically generate new subcategory nodes to reinforce those concepts via quiz adaptive deepening.'
-      },
-      {
-        question: 'What is the AI chat panel?',
-        answer: 'The Chat Panel lets you ask follow-up questions about your mind map in natural language. You can dive deeper into topics, request clarifications, or explore tangents without leaving the canvas. Messages can be pinned for later reference.'
-      },
-      {
-        question: 'What is Knowledge Alchemy?',
-        answer: 'Knowledge Alchemy lets you select two concepts in your map and fuse them together to synthesize new insights. Toggle Alchemy mode, pick two nodes, and click "FUSE KNOWLEDGE" to generate a combined analysis.'
-      },
-      {
-        question: 'How does Compare mode work?',
-        answer: 'Compare mode generates a side-by-side comparison of two topics with Shared Core Concepts (Unity Nexus), Comparison Dimensions, Synthesis Horizon, and individual Deep Dives for each topic. Special features include Clash Arena debates, Synthetic Hybrid generation, Contrast Quiz, and Evolution Timeline.'
-      },
-      {
-        question: 'How do I generate images for nodes?',
-        answer: 'Click any node and open the Visual Insight Lab. You can set the AI model, aspect ratio (Square, Landscape, Portrait), choose from 11 style presets (Cinematic, 3D Render, Anime, Cyberpunk, Oil Painting, Pixel Art, etc.), composition, mood, color palette, and lighting. Prompt enhancement is available to refine your image.'
-      },
-      {
-        question: 'What are nested maps?',
-        answer: 'Nested maps are sub-maps within your main map. Click the Nested Maps button in the toolbar to expand any topic into its own full mind map, creating a hierarchical learning structure without cluttering the main view.'
-      },
-    ],
+  account: {
+    question: 'Do I need an account?',
+    answer: 'You can try a limited number of basic maps as a guest. Guest maps stay in this browser for up to 24 hours. After signup, sign in in the same browser to save unexpired guest maps to your Library. If you already have an account, use Save guest maps to Library. The MindScape Canvas tour is available without AI generation. Sign in to save maps to your Library, combine sources or use Canvas chat.',
   },
-  {
-    id: 'saving-sharing',
-    title: 'Saving, Sharing & Export',
-    items: [
-      {
-        question: 'How do I save a mind map?',
-        answer: 'Maps auto-save to your Library when you\'re logged in. You can also click the Save button (floppy disk icon) in the toolbar anytime. The sync indicator shows save status.'
-      },
-      {
-        question: 'How do I share a mind map?',
-        answer: 'Two ways: click the Share button to generate an unlisted share link (anyone with the link can view), or click the Publish (Rocket) button to make it visible on the Community Dashboard for all users to discover.'
-      },
-      {
-        question: 'What export formats are supported?',
-        answer: 'You can export your mind map as a detailed PDF (Knowledge Pack). Chat conversations can also be exported as PDFs. Individual images can be downloaded from the gallery.'
-      },
-      {
-        question: 'Can I publish my map to the community?',
-        answer: 'Yes! Click the Publish button (Rocket icon) from the canvas toolbar or Library. AI automatically categorizes your map, and it appears in the Community Dashboard. You can unpublish anytime from the Library preview sheet.'
-      },
-      {
-        question: 'What happens when I delete a map?',
-        answer: 'Deleting a map removes it from your Library permanently. If the map was published to the community, it is also removed from the Community Dashboard.'
-      },
-    ],
+  modes: {
+    question: 'When should I use Create Map or Combine Sources?',
+    answer: 'Create Map is the quick path for one topic or source. When signed in, Combine Sources also works with a single topic, file, link, or note, or can bring several sources into one map.',
   },
-  {
-    id: 'xp-points',
-    title: 'XP & Points System',
-    items: [
-      {
-        question: 'How do I earn XP?',
-        answer: 'Earn XP by creating mind maps (+20 XP), completing quizzes (+15 XP), scoring 80%+ bonus (+10 XP), perfect score (+20 XP), daily login (+5 XP), maintaining streaks (3-day +15, 7-day +30, 30-day +100), study time on canvas (+3 XP per 10 min), chat messages, generating images, publishing maps, fusing knowledge via Alchemy, completing the daily challenge (+500 XP), and unlocking achievements (up to +500 XP).'
-      },
-      {
-        question: 'What are XP ranks?',
-        answer: '10 ranks: Spark (0), Thinker (100), Explorer (300), Mapper (700), Architect (1,500), Scholar (3,000), Sage (6,000), Luminary (12,000), Oracle (25,000), MindMaster (50,000+). Each rank has a unique badge and color displayed in the navbar and profile.'
-      },
-      {
-        question: 'What are daily caps?',
-        answer: 'Each XP event has a daily cap to ensure fair play. For example, MAP_CREATED is capped at 10 per day, QUIZ_COMPLETED at 5 per day, CHAT_MESSAGE at 40 per day. Caps reset at midnight UTC.'
-      },
-      {
-        question: 'How do streak multipliers work?',
-        answer: 'Your daily login streak applies a multiplier to ALL XP earned, not just login. 7+ days = 1.2x, 30+ days = 1.5x, 100+ days = 2.0x. Breaking your streak removes the multiplier but never deducts earned XP.'
-      },
-      {
-        question: 'Can I lose XP?',
-        answer: 'No. XP only goes up. Breaking a streak removes the multiplier bonus but never deducts earned points.'
-      },
-      {
-        question: 'What is Pollen?',
-        answer: 'Pollen is your AI usage balance from Pollinations.ai, displayed in the navbar with a mushroom emoji. It powers all AI operations. You can check your balance and connect your Pollinations account in Profile > AI Lab.'
-      },
-    ],
+  sources: {
+    question: 'Which files and links can I use?',
+    answer: 'Create Map accepts PDFs, images, and plain-text files. Combine Sources also reads .docx files. For video and website links, MindScape needs a usable YouTube transcript or readable page text. If a source cannot be read, try pasting the relevant text as a note.',
   },
-  {
-    id: 'troubleshooting',
-    title: 'Troubleshooting & Support',
-    items: [
-      {
-        question: 'Map generation failed. What should I do?',
-        answer: 'Check your AI provider setup in Profile > AI Lab — verify your API keys, and if you\'re on Pollinations, check your Pollen balance. Ensure your topic is clear and specific. Try switching to a different provider or model, or using a simpler depth setting. If it persists, submit feedback.'
-      },
-      {
-        question: 'Why is AI response taking too long?',
-        answer: 'Generation time depends on depth and complexity. Detailed maps with multiple sources take longer. Try Quick depth for faster results, or check your internet connection.'
-      },
-      {
-        question: 'My map is not saving properly.',
-        answer: 'Ensure you\'re logged in with a stable connection. Maps auto-save, but you can also click Save manually. If issues persist, refresh the page.'
-      },
-      {
-        question: 'How do I change or reset my API key?',
-        answer: 'Go to Profile > AI Lab. You can connect or disconnect your FreeLLMAPI endpoint/key, Pollinations account, OpenRouter key, or NVIDIA NIM key, and switch your active provider. Reasoning and image models are selected in Profile > Preferences. Changes take effect immediately.'
-      },
-      {
-        question: 'How do I report a bug or suggest a feature?',
-        answer: 'Use the Feedback page to submit bug reports, suggestions, improvements, or feature requests. You can track your submission status on the Community Insights board.'
-      },
-    ],
+  combine: {
+    question: 'How do I combine more than one source?',
+    answer: 'Choose Combine Sources, then add files, links, or notes. Check the source list before generating: the map uses the sources that are ready, so wait for pending sources or remove and re-add ones that failed.',
   },
-];
-
-export const HOME_FAQS: FAQItem[] = [
-  {
-    question: 'How do I start generating a mind map?',
-    answer: 'Type any topic into the input field and click the arrow button. You can also upload a file (PDF, image, text) or paste a YouTube/website URL. Select your mode (Single, Compare, Multi-Source), set depth, persona, and language, then MindScape builds your interactive mind map.'
+  depth: {
+    question: 'What do the depth settings do?',
+    answer: 'Quick gives a short overview, Balanced adds more detail, and Detailed covers the topic in more depth. Auto lets MindScape pick a depth where supported.',
   },
-  {
-    question: 'What source types can I use?',
-    answer: 'Enter a text topic, upload PDFs/images/text/.doc files, paste a YouTube link (auto-transcribed), or any website URL. Multi-Source mode combines any of these into one unified map.'
+  language: {
+    question: 'Can I generate a map in another language?',
+    answer: 'When signed in, use the language selector on Home to choose the output language for a new map. You can set a default in Profile → Preferences. This changes generated content, not the website interface.',
   },
-  {
-    question: 'What is the difference between Single, Compare, and Multi-Source modes?',
-    answer: 'Single creates a map from one topic or source. Compare generates a side-by-side comparison of two topics with Clash Arena debates, Synthetic Hybrid fusion, Contrast Quiz, and Evolution Timeline. Multi-Source combines multiple files, links, and topics into a single unified knowledge graph.'
+  persona: {
+    question: 'What does the AI persona change?',
+    answer: 'The persona sets the style of generated content. Choose Teacher for structured explanations, Concise for shorter answers, Creative for brainstorming, or Cognitive Sage for a more analytical approach.',
   },
-  {
-    question: 'What do the depth options mean?',
-    answer: 'Quick = concise high-level overview. Balanced = moderate detail with sub-topics. Detailed = extensive, richly layered map. Auto = AI picks the best depth based on your topic complexity.'
+  provider: {
+    question: 'Which AI providers can I use?',
+    answer: 'MindScape supports FreeLLMAPI, OpenRouter, Pollinations, and NVIDIA NIM. Go to Profile → AI Lab to choose a provider and connect it. Available models and usage limits depend on the provider and your setup.',
   },
-  {
-    question: 'How does file upload work?',
-    answer: 'Click the upload icon and select a file. MindScape extracts key concepts and builds a mind map. PDFs get text and structure extracted, images get visual content analyzed. YouTube links are auto-transcribed.'
+  cost: {
+    question: 'Do AI requests use credits?',
+    answer: 'Usage depends on your provider and model. Some models have free access or limited quotas; others can use credits or incur charges. Pollen is the Pollinations balance, not a balance shared by every provider.',
   },
-  {
-    question: 'What personas are available?',
-    answer: 'Teacher (structured with examples), Concise (direct and brief), Creative (imaginative brainstorming), and Cognitive Sage (deep philosophical analysis). Default is Teacher.'
+  settings: {
+    question: 'Where do I change my provider or API key?',
+    answer: 'Open Profile → AI Lab to switch providers or update your connection settings and keys. Use Profile → Preferences for defaults such as output language, persona, and model.',
   },
-];
-
-export const CANVAS_FAQS: FAQItem[] = [
-  {
-    question: 'How do I switch between Explore View and Map View?',
-    answer: 'Use the toggle buttons in the toolbar. Explore View shows a structured accordion tree layout with expandable sections. Map View displays your map as a full-screen interactive tree canvas visualization.'
+  generationError: {
+    question: 'What should I do if generation fails?',
+    answer: 'Check your provider connection in Profile → AI Lab. For Pollinations, check your Pollen balance. If a file or link failed to load, try another source or paste its text. Use Feedback if the problem persists.',
   },
-  {
-    question: 'How do I explore nodes and sub-topics?',
-    answer: 'Click any node to expand its sub-topics and drill down into specific concepts. Use the search bar to quickly find any node. Breadcrumb navigation shows your current position in the tree.'
+  views: {
+    question: 'What is the difference between Explore View and Branch View?',
+    answer: 'Use the Canvas toolbar to switch views where both are available. Explore View organizes the map into expandable sections. Branch View shows connected cards. Select a card to read its notes, or use Jump to a branch to move through a large map.',
   },
-  {
-    question: 'How does the explanation system work?',
-    answer: 'Click any subcategory node to open the Explanation Dialog. Choose from Beginner, Intermediate, or Expert mode for a detailed breakdown covering key ideas, context, and applications. Completing sections earns XP. You can also rate your confidence on each node.'
+  explanation: {
+    question: 'How do I get a deeper explanation of a concept?',
+    answer: 'Open a concept’s explanation and choose Beginner, Intermediate, or Expert. You can also use Explain in Chat to ask a follow-up from the concept.',
   },
-  {
-    question: 'How do I take a quiz on my map?',
-    answer: 'Click the Quiz button in the toolbar. AI generates practice questions based on your map. After answering, weak areas (tag + score) are identified and can be used to automatically generate new subcategory nodes to reinforce those concepts.'
+  quiz: {
+    question: 'How do I practice what I learned?',
+    answer: 'Use Quiz in the Canvas toolbar to practice the map, or choose Start Concept Quiz where offered on a concept. Use Q&A on a node to get questions about that part of the map and open an answer in Chat.',
   },
-  {
-    question: 'Can I chat with AI about my map?',
-    answer: 'Yes! The Chat Panel lets you ask follow-up questions, request clarifications, explore tangents, or dive deeper into concepts — all in natural language without leaving the canvas. You can pin important messages for later.'
+  chat: {
+    question: 'Can I ask questions about the map in Canvas?',
+    answer: 'Sign in and open the AI chat assistant in Canvas to ask follow-up questions without leaving the map. You can pin a useful message for later.',
   },
-  {
-    question: 'How do I save my progress?',
-    answer: 'Maps auto-save when logged in. Click the Save button in the toolbar anytime. The sync indicator shows save status.'
-  },
-  {
-    question: 'How do I generate images?',
-    answer: 'Open the Visual Insight Lab from any node. Configure the model, aspect ratio (Square/Landscape/Portrait), style preset (11 options like Cinematic, 3D Render, Anime, Cyberpunk, Oil Painting, and Pixel Art), composition, mood, color palette, and lighting. Use prompt enhancement for better results.'
-  },
-  {
+  nested: {
     question: 'What are nested maps?',
-    answer: 'Click the Nested Maps button (Network icon) to expand any topic into its own full mind map. This creates hierarchical learning without cluttering the main view.'
+    answer: 'A nested map explores a branch as its own map. Use a concept’s expansion action when offered. Nested Maps in the toolbar opens the list of sub-maps already attached to the current map.',
   },
-  {
-    question: 'What is Knowledge Alchemy?',
-    answer: 'Toggle Alchemy mode, select two concepts, and click "FUSE KNOWLEDGE" to synthesize new insights combining both topics. This is an advanced learning feature for creating connections between ideas.'
+  images: {
+    question: 'Can I generate an image for a concept?',
+    answer: 'Open the image-generation action where available in Canvas. In Visual Insight Lab, you can edit the prompt and choose options such as aspect ratio and style. Image Studio uses a separate free image renderer where configured. Your text provider does not select the image model.',
   },
-  {
-    question: 'What features are available in Compare mode?',
-    answer: 'Compare mode includes Unity Nexus (shared concepts), Comparison Dimensions (bento grid), Synthesis Horizon (verdict + future), Clash Arena (AI debate), Synthetic Hybrid (topic fusion), Contrast Quiz, Evolution Timeline, and individual Deep Dives for each topic.'
+  save: {
+    question: 'How do I save a mind map?',
+    answer: 'Sign in to save maps to your Library. Canvas can autosave changes and also has a Save Map button. If saving fails, keep Canvas open, check your connection, and retry before closing or refreshing the page.',
   },
-];
+  share: {
+    question: 'What is the difference between sharing and publishing?',
+    answer: 'Share Link creates a link that anyone who has it can open. Publish to Community makes the map discoverable in Community. These are separate actions; only use them for content you intend others to see.',
+  },
+  visibility: {
+    question: 'Who can see my maps and sources?',
+    answer: 'Saving a map to your Library does not publish it. If you create a share link or publish to Community, others can open the shared version. AI features can send prompts and relevant source content to the provider handling the request, so avoid submitting sensitive material.',
+  },
+  publish: {
+    question: 'How do I publish or unpublish a map?',
+    answer: 'Use Publish to Community for a map you own in Canvas or in the Library card’s More actions menu. To remove the Community listing, use Unpublish in the Library. Unpublishing does not delete the map in your Library.',
+  },
+  export: {
+    question: 'How do I download a mind map?',
+    answer: 'In Library, open a map’s Quick Details and select Knowledge Pack to download a PDF.',
+  },
+  libraryFind: {
+    question: 'How do I find a map in my Library?',
+    answer: 'Search the displayed maps by topic, or sort by most recent, A–Z, or oldest first. The current Library loads up to 50 recent top-level maps, so older maps may not appear in these results.',
+  },
+  libraryActions: {
+    question: 'Where are a map’s actions in Library?',
+    answer: 'Open the map to work in Canvas. Use Quick Details for the preview and Knowledge Pack, or More actions to find options such as sharing, publishing, and deleting.',
+  },
+  thumbnail: {
+    question: 'How do I change a map’s thumbnail?',
+    answer: 'New maps you create while signed in get a Library cover in the background, regardless of mode or depth. If the image renderer is unavailable, the map keeps its default cover. To change a cover, use AI Image Generator under More actions or the thumbnail action in Quick Details.',
+  },
+  browse: {
+    question: 'How do I find maps in Community?',
+    answer: 'Search the displayed maps by keyword, filter by category, or change the sort. Select a result to open the map in Canvas.',
+  },
+  fork: {
+    question: 'Can I edit someone else’s Community map?',
+    answer: 'You cannot overwrite someone else’s original map. If you are signed in, choose Make a copy to save your own version and edit it.',
+  },
+  profile: {
+    question: 'What can I do in Profile?',
+    answer: 'Dashboard shows your activity and map stats. AI Lab manages provider connections, Preferences controls your defaults, and Security contains account controls.',
+  },
+  stats: {
+    question: 'Where can I see or refresh my activity stats?',
+    answer: 'Open Profile → Dashboard to see your activity calendar and map totals. Select Refresh Stats to reload those figures.',
+  },
+  pollinations: {
+    question: 'How do I connect Pollinations?',
+    answer: 'Open Profile → AI Lab, choose Pollinations, and select Connect to Pollinations. You can also enter and verify a Pollinations API key in the same area.',
+  },
+  feedback: {
+    question: 'How do I report a bug or suggest a feature?',
+    answer: 'Open Feedback and choose Report Bug, Suggestion, or New Feature Request. For a bug, include the page, steps to reproduce, and any error you saw. Leave out API keys and other sensitive information.',
+  },
+  tracking: {
+    question: 'How do I check the status of feedback?',
+    answer: 'Keep the tracking ID shown after submission. You can check Community Insights on the Feedback page for the status of submissions that appear on the board.',
+  },
+  adminTabs: {
+    question: 'What can I manage in Admin?',
+    answer: 'Overview shows platform metrics. Users contains account management, Activity shows recorded events, and Feedback contains submitted reports.',
+  },
+  adminRefresh: {
+    question: 'Which refresh option should I use for Admin stats?',
+    answer: 'In Overview, choose Full refresh: recompute + sync source tables to run both operations. Select Recompute Only if you only need to rebuild the aggregate stats.',
+  },
+} satisfies Record<string, FAQItem>;
 
-export const LIBRARY_FAQS: FAQItem[] = [
-  {
-    question: 'How do I organize my saved maps?',
-    answer: 'Maps are displayed in a grid sorted by most recent. Search by topic name, sort by A-Z or oldest first. The preview sheet shows depth, architecture mode, node count, pathways, and publication status.'
-  },
-  {
-    question: 'What actions can I take on a map?',
-    answer: 'Each map card has buttons for: Quick Details (info sheet), Share to Community (Rocket), Create Share Link (unlisted link), New Thumbnail (Image Lab), Delete Forever (with confirmation), and Open Full Map (canvas).'
-  },
-  {
-    question: 'How do I share or publish a map from the library?',
-    answer: 'Click the Share button (Share2 icon) to generate an unlisted link. Click the Publish button (Rocket icon) to make it visible on the Community Dashboard. Published maps show a "PUBLISHED" badge and "Live on Community" status.'
-  },
-  {
-    question: 'What is the Image Lab in the library?',
-    answer: 'The Image Lab lets you regenerate thumbnails for your maps using AI. Click the image icon on any map card to open it. You can set the model, style, composition, mood, and other parameters for the new thumbnail.'
-  },
-  {
-    question: 'Can I download maps from my library?',
-    answer: 'Yes! The preview sheet offers a detailed "Knowledge Pack" PDF export, saved as `{topic}_Knowledge_Pack.pdf`.'
-  },
-  {
-    question: 'What is the Neural Expansion Paths section?',
-    answer: 'In the preview sheet, AI suggests related topics for expansion. Each suggestion has two options: "Generate in Background" (via notifications) or "Start Creation Now" (immediate canvas redirect).'
-  },
-];
+export const HOME_FAQS = [FAQ.start, FAQ.modes, FAQ.sources, FAQ.account, FAQ.depth, FAQ.cost];
+export const CANVAS_FAQS = [FAQ.views, FAQ.explanation, FAQ.quiz, FAQ.chat, FAQ.nested, FAQ.images, FAQ.save];
+export const LIBRARY_FAQS = [FAQ.libraryFind, FAQ.libraryActions, FAQ.share, FAQ.publish, FAQ.export, FAQ.thumbnail];
+export const COMMUNITY_FAQS = [FAQ.browse, FAQ.fork, FAQ.publish, FAQ.share, FAQ.feedback];
+export const PROFILE_FAQS = [FAQ.profile, FAQ.settings, FAQ.pollinations, FAQ.language, FAQ.persona, FAQ.stats];
+export const FEEDBACK_FAQS = [FAQ.feedback, FAQ.tracking];
+export const ADMIN_FAQS = [FAQ.adminTabs, FAQ.adminRefresh];
 
-export const COMMUNITY_FAQS: FAQItem[] = [
-  {
-    question: 'How do I publish a map to the community?',
-    answer: 'Open any map from your Library or Canvas, click the Publish button (Rocket icon). AI automatically categorizes it. Once published, it appears on the Community Dashboard for all users to discover.'
-  },
-  {
-    question: 'How do I remove my map from the community?',
-    answer: 'From the Library preview sheet, click "UNPUBLISH" in the Publication Hub card. The map stays in your Library as private.'
-  },
-  {
-    question: 'How can I browse and discover maps?',
-    answer: 'Search by keyword, filter by AI-generated categories, and sort by Latest or Trending (most views). Click any map card to open it in read-only mode on the canvas.'
-  },
-  {
-    question: 'Can I see who created a community map?',
-    answer: 'Yes, each card shows the author\'s name and avatar. Maps open in read-only mode — you cannot edit unless you are the original author.'
-  },
-  {
-    question: 'Are community maps moderated?',
-    answer: 'Maps are auto-categorized by AI on publication. Admins can review and remove content. Report issues via the Feedback page.'
-  },
-];
-
-export const PROFILE_FAQS: FAQItem[] = [
-  {
-    question: 'What tabs are on my profile?',
-    answer: 'Four tabs: Dashboard (stats, heatmap, achievements, activity), AI Lab (Pollinations connection, API keys), Preferences (language, persona, AI models), and Security (password, sign out, account deletion).'
-  },
-  {
-    question: 'What stats are shown on the Dashboard?',
-    answer: 'Eight stat cards: Current maps, All Time maps, Expansions, Nodes, Avg Nodes, Images, Streak (days), and Study time. An activity heatmap shows daily breakdowns with month navigation to browse your history. There\'s also a Mindmap Index table and Achievements grid.'
-  },
-  {
-    question: 'How do I connect my Pollinations account?',
-    answer: 'Go to Profile > AI Lab. Click "Connect to Pollinations" for OAuth authorization. You can also manually enter an API key and verify it. The status shows your Link State (BOUND/SHARED) and Pollen balance.'
-  },
-  {
-    question: 'What can I configure in Preferences?',
-    answer: 'Set your preferred language, default AI persona (Teacher, Concise, Creative, Cognitive Sage), Reasoning Model, and Image Model.'
-  },
-  {
-    question: 'What is study time tracking?',
-    answer: 'MindScape tracks time spent on the canvas and in chat. Every 10 minutes in either earns study time XP (+3 for canvas, +2 for chat). Total study time shows on your profile.'
-  },
-  {
-    question: 'How do I view my activity history?',
-    answer: 'The Dashboard tab shows recent activity with a timeline of actions. The activity heatmap visualizes daily activity including maps, sub-maps, images, nodes, and study minutes, one month at a time with navigation.'
-  },
-  {
-    question: 'How do I sync my profile data?',
-    answer: 'Click the "Refresh Stats" button on the Dashboard tab to refresh your stats, achievements, and activity data.'
-  },
-];
-
-export const POINTS_FAQS: FAQItem[] = [
-  {
-    question: 'Do I lose points?',
-    answer: 'No. Points only go up. Breaking a streak removes the multiplier bonus but never deducts earned XP.'
-  },
-  {
-    question: 'What do points unlock?',
-    answer: 'Ranks and badges with unique colors and titles: Spark, Thinker, Explorer, Mapper, Architect, Scholar, Sage, Luminary, Oracle, and MindMaster. Future updates will add profile customization and community perks.'
-  },
-  {
-    question: 'Why are there daily caps?',
-    answer: 'Caps keep the system fair. Without them, someone could spam 500 maps in a day and skip 10 levels. Caps reward consistent daily use over one-day farming.'
-  },
-  {
-    question: 'Can I see my full history?',
-    answer: 'Your profile Dashboard shows an activity heatmap with daily breakdowns of maps, images, expansions, and study time, browseable month by month. The Points dialog shows a 14-day XP sparkline with daily point totals and category-level daily cap progress.'
-  },
-  {
-    question: 'When do streak bonuses apply?',
-    answer: 'The multiplier applies to every point you earn while the streak is active, not just login. A 30-day streak (1.5x) turns a +20 XP map into +30 XP. 100-day streak gives 2.0x on everything.'
-  },
-  {
-    question: 'How do I check my current rank?',
-    answer: 'Your rank badge and XP total are displayed in the navbar. Click the badge to open the Points dialog for a detailed breakdown, including next rank requirements.'
-  },
-];
-
-export const FEEDBACK_FAQS: FAQItem[] = [
-  {
-    question: 'How do I submit feedback?',
-    answer: 'Fill out the form on the Feedback page. Select the type (Report Bug, Suggestion, or New Feature Request), provide a title and detailed description, and submit. Your feedback is logged with a tracking ID.'
-  },
-  {
-    question: 'Can I track my feedback status?',
-    answer: 'Yes! The Community Insights board shows all submissions with their status: Open, Review, Resolved, or Rejected. You can see what\'s being worked on.'
-  },
-  {
-    question: 'How do I report a bug?',
-    answer: 'Select "Report Bug" as the type, provide a clear title, and include steps to reproduce. Screenshots or error messages help us resolve it faster.'
-  },
-  {
-    question: 'How do I suggest a new feature?',
-    answer: 'Select "New Feature Request" as the type, give it a descriptive title, and explain what it does and why it would be valuable. Check existing suggestions first to avoid duplicates.'
-  },
-];
-
-export const ADMIN_FAQS: FAQItem[] = [
-  {
-    question: 'What tabs are on the admin page?',
-    answer: 'Four tabs: Overview (platform metrics, health score, growth charts), Users (search, manage accounts), Activity (live event stream), and Feedback (user reports).'
-  },
-  {
-    question: 'What metrics are shown in Overview?',
-    answer: 'New users today/this week, new maps today/this week, active users (24h/7d), engagement rate, total mindmaps ever, average maps per user, health score, top contributors, user/map growth, and daily snapshot heatmap.'
-  },
-  {
-    question: 'How do I manage users?',
-    answer: 'Go to the Users tab. Search by display name or email. Sort by latest, oldest, A-Z, or Z-A. Click any user to open a detail dialog with full profile info and delete capability.'
-  },
-  {
-    question: 'How do I sync or recompute platform stats?',
-    answer: 'Click "Full refresh: recompute + sync source tables" on the Overview tab. Or use the dropdown for "Recompute Only" (rebuild stats from raw events). Stats are also recomputed by a scheduled cron job daily at 00:00 UTC.'
-  },
+export const GENERAL_FAQS: FAQCategory[] = [
+  { id: 'getting-started', title: 'Getting Started', items: [FAQ.product, FAQ.start, FAQ.account] },
+  { id: 'mind-maps', title: 'Creating Maps', items: [FAQ.modes, FAQ.sources, FAQ.combine, FAQ.depth, FAQ.language, FAQ.persona] },
+  { id: 'canvas-features', title: 'Canvas & Study', items: [FAQ.views, FAQ.explanation, FAQ.quiz, FAQ.chat, FAQ.nested, FAQ.images] },
+  { id: 'saving-sharing', title: 'Saving, Sharing & Export', items: [FAQ.save, FAQ.libraryFind, FAQ.share, FAQ.visibility, FAQ.publish, FAQ.export, FAQ.fork] },
+  { id: 'ai-providers', title: 'AI Providers & Usage', items: [FAQ.provider, FAQ.cost, FAQ.settings] },
+  { id: 'troubleshooting', title: 'Troubleshooting & Feedback', items: [FAQ.generationError, FAQ.feedback, FAQ.tracking] },
 ];

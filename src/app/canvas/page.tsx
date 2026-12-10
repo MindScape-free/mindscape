@@ -1,6 +1,7 @@
 import { Metadata, ResolvingMetadata } from 'next';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import MindMapPage from './CanvasClient';
+import { MindScapeCanvasTour } from '@/components/home/mindscape-canvas-tour';
 
 type Props = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -11,6 +12,12 @@ export async function generateMetadata(
   _parent: ResolvingMetadata
 ): Promise<Metadata> {
   const params = await searchParams;
+  if (params.tour === 'mindscape') {
+    return {
+      title: 'Explore MindScape in Canvas',
+      description: 'A guided map of MindScape for first-time visitors. Try both Canvas views and a quiz without an account.',
+    };
+  }
   const rawMapId = (params.publicMapId || params.mapId || params.sharedMapId) as string | undefined;
   const cleanPublicId = rawMapId && !rawMapId.startsWith('share_')
     ? rawMapId.replace(/^public_/, '')
@@ -83,6 +90,8 @@ export async function generateMetadata(
   };
 }
 
-export default function Page() {
-  return <MindMapPage />;
+export default async function Page({ searchParams }: Props) {
+  const { tour, releasePreview, releaseFrom } = await searchParams;
+  const galleryPreview = releasePreview === 'gallery' && (releaseFrom === 'overview' || releaseFrom === 'notes');
+  return tour === 'mindscape' ? <MindScapeCanvasTour initialGalleryOpen={galleryPreview} /> : <MindMapPage />;
 }

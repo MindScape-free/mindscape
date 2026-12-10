@@ -49,7 +49,8 @@ export class FreeLlmApiAdapter implements IAIProvider {
   }
 
   private resolveModel(request: AIRequest): string {
-    return request.model || process.env.FREELLMAPI_MODEL || DEFAULT_FREELLMAPI_MODEL;
+    const routing = request.model || process.env.FREELLMAPI_MODEL;
+    return routing && /^auto(?::[a-z0-9_-]+)?$/i.test(routing) ? routing : DEFAULT_FREELLMAPI_MODEL;
   }
 
   private buildMessages(request: AIRequest): any[] {
@@ -83,6 +84,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
 
     return {
       method: 'POST',
+      redirect: 'error',
       headers,
       body: JSON.stringify(body),
       signal,
@@ -168,6 +170,10 @@ export class FreeLlmApiAdapter implements IAIProvider {
         throw new Error(`FreeLLMAPI stream error (${response.status}): ${errDetails}`);
       }
 
+      const streamType = response.headers?.get('content-type');
+      if (streamType && !streamType.includes('text/event-stream')) {
+        throw new Error('FreeLLMAPI returned a non-event-stream response. Check the connected server URL in Profile > AI Lab.');
+      }
       const reader = response.body?.getReader();
       if (!reader) {
         throw new Error('No readable stream from FreeLLMAPI');
@@ -226,6 +232,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
       if (buffer.trim()) {
         processLine(buffer);
       }
+      if (!fullText.trim()) throw new Error('FreeLLMAPI returned an empty content stream.');
       if (!emittedDone) {
         onChunk({ text: '', done: true, model });
       }
@@ -274,6 +281,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
       (await import('@/lib/env')).getEnv().aiProviderTimeout ||
       120_000;
 
+    const requestSignal = AbortSignal.timeout(timeout);
     const sendRequest = async (useResponseFormat: boolean): Promise<Response> => {
       const body: any = {
         model,
@@ -288,7 +296,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
 
       return fetch(
         `${baseUrl}/chat/completions`,
-        this.buildFetchOptions(body, apiKey, AbortSignal.timeout(timeout))
+        this.buildFetchOptions(body, apiKey, requestSignal)
       );
     };
 
@@ -320,17 +328,18 @@ export class FreeLlmApiAdapter implements IAIProvider {
         }
       }
 
-      const responseData = await response.json();
+      const responseData = await response.json().catch(() => {
+        throw new Error('FreeLLMAPI endpoint returned non-JSON. Check the connected server URL in Profile > AI Lab.');
+      });
       const rawText = responseData?.choices?.[0]?.message?.content || '';
 
       if (!rawText) {
         throw new Error('FreeLLMAPI response contains empty content (retryable)');
       }
 
+      const parsedContent = postProcess(rawText, request.schema, request.strict);
       const latencyMs = Date.now() - startTime;
       this.recordOutcome(true);
-
-      const parsedContent = postProcess(rawText, request.schema, request.strict);
 
       return {
         content: parsedContent.data,

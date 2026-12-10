@@ -28,7 +28,7 @@ GLOBAL RULES:
 - Optional fields (thought, insight, tags): omit if not adding value — never fabricate`;
 
 export async function generateMindMapFromPdf(
-    input: GenerateMindMapFromTextInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean }
+    input: GenerateMindMapFromTextInput & { apiKey?: string; provider?: AIProvider; model?: string; strict?: boolean; apiKeys?: Record<string, string>; baseUrls?: Record<string, string> }
 ): Promise<GenerateMindMapFromTextOutput> {
     const { provider, apiKey, model, context, targetLang, text, persona, strict, depth = 'low' } = input;
 
@@ -148,10 +148,10 @@ RULES:
         try {
             console.log(`📄 PMG Pipeline: Generation attempt ${attempt + 1}/${MAX_GENERATION_RETRIES}...`);
             const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
-            const result = await generateContent({
-                provider, apiKey, model, systemPrompt, userPrompt,
+            const result = await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
+provider, apiKey, model, systemPrompt, userPrompt,
                 schema: GenerateMindMapFromTextOutputSchema,
-                strict,
+                strict: strict ?? true,
                 options: { capability },
             });
 

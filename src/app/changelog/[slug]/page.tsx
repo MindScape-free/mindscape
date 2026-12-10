@@ -1,187 +1,107 @@
-import { Metadata } from 'next';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
-import { CHANGELOG_DATA } from '@/lib/changelog-data';
-import { cn } from '@/lib/utils';
-import { ArrowLeft, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { CHANGELOG_ENTRIES } from '@/lib/changelog-data';
+import { RELEASE_PREVIEWS, releasePreviewHref, type ReleasePreviewKey } from '@/lib/changelog-preview';
 
-const impactConfig = {
-  major: { label: 'Major', text: 'text-violet-300', bg: 'bg-primary/15 border-primary/30' },
-  minor: { label: 'Minor', text: 'text-blue-300', bg: 'bg-blue-500/15 border-blue-500/30' },
-  patch: { label: 'Patch', text: 'text-muted-foreground', bg: 'bg-white/5 border-white/15' },
-};
-
-type Props = {
-  params: Promise<{ slug: string }>;
-};
+type Props = { params: Promise<{ slug: string }> };
+type Entry = (typeof CHANGELOG_ENTRIES)[number];
+const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
+const linkFocus = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring';
 
 export function generateStaticParams() {
-  return CHANGELOG_DATA.map((entry) => ({ slug: entry.slug }));
+  return CHANGELOG_ENTRIES.map(({ slug }) => ({ slug }));
+}
+
+function entryLabel(entry: Entry) {
+  return 'status' in entry ? 'Unreleased' : `v${entry.version}`;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const entry = CHANGELOG_DATA.find((e) => e.slug === slug);
-  if (!entry) {
-    return { title: 'Update Not Found' };
-  }
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
+  const entry = CHANGELOG_ENTRIES.find((item) => item.slug === slug);
+  if (!entry) return { title: 'Update not found' };
+
   return {
-    title: `${entry.title} (v${entry.version})`,
+    title: `${entry.title} | ${entryLabel(entry)}`,
     description: entry.summary,
-    alternates: {
-      canonical: `${baseUrl}/changelog/${entry.slug}`,
-    },
+    alternates: { canonical: `${baseUrl}/changelog/${entry.slug}` },
   };
+}
+
+function formatInline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/u).map((part, index) => {
+    if (part.startsWith('**')) return <strong key={index} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>;
+    if (part.startsWith('`')) return <code key={index} className="break-words rounded bg-muted px-1 text-sm text-foreground">{part.slice(1, -1)}</code>;
+    return part;
+  });
 }
 
 export default async function ChangelogArticlePage({ params }: Props) {
   const { slug } = await params;
-  const entryIndex = CHANGELOG_DATA.findIndex((e) => e.slug === slug);
-  if (entryIndex === -1) notFound();
+  const index = CHANGELOG_ENTRIES.findIndex((item) => item.slug === slug);
+  if (index === -1) notFound();
 
-  const entry = CHANGELOG_DATA[entryIndex];
-  const impact = impactConfig[entry.impact];
-  const prevEntry = entryIndex < CHANGELOG_DATA.length - 1 ? CHANGELOG_DATA[entryIndex + 1] : null;
-  const nextEntry = entryIndex > 0 ? CHANGELOG_DATA[entryIndex - 1] : null;
+  const entry = CHANGELOG_ENTRIES[index];
+  const older = CHANGELOG_ENTRIES[index + 1];
+  const newer = CHANGELOG_ENTRIES[index - 1];
+  const isUnreleased = 'status' in entry;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Cover */}
-      <div className="relative h-[260px] md:h-[340px] overflow-hidden">
-        <Image
-          src={entry.coverImage}
-          alt={entry.title}
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover opacity-40"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/50 to-transparent" />
-        <div className="absolute top-6 left-4 sm:left-6 z-10">
-          <Link
-            href="/changelog"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition-colors uppercase tracking-widest px-3 py-1.5 rounded-full clay-btn"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Changelog
-          </Link>
-        </div>
-      </div>
-
-      {/* Article */}
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 -mt-16 relative z-10 pb-24">
-        <article>
-          {/* Meta row */}
-          <div className="flex flex-wrap items-center gap-2.5 mb-6">
-            <span className={cn("inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-bold uppercase tracking-widest", impact.text, impact.bg)}>
-              {impact.label}
-            </span>
-            <span className="text-[11px] font-mono text-muted-foreground bg-white/5 border border-white/10 px-2.5 py-1 rounded-lg">
-              v{entry.version}
-            </span>
-            <span className="text-xs text-muted-foreground">{entry.date}</span>
+    <div className="mx-auto w-full max-w-4xl px-4 pb-16 pt-5 text-foreground sm:px-6 sm:pb-24 sm:pt-8">
+      <Link href="/changelog" className={`mb-4 inline-flex min-h-11 items-center gap-2 rounded text-sm font-semibold hover:underline ${linkFocus}`}>
+        <ArrowLeft aria-hidden="true" className="size-4" /> All release notes
+      </Link>
+      <article>
+        <header className="rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/10 to-card p-5 sm:p-8">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="rounded-full border border-primary/25 px-3 py-1 font-semibold text-violet-700 dark:text-violet-200">{entryLabel(entry)}</span>
+            {'status' in entry ? (
+              <span className="text-muted-foreground">No release date assigned</span>
+            ) : (
+              <span className="text-muted-foreground">{entry.version === '1.6.7' ? 'Date unconfirmed' : entry.date}</span>
+            )}
           </div>
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-5xl">{entry.title}</h1>
+          <p className="mt-3 max-w-2xl leading-relaxed text-muted-foreground">{entry.summary}</p>
+          {'status' in entry ? null : (
+            <p className="mt-4 text-sm text-muted-foreground">Archived release note. Current features and providers may differ.</p>
+          )}
+        </header>
 
-          {/* Title */}
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-foreground tracking-tight leading-tight mb-4">
-            {entry.title}
-          </h1>
-
-          {/* Summary */}
-          <p className="text-base text-muted-foreground leading-relaxed mb-8 border-l-2 border-primary/50 pl-4">
-            {entry.summary}
-          </p>
-
-          {/* Tags */}
-          <div className="flex flex-wrap gap-1.5 mb-10">
-            {entry.tags.map((tag) => (
-              <span
-                key={tag}
-                className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] text-muted-foreground uppercase tracking-wider font-semibold"
-              >
-                {tag}
-              </span>
-            ))}
-          </div>
-
-          {/* Highlights */}
-          <div className="mb-12">
-            <div className="flex items-center gap-2 mb-5">
-              <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Key Highlights</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {entry.highlights.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="flex gap-3.5 p-4 rounded-xl bg-card border border-border"
-                >
-                  <div className={cn("shrink-0 w-9 h-9 rounded-lg flex items-center justify-center", item.color)}>
-                    <item.icon className="w-4 h-4" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-foreground mb-1">{item.title}</p>
-                    <p className="text-xs text-muted-foreground leading-relaxed">{item.description}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Divider */}
-          <div className="h-px bg-border mb-10" />
-
-          {/* Body content */}
-          <div className="space-y-5">
-            {entry.content.map((paragraph, idx) => {
-              if (paragraph.startsWith('## ')) {
-                return (
-                  <h2 key={idx} className="text-xl font-black text-foreground pt-4 tracking-tight">
-                    {paragraph.replace('## ', '')}
-                  </h2>
-                );
-              }
+        <div className="mx-auto max-w-2xl space-y-4 py-8 sm:py-10">
+          {entry.content.map((paragraph, i) => {
+            if (paragraph.startsWith('## ')) {
+              const heading = paragraph.slice(3);
+              const key = isUnreleased ? (Object.keys(RELEASE_PREVIEWS) as ReleasePreviewKey[]).find(key => RELEASE_PREVIEWS[key].heading === heading) : undefined;
               return (
-                <p key={idx} className="text-[15px] text-muted-foreground leading-[1.8]">
-                  {paragraph}
-                </p>
+                <div key={i} id={key ? RELEASE_PREVIEWS[key].section : undefined} className="flex scroll-mt-28 flex-wrap items-center justify-between gap-x-4 pt-4 first:pt-0">
+                  <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{heading}</h2>
+                  {key && <Link href={releasePreviewHref(key, 'notes')} className={`inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-semibold text-violet-700 hover:underline dark:text-violet-200 ${linkFocus}`}>
+                    {RELEASE_PREVIEWS[key].label} <ArrowRight aria-hidden="true" className="size-3.5" />
+                  </Link>}
+                </div>
               );
-            })}
-          </div>
+            }
+            return <p key={i} className="leading-relaxed text-muted-foreground">{formatInline(paragraph)}</p>;
+          })}
+        </div>
+      </article>
 
-          {/* Divider */}
-          <div className="h-px bg-border my-12" />
-
-          {/* Prev / Next */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {prevEntry ? (
-              <Link href={`/changelog/${prevEntry.slug}`} className="group block rounded-xl">
-                <div className="clay-card p-4 rounded-xl">
-                  <div className="flex items-center gap-1 text-muted-foreground text-[11px] uppercase tracking-widest font-bold mb-2">
-                    <ChevronLeft className="h-3 w-3" aria-hidden="true" /> Older
-                  </div>
-                  <p className="text-sm font-bold text-foreground group-hover:text-accent transition-colors truncate">{prevEntry.title}</p>
-                  <span className="text-[11px] text-muted-foreground font-mono">v{prevEntry.version}</span>
-                </div>
-              </Link>
-            ) : <div />}
-
-            {nextEntry ? (
-              <Link href={`/changelog/${nextEntry.slug}`} className="group block rounded-xl">
-                <div className="clay-card p-4 rounded-xl sm:text-right">
-                  <div className="flex items-center sm:justify-end gap-1 text-muted-foreground text-[11px] uppercase tracking-widest font-bold mb-2">
-                    Newer <ChevronRight className="h-3 w-3" aria-hidden="true" />
-                  </div>
-                  <p className="text-sm font-bold text-foreground group-hover:text-accent transition-colors truncate">{nextEntry.title}</p>
-                  <span className="text-[11px] text-muted-foreground font-mono">v{nextEntry.version}</span>
-                </div>
-              </Link>
-            ) : <div />}
-          </div>
-        </article>
-      </div>
+      <nav aria-label="Other updates" className="grid gap-3 border-t border-border pt-6 sm:grid-cols-2">
+        {([[older, 'Previous entry'], [newer, 'Next entry']] as const).map(([target, label]) => {
+          if (!target) return null;
+          return (
+            <Link key={target.slug} href={`/changelog/${target.slug}`} className={`group rounded-xl border border-border bg-card/60 p-4 ${linkFocus}`}>
+              <span className="text-xs font-semibold text-muted-foreground">{label} · {entryLabel(target)}</span>
+              <span className="mt-1 flex items-center justify-between gap-2 text-sm font-semibold group-hover:underline">
+                {target.title} <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+              </span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

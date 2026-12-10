@@ -223,8 +223,8 @@ export const mindscapeMap = {
                             isExpanded: false
                         },
                         {
-                            name: "Practice Questions",
-                            description: "Drill mode for specific nodes with immediate explanations and real-world examples.",
+                            name: "Node Q&A",
+                            description: "Get questions about a specific node, then choose one to answer in Chat.",
                             icon: "pencil",
                             tags: ["Drill", "Practice", "Reinforcement"],
                             isExpanded: false
@@ -340,7 +340,7 @@ export const mindscapeMap = {
                         name: "Map Duplication",
                         description: "Copy any public map to your personal library with one click for modification and study.",
                         icon: "copy",
-                        tags: ["Clone", "Fork", "Reuse"],
+                        tags: ["Copy", "Reuse"],
                         isExpanded: false
                     }
                     ]

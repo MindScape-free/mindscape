@@ -120,7 +120,7 @@ const SOURCE_TYPES: SourceTypeCard[] = [
   {
     id: 'multi',
     icon: Layers,
-    title: 'Multi-Source',
+    title: 'Combine Sources',
     tag: 'BUNDLE',
     subtitle: 'Combine PDFs, URLs, and notes into one synthesis.',
     features: 'Cross-document concept bridging',
@@ -300,7 +300,7 @@ export function SourceTypeCards({ onSourceSelect, onScrollToInput }: SourceTypeC
           className="text-center text-zinc-400 text-xs mt-12 flex items-center justify-center gap-2 font-sans"
         >
           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>Processed safely in your browser &bull; Your private files are never used to train AI</span>
+          <span>Some sources are read in your browser. Relevant content is sent to an AI provider to build your map. Avoid uploading sensitive files.</span>
         </motion.div>
       </div>
     </section>

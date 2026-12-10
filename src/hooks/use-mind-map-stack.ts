@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { MindMapData, NestedExpansionItem } from '@/types/mind-map';
+import { MindMapData } from '@/types/mind-map';
+import { normalizeMindMapNodeIds } from '@/lib/node-identity';
 
 export type MindMapStatus = 'idle' | 'generating' | 'syncing' | 'error';
 
@@ -18,6 +19,7 @@ export function useMindMapStack(options: {
 }) {
     const [stack, setStack] = useState<MindMapData[]>(options.initialData || []);
     const [activeIndex, setActiveIndex] = useState(0);
+    const [pendingActiveId, setPendingActiveId] = useState<string>();
     const [status, setStatus] = useState<MindMapStatus>('idle');
     const [error, setError] = useState<string | null>(null);
     const [generatingNodeId, setGeneratingNodeId] = useState<string | null>(null);
@@ -32,6 +34,13 @@ export function useMindMapStack(options: {
     useEffect(() => { currentMapRef.current = currentMap; }, [currentMap]);
     useEffect(() => { activeIndexRef.current = activeIndex; }, [activeIndex]);
     useEffect(() => { optionsRef.current = options; });
+
+    useEffect(() => {
+        if (!pendingActiveId) return;
+        const index = stack.findIndex(map => map.id === pendingActiveId);
+        if (index >= 0) setActiveIndex(index);
+        setPendingActiveId(undefined);
+    }, [pendingActiveId, stack]);
 
     const navigate = useCallback((index: number) => {
         if (index >= 0 && index < stack.length) {
@@ -59,13 +68,13 @@ export function useMindMapStack(options: {
         });
     }, [activeIndex]);
 
-    const push = useCallback(async (topic: string, nodeId: string, navOptions: { mode: 'foreground' | 'background', parentDepth?: number, branchDepth?: 'low' | 'medium' | 'deep', explicitParentMapId?: string } = { mode: 'background' }) => {
+    const push = useCallback(async (topic: string, nodeId: string, navOptions: { mode: 'foreground' | 'background', branchDepth?: 'low' | 'medium' | 'deep', explicitParentMapId?: string } = { mode: 'background' }) => {
         if (status !== 'idle' || isPushingRef.current) return;
         isPushingRef.current = true;
 
         const mapSnapshot = currentMapRef.current;
         const idxSnapshot = activeIndexRef.current;
-        let actualParentId = navOptions.explicitParentMapId || mapSnapshot?.id;
+        let actualParentId = mapSnapshot?.id;
 
         setStatus('generating');
         setGenerationScope(navOptions.mode);
@@ -74,109 +83,54 @@ export function useMindMapStack(options: {
         setError(null);
 
         try {
-            if (mapSnapshot && !actualParentId) {
-                console.warn('Parent map not saved yet, saving first...');
-                try {
-                    actualParentId = await optionsRef.current.persistenceAdapter.persist(mapSnapshot, undefined, true);
-                    if (actualParentId) {
-                        // Update the current map with the new ID
-                        setStack(prev => {
-                            const newStack = [...prev];
-                            if (newStack[idxSnapshot]) {
-                                newStack[idxSnapshot] = { ...newStack[idxSnapshot], id: actualParentId };
-                            }
-                            return newStack;
-                        });
-                    }
-                } catch (err) {
-                    console.error('Failed to save parent map:', err);
-                    throw new Error('Parent map must be saved before creating sub-maps');
-                }
+            if (!mapSnapshot || (navOptions.explicitParentMapId && navOptions.explicitParentMapId !== actualParentId)) {
+                throw new Error('Open the parent map before creating a sub-map.');
+            }
+            if (!actualParentId) {
+                actualParentId = await optionsRef.current.persistenceAdapter.persist(mapSnapshot, undefined, true);
+                if (!actualParentId) throw new Error('The parent map could not be saved. No sub-map was created.');
+                const savedParentId = actualParentId;
+                setStack(prev => prev.map((map, index) => index === idxSnapshot && !map.id && map.topic === mapSnapshot.topic
+                    ? { ...map, id: savedParentId }
+                    : map));
             }
 
-            const parentTopic = mapSnapshot?.topic;
+            const parentTopic = mapSnapshot.topic;
             const result = await optionsRef.current.expansionAdapter.generate(topic, parentTopic, navOptions.branchDepth);
 
             if (result.error) {
                 throw new Error(result.error);
             }
 
-            if (result.data) {
-                // Ensure all subcategories have isExpanded defaulted to false for type safety
-                // Only applicable for standard (single) mind maps
-                let mapWithDefaults: MindMapData = result.data;
+            if (!result.data) throw new Error('No sub-map was returned. Please try again.');
+            const generated = result.data;
+            const mapWithDefaults: MindMapData = generated.mode === 'single' ? {
+                ...generated,
+                subTopics: generated.subTopics.map(st => ({
+                    ...st,
+                    categories: st.categories.map(c => ({
+                        ...c,
+                        subCategories: c.subCategories.map(sc => ({ ...sc, isExpanded: sc.isExpanded ?? false })),
+                    })),
+                })),
+            } : generated;
 
-                if (result.data.mode === 'single') {
-                    mapWithDefaults = {
-                        ...result.data,
-                        subTopics: result.data.subTopics.map(st => ({
-                            ...st,
-                            categories: st.categories.map(c => ({
-                                ...c,
-                                subCategories: c.subCategories.map(sc => ({
-                                    ...sc,
-                                    isExpanded: sc.isExpanded ?? false
-                                }))
-                            }))
-                        }))
-                    };
-                }
+            const { data: newMap } = normalizeMindMapNodeIds({
+                ...mapWithDefaults,
+                id: undefined,
+                isPublic: false,
+                isSubMap: true,
+                parentMapId: actualParentId,
+            });
 
-                const newMap = {
-                    ...mapWithDefaults,
-                    isSubMap: true,
-                    parentMapId: actualParentId || undefined,
-                };
+            const newId = await optionsRef.current.persistenceAdapter.persist(newMap, undefined, true);
+            if (!newId) throw new Error('The sub-map could not be saved. Please try again.');
+            // The child's parent ID is the source of truth; don't embed a second copy.
+            setStack(prev => prev.some(map => map.id === newId) ? prev : [...prev, { ...newMap, id: newId }]);
 
-                // Persist the new map
-                const newId = await optionsRef.current.persistenceAdapter.persist(newMap, undefined, true);
-                const mapWithId = { ...newMap, id: newId };
-
-                // Safely determine numeric tree depth
-                const parentTreeDepth = typeof (mapSnapshot as any)?.treeDepth === 'number' 
-                    ? (mapSnapshot as any).treeDepth 
-                    : (typeof (mapSnapshot as any)?.depth === 'number' ? (mapSnapshot as any).depth : 0);
-
-                const extractedSubCategories = (mapWithId as any).subTopics?.map((st: any) => ({
-                    name: st.name,
-                    description: st.thought || '',
-                    icon: st.icon || 'Network'
-                })) || [];
-
-                const newExpansion: NestedExpansionItem = {
-                    id: newId || `temp-${Date.now()}`,
-                    topic: topic,
-                    parentName: parentTopic || 'Unknown',
-                    icon: mapWithId.icon || 'Network',
-                    status: 'completed',
-                    createdAt: new Date().toISOString(),
-                    depth: parentTreeDepth + 1,
-                    subCategories: extractedSubCategories,
-                    fullData: { ...mapWithId, treeDepth: parentTreeDepth + 1 } as any
-                };
-
-                setStack(prev => {
-                    const newStack = [...prev];
-                    if (newStack[idxSnapshot] && actualParentId === newStack[idxSnapshot].id) {
-                        const parent = newStack[idxSnapshot];
-                        const currentExpansions = parent.nestedExpansions || [];
-                        if (!currentExpansions.some((e: any) => e.topic === topic)) {
-                            newStack[idxSnapshot] = {
-                                ...parent,
-                                nestedExpansions: [...currentExpansions, newExpansion]
-                            };
-                        }
-                    }
-                    newStack.push(mapWithId);
-                    return newStack;
-                });
-
-                if (navOptions.mode === 'foreground') {
-                    setActiveIndex(prev => prev + 1);
-                }
-
-                return { newId, parentId: actualParentId };
-            }
+            const shouldOpen = navOptions.mode === 'foreground' && activeIndexRef.current === idxSnapshot;
+            if (shouldOpen) setPendingActiveId(newId);
+            return { newId, parentId: actualParentId, shouldOpen };
         } catch (err: any) {
             setError(err.message || 'Generation failed');
             throw err;

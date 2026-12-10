@@ -1,0 +1,35 @@
+# Changelog content audit
+
+This compares the existing release archive with the current MindScape checkout. Archive entries describe what the project previously recorded; they are not a list of current features.
+
+## What the older cards covered
+
+| Version | Main topics already recorded |
+| --- | --- |
+| 1.7.0 | Admin tools, FAQ and Community, leaf-node tools, and Quick Start categories |
+| 1.6.7 | Explanation dialog, learning path, typography, and Canvas chat message design |
+| 1.6.6 | Feedback, the Profile dashboard, and Pollinations synchronization |
+| 1.6.5 | Library and Profile styling, JSON repair, analytics, and suggested-topic generation |
+| 1.6.0 | Multi-source input, automatic depth, source management, and image model choices |
+| 1.5.5 | Library badge labels and layout, and YouTube depth detection |
+| 1.5.0 | PDF extraction, the Image Lab, and contextual Canvas chat |
+| 1.4.0 | Model selection, template-output protection, and nested-map thumbnail updates |
+| 1.3.0 | Opening Canvas during generation and showing loading skeletons |
+| 1.2.5 | Nested-map navigation and nested-map thumbnails |
+| 1.2.0 | Canvas toolbar styling and map persistence fixes |
+
+The archive is ordered by version, not by date. The existing 1.6.7 date conflicts with the neighboring version chronology; the UI labels it unconfirmed rather than guessing a replacement. The manifest still says 1.6.7. The new entry is not assigned a version or publish date and does not trigger the released-update dialog.
+
+## Verified additions to the unreleased entry
+
+| What was missing | Checked against |
+| --- | --- |
+| Sign-in-free Canvas tour about MindScape, using the shared toolbar and safe samples | `src/app/canvas/page.tsx`, `src/components/home/mindscape-canvas-tour.tsx`, and `src/components/mind-map/mind-map-toolbar.tsx` |
+| Redesigned Compare inputs and output, optional web lookup for text pairs, and no-web retry | `src/components/home/compare-composer.tsx`, `src/components/mind-map/compare-view.tsx`, and `src/hooks/use-mind-map-router.ts` |
+| Nonblocking cover and gallery generation, visible progress and retry, and Cloudflare image routing | `src/app/library/LibraryClient.tsx`, `src/components/image-gallery-dialog.tsx`, `src/lib/image-studio-jobs.ts`, and `src/app/api/generate-image/route.ts` |
+| Same-browser import of unexpired guest maps; failed saves retain the draft until expiration | `src/lib/guest-map-import.ts`, `src/lib/ghost-storage.ts`, and `src/lib/auth-context.tsx` |
+| Rotating Home prompts, the 1.5-second stats animation cap, updated FAQ and About copy | `src/components/mind-map/animated-composer-input.tsx`, `src/components/home/stats-counter.tsx`, `src/data/faq.ts`, and `src/app/about/page.tsx` |
+
+The sign-in layout update is also recorded in the new note; its UI lives in `src/app/login/page.tsx`.
+
+Do not copy old provider prices or guarantees into new notes. The image flow requires a configured service and keeps jobs in the current tab. A shorter stats animation does not guarantee a faster stats request. Keep the new entry unreleased until a version and date are confirmed.

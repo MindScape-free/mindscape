@@ -30,7 +30,7 @@ GLOBAL RULES:
 
 export async function generateYouTubeMindMap(
   input: GenerateYouTubeMindMapInput,
-  options: { provider?: string; apiKey?: string; model?: string; userId?: string }
+  options: { provider?: string; apiKey?: string; model?: string; userId?: string; apiKeys?: Record<string, string>; baseUrls?: Record<string, string> }
 ): Promise<GenerateYouTubeMindMapOutput> {
   const { url, targetLang = 'en', persona = 'Teacher', depth = 'medium' } = input;
 
@@ -126,6 +126,9 @@ VALIDATION:
     const result = await generateContent({
       provider: options.provider as any,
       apiKey: options.apiKey,
+      apiKeys: options.apiKeys,
+      baseUrls: options.baseUrls,
+      strict: true,
       systemPrompt,
       userPrompt,
       schema: AIGeneratedMindMapSchema,

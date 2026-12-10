@@ -1,14 +1,18 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
+
+import { useState, useMemo, useEffect, useCallback, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { useAuth } from '@/lib/auth-context';
+import { ghostGetMapCount } from '@/lib/ghost-storage';
+import { GUEST_MAPS_IMPORTED } from '@/lib/guest-map-import';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { LogIn, Search, Share2, Trash2, Loader2, Clock, Rocket, Info, ExternalLink, ChevronRight, Sparkles, Check, Database, Plus, Globe, BarChart3, Binary, Layers, Image as ImageIcon, MoreVertical, EyeOff } from 'lucide-react';
 import {
-  DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -32,6 +36,7 @@ import { useToast } from '@/hooks/use-toast';
 import { formatShortDistanceToNow } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Badge } from '@/components/ui/badge';
+import { MapActionsMenu } from '@/components/library/map-actions-menu';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { TextOverflowTooltip } from '@/components/ui/text-overflow-tooltip';
 import { useNotifications } from '@/contexts/notification-context';
@@ -44,7 +49,9 @@ import {
   removeFromCommunityAction,
 } from '@/app/actions/community';
 import { mapMindMapRow } from '@/lib/map-mappers';
-import { enhanceImagePromptAction, generateThumbnailAction } from '@/app/actions';
+import { enhanceImagePromptAction } from '@/app/actions';
+import { buildLibraryCoverPrompt, DEFAULT_MAP_COVER, generateStudioImage, getMapCover, type ImageRenderSettings } from '@/lib/image-studio-client';
+import { coverJobKey, finishCoverJob, LIBRARY_COVER_SAVED, startCoverJob, useCoverJobs } from '@/lib/image-studio-jobs';
 import { Zap, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FAQSection } from '@/components/faq-section';
@@ -56,69 +63,6 @@ import { SourceBadge } from '@/components/mind-map/source-badge';
 import { ImageGenerationDialog, ImageSettings } from '@/components/mind-map/image-generation-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMindMapPersistence } from '@/hooks/use-mind-map-persistence';
-
-function buildThumbnailPrompt(topic: string): string {
-  const t = topic.toLowerCase();
-  
-  if (/\b(einstein|newton|tesla|darwin|freud|curie|hawking|turing|jobs|gates|musk|gandhi|lincoln|napoleon|aristotle|plato|socrates|shakespeare|beethoven|picasso|van gogh|obama|zuckerberg|lovelace|feynman|galileo|torvalds)\b/i.test(t) ||
-      /\b(scientist|mathematician|philosopher|artist|founder|engineer|architect|designer|leader|inventor|expert|author|figure)\b/i.test(t)) {
-    return `Cinematic portrait of ${topic} in their natural environment, dramatic Rembrandt lighting, deep shadows and warm highlights, sharp focus on face and hands, environment tells their story, 8k resolution, photorealistic, rich texture and detail, museum-quality composition`;
-  }
-  
-  if (/\b(ai|artificial intelligence|machine learning|deep learning|neural network|neural|llm|transformer|gpt|large language model|computer vision|nlp)\b/i.test(t)) {
-    return `Inside a vast digital dimension, a luminous neural network with interconnected glowing nodes and synapses pulses with electric blue and purple light, cascading streams of data flow like waterfalls through transparent layers, a human brain silhouette merges with circuit patterns, volumetric god rays pierce through the digital void, cinematic wide shot, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(programming|software|code|coding|algorithm|javascript|python|react|typescript|linux|api|framework|docker|kubernetes|git|database|sql)\b/i.test(t)) {
-    return `Looking through a transparent holographic interface displaying ${topic}, lines of glowing code cascade down a dark screen with syntax highlighting in green and blue, mechanical keyboard in soft focus foreground, warm ambient backlight from multiple monitors, cyberpunk-inspired desk setup, volumetric rim lighting, cinematic close-up, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(quantum|computing|computer|data|cloud|cybersecurity|blockchain|crypto|devops|digital)\b/i.test(t)) {
-    return `Futuristic visualization of ${topic} inside a glowing digital matrix, intricate geometric patterns and data streams flow through a dark indigo space, holographic projections hover above polished metal surfaces, cold blue and purple neon lighting, reflective chrome accents, volumetric light beams, cinematic wide shot, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(physics|astronomy|cosmology|astrophysics|space|relativity|quantum|gravity|black hole|galaxy|star|planet|universe|big bang|string theory|dark matter|dark energy)\b/i.test(t)) {
-    return `Breathtaking cosmic scene depicting ${topic}, a swirling galaxy of stars and nebula gases in deep indigo and violet, gravitational lensing warps the fabric of spacetime around a distant black hole, distant galaxies dot the cosmic background, ethereal volumetric starlight illumination, Hubble Space Telescope ultra-wide perspective, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(biology|genetics|evolution|dna|cell|molecular|biochemistry|neuroscience|brain|ecology|organism|species|anatomy|physiology|microbiology)\b/i.test(t)) {
-    return `Magnified view of ${topic} at cellular or microscopic level, intricate biological structures in vivid natural colors, translucent membranes and organic textures glow with bioluminescent light, soft diffused scientific lighting, macro extreme close-up perspective, National Geographic scientific photography style, 8k, ultra-detailed, sharp focus, no text`;
-  }
-  
-  if (/\b(chemistry|chemical|element|molecule|compound|reaction|periodic|biochemistry|organic chemistry|acid|base|pH|catalyst)\b/i.test(t)) {
-    return `A dramatic laboratory scene showing ${topic}, glowing chemical solutions in pristine glass beakers and flasks, colorful molecular structures float in mid-air above the experiment, steam and vapor catch the light, bright clean studio lighting from above, macro flat lay perspective on a reflective white surface, 8k, sharp focus, National Geographic quality, no text`;
-  }
-  
-  if (/\b(mathematics|math|calculus|algebra|geometry|trigonometry|statistics|probability|equation|theorem|fractal|algorithm|number)\b/i.test(t)) {
-    return `Elegant visualization of ${topic}, intricate fractal patterns and geometric shapes in gold and deep blue, mathematical equations glow like constellations in a dark academic space, a chalkboard with elegant handwritten formulas fades into the background, warm dramatic library lighting from a single source, cinematic wide shot, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(history|ancient|roman|greek|egypt|medieval|renaissance|empire|civilization|war|revolution|colonial|prehistoric|dynasty)\b/i.test(t)) {
-    return `Cinematic historical reenactment scene of ${topic}, authentic period-accurate architecture and artifacts dominate the frame, figures in traditional clothing engage in daily life, warm golden hour sunlight casts long dramatic shadows across ancient stone, dust particles float in the warm air, film grain texture adds authenticity, wide cinematic angle, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(philosophy|literature|poetry|existential|ethics|logic|consciousness|mind|knowledge|truth|reality|metaphysics)\b/i.test(t)) {
-    return `A contemplative scene representing ${topic}, an ancient library with towering shelves of leather-bound books, shafts of warm dusty light pierce through tall arched windows, a single open book rests on a wooden desk with handwritten margin notes, pensive quiet atmosphere, warm amber natural lighting, cinematic medium shot, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(music|art|painting|sculpture|dance|theater|film|photography|design|fashion|architecture|musical|symphony|orchestra|canvas)\b/i.test(t)) {
-    return `Artistic interpretation of ${topic}, a masterfully lit studio or performance space, rich textures and materials in the frame — canvas, wood, fabric, or instrument surfaces, dramatic chiaroscuro lighting creates depth and emotion, hand-crafted aesthetic with visible texture, warm natural side lighting, cinematic close-up, 8k, sharp focus, gallery-quality composition, no text`;
-  }
-  
-  if (/\b(business|strategy|marketing|finance|economy|startup|growth|productivity|leadership|management|success|money|market|trade|investment|entrepreneur|corporate)\b/i.test(t)) {
-    return `A sophisticated executive scene representing ${topic}, polished glass and steel corporate environment with warm amber accent lighting, elegant data visualizations float above a minimalist wooden desk, rich mahogany and leather textures, soft natural light through floor-to-ceiling windows combined with premium warm studio lighting, cinematic medium shot, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(nature|forest|ocean|mountain|river|lake|desert|rainforest|coral|ecosystem|wildlife|conservation|climate|weather|environment)\b/i.test(t)) {
-    return `Breathtaking natural landscape showcasing ${topic}, pristine wilderness with incredible detail from foreground foliage to distant horizon, golden hours lighting paints the scene in warm amber and soft purple hues, atmospheric haze adds depth, mist rises from the landscape, National Geographic award-winning nature photography, ultra-wide angle, 8k, sharp focus, no text`;
-  }
-  
-  if (/\b(health|medicine|medical|disease|treatment|surgery|diagnosis|therapy|wellness|nutrition|fitness|anatomy|clinical|hospital|drug|vaccine)\b/i.test(t)) {
-    return `State-of-the-art medical scene representing ${topic}, pristine white clinical environment with soft blue accent lighting, advanced medical technology and holographic diagnostic displays float in the sterile air, anatomical cross-sections glow with translucent color, clean bright diffused overhead lighting, cinematic medium shot, 8k, sharp focus, ultra-detailed, no text`;
-  }
-
-  return `Cinematic educational documentary scene representing "${topic}", a detailed and richly textured environment with visual elements that directly relate to the subject, dramatic professional lighting creates depth and atmosphere, warm amber and cool teal color grading, foreground subject in sharp focus with beautiful background bokeh, 8k resolution, National Geographic quality photography, sharp focus, no text, no watermarks`;
-}
 
 function DashboardLoadingSkeleton() {
   return (
@@ -148,10 +92,14 @@ type SavedMindMap = GenerateMindMapOutput & {
 
 type SortOption = 'recent' | 'alphabetical' | 'oldest';
 
+const subscribeToGuestStorage = (notify: () => void) => {
+  window.addEventListener('storage', notify);
+  return () => window.removeEventListener('storage', notify);
+};
+const getServerGuestCount = () => 0;
+
 function NotLoggedIn() {
-  const handleLoginClick = () => {
-    window.dispatchEvent(new CustomEvent('mindscape:trigger-login'));
-  };
+  const guestMapCount = useSyncExternalStore(subscribeToGuestStorage, ghostGetMapCount, getServerGuestCount);
 
   return (
     <div className="container mx-auto p-4 sm:p-8 flex items-center justify-center min-h-[60vh]">
@@ -170,10 +118,14 @@ function NotLoggedIn() {
         <Button
           size="lg"
           className="w-full rounded-2xl h-12 sm:h-14 font-bold text-base sm:text-lg"
-          onClick={handleLoginClick}
+          asChild
         >
-          Sign In to MindScape
+          <Link href="/login?redirect=%2Flibrary">Sign In to MindScape</Link>
         </Button>
+        <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
+          {guestMapCount > 0 && <Link href="/canvas?guestMapId=latest" className="inline-flex min-h-9 items-center text-violet-200 underline">Open latest guest map</Link>}
+          <Link href={MINDSCAPE_TOUR_URL} className="inline-flex min-h-9 items-center text-violet-200 underline">Explore MindScape in Canvas</Link>
+        </div>
       </motion.div>
     </div>
   );
@@ -185,12 +137,7 @@ export function LibraryClient() {
   const { toast } = useToast();
   const { config, refreshBalance } = useAIConfig();
   const { awardXP } = useXP();
-  const persistenceOptions = useMemo(() => ({
-    userApiKey: config.pollinationsApiKey,
-    preferredModel: config.pollinationsModel,
-  }), [config.pollinationsApiKey, config.pollinationsModel]);
-
-  const { saveMap: persistMindMap } = useMindMapPersistence(persistenceOptions);
+  const { saveMap: persistMindMap } = useMindMapPersistence();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>('recent');
@@ -210,7 +157,8 @@ export function LibraryClient() {
   const [isDownloadingFullData, setIsDownloadingFullData] = useState(false);
   const [selectedMapFullData, setSelectedMapFullData] = useState<MindMapData | null>(null);
   const [isFullDataLoading, setIsFullDataLoading] = useState(false);
-  const [regeneratingMapIds, setRegeneratingMapIds] = useState<Set<string>>(new Set());
+  const coverJobs = useCoverJobs();
+  const isThumbnailGenerating = (mapId: string) => !!user && coverJobs.has(coverJobKey(user.id, mapId));
   const [imageErrorMapIds, setImageErrorMapIds] = useState<Set<string>>(new Set());
   const [isImageLabOpen, setIsImageLabOpen] = useState(false);
   const [mapForImageLab, setMapForImageLab] = useState<SavedMindMap | null>(null);
@@ -671,7 +619,9 @@ export function LibraryClient() {
     if (!currentUser || !currentSupabase) return;
     const sb = currentSupabase;
     const u = currentUser;
+    let latestRequest = 0;
     async function fetchMaps() {
+      const request = ++latestRequest;
       const { data, error } = await sb
         .from('mindmaps')
         .select('*')
@@ -680,6 +630,7 @@ export function LibraryClient() {
         .order('updated_at', { ascending: false })
         .limit(50);
 
+      if (request !== latestRequest) return;
       if (error) {
         console.error('Failed to fetch library mindmaps:', error);
         setIsMindMapsLoading(false);
@@ -695,6 +646,20 @@ export function LibraryClient() {
       setIsMindMapsLoading(false);
     }
     fetchMaps();
+    window.addEventListener(GUEST_MAPS_IMPORTED, fetchMaps);
+    function onCoverSaved(event: Event) {
+      const { ownerId, mapId, imageUrl } = (event as CustomEvent<{ ownerId: string; mapId: string; imageUrl: string }>).detail;
+      if (ownerId !== u.id) return;
+      setSavedMaps(prev => prev.map(map => map.id === mapId ? { ...map, thumbnailUrl: imageUrl } : map));
+      setSelectedMapForPreview(prev => prev?.id === mapId ? { ...prev, thumbnailUrl: imageUrl } : prev);
+      void fetchMaps();
+    }
+    window.addEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
+    return () => {
+      latestRequest++;
+      window.removeEventListener(GUEST_MAPS_IMPORTED, fetchMaps);
+      window.removeEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
+    };
   }, [user, supabase]);
 
   const filteredAndSortedMaps = useMemo(() => {
@@ -740,18 +705,21 @@ export function LibraryClient() {
   };
 
   const persistMapThumbnail = async (mapId: string, finalImageUrl: string, isPublic?: boolean) => {
-    if (!supabase || !user) return;
+    if (!supabase || !user) throw new Error('Sign in to save this cover.');
     const nowIso = new Date().toISOString();
-    const { error: thumbErr } = await supabase
+    const { data: updated, error: thumbErr } = await supabase
       .from('mindmaps')
       .update({
         thumbnail_url: finalImageUrl,
         updated_at: nowIso,
       })
       .eq('id', mapId)
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .select('id')
+      .maybeSingle();
 
     if (thumbErr) throw thumbErr;
+    if (!updated) throw new Error('The new cover was not saved. Only the map owner can update it.');
 
     const mapIsPublic = isPublic ?? savedMaps.find(m => m.id === mapId)?.isPublic;
     if (mapIsPublic) {
@@ -780,63 +748,39 @@ export function LibraryClient() {
     }
   };
 
-  const handleGenerateThumbnail = async (mapToUpdate: SavedMindMap) => {
-    if (!user || regeneratingMapIds.has(mapToUpdate.id)) return;
-
-    const mapId = mapToUpdate.id;
-    setRegeneratingMapIds(prev => new Set(prev).add(mapId));
+  const queueThumbnail = (map: SavedMindMap, settings: ImageRenderSettings) => {
+    if (!user) throw new Error('Sign in to generate a thumbnail.');
+    const mapId = map.id;
+    const key = coverJobKey(user.id, mapId);
+    if (!startCoverJob(key)) return;
+    const ownerId = user.id;
     setImageErrorMapIds(prev => {
       const next = new Set(prev);
       next.delete(mapId);
       return next;
     });
 
-    toast({
-      title: 'Generating AI Thumbnail...',
-      description: `Creating topic-specific thumbnail for ${mapToUpdate.topic}`,
-    });
-
-    try {
-      const { imageUrl, error } = await generateThumbnailAction({
-        topic: mapToUpdate.topic,
-        context: mapToUpdate.summary,
-        width: 512,
-        height: 288,
-      }, {
-        userId: user.id,
-      });
-
-      if (error || !imageUrl) {
-        throw new Error(error || 'Thumbnail generation returned no image');
+    void (async () => {
+      try {
+        const image = await generateStudioImage(settings);
+        await persistMapThumbnail(mapId, image.imageUrl, (map as SavedMindMap & { isPublic?: boolean }).isPublic);
+        window.dispatchEvent(new CustomEvent(LIBRARY_COVER_SAVED, { detail: { ownerId, mapId, imageUrl: image.imageUrl } }));
+        toast({ title: 'Thumbnail ready', description: map.topic });
+      } catch (error) {
+        toast({
+          variant: 'destructive',
+          title: 'Thumbnail couldn’t be updated',
+          description: error instanceof Error ? error.message : 'Try generating again. Your old cover was not replaced.',
+        });
+      } finally {
+        finishCoverJob(key);
       }
+    })();
+  };
 
-      const finalImageUrl = imageUrl;
-
-      await persistMapThumbnail(mapId, finalImageUrl, (mapToUpdate as any).isPublic);
-
-      if (selectedMapForPreview?.id === mapId) {
-        setSelectedMapForPreview(prev => prev ? ({ ...prev, thumbnailUrl: finalImageUrl }) : null);
-      }
-      setSavedMaps(prev => prev.map(m => m.id === mapId ? { ...m, thumbnailUrl: finalImageUrl } : m));
-
-      toast({
-        title: "Thumbnail Updated!",
-        description: "Your AI-crafted topic-specific thumbnail is ready.",
-      });
-    } catch (err: any) {
-      setImageErrorMapIds(prev => new Set(prev).add(mapId));
-      toast({
-        variant: "destructive",
-        title: "Generation Failed",
-        description: err.message || "Failed to generate thumbnail."
-      });
-    } finally {
-      setRegeneratingMapIds(prev => {
-        const next = new Set(prev);
-        next.delete(mapId);
-        return next;
-      });
-    }
+  const handleGenerateThumbnail = (map: SavedMindMap) => {
+    if (!user) return;
+    queueThumbnail(map, { prompt: buildLibraryCoverPrompt(map.topic), width: 512, height: 288 });
   };
 
   const handleDeleteMap = async () => {
@@ -907,84 +851,12 @@ export function LibraryClient() {
     }
   };
 
-  const handleRegenerateImageWithSettings = async (settings: ImageSettings) => {
-    if (!user || !mapForImageLab || regeneratingMapIds.has(mapForImageLab.id)) return;
-
-    const mapId = mapForImageLab.id;
-    setRegeneratingMapIds(prev => new Set(prev).add(mapId));
-    setImageErrorMapIds(prev => {
-      const next = new Set(prev);
-      next.delete(mapId);
-      return next;
+  const handleRegenerateImageWithSettings = (settings: ImageSettings) => {
+    if (!user || !mapForImageLab) throw new Error('Sign in and reopen the image studio.');
+    queueThumbnail(mapForImageLab, {
+      prompt: settings.enhancedPrompt, model: settings.model, style: settings.style,
+      width: settings.width, height: settings.height,
     });
-
-    try {
-      const response = await fetch('/api/generate-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: settings.enhancedPrompt,
-          model: settings.model,
-          style: settings.style,
-          composition: settings.composition,
-          mood: settings.mood,
-          colorPalette: settings.colorPalette,
-          lighting: settings.lighting,
-          width: settings.width,
-          height: settings.height,
-          userId: user.id,
-          userApiKey: config.pollinationsApiKey
-        })
-      });
-
-      if (!response.ok) {
-        const contentType = response.headers.get('content-type') || '';
-        if (contentType.includes('application/json')) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || `Generation failed: ${response.status}`);
-        } else {
-          const errorText = await response.text();
-          console.error('Non-JSON error response:', errorText.substring(0, 200));
-          throw new Error(`Image generation failed (HTTP ${response.status}). Please try again.`);
-        }
-      }
-
-      const data = await response.json();
-      const finalImageUrl = data.imageUrl;
-
-      await persistMapThumbnail(mapId, finalImageUrl, (mapForImageLab as any).isPublic);
-
-      if (selectedMapForPreview?.id === mapId) {
-        setSelectedMapForPreview(prev => prev ? ({ ...prev, thumbnailUrl: finalImageUrl }) : null);
-      }
-      setSavedMaps(prev => prev.map(m => m.id === mapId ? { ...m, thumbnailUrl: finalImageUrl } : m));
-
-      toast({
-        title: "Thumbnail Updated!",
-        description: "Your new AI-crafted thumbnail is ready.",
-      });
-    } catch (err: any) {
-      console.error("Regeneration failed:", err);
-      setImageErrorMapIds(prev => new Set(prev).add(mapId));
-      
-      const isRateLimit = err.message.includes('429') || err.message.toLowerCase().includes('rate limit');
-      
-      toast({
-        variant: "destructive",
-        title: isRateLimit ? "Provider Busy" : "Regeneration Failed",
-        description: isRateLimit 
-          ? "The AI image provider is currently rate-limiting requests. Please wait about 60 seconds and try again."
-          : (err.message || "Failed to regenerate thumbnail.")
-      });
-    } finally {
-      setRegeneratingMapIds(prev => {
-        const next = new Set(prev);
-        next.delete(mapId);
-        return next;
-      });
-      setIsImageLabOpen(false);
-      setMapForImageLab(null);
-    }
   };
 
   const handleEnhancePrompt = async (prompt: string, style?: string, composition?: string, mood?: string, colorPalette?: string, lighting?: string) => {
@@ -1129,7 +1001,8 @@ export function LibraryClient() {
                   };
 
                   const updatedAt = getDisplayDate(map.updatedAt) || getDisplayDate(map.createdAt);
-                  const thumbSrc = map.thumbnailUrl || `https://gen.pollinations.ai/image/${encodeURIComponent(buildThumbnailPrompt(map.topic))}?width=512&height=288&nologo=true&private=true&model=flux&enhance=false`;
+                  const thumbSrc = getMapCover(map.thumbnailUrl);
+                  const isPlaceholder = thumbSrc === DEFAULT_MAP_COVER;
 
                   return (
                     <motion.div
@@ -1150,26 +1023,31 @@ export function LibraryClient() {
                           >
                             <Image
                               src={thumbSrc}
-                              alt={map.topic}
+                              alt={isPlaceholder ? "" : map.topic}
                               fill
                               unoptimized
                               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                               className={cn(
                                 "object-cover transition-all duration-500 group-hover:scale-105",
-                                (regeneratingMapIds.has(map.id) || imageErrorMapIds.has(map.id)) && "opacity-40 grayscale blur-[2px]"
+                                (isThumbnailGenerating(map.id) || imageErrorMapIds.has(map.id)) && "opacity-40 grayscale blur-[2px]"
                               )}
                               onError={() => setImageErrorMapIds(prev => new Set(prev).add(map.id))}
                             />
+                            {isPlaceholder && (
+                              <span className="absolute inset-x-2 bottom-2 z-10 mx-auto w-fit rounded-full bg-background/90 px-2 py-1 text-xs text-muted-foreground">
+                                No cover image yet
+                              </span>
+                            )}
                           </button>
 
-                          {regeneratingMapIds.has(map.id) && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 backdrop-blur-sm z-30">
-                              <Loader2 className="h-7 w-7 text-accent animate-spin mb-2" aria-hidden="true" />
-                              <p className="text-[11px] font-bold uppercase tracking-wider text-violet-200">Generating...</p>
+                          {isThumbnailGenerating(map.id) && (
+                            <div role="status" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/50 z-30">
+                              <Loader2 className="h-7 w-7 text-accent motion-safe:animate-spin mb-2" aria-hidden="true" />
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-violet-200">Generating thumbnail…</p>
                             </div>
                           )}
 
-                          {!regeneratingMapIds.has(map.id) && imageErrorMapIds.has(map.id) && (
+                          {!isThumbnailGenerating(map.id) && imageErrorMapIds.has(map.id) && (
                             <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/85 z-30 p-4 text-center">
                               <AlertCircle className="h-6 w-6 text-muted-foreground mb-2" aria-hidden="true" />
                               <p className="text-[11px] font-semibold text-muted-foreground mb-3">Preview unavailable</p>
@@ -1261,7 +1139,7 @@ export function LibraryClient() {
                               </TooltipContent>
                             </Tooltip>
 
-                            <DropdownMenu>
+                            <MapActionsMenu>
                               <DropdownMenuTrigger asChild>
                                 <Button
                                   type="button"
@@ -1309,7 +1187,7 @@ export function LibraryClient() {
                                     setMapForImageLab(map);
                                     setIsImageLabOpen(true);
                                   }}
-                                  disabled={regeneratingMapIds.has(map.id)}
+                                  disabled={isThumbnailGenerating(map.id)}
                                   className="text-xs font-bold gap-2.5 py-2.5 cursor-pointer text-purple-400 focus:bg-purple-500/10"
                                 >
                                   <ImageIcon className="h-4 w-4" />
@@ -1323,7 +1201,7 @@ export function LibraryClient() {
                                   <span>Delete Mind Map</span>
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
-                            </DropdownMenu>
+                            </MapActionsMenu>
                           </div>
                         </div>
                       </div>
@@ -1421,47 +1299,46 @@ export function LibraryClient() {
 
                   <div className="relative group/preview w-full aspect-video rounded-2xl overflow-hidden bg-background border border-border shadow-xl">
                     <Image
-                      src={selectedMapForPreview.thumbnailUrl || `https://gen.pollinations.ai/image/${encodeURIComponent(buildThumbnailPrompt(selectedMapForPreview.topic))}?width=512&height=288&nologo=true&private=true&model=flux&enhance=false`}
+                      src={getMapCover(selectedMapForPreview.thumbnailUrl)}
                       alt={selectedMapForPreview.topic}
                       fill
                       unoptimized
                       sizes="(max-width: 640px) 100vw, 400px"
                       className={cn(
                         "object-cover transition-all duration-500 ease-out group-hover/preview:scale-105",
-                        (regeneratingMapIds.has(selectedMapForPreview.id) || isFullDataLoading) ? "blur-md opacity-30 grayscale" : "opacity-70 group-hover/preview:opacity-100"
+                        (isThumbnailGenerating(selectedMapForPreview.id) || isFullDataLoading) ? "blur-md opacity-30 grayscale" : "opacity-70 group-hover/preview:opacity-100"
                       )}
                     />
                     
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
 
-                    {regeneratingMapIds.has(selectedMapForPreview.id) ? (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 backdrop-blur-sm">
-                        <Loader2 className="h-8 w-8 text-accent animate-spin mb-2" aria-hidden="true" />
-                        <p className="text-xs font-bold uppercase tracking-wider text-violet-200">Generating thumbnail...</p>
-                      </div>
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center gap-3 opacity-0 group-hover/preview:opacity-100 transition-all duration-300">
-                        <Button
-                          className="rounded-full bg-white text-black hover:bg-zinc-200 text-xs h-10 px-6 font-bold uppercase tracking-wider shadow-lg flex items-center gap-2"
-                          onClick={() => handleMindMapClick(selectedMapForPreview.id)}
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                          Open Canvas
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="icon"
-                          aria-label="Regenerate thumbnail"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleGenerateThumbnail(selectedMapForPreview);
-                          }}
-                          className="rounded-full h-10 w-10 bg-black/60 backdrop-blur-xl border border-white/20 hover:bg-white/20 text-white"
-                        >
-                          <Sparkles className="h-4 w-4" aria-hidden="true" />
-                        </Button>
+                    {isThumbnailGenerating(selectedMapForPreview.id) && (
+                      <div role="status" className="pointer-events-none absolute inset-x-2 bottom-3 z-10 mx-auto flex w-fit items-center gap-2 rounded-full bg-black/80 px-3 py-2 text-xs font-semibold text-violet-200">
+                        <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> Generating thumbnail…
                       </div>
                     )}
+                    <div className="absolute inset-0 flex items-center justify-center gap-3 transition-opacity md:opacity-0 md:group-hover/preview:opacity-100 md:group-focus-within/preview:opacity-100">
+                      <Button
+                        className="flex h-10 items-center gap-2 rounded-full bg-white px-6 text-xs font-bold uppercase tracking-wider text-black shadow-lg hover:bg-zinc-200"
+                        onClick={() => handleMindMapClick(selectedMapForPreview.id)}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open Canvas
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        aria-label="Regenerate thumbnail"
+                        disabled={isThumbnailGenerating(selectedMapForPreview.id)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleGenerateThumbnail(selectedMapForPreview);
+                        }}
+                        className="h-10 w-10 rounded-full border border-white/20 bg-black/60 text-white backdrop-blur-xl hover:bg-white/20"
+                      >
+                        <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
@@ -1676,9 +1553,10 @@ export function LibraryClient() {
             setMapForImageLab(null);
           }}
           onGenerate={handleRegenerateImageWithSettings}
+          target="thumbnail"
           nodeName={mapForImageLab.topic}
           nodeDescription={`Updating thumbnail for your mind map: ${mapForImageLab.topic}`}
-          initialPrompt={`${mapForImageLab.topic}${mapForImageLab.summary ? `: ${mapForImageLab.summary}` : ''}`}
+          initialPrompt={buildLibraryCoverPrompt(mapForImageLab.topic)}
           onEnhancePrompt={handleEnhancePrompt}
           isEnhancing={isEnhancingPrompt}
         />

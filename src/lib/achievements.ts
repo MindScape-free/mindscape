@@ -218,11 +218,3 @@ export function getNewlyUnlockedAchievements(
     const newIds = allUnlocked.filter((id) => !currentAchievements.includes(id));
     return ACHIEVEMENTS.filter((a) => newIds.includes(a.id));
 }
-
-/**
- * Get achievement progress percentage
- */
-export function getAchievementProgress(stats: UserStatistics): number {
-    const unlocked = checkUnlockedAchievements(stats, []);
-    return Math.round((unlocked.length / ACHIEVEMENTS.length) * 100);
-}

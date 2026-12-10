@@ -168,12 +168,13 @@ describe('FreeLLMAPI integration', () => {
   });
 
   describe('model-mapper for freellmapi', () => {
-    it('maps legacy Pollinations models to auto and preserves native FreeLLMAPI models', () => {
+    it('uses the automatic router instead of pinning legacy or arbitrary models', () => {
       expect(mapModel('freellmapi', 'openai')).toBe('auto');
       expect(mapModel('freellmapi', 'pollinations/gemini-search')).toBe('auto');
       expect(mapModel('freellmapi', 'auto')).toBe('auto');
-      expect(mapModel('freellmapi', 'fusion')).toBe('fusion');
-      expect(mapModel('freellmapi', 'gemini-3.8-flash')).toBe('gemini-3.8-flash');
+      expect(mapModel('freellmapi', 'fusion')).toBe('auto');
+      expect(mapModel('freellmapi', 'gemini-3.8-flash')).toBe('auto');
+      expect(mapModel('freellmapi', 'auto:fast')).toBe('auto:fast');
     });
   });
 

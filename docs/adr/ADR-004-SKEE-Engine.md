@@ -1,5 +1,12 @@
 # ADR-004: SKEE — Structural Knowledge Extraction Engine
 
+## Current checkout
+
+[The document pipeline](../../src/knowledge-engine/index.ts) includes heading detection, section splitting, keyword and relationship extraction, graph construction, and prompt context shaping. [Concept extraction](../../src/knowledge-engine/concept-extractor.ts) and [the PDF flow](../../src/ai/flows/generate-mind-map-from-pdf.ts) show that heuristic processing is not a promise of AI-free output or perfect extraction. [Map knowledge indexing](../../src/lib/concept-engine.ts) is a separate workflow. The original thresholds, performance figures and adoption goals below are historical.
+
+## Original decision record
+
+
 | Field | Value |
 |---|---|
 | **Status** | ✅ Accepted (Implemented) |

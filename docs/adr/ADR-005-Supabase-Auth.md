@@ -1,5 +1,12 @@
 # ADR-005: Authentication & Authorization — Supabase Auth + Application-Layer Access Control
 
+## Current checkout
+
+[Auth context](../../src/lib/auth-context.tsx), [the Next.js proxy](../../src/proxy.ts), and [server auth helpers](../../src/lib/supabase-server.ts) cover distinct browser, request and server-side checks. Individual actions and routes still need verified identity and appropriate ownership checks. Guest map flows do not make signed-in APIs public. [Repository policies](../../supabase/migrations) describe intended database access; no deployed policy set or auth provider configuration was checked. Use the [security review](../SECURITY_AUDIT.md) for current gaps and verification.
+
+## Original decision record
+
+
 | Field | Value |
 |---|---|
 | **Status** | ✅ Accepted (Implemented) |

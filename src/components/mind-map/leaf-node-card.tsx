@@ -1,19 +1,20 @@
 'use client';
 
+import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canvas-action-icons';
+import { ViewDetailsMenu } from './view-details-menu';
+
 import React, { memo } from 'react';
 import * as LucideIcons from 'lucide-react';
 import {
     FileText,
     Loader2,
-    Network,
-    Image as ImageIcon,
-    MessageCircle,
-    ArrowRight,
     Copy,
     Check,
-    BrainCircuit
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { buildPracticeScope, type PracticeScope } from '@/lib/practice-scope';
+import { AskInChatMenu } from './ask-in-chat-menu';
+import styles from './leaf-node-card.module.css';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -22,29 +23,26 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { cn, toPascalCase, cleanCitations } from '@/lib/utils';
-import { SubCategory, MindMapData } from '@/types/mind-map';
+import { SubCategory, MindMapData, type ExplanationMode } from '@/types/mind-map';
 import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
 
 interface LeafNodeCardProps {
     node: SubCategory;
-    onSubCategoryClick: (subCategory: SubCategory) => void;
+    onSubCategoryClick: (subCategory: SubCategory, mode?: ExplanationMode, trigger?: HTMLElement | null) => void;
     onGenerateImage: (subCategory: SubCategory) => void;
     onExplainInChat: (message: string) => void;
     onGenerateNewMap: (topic: string, nodeId: string, contextPath: string, mode?: 'foreground' | 'background') => void | Promise<void>;
     isGeneratingMap: boolean;
-    mainTopic: string;
+    chatAncestors: readonly string[];
     nodeId: string;
     contextPath: string;
     existingExpansion?: any;
     onOpenMap?: (mapData: MindMapData, id: string) => void;
     onStartQuiz: (topic: string) => void;
     isGlobalBusy?: boolean;
-    onPracticeClick: (topic: string) => void;
+    onPracticeClick: (scope: PracticeScope) => void;
     videoId?: string;
-    isSynthesisMode?: boolean;
-    isSelected?: boolean;
-    onToggleSelection?: (label: string) => void;
     masteryInfo?: {
         masteryScore: number;
         confidenceTier: string;
@@ -63,7 +61,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
     onExplainInChat,
     onGenerateNewMap,
     isGeneratingMap,
-    mainTopic,
+    chatAncestors,
     nodeId,
     contextPath,
     existingExpansion,
@@ -72,9 +70,6 @@ export const LeafNodeCard = memo(function LeafNodeCard({
     isGlobalBusy = false,
     onPracticeClick,
     videoId,
-    isSynthesisMode = false,
-    isSelected = false,
-    onToggleSelection,
     masteryInfo,
     onOpenConceptMastery,
 }: LeafNodeCardProps) {
@@ -92,12 +87,6 @@ export const LeafNodeCard = memo(function LeafNodeCard({
         } finally {
             setLocalIsGenerating(false);
         }
-    };
-
-    const handleChatClick = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        const topicName = node?.name || node?.description || 'this topic';
-        onExplainInChat(`Explain "${topicName}" in the context of ${mainTopic}.`);
     };
 
     const handleImageClick = (e: React.MouseEvent) => {
@@ -127,25 +116,14 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                 "group/item relative h-full cursor-pointer rounded-2xl bg-[rgba(15,18,31,0.68)] backdrop-blur-md border hover:bg-[rgba(22,27,45,0.82)] hover:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7),0_0_28px_-8px_rgba(139,92,246,0.16)] transition-all duration-300 overflow-hidden flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 node.source === 'quiz'
                     ? "border-amber-500/35 border-l-2 border-l-amber-400/75 hover:border-amber-500/55"
-                    : "border-white/[0.08] hover:border-primary/40",
-                isSelected && "border-amber-500 ring-2 ring-amber-500/20 bg-amber-500/[0.06]"
+                    : "border-white/[0.08] hover:border-primary/40"
             )}
-            onClick={() => {
-                if (isSynthesisMode && onToggleSelection) {
-                    onToggleSelection(node.name);
-                } else {
-                    onSubCategoryClick(node);
-                }
-            }}
+            onClick={() => onSubCategoryClick(node)}
             onKeyDown={(e) => {
                 if ((e.target as HTMLElement).closest('button, a')) return;
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    if (isSynthesisMode && onToggleSelection) {
-                        onToggleSelection(node.name);
-                    } else {
-                        onSubCategoryClick(node);
-                    }
+                    onSubCategoryClick(node);
                 }
             }}
         >
@@ -153,25 +131,14 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
             <div className="relative z-10 p-5 flex flex-col h-full">
                 <div className="flex items-start gap-4 mb-4">
-                    {isSynthesisMode ? (
-                        <div className={cn(
-                            "flex-shrink-0 w-10 h-10 rounded-full border-2 flex items-center justify-center transition-all duration-500",
-                            isSelected
-                                ? "bg-amber-500 border-amber-500 text-black shadow-[0_0_20px_rgba(245,158,11,0.5)] scale-110"
-                                : "bg-white/5 border-white/20 text-transparent"
-                        )}>
-                            <Check className="w-5 h-5 stroke-[4px]" />
-                        </div>
-                    ) : (
-                        <div className={cn(
-                            "flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-xl border transition-all duration-500 group-hover/item:scale-110",
-                            node.source === 'quiz'
-                                ? "bg-amber-500/10 border-amber-500/30 text-amber-400 group-hover/item:bg-amber-500 group-hover/item:text-white"
-                                : "bg-primary/10 border-primary/20 text-primary group-hover/item:bg-primary group-hover/item:text-white"
-                        )}>
-                            <Icon className="h-5 w-5" />
-                        </div>
-                    )}
+                    <div className={cn(
+                        "flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-xl border transition-all duration-500 group-hover/item:scale-110",
+                        node.source === 'quiz'
+                            ? "bg-amber-500/10 border-amber-500/30 text-amber-400 group-hover/item:bg-amber-500 group-hover/item:text-white"
+                            : "bg-primary/10 border-primary/20 text-primary group-hover/item:bg-primary group-hover/item:text-white"
+                    )}>
+                        <Icon className="h-5 w-5" />
+                    </div>
                     <div className="flex-1 min-w-0">
                         <h4 className="text-base font-semibold text-zinc-100 leading-snug group-hover/item:text-white transition-colors">
                             {cleanCitations(node.name)}
@@ -252,105 +219,85 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                 </p>
 
 
-                {!isSynthesisMode && (
-                    <div className="flex items-center justify-between mt-auto pt-4 border-t border-white/5 w-full">
-                        <div className="flex items-center gap-0.5 shrink-0">
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            aria-label={existingExpansion ? `Open sub-map for ${cleanCitations(node.name)}` : `Generate sub-map for ${cleanCitations(node.name)}`}
-                                            className={cn(
-                                                "h-8 w-8 rounded-lg transition-all relative shrink-0",
-                                                existingExpansion ? 'text-emerald-400 bg-emerald-500/10' : 'text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
-                                            )}
-                                            onClick={(e) => {
-                                                if (existingExpansion?.fullData && onOpenMap) {
-                                                    onOpenMap(existingExpansion.fullData, existingExpansion.id);
-                                                } else {
-                                                    handleExpandClick(e);
-                                                }
-                                            }}
-                                            disabled={isGeneratingMap || localIsGenerating || isGlobalBusy}
-                                        >
-                                            {isGeneratingMap || localIsGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : (
-                                                <>
-                                                    <Network className="h-4 w-4" />
-                                                    {existingExpansion && (
-                                                        <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
-                                                    )}
-                                                </>
-                                            )}
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent><p>{existingExpansion ? 'Open Sub-Map' : 'Generate Sub-Map'}</p></TooltipContent>
-                                </Tooltip>
-
-                                {/* Visual Insight (Generate Image) UI entry point disabled in Phase 1 */}
-                                {false && (
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" aria-label={`Generate image for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-pink-400 hover:bg-pink-400/10 transition-all shrink-0" onClick={handleImageClick}>
-                                            <ImageIcon className="h-4 w-4" />
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent><p>Visual Insight</p></TooltipContent>
-                                </Tooltip>
-                                )}
-
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-all shrink-0" onClick={handleQuizClick}>
-                                            <BrainCircuit className="h-4 w-4" />
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent><p>Start Concept Quiz</p></TooltipContent>
-                                </Tooltip>
-
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" aria-label={`Practice questions for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-all shrink-0" onClick={(e) => {
+                <div className={"mt-auto w-full border-t border-white/5 pt-4"}>
+                    <div role="group" aria-label="Concept actions" className={styles.actions}>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={existingExpansion?.fullData && onOpenMap ? `Open sub-map for ${cleanCitations(node.name)}` : `Generate sub-map for ${cleanCitations(node.name)}`}
+                                        className={cn(
+                                            "h-8 w-8 rounded-xl transition-colors duration-300 relative shrink-0",
+                                            existingExpansion ? 'text-emerald-400 bg-emerald-500/10' : 'bg-white/5 text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
+                                        )}
+                                        onClick={(e) => {
                                             e.stopPropagation();
-                                            onPracticeClick(node.name);
-                                        }}>
-                                            <LucideIcons.Swords className="h-4 w-4" />
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent><p>Practice Questions</p></TooltipContent>
-                                </Tooltip>
+                                            if (existingExpansion?.fullData && onOpenMap) {
+                                                onOpenMap(existingExpansion.fullData, existingExpansion.id);
+                                            } else {
+                                                handleExpandClick(e);
+                                            }
+                                        }}
+                                        disabled={isGeneratingMap || localIsGenerating || isGlobalBusy}
+                                    >
+                                        {isGeneratingMap || localIsGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : (
+                                            <>
+                                                {existingExpansion?.fullData && onOpenMap ? <CanvasActionIcon.OpenSubMap className="h-4 w-4" /> : <CanvasActionIcon.SubMap className="h-4 w-4" />}
+                                                {existingExpansion && (
+                                                    <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
+                                                )}
+                                            </>
+                                        )}
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent><p>{existingExpansion?.fullData && onOpenMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
+                            </Tooltip>
 
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" aria-label={`Ask AI about ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-blue-400 hover:bg-blue-400/10 transition-all shrink-0" onClick={handleChatClick}>
-                                            <MessageCircle className="h-4 w-4" />
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent><p>Ask AI Assistant</p></TooltipContent>
-                                </Tooltip>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label={`Generate image for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-pink-400 hover:bg-pink-400/10 transition-colors duration-300 shrink-0" onClick={handleImageClick}>
+                                        <CanvasActionIcon.GenerateImage className="h-4 w-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent><p>{CanvasActionLabel.GenerateImage}</p></TooltipContent>
+                            </Tooltip>
 
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" aria-label={isCopied ? 'Copied' : `Copy ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-lg text-zinc-400 hover:text-amber-400 hover:bg-amber-400/10 transition-all shrink-0" onClick={handleCopy}>
-                                            {isCopied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
-                                </Tooltip>
-                        </div>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300 shrink-0" onClick={handleQuizClick}>
+                                        <CanvasActionIcon.Quiz className="h-4 w-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
+                            </Tooltip>
 
-                        <Button
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onSubCategoryClick(node);
-                            }}
-                            variant="ghost"
-                            className="h-8 py-0 px-3 text-xs font-bold text-zinc-400 hover:text-white hover:bg-white/5 rounded-full group-hover/item:bg-primary/20 group-hover/item:text-violet-300 transition-all flex items-center gap-1 shrink-0"
-                        >
-                            More <ArrowRight className="w-3 h-3 group-hover/item:translate-x-1 transition-transform" />
-                        </Button>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label={`Q&A for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-colors duration-300 shrink-0" onClick={(e) => {
+                                        e.stopPropagation();
+                                        onPracticeClick(buildPracticeScope('Concept', node, chatAncestors));
+                                    }}>
+                                        <CanvasActionIcon.Practice className="h-4 w-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent><p>{CanvasActionLabel.Practice}</p></TooltipContent>
+                            </Tooltip>
+
+                            <AskInChatMenu topic={node.name} ancestors={chatAncestors} onAsk={onExplainInChat} />
+
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label={isCopied ? 'Copied' : `Copy ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-amber-400 hover:bg-amber-400/10 transition-colors duration-300 shrink-0" onClick={handleCopy}>
+                                        {isCopied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
+                            </Tooltip>
+
+                            <ViewDetailsMenu onSelect={(mode, trigger) => onSubCategoryClick(node, mode, trigger)} />
                     </div>
-                )}
+                </div>
             </div>
         </Card >
     );

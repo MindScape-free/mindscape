@@ -1,10 +1,13 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { ChangelogReturnLink } from '@/components/changelog-return-link';
 import './globals.css';
 
 export const runtime = 'nodejs';
 import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { Navbar } from '@/components/navbar';
+import { GuestMapImportNotice } from '@/components/guest-map-import-notice';
 import localFont from 'next/font/local';
 import { AIConfigProvider } from '@/contexts/ai-config-context';
 import { NotificationProvider } from '@/contexts/notification-context';
@@ -155,6 +158,8 @@ export default function RootLayout({
                     <BackgroundGlow />
                     <Navbar />
                     <main id="main-content" tabIndex={-1} className="h-full focus:outline-none">
+                      <Suspense fallback={null}><ChangelogReturnLink /></Suspense>
+                      <GuestMapImportNotice />
                       {children}
                     </main>
                     <Toaster />

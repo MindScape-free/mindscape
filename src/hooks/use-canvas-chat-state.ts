@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
+import type { ChatLaunchMessage } from '@/types/chat';
 
 /**
  * Manages chat panel state for the canvas page.
@@ -9,7 +10,7 @@ import { useState, useCallback } from 'react';
  */
 export function useCanvasChatState() {
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const [chatInitialMessage, setChatInitialMessage] = useState<string | undefined>(undefined);
+  const [chatInitialMessage, setChatInitialMessage] = useState<ChatLaunchMessage | undefined>(undefined);
   const [chatInitialView, setChatInitialView] = useState<
     'chat' | 'history' | 'pins' | 'canvas-pins' | undefined
   >(undefined);

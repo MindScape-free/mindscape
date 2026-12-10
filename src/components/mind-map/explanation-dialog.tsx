@@ -1,6 +1,16 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import { toast } from '@/hooks/use-toast';
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
+import { normalizeMisconceptions } from '@/lib/misconceptions';
+import { CanvasActionIcon, CanvasActionLabel } from './canvas-action-icons';
+import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
+import { normalizeChatMath } from '@/components/chat/normalize-chat-math';
 import {
     Sparkles,
     ChevronDown,
@@ -24,38 +34,35 @@ import {
     ChevronRight,
     Map,
     RefreshCw,
+    X,
+    Copy,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Dialog,
     DialogContent,
+    DialogClose,
     DialogDescription,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { cn, formatText, toPascalCase } from '@/lib/utils';
+import { cn, toPascalCase } from '@/lib/utils';
 import { ExplanationMode, NodeEnrichment, ConfidenceLevel } from '@/types/mind-map';
 
 interface ExplanationDialogProps {
     isOpen: boolean;
     onClose: () => void;
+    returnFocus?: HTMLElement | null;
     title: string;
     content: string[];
     isLoading: boolean;
-    isContentRefreshing?: boolean;
+    explanationError?: boolean;
+    onRetryExplanation?: () => void;
     onExplainInChat: (message: string) => void;
     explanationMode: ExplanationMode;
     onExplanationModeChange: (mode: ExplanationMode) => void;
-    showInitialSelection?: boolean;
     isGlobalBusy?: boolean;
     availableModes?: ExplanationMode[];
     enrichment: NodeEnrichment | null;
@@ -64,7 +71,7 @@ interface ExplanationDialogProps {
     enrichmentError?: boolean;
     onRetryEnrichment?: () => void;
     confidenceRating: ConfidenceLevel | null;
-    onConfidenceChange: (level: ConfidenceLevel) => void;
+    onConfidenceChange?: (level: ConfidenceLevel) => void;
     quizAnswer: string | null;
     onQuizAnswer: (answer: string) => void;
     onGenerateSubMap?: (topic: string) => void | Promise<void>;
@@ -97,7 +104,7 @@ function getIconComponent(iconName: string): React.ComponentType<{ className?: s
 
 function SectionDivider({ icon: Icon, title, isOpen, onToggle }: { icon: React.ComponentType<{ className?: string }>; title: string; isOpen: boolean; onToggle: () => void; }) {
     return (
-        <button onClick={onToggle} className="flex items-center gap-3 mt-8 mb-4 w-full group">
+        <button type="button" aria-expanded={!!isOpen} onClick={onToggle} className="group flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <div className="relative">
                 <div className="absolute inset-0 bg-primary/20 blur-[8px] rounded-full" />
                 <Icon className="relative h-3.5 w-3.5 text-primary" />
@@ -137,15 +144,15 @@ function D_ConceptSnapshot({ snapshot }: { snapshot: NodeEnrichment['snapshot'] 
                 difficultyColors[snapshot.difficulty]
             )}>
                 <BarChart3 className="h-3 w-3" />
-                {snapshot.difficulty}
+                Concept difficulty: {snapshot.difficulty}
             </div>
             <div className="bg-white/5 border border-white/8 rounded-full px-3 py-1 text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
                 <Clock className="h-3 w-3" />
-                ~{snapshot.readTimeMinutes}min
+                About {snapshot.readTimeMinutes} min
             </div>
             <div className="bg-white/5 border border-white/8 rounded-full px-3 py-1 text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
                 <Sparkles className="h-3 w-3" />
-                ≈ {snapshot.similarTo}
+                Related to {snapshot.similarTo}
             </div>
         </div>
     );
@@ -161,7 +168,7 @@ function C_LearningPath({
     onExplainInChat: (msg: string) => void;
 }) {
     return (
-        <div className="flex items-stretch gap-2 w-full">
+        <div className="grid w-full gap-2 sm:flex sm:items-stretch">
             {/* Before */}
             <div className="flex-1 min-w-0">
                 {learningPath.before ? (
@@ -175,7 +182,7 @@ function C_LearningPath({
                 ) : <div className="flex-1" />}
             </div>
 
-            <div className="flex items-center flex-shrink-0">
+            <div className="hidden shrink-0 items-center sm:flex">
                 <ArrowRight className="h-3.5 w-3.5 text-zinc-700" />
             </div>
 
@@ -188,7 +195,7 @@ function C_LearningPath({
                 </span>
             </div>
 
-            <div className="flex items-center flex-shrink-0">
+            <div className="hidden shrink-0 items-center sm:flex">
                 <ArrowRight className="h-3.5 w-3.5 text-zinc-700" />
             </div>
 
@@ -208,11 +215,45 @@ function C_LearningPath({
     );
 }
 
+function StudyAction({ icon: Icon, label, description = label, disabled, loading = false, onClick }: {
+    icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+    label: string;
+    description?: string;
+    disabled?: boolean;
+    loading?: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <TooltipProvider delayDuration={250}>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon" aria-label={label} disabled={disabled} aria-busy={loading || undefined}
+                        onClick={onClick} className="size-9 shrink-0 rounded-xl bg-white/5 text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary">
+                        <Icon className={cn("size-4", loading && "motion-safe:animate-spin")} aria-hidden />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent className="z-[220]">{description}</TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+    );
+}
+
+async function copyStudyText(value: string) {
+    try {
+        await navigator.clipboard.writeText(value);
+        toast({ title: 'Copied to clipboard' });
+    } catch {
+        toast({ title: 'Couldn’t copy text', description: 'Select the text and copy it manually.', variant: 'destructive' });
+    }
+}
+
 function A_RelatedConcepts({
     relatedNodes,
     onExplainInChat,
-    onGenerateSubMap
+    onGenerateSubMap,
+    busy = false,
 }: {
+    busy?: boolean;
     relatedNodes: NodeEnrichment['relatedNodes'];
     onExplainInChat: (msg: string) => void;
     onGenerateSubMap?: (topic: string) => void | Promise<void>;
@@ -220,7 +261,7 @@ function A_RelatedConcepts({
     const [generatingMapFor, setGeneratingMapFor] = useState<string | null>(null);
 
     return (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {relatedNodes.slice(0, 4).map((node, idx) => {
                 const IconComponent = getIconComponent(node.icon);
                 return (
@@ -237,33 +278,28 @@ function A_RelatedConcepts({
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="text-sm font-semibold text-zinc-100 truncate">{node.name}</div>
-                                <div className="text-sm text-zinc-400 leading-relaxed line-clamp-2 mt-0.5">{node.description}</div>
+                                <div className="text-sm text-zinc-400 leading-relaxed break-words mt-0.5">{node.description}</div>
                             </div>
                         </div>
-                        <div className="flex gap-1.5 mt-2">
-                            {onGenerateSubMap && (
-                                <button
-                                    onClick={async () => {
-                                        setGeneratingMapFor(node.name);
-                                        try {
-                                            await onGenerateSubMap(node.name);
-                                        } finally {
-                                            setGeneratingMapFor(null);
-                                        }
-                                    }}
-                                    disabled={generatingMapFor === node.name}
-                                    className="flex-1 bg-white/5 hover:bg-primary/20 text-zinc-500 hover:text-primary rounded-lg py-2 text-[10px] font-normal transition-all flex items-center justify-center gap-1 disabled:opacity-50"
-                                >
-                                    {generatingMapFor === node.name ? <Loader2 className="h-3 w-3 animate-spin" /> : <Map className="h-3 w-3" />}
-                                    Sub-Map
-                                </button>
-                            )}
-                            <button
-                                onClick={() => onExplainInChat(`Explain ${node.name || node.description || 'this concept'}`)}
-                                className="flex-1 bg-white/5 hover:bg-primary/20 text-zinc-500 hover:text-primary rounded-lg py-2 text-[10px] font-normal transition-all flex items-center justify-center gap-1"
-                            >
-                                <MessageCircle className="h-3 w-3" />
-                            </button>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            {onGenerateSubMap && <StudyAction
+                                icon={generatingMapFor === node.name ? Loader2 : CanvasActionIcon.SubMap}
+                                label={CanvasActionLabel.SubMap + ' for ' + node.name}
+                                description={generatingMapFor === node.name ? 'Creating sub-map…' : CanvasActionLabel.SubMap}
+                                loading={generatingMapFor === node.name}
+                                disabled={busy || generatingMapFor !== null}
+                                onClick={async () => {
+                                    setGeneratingMapFor(node.name);
+                                    try { await onGenerateSubMap(node.name); }
+                                    finally { setGeneratingMapFor(null); }
+                                }}
+                            />}
+                            <StudyAction icon={CanvasActionIcon.Explain} label={'Explain in chat: ' + node.name}
+                                description={CanvasActionLabel.ExplainInChat}
+                                onClick={() => onExplainInChat(`Explain "${node.name}" and how it connects to this concept.`)} />
+                            <StudyAction icon={Copy} label={'Copy related concept: ' + node.name}
+                                description="Copy concept and description"
+                                onClick={() => void copyStudyText(`${node.name}\n${node.description}`)} />
                         </div>
                     </motion.div>
                 );
@@ -272,9 +308,9 @@ function A_RelatedConcepts({
     );
 }
 
-function I_RealWorldRadar({ radar }: { radar: NodeEnrichment['realWorldRadar'] }) {
+function I_RealWorldRadar({ radar, concept, onExample }: { radar: NodeEnrichment['realWorldRadar']; concept: string; onExample: (prompt: string) => void }) {
     return (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {radar.map((item, idx) => {
                 const colors = getColorClasses(item.color);
                 const IconComponent = getIconComponent(item.icon);
@@ -295,7 +331,10 @@ function I_RealWorldRadar({ radar }: { radar: NodeEnrichment['realWorldRadar'] }
                                 {item.domain}
                             </span>
                         </div>
-                        <p className="text-sm text-zinc-400 leading-relaxed line-clamp-2">{item.application}</p>
+                        <p className="text-sm text-zinc-400 leading-relaxed break-words">{item.application}</p>
+                        <div className="mt-3"><StudyAction icon={CanvasActionIcon.DeepDive}
+                            label={'Ask for a worked example in ' + item.domain} description="Ask for a worked example"
+                            onClick={() => onExample(`Give one worked example of how "${concept}" is applied in "${item.domain}". Start from this example: ${item.application}`)} /></div>
                     </motion.div>
                 );
             })}
@@ -347,32 +386,18 @@ function G_ConceptTimeline({ timeline }: { timeline: NodeEnrichment['timeline'] 
 
 function H_MisconceptionBuster({ misconceptions }: { misconceptions: NodeEnrichment['misconceptions'] }) {
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {misconceptions.map((item, idx) => (
-                <motion.div
-                    key={idx}
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: idx * 0.05 }}
-                    className="bg-gradient-to-br from-amber-500/10 to-amber-600/5 border border-amber-500/20 rounded-xl p-4 hover:border-amber-500/40 transition-colors"
-                >
-                    <div className="flex items-start gap-3">
-                        <div className="bg-amber-500/20 p-2 rounded-lg">
-                            <AlertTriangle className="h-5 w-5 text-amber-400" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm text-amber-200 font-medium mb-3 italic leading-relaxed">
-                                {item.claim}
-                            </p>
-                            <div className="flex items-start gap-2 bg-emerald-500/10 rounded-lg p-3">
-                                <CheckCircle2 className="h-4 w-4 text-emerald-400 mt-0.5 flex-shrink-0" />
-                                <p className="text-sm text-emerald-300 leading-relaxed">
-                                    {item.correction}
-                                </p>
-                            </div>
-                        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+            {misconceptions.map(item => (
+                <article key={item.claim} className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-4">
+                    <div>
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-amber-300"><AlertTriangle className="size-3.5" aria-hidden /> Common misconception</p>
+                        <p className="mt-1 break-words text-sm text-foreground">{item.claim}</p>
                     </div>
-                </motion.div>
+                    <div className="border-t border-border pt-3">
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-300"><CheckCircle2 className="size-3.5" aria-hidden /> Correction</p>
+                        <p className="mt-1 break-words text-sm leading-relaxed text-foreground">{item.correction}</p>
+                    </div>
+                </article>
             ))}
         </div>
     );
@@ -383,24 +408,17 @@ function E_MicroQuiz({
     initialAnswer,
     onAnswer,
     onRegenerateQuiz,
-    nodeName,
-    mainTopic
 }: {
     quiz: NodeEnrichment['microQuiz'];
     initialAnswer: string | null;
     onAnswer: (answer: string) => void;
     onRegenerateQuiz?: () => void;
-    nodeName?: string;
-    mainTopic?: string;
 }) {
     const [selectedOption, setSelectedOption] = useState<string | null>(initialAnswer);
     const [isRevealed, setIsRevealed] = useState(!!initialAnswer);
     const [isRegenerating, setIsRegenerating] = useState(false);
 
-    if (selectedOption !== initialAnswer) {
-        setSelectedOption(initialAnswer);
-        setIsRevealed(!!initialAnswer);
-    }
+    const [quizError, setQuizError] = useState(false);
 
     const handleCheck = () => {
         if (!selectedOption) return;
@@ -409,20 +427,18 @@ function E_MicroQuiz({
     };
 
     const handleNextQuiz = async () => {
-        if (onRegenerateQuiz && nodeName && mainTopic) {
-            setIsRegenerating(true);
+        if (!onRegenerateQuiz || isRegenerating) return;
+        setQuizError(false);
+        setIsRegenerating(true);
+        try {
+            await onRegenerateQuiz();
             setSelectedOption(null);
             setIsRevealed(false);
             onAnswer('');
-            try {
-                await onRegenerateQuiz();
-            } finally {
-                setIsRegenerating(false);
-            }
-        } else {
-            setSelectedOption(null);
-            setIsRevealed(false);
-            onAnswer('');
+        } catch {
+            setQuizError(true);
+        } finally {
+            setIsRegenerating(false);
         }
     };
 
@@ -504,6 +520,7 @@ function E_MicroQuiz({
                                 whileHover={!isRevealed ? { scale: 1.01 } : {}}
                                 whileTap={!isRevealed ? { scale: 0.99 } : {}}
                                 onClick={() => !isRevealed && setSelectedOption(opt.id)}
+                                aria-pressed={isSelected}
                                 disabled={isRevealed}
                                 className={cn(
                                     "w-full group relative flex items-center gap-3 px-4 py-3.5 rounded-xl border transition-all duration-200",
@@ -585,6 +602,7 @@ function E_MicroQuiz({
                     )}
                 </AnimatePresence>
 
+                {quizError && <p role="alert" className="mt-4 text-sm text-amber-300">Couldn&apos;t load a new question. Your answer is still here.</p>}
                 <div className="mt-4 flex gap-3">
                     {!isRevealed ? (
                         <Button
@@ -599,15 +617,15 @@ function E_MicroQuiz({
                         >
                             Check Answer
                         </Button>
-                    ) : (
+                    ) : onRegenerateQuiz ? (
                         <Button
                             onClick={handleNextQuiz}
                             className="flex-1 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-medium text-[12px] uppercase tracking-wider transition-all flex items-center justify-center gap-2"
                         >
-                            Next Question
+                            {quizError ? "Retry next question" : "Next question"}
                             <ChevronRight className="h-4 w-4" />
                         </Button>
-                    )}
+                    ) : null}
                 </div>
             </div>
         </div>
@@ -622,10 +640,10 @@ function J_ConfidenceMeter({
     onChange: (level: ConfidenceLevel) => void;
 }) {
     const levels: { level: ConfidenceLevel; emoji: string; label: string }[] = [
-        { level: 1, emoji: '😕', label: 'Not' },
-        { level: 2, emoji: '🤔', label: 'Getting' },
-        { level: 3, emoji: '😊', label: 'Solid' },
-        { level: 4, emoji: '🔥', label: 'Expert' },
+        { level: 1, emoji: '😕', label: 'Not yet' },
+        { level: 2, emoji: '🤔', label: 'Getting there' },
+        { level: 3, emoji: '😊', label: 'Confident' },
+        { level: 4, emoji: '🔥', label: 'Can teach it' },
     ];
 
     return (
@@ -633,10 +651,12 @@ function J_ConfidenceMeter({
             <p className="font-orbitron text-[10px] font-medium uppercase tracking-widest text-zinc-600 mb-3">
                 Confidence
             </p>
-            <div className="flex items-center justify-center gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {levels.map(({ level, emoji, label }) => (
                     <button
                         key={level}
+                        type="button"
+                        aria-pressed={rating === level}
                         onClick={() => onChange(level)}
                         className={cn(
                             "flex flex-col items-center gap-1 p-3 rounded-xl border transition-all",
@@ -668,13 +688,13 @@ function CompactExplanationCard({
 }) {
     return (
         <Card className="bg-zinc-950/40 group relative overflow-hidden border border-white/5 hover:border-primary/20 hover:bg-zinc-900/60 transition-all duration-300 rounded-2xl backdrop-blur-xl shadow-sm hover:shadow-md">
-            <CardContent className="p-6 pt-5 pb-3 flex items-start gap-4">
+            <CardContent className="flex flex-wrap items-start gap-3 p-3 sm:flex-nowrap sm:p-5">
                 <div className="mt-1 p-2.5 bg-primary/10 rounded-xl group-hover:bg-primary/15 transition-all duration-300 border border-primary/10 group-hover:scale-105 shadow-[0_0_10px_rgba(var(--primary),0.05)] flex-shrink-0">
                     <Lightbulb className="h-4 w-4 text-primary" />
                 </div>
-                <div className="flex-1 min-w-0">
+                <div className="w-[calc(100%-3.5rem)] min-w-0 grow sm:w-auto">
                     <div
-                        className="explanation-text prose prose-invert max-w-none text-zinc-300 group-hover:text-zinc-200 transition-colors duration-300 selection:bg-primary/30
+                        className="explanation-text prose prose-invert max-w-none break-words [&_.katex-display]:overflow-x-auto [&_pre]:overflow-x-auto text-zinc-300 group-hover:text-zinc-200 transition-colors duration-300 selection:bg-primary/30
                             prose-p:text-[13.5px] prose-p:leading-[1.75] prose-p:text-zinc-300 prose-p:mb-3 prose-p:last:mb-0 prose-p:font-normal
                             prose-headings:text-white prose-headings:font-semibold prose-headings:tracking-tight prose-h1:text-base prose-h2:text-[15px] prose-h3:text-[14px] prose-h1:mt-5 prose-h1:mb-3 prose-h2:mt-4 prose-h2:mb-2.5 prose-h3:mt-3.5 prose-h3:mb-2
                             prose-strong:text-zinc-100 prose-strong:font-semibold
@@ -682,22 +702,19 @@ function CompactExplanationCard({
                             prose-li:text-[13.5px] prose-li:leading-relaxed prose-li:text-zinc-300 prose-li:mb-2 prose-li:marker:text-primary/60
                             prose-ul:my-3 prose-ol:my-3
                             prose-hr:my-4 prose-hr:border-white/10"
-                        dangerouslySetInnerHTML={{ __html: formatText(point) }}
-                    />
+                    >
+                        <ReactMarkdown skipHtml remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}
+                          components={{ img: ({ alt }) => <span>{alt || 'Illustration'}</span> }}>
+                            {normalizeChatMath(point)}
+                        </ReactMarkdown>
+                    </div>
                 </div>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={isBusy}
-                    className="flex-shrink-0 self-start mt-0.5 opacity-100 transition-all h-9 rounded-xl bg-primary/15 hover:bg-primary/25 text-primary active:scale-95 backdrop-blur-sm border border-primary/30 gap-2 px-4 shadow-[0_0_12px_rgba(139,92,246,0.15)] hover:shadow-[0_0_20px_rgba(139,92,246,0.25)]"                        onClick={(e) => {
-                            e.stopPropagation();
-                            onExplainInChat(`Explain: "${point || ''}"`);
-                        }}
-                    title="Explain in Chat"
-                >
-                    <MessageCircle className="h-4 w-4" />
-                    <span className="text-[12px] font-medium">Ask</span>
-                </Button>
+                <div className="ml-auto flex shrink-0 gap-2">
+                    <StudyAction icon={CanvasActionIcon.Explain} label={CanvasActionLabel.ExplainInChat}
+                        disabled={isBusy} onClick={() => onExplainInChat(`Explain: "${point}"`)} />
+                    <StudyAction icon={Copy} label="Copy explanation"
+                        onClick={() => void copyStudyText(point)} />
+                </div>
             </CardContent>
             <div className="absolute left-0 top-0 bottom-0 w-[1px] bg-gradient-to-b from-primary/40 via-primary/20 to-transparent group-hover:w-0.5 transition-all duration-300" />
             <div className="absolute bottom-0 left-4 right-4 h-[1px] bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
@@ -708,14 +725,15 @@ function CompactExplanationCard({
 export function ExplanationDialog({
     isOpen,
     onClose,
+    returnFocus,
     title,
     content,
     isLoading,
-    isContentRefreshing = false,
+    explanationError = false,
+    onRetryExplanation,
     onExplainInChat,
     explanationMode,
     onExplanationModeChange,
-    showInitialSelection = false,
     isGlobalBusy = false,
     availableModes = [],
     enrichment,
@@ -729,203 +747,52 @@ export function ExplanationDialog({
     onGenerateSubMap,
     onRegenerateQuiz,
 }: ExplanationDialogProps) {
-    const isBusy = isLoading || isGlobalBusy;
-    const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
-
-    const handleModeSelect = useCallback((mode: ExplanationMode) => {
-      onExplanationModeChange(mode);
-    }, [onExplanationModeChange]);
-    const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-        learningPath: false,
-        related: false,
-        applications: false,
-        timeline: false,
-        myths: false,
-        quiz: false,
-        confidence: false,
-    });
-
-    // Auto-open all enrichment sections when enrichment data first arrives
-    const hasEnrichment = !!(enrichment?.relatedNodes?.length || enrichment?.timeline?.length || enrichment?.microQuiz || enrichment?.learningPath);
-    const prevHasEnrichmentRef = React.useRef(false);
-    React.useEffect(() => {
-        if (hasEnrichment && !prevHasEnrichmentRef.current) {
-            prevHasEnrichmentRef.current = true;
-            // Reactively open all sections when enrichment finishes loading
-            const timer = setTimeout(() => {
-                setOpenSections(prev => ({
-                    ...prev,
-                    learningPath: true,
-                    related: true,
-                    applications: true,
-                    timeline: true,
-                    myths: true,
-                    quiz: true,
-                    confidence: false,
-                }));
-            }, 200);
-            return () => clearTimeout(timer);
-        }
-        if (!hasEnrichment) {
-            prevHasEnrichmentRef.current = false;
-        }
-    }, [hasEnrichment]);
-    const toggleSection = (key: string) => setOpenSections(prev => {
-        const isCurrentlyOpen = prev[key];
-        // Close all, then open the clicked one (unless it was already open)
-        const allClosed = Object.keys(prev).reduce((acc, k) => ({ ...acc, [k]: false }), {} as Record<string, boolean>);
-        return { ...allClosed, [key]: !isCurrentlyOpen };
-    });
-    const loadingMessages = [
-        "Analyzing...",
-        "Synthesizing...",
-        "Structuring...",
-        "Finalizing..."
-    ];
-
-    useEffect(() => {
-        if (isLoading) {
-            const interval = setInterval(() => {
-                setLoadingMessageIndex((prev) => (prev + 1) % loadingMessages.length);
-            }, 2000);
-            return () => clearInterval(interval);
-        } else {
-            const timeout = setTimeout(() => {
-                setLoadingMessageIndex(0);
-            }, 0);
-            return () => clearTimeout(timeout);
-        }
-    }, [isLoading, loadingMessages.length]);
-
-    const hasExistingContent = content.length > 0;
-    const showPartialLoading = isContentRefreshing && hasExistingContent;
+    const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+    const toggleSection = (key: string) => setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
+    const titleRef = React.useRef<HTMLHeadingElement>(null);
+    const movingToChat = React.useRef(false);
+    const misconceptions = normalizeMisconceptions(enrichment?.misconceptions);
+    const explainInChat = (message: string) => { movingToChat.current = true; onExplainInChat(message); };
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>             <DialogContent className="sm:max-w-5xl rounded-[2rem] p-0 overflow-hidden shadow-2xl max-h-[90vh]">
-                <DialogHeader className="px-6 pt-6 pb-4 flex-row justify-between items-start bg-gradient-to-b from-white/[0.04] to-transparent relative">
-                    <div className="flex flex-col gap-2 relative z-10">
-                        <div className="flex items-center gap-2">
-                            <div className="p-1.5 bg-primary/10 border border-primary/20 rounded-md">
-                                <Sparkles className="h-3 w-3 text-primary" />
-                            </div>
-                            <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-600">
-                                Explanation
-                            </span>
-                        </div>
-                        <DialogTitle className="text-2xl font-medium tracking-tight text-white leading-tight">
-                            {title}
-                        </DialogTitle>
-                        <DialogDescription className="sr-only">
-                            Detailed architectural explanation and contextual analysis for {title}.
-                        </DialogDescription>
-                        {enrichment?.snapshot && (
-                            <D_ConceptSnapshot snapshot={enrichment.snapshot} />
-                        )}
+        <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
+            <DialogContent showCloseButton={false}
+                className="flex max-h-[min(90dvh,54rem)] w-[calc(100%-1rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-2xl p-0 shadow-2xl"
+                onOpenAutoFocus={event => { if (titleRef.current) { event.preventDefault(); titleRef.current.focus(); } }}
+                onCloseAutoFocus={event => {
+                    if (movingToChat.current) event.preventDefault();
+                    else if (returnFocus?.isConnected) { event.preventDefault(); returnFocus.focus({ preventScroll: true }); }
+                }}>
+                <DialogHeader className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 space-y-0 border-b border-border bg-card px-4 py-4 text-left sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:px-6">
+                    <div className="col-start-1 row-start-1 min-w-0 space-y-1">
+                        <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Sparkles className="size-3.5 text-primary" aria-hidden="true" /> Explanation</p>
+                        <DialogTitle ref={titleRef} tabIndex={-1} className="line-clamp-3 break-words text-lg leading-tight focus:outline-none sm:text-2xl">{title}</DialogTitle>
+                        <DialogDescription className="sr-only">Read the explanation and choose a level that suits you.</DialogDescription>
                     </div>
-                    {!showInitialSelection && (
-                        <div className="flex items-center gap-2 relative z-10">
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-9 rounded-xl border-white/5 bg-zinc-900/50 hover:bg-zinc-800/80 text-[11px] font-medium uppercase tracking-[0.1em] px-4 backdrop-blur-md transition-all duration-300 hover:border-primary/30 group"
-                                        disabled={isBusy}
-                                    >
-                                        <span className="text-zinc-400 group-hover:text-primary transition-colors">{explanationMode}</span>
-                                        <ChevronDown className="h-3 w-3 ml-2 text-zinc-500 group-hover:text-primary transition-all" />
-                                    </Button>
-                                </DropdownMenuTrigger>                                 <DropdownMenuContent align="end" className="rounded-xl p-1.5 shadow-xl min-w-[130px]">
-                                    {['Beginner', 'Intermediate', 'Expert'].map((mode) => (
-                                        <DropdownMenuItem
-                                            key={mode}
-                                            onSelect={() => handleModeSelect(mode as ExplanationMode)}
-                                            className={cn(
-                                                "rounded-lg px-3 py-2.5 text-[11px] font-medium uppercase tracking-wider transition-all cursor-pointer",
-                                                explanationMode === mode ? "bg-primary/20 text-primary" : "text-zinc-400 hover:bg-white/5 hover:text-white"
-                                            )}
-                                        >
-                                            <div className="flex items-center justify-between w-full">
-                                                {mode}
-                                                {availableModes.includes(mode as ExplanationMode) && (
-                                                    <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]" />
-                                                )}
-                                            </div>
-                                        </DropdownMenuItem>
-                                    ))}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </div>
-                    )}
-                    <div className="absolute top-0 right-0 left-0 h-[1px] bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+                    <div className="col-span-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                        <label className="relative inline-flex max-w-full items-center">
+                            <span className="pointer-events-none absolute left-3 text-xs text-muted-foreground" aria-hidden="true">Level:</span>
+                            <select aria-label="Explanation level" value={explanationMode}
+                                onChange={event => onExplanationModeChange(event.target.value as ExplanationMode)}
+                                className="h-10 max-w-full appearance-none rounded-xl border border-border bg-background pl-[3.15rem] pr-9 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                {(['Beginner', 'Intermediate', 'Expert'] as const).map(mode => (
+                                    <option key={mode} value={mode}>{mode}{availableModes.includes(mode) ? ' (ready)' : ''}</option>
+                                ))}
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute right-3 size-4 text-muted-foreground" aria-hidden="true" />
+                        </label>
+                    </div>
+                    <DialogClose asChild>
+                        <Button variant="ghost" size="icon" aria-label="Close explanation" className="col-start-2 row-start-1 size-10 shrink-0 rounded-xl sm:col-start-3">
+                            <X className="size-4" aria-hidden="true" />
+                        </Button>
+                    </DialogClose>
                 </DialogHeader>
-                <ScrollArea className="max-h-[calc(90vh-120px)] px-6 pb-6">
+                <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-5 sm:px-6">
+                    {enrichment?.snapshot && <div className="pt-4"><D_ConceptSnapshot snapshot={enrichment.snapshot} /></div>}
                     <AnimatePresence mode="wait">
-                        {isLoading && !hasExistingContent ? (
-                            <motion.div
-                                key="full-loading"
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className="flex flex-col items-center justify-center py-16 gap-4"
-                            >
-                                <div className="relative">
-                                    <motion.div
-                                        animate={{ scale: [1, 1.2, 1], opacity: [0.2, 0.4, 0.2] }}
-                                        transition={{ duration: 2, repeat: Infinity }}
-                                        className="absolute inset-0 bg-primary/30 blur-[40px] rounded-full"
-                                    />
-                                    <div className="relative z-10 bg-zinc-950/50 p-6 rounded-full border border-white/10">
-                                        <Loader2 className="h-10 w-10 animate-spin text-primary" />
-                                    </div>
-                                </div>
-                                <p className="text-[12px] font-medium text-white">
-                                    {loadingMessages[loadingMessageIndex]}
-                                </p>
-                            </motion.div>
-                        ) : showInitialSelection ? (
-                            <motion.div
-                                key="selection"
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className="grid grid-cols-3 gap-3 py-4"
-                            >
-                                {[
-                                    { mode: 'Beginner' as ExplanationMode, icon: GraduationCap, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
-                                    { mode: 'Intermediate' as ExplanationMode, icon: BookOpen, color: 'text-sky-400', bg: 'bg-sky-500/10' },
-                                    { mode: 'Expert' as ExplanationMode, icon: Brain, color: 'text-violet-400', bg: 'bg-violet-500/10' },
-                                ].map((item) => {
-                                    const isAvailable = availableModes.includes(item.mode);
-                                    return (
-                                        <motion.button
-                                            key={item.mode}
-                                            initial={{ opacity: 0, y: 10 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            onClick={() => handleModeSelect(item.mode)}
-                                            className={cn(
-                                                "group flex flex-col items-center gap-3 p-5 rounded-xl border border-white/5 transition-all duration-300",
-                                                "bg-white/[0.03] hover:bg-white/[0.06] hover:border-primary/40 relative"
-                                            )}
-                                        >
-                                            {isAvailable && (
-                                                <div className="absolute top-2 right-2">
-                                                    <div className="bg-emerald-500/10 text-emerald-400 text-[9px] font-medium uppercase px-2 py-1 rounded-full border border-emerald-500/20 flex items-center gap-1">
-                                                        <div className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                                        Ready
-                                                    </div>
-                                                </div>
-                                            )}
-                                            <div className={cn("p-4 rounded-2xl shadow-inner", item.bg)}>
-                                                <item.icon className={cn("h-9 w-9", item.color)} />
-                                            </div>
-                                            <div className="font-medium text-[11px] uppercase tracking-widest text-zinc-400 group-hover:text-white transition-colors">
-                                                {item.mode}
-                                            </div>
-                                        </motion.button>
-                                    );
-                                })}
-                            </motion.div>
+                        {isLoading ? (
+                            <p key="loading" role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> Loading {explanationMode.toLowerCase()} explanation…</p>
                         ) : (
                             <motion.div
                                 key="content"
@@ -933,48 +800,18 @@ export function ExplanationDialog({
                                 animate={{ opacity: 1 }}
                                 className="space-y-4 py-3"
                             >
-                                {showPartialLoading && (
-                                    <div className="flex items-center justify-center py-2 mb-2">
-                                        <div className="flex items-center gap-2 text-[11px] text-zinc-500 font-medium uppercase tracking-wider">
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                                            Refreshing content...
-                                        </div>
+                                {!content.length && (
+                                    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
+                                        <p className="text-sm text-muted-foreground">{explanationError ? 'Couldn’t load this explanation.' : 'No explanation is available at this level yet.'}</p>
+                                        {onRetryExplanation && <Button variant="outline" size="sm" onClick={onRetryExplanation}>Retry explanation</Button>}
                                     </div>
                                 )}
-
-                                <AnimatePresence mode="wait">
-                                    {!showPartialLoading && (
-                                        <div className="space-y-5">
-                                            {content.map((point, index) => (
-                                                <motion.div
-                                                    key={`${point}-${index}`}
-                                                    initial={{ opacity: 0, y: 10 }}
-                                                    animate={{ opacity: 1, y: 0 }}
-                                                    transition={{ delay: index * 0.05 }}
-                                                >
-                                                    <CompactExplanationCard
-                                                        point={point}
-                                                        title={title}
-                                                        isBusy={isBusy}
-                                                        onExplainInChat={onExplainInChat}
-                                                    />
-                                                </motion.div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </AnimatePresence>
-
-                                {content.length > 0 && !showPartialLoading && (
-                                    <div className="flex justify-center pt-3 pb-1">
-                                        <div className="flex items-center gap-1.5 text-[11px] text-zinc-600 bg-white/5 px-4 py-1.5 rounded-full border border-white/5 font-normal backdrop-blur-sm">
-                                            <Activity className="h-3 w-3 text-primary" />
-                                            {explanationMode} level
-                                        </div>
-                                    </div>
-                                )}
+                                <div className="space-y-3">
+                                    {content.map((point, index) => <CompactExplanationCard key={`${index}-${point}`} point={point} title={title} isBusy={isLoading} onExplainInChat={explainInChat} />)}
+                                </div>
 
                                 {/* Spacer between explanation cards and enrichment sections */}
-                                {content.length > 0 && (isEnrichmentLoading || enrichment?.learningPath || enrichment?.relatedNodes?.length || enrichment?.realWorldRadar?.length || enrichment?.timeline?.length || enrichment?.misconceptions?.length || enrichment?.microQuiz) && (
+                                {content.length > 0 && (isEnrichmentLoading || enrichment?.learningPath || enrichment?.relatedNodes?.length || enrichment?.realWorldRadar?.length || enrichment?.timeline?.length || misconceptions.length || enrichment?.microQuiz) && (
                                     <div className="relative my-2">
                                         <div className="absolute inset-0 flex items-center">
                                             <div className="w-full border-t border-white/[0.04]" />
@@ -990,7 +827,7 @@ export function ExplanationDialog({
                                 {enrichmentError && !isEnrichmentLoading && (
                                     <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3">
                                         <p className="text-[11px] text-amber-200/80 leading-relaxed">
-                                            Deep dive couldn&apos;t load — quiz, myths and related concepts are unavailable.
+                                            Study tools couldn&apos;t load. You can still read the explanation.
                                         </p>
                                         {onRetryEnrichment && (
                                             <Button
@@ -999,7 +836,7 @@ export function ExplanationDialog({
                                                 className="h-7 shrink-0 rounded-lg border border-amber-500/25 text-amber-300 text-[10px] font-bold uppercase tracking-widest px-3 gap-1.5 hover:bg-amber-500/15"
                                             >
                                                 <RefreshCw className="h-3 w-3" />
-                                                Retry
+                                                Retry study tools
                                             </Button>
                                         )}
                                     </div>
@@ -1013,7 +850,7 @@ export function ExplanationDialog({
                                 {isEnrichmentLoading ? (
                                     <SkeletonCard lines={3} />
                                 ) : (
-                                    <C_LearningPath learningPath={enrichment!.learningPath} currentName={title} onExplainInChat={onExplainInChat} />
+                                    <C_LearningPath learningPath={enrichment!.learningPath} currentName={title} onExplainInChat={explainInChat} />
                                 )}
                             </motion.div>
                                         )}
@@ -1023,18 +860,21 @@ export function ExplanationDialog({
 
                                 {(isEnrichmentLoading || (enrichment?.relatedNodes && enrichment.relatedNodes.length > 0)) && (
                                     <>
-                                        <SectionDivider icon={Globe} title="Related" isOpen={openSections.related} onToggle={() => toggleSection('related')} />
+                                        <SectionDivider icon={Globe} title="Related concepts" isOpen={openSections.related} onToggle={() => toggleSection('related')} />
                                         <AnimatePresence>                        {openSections.related && (
                             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-y-hidden">
                                 {isEnrichmentLoading ? (
-                                    <div className="grid grid-cols-2 gap-2">
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                         <SkeletonCard lines={3} />
                                         <SkeletonCard lines={3} />
                                         <SkeletonCard lines={3} />
                                         <SkeletonCard lines={3} />
                                     </div>
                                 ) : (
-                                    <A_RelatedConcepts relatedNodes={enrichment!.relatedNodes} onExplainInChat={onExplainInChat} onGenerateSubMap={onGenerateSubMap} />
+                                    <div className="space-y-2">
+                                    <p className="px-2 text-sm text-muted-foreground">What concepts could I learn next?</p>
+                                    <A_RelatedConcepts relatedNodes={enrichment!.relatedNodes} onExplainInChat={explainInChat} onGenerateSubMap={onGenerateSubMap} busy={isGlobalBusy} />
+                                    </div>
                                 )}
                             </motion.div>
                                         )}
@@ -1044,16 +884,19 @@ export function ExplanationDialog({
 
                                 {(isEnrichmentLoading || (enrichment?.realWorldRadar && enrichment.realWorldRadar.length > 0)) && (
                                     <>
-                                        <SectionDivider icon={Zap} title="Applications" isOpen={openSections.applications} onToggle={() => toggleSection('applications')} />
+                                        <SectionDivider icon={Zap} title="Real-world examples" isOpen={openSections.applications} onToggle={() => toggleSection('applications')} />
                                         <AnimatePresence>                        {openSections.applications && (
                             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-y-hidden">
                                 {isEnrichmentLoading ? (
-                                    <div className="grid grid-cols-2 gap-2">
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                         <SkeletonCard lines={2} />
                                         <SkeletonCard lines={2} />
                                     </div>
                                 ) : (
-                                    <I_RealWorldRadar radar={enrichment!.realWorldRadar} />
+                                    <div className="space-y-2">
+                                        <p className="px-2 text-sm text-muted-foreground">Where does this idea show up in practice?</p>
+                                        <I_RealWorldRadar radar={enrichment!.realWorldRadar} concept={title} onExample={explainInChat} />
+                                    </div>
                                 )}
                             </motion.div>
                                         )}
@@ -1081,9 +924,9 @@ export function ExplanationDialog({
                                     </>
                                 )}
 
-                                {(isEnrichmentLoading || (enrichment?.misconceptions && enrichment.misconceptions.length > 0)) && (
+                                {(isEnrichmentLoading || misconceptions.length > 0) && (
                                     <>
-                                        <SectionDivider icon={AlertTriangle} title="Myths" isOpen={openSections.myths} onToggle={() => toggleSection('myths')} />
+                                        <SectionDivider icon={AlertTriangle} title="Common misconceptions" isOpen={openSections.myths} onToggle={() => toggleSection('myths')} />
                                         <AnimatePresence>                        {openSections.myths && (
                             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-y-hidden">
                                 {isEnrichmentLoading ? (
@@ -1092,7 +935,7 @@ export function ExplanationDialog({
                                         <SkeletonCard lines={3} />
                                     </div>
                                 ) : (
-                                    <H_MisconceptionBuster misconceptions={enrichment!.misconceptions} />
+                                    <H_MisconceptionBuster misconceptions={misconceptions} />
                                 )}
                             </motion.div>
                                         )}
@@ -1108,7 +951,7 @@ export function ExplanationDialog({
                                 {isEnrichmentLoading ? (
                                     <SkeletonCard lines={4} />
                                 ) : (
-                                    <E_MicroQuiz quiz={enrichment!.microQuiz} initialAnswer={quizAnswer} onAnswer={onQuizAnswer} onRegenerateQuiz={onRegenerateQuiz} nodeName={title} mainTopic={title} />
+                                    <E_MicroQuiz key={JSON.stringify(enrichment!.microQuiz)} quiz={enrichment!.microQuiz} initialAnswer={quizAnswer} onAnswer={onQuizAnswer} onRegenerateQuiz={onRegenerateQuiz} />
                                 )}
                             </motion.div>
                                         )}
@@ -1116,15 +959,12 @@ export function ExplanationDialog({
                                     </>
                                 )}
 
-                                <SectionDivider icon={Star} title="Confidence" isOpen={openSections.confidence} onToggle={() => toggleSection('confidence')} />
-                                <J_ConfidenceMeter
-                                    rating={confidenceRating}
-                                    onChange={onConfidenceChange}
-                                />
+                                {onConfidenceChange && <SectionDivider icon={Star} title="Confidence" isOpen={openSections.confidence} onToggle={() => toggleSection('confidence')} />}
+                                {onConfidenceChange && openSections.confidence && <J_ConfidenceMeter rating={confidenceRating} onChange={onConfidenceChange} />}
                             </motion.div>
                         )}
                     </AnimatePresence>
-                </ScrollArea>
+                </div>
             </DialogContent>
         </Dialog>
     );

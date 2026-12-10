@@ -1,0 +1,16 @@
+.hint {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+}
+
+.choice[data-highlighted] .hint {
+    grid-template-rows: 1fr;
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .hint {
+        transition: grid-template-rows 120ms ease-out;
+    }
+}

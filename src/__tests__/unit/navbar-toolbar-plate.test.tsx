@@ -1,7 +1,7 @@
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { Navbar } from '@/components/navbar';
 import { MindMapToolbar } from '@/components/mind-map/mind-map-toolbar';
 import { MindMap } from '@/components/mind-map';
@@ -215,7 +215,8 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
     const { container } = render(<Navbar />);
 
     const header = container.querySelector('header');
-    expect(header).toHaveClass('sticky', 'top-0', 'z-[100]', 'pointer-events-none');
+    expect(header).toHaveClass('fixed', 'inset-x-0', 'top-0', 'z-[100]', 'pointer-events-none');
+    expect(header?.previousElementSibling).toHaveClass('h-[var(--navbar-height)]');
 
     const scrim = screen.getByTestId('navbar-top-scrim');
     expect(scrim).toHaveAttribute('aria-hidden', 'true');
@@ -228,13 +229,11 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
     expect(nav).toHaveClass('bg-white/[0.04]', 'border-white/[0.09]', 'shadow-inner');
   });
 
-  it('renders MindMapToolbar with pointer-events isolation, top-[78px] spacing, neural-glass plate, and inner contrast', () => {
+  it.each([false, true])('renders the shared toolbar with plain copy wording (public: %s)', (isPublic) => {
+    const makeCopy = jest.fn();
     render(
       <TooltipProvider>
         <MindMapToolbar
-          languageUI="en"
-          onLanguageChange={jest.fn()}
-          isTranslating={false}
           isAllExpanded={false}
           onToggleExpandAll={jest.fn()}
           isCopied={false}
@@ -244,7 +243,7 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
           onOpenAiContent={jest.fn()}
           onOpenNestedMaps={jest.fn()}
           onOpenGallery={jest.fn()}
-          onDuplicate={jest.fn()}
+          onDuplicate={makeCopy}
           isDuplicating={false}
           onRegenerate={jest.fn()}
           isRegenerating={false}
@@ -255,7 +254,7 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
           onViewModeChange={jest.fn()}
           onPublish={jest.fn()}
           isPublishing={false}
-          isPublic={false}
+          isPublic={isPublic}
         />
       </TooltipProvider>
     );
@@ -268,17 +267,23 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
       'ring-1',
       'ring-black/45'
     );
-    expect(toolbar.parentElement).toHaveClass('fixed', 'top-[78px]', 'z-50', 'pointer-events-none');
+    expect(toolbar.parentElement).toHaveClass('fixed', 'top-[var(--canvas-toolbar-top)]', 'z-50', 'pointer-events-none');
+
+    expect(within(toolbar).queryByRole('combobox', { name: 'Map language' })).not.toBeInTheDocument();
+    const copyButton = within(toolbar).getByRole('button', { name: 'Make a copy' });
+    fireEvent.click(copyButton);
+    expect(makeCopy).toHaveBeenCalledTimes(1);
+    expect(within(toolbar).queryByRole('button', { name: /fork map|duplicate map/i })).not.toBeInTheDocument();
 
     const exploreBtn = screen.getByRole('button', { name: 'Explore View' });
     expect(exploreBtn).toHaveClass('bg-white/[0.12]', 'text-white');
     expect(exploreBtn.parentElement).toHaveClass('bg-black/35', 'border-white/[0.08]');
 
-    const mapBtn = screen.getByRole('button', { name: 'Map View' });
+    const mapBtn = screen.getByRole('button', { name: 'Branch View' });
     expect(mapBtn).toHaveClass('text-zinc-400', 'hover:text-zinc-100');
   });
 
-  it('renders canvas top scrim in Explore view and heavy-frosted Tree View controls in Map view', () => {
+  it('keeps Branch View available when resizing the live Canvas to a phone', () => {
     const map = createMockMindMapData();
     render(
       <TooltipProvider>
@@ -291,7 +296,6 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
           onStartQuiz={jest.fn()}
           generatingNode={null}
           selectedLanguage="en"
-          onLanguageChange={jest.fn()}
           onAIPersonaChange={jest.fn()}
           aiPersona="Teacher"
           onRegenerate={jest.fn()}
@@ -305,16 +309,77 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
     const canvasScrim = screen.getByTestId('canvas-top-scrim');
     expect(canvasScrim).toHaveClass('fixed', 'top-0', 'z-40', 'h-32', 'pointer-events-none');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Map View' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Branch View' }));
 
     expect(screen.queryByTestId('canvas-top-scrim')).not.toBeInTheDocument();
 
-    const treeBadge = screen.getByText('TREE VIEW');
-    expect(treeBadge).toHaveClass('neural-glass', 'top-16', 'xl:top-6');
-
-    const zoomInBtn = screen.getByRole('button', { name: 'Zoom In' });
-    expect(zoomInBtn).toHaveClass('bg-[#0c0f1c]/92', 'backdrop-blur-2xl', 'border-white/[0.12]');
-    expect(zoomInBtn).not.toHaveClass('bg-white/5');
-    expect(zoomInBtn.parentElement).toHaveClass('top-16', 'xl:top-6');
+    const branch = screen.getByRole('region', { name: 'Branch View workspace' });
+    expect(branch.closest('[data-canvas-branch-viewport]')?.parentElement).toBe(document.body);
+    expect(within(branch).getByRole('region', { name: 'Connected branches' })).toBeInTheDocument();
+    expect(within(branch).getByRole('button', { name: 'Fit map' })).toBeInTheDocument();
+    expect(within(branch).getByRole('button', { name: 'Zoom In' })).toBeEnabled();
+    const viewport = jest.replaceProperty(window, 'innerWidth', 390);
+    try {
+      fireEvent(window, new Event('resize'));
+      expect(screen.getByRole('button', { name: 'Branch View' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('region', { name: 'Branch View workspace' })).toBeInTheDocument();
+    } finally {
+      viewport.restore();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Explore View' }));
+    expect(document.querySelector('[data-canvas-branch-viewport]')).not.toBeInTheDocument();
   });
+  it('closes Image Studio immediately and keeps Canvas interactive while the gallery image is rendering', async () => {
+    const previousFetch = globalThis.fetch;
+    let finish!: (response: Response) => void;
+    const imagePost = new Promise<Response>(resolve => { finish = resolve; });
+    globalThis.fetch = jest.fn((_url, options) => options?.method === 'POST' ? imagePost : Promise.resolve({
+      ok: true,
+      json: async () => ({ available: true, models: [{ id: 'free-model', label: 'Free image model', provider: 'Test' }] }),
+    } as Response));
+
+    try {
+      const map = createMockMindMapData({ id: 'background-image-test-map', topic: 'Sample topic' });
+      render(
+        <TooltipProvider>
+          <MindMap
+            data={map} isSaved onSaveMap={jest.fn()} onExplainInChat={jest.fn()}
+            onGenerateNewMap={jest.fn()} onStartQuiz={jest.fn()} generatingNode={null}
+            selectedLanguage="en" onAIPersonaChange={jest.fn()}
+            aiPersona="Teacher" onRegenerate={jest.fn()} isRegenerating={false}
+            canRegenerate={false} status="idle"
+          />
+        </TooltipProvider>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Expand All' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Generate image for Linear Regression' }));
+      const studio = await screen.findByRole('dialog', { name: 'Generate image' });
+      await waitFor(() => expect(within(studio).getByRole('button', { name: 'Generate image' })).toBeEnabled());
+      fireEvent.click(within(studio).getByRole('button', { name: 'Generate image' }));
+      expect(screen.queryByRole('dialog', { name: 'Generate image' })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Branch View' }));
+      expect(screen.getByRole('button', { name: 'Branch View' })).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(screen.getByRole('button', { name: /Image Gallery.*1 generating/ }));
+      expect(within(await screen.findByRole('dialog', { name: 'Image Gallery' })).getByRole('status')).toHaveTextContent('Generating image');
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+      await act(async () => finish({
+        ok: true,
+        json: async () => ({ imageUrl: 'data:image/png;base64,AAAA', model: 'Free image model', provider: 'Test', modelId: 'free-model' }),
+      } as Response));
+      expect(screen.queryByRole('dialog', { name: 'Image Gallery' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Image Gallery (1)' }));
+      expect(within(await screen.findByRole('dialog', { name: 'Image Gallery' })).queryByRole('status')).not.toBeInTheDocument();
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
+  });
+
+});
+
+it('links the guest navbar action directly to the login page', () => {
+  render(<Navbar />);
+  expect(screen.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login');
 });

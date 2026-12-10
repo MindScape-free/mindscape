@@ -15,3 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Keep the MindScape Canvas tour current
+
+Every user-facing feature update must review the tour in `src/lib/mindscape-tour.ts` in the same change. Update affected cards and links against the current app, and review the tour at each version bump. See `docs/MINDSCAPE_CANVAS_TOUR.md` for the release checklist. The staged/CI tour check requires a tour update or a short review note there when a tracked tour surface changes.

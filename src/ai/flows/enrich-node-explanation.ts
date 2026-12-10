@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { normalizeMisconceptions } from '@/lib/misconceptions';
 import { shuffleQuestionOptions } from '@/lib/quiz-shuffler';
 import { SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
@@ -24,7 +25,7 @@ const ConceptSnapshotSchema = z.object({
 
 const MisconceptionSchema = z.object({
   claim: z.string().min(1),
-  correction: z.string().min(1),
+  correction: z.string().trim().min(1),
 });
 
 const RadarItemSchema = z.object({
@@ -60,8 +61,8 @@ const NodeEnrichmentOutputSchema = z.object({
   relatedNodes: z.array(RelatedNodeSchema).min(1).max(6),
   learningPath: LearningPathSchema,
   snapshot: ConceptSnapshotSchema,
-  misconceptions: z.array(MisconceptionSchema).min(1).max(4),
-  realWorldRadar: z.array(RadarItemSchema).min(1).max(6),
+  misconceptions: z.array(MisconceptionSchema).max(4),
+  realWorldRadar: z.array(RadarItemSchema).max(6),
   timeline: z.array(TimelineEventSchema).min(1).max(8),
   microQuiz: MicroQuizSchema,
 });
@@ -118,10 +119,11 @@ snapshot:
 
 misconceptions (2–3 items):
 - claim: a common wrong belief about "${nodeName}", max 12 words, no quotes
-- correction: the accurate truth, max 20 words
+- correction: a non-empty replacement explanation under the exact key "correction", max 20 words.
+- Do not include a claim unless you can explain what is wrong. Return [] if no suitable claim and correction.
 
-realWorldRadar (EXACTLY 4 items):
-- Pick the 4 most relevant real-world domains for "${nodeName}"
+realWorldRadar (0–4 concrete examples; use [] when not applicable):
+- Pick only relevant real-world domains for "${nodeName}"
 - domain: industry name (e.g. "Healthcare", "Finance", "Education", "Robotics")
 - icon: lucide icon for that domain in kebab-case
 - color: MUST be one of exactly: "rose", "emerald", "sky", "orange", "violet", "pink", "amber", "cyan"
@@ -163,11 +165,12 @@ Return ONLY this JSON object, no other text:
         options: { capability: 'fast' },
       })) as NodeEnrichmentOutput;
 
-      if (result?.microQuiz) {
+      if (!result || typeof result !== 'object') throw new Error('No study tools were returned.');
+      if (result.microQuiz) {
         result.microQuiz = shuffleQuestionOptions(result.microQuiz);
       }
 
-      return result;
+      return { ...result, misconceptions: normalizeMisconceptions(result?.misconceptions) };
     } catch (e: any) {
       console.error(`❌ Enrichment attempt ${attempt} failed:`, e.message);
       if (attempt === 2) throw e;

@@ -504,5 +504,32 @@ export const CHANGELOG_DATA: ChangelogVersion[] = [
     },
 ];
 
+export const UNRELEASED_UPDATE = {
+    status: 'unreleased',
+    slug: 'canvas-tour-compare-and-image-updates',
+    title: 'Canvas tour, flexible source creation, and background images',
+    summary: 'Try the Canvas tour, create a map from one or more inputs, and keep working while images generate.',
+    highlights: [
+        { feature: 'tour', title: 'Try the real Canvas toolbar', description: 'The sample MindScape map opens without signing in or calling an AI provider.' },
+        { feature: 'sources', title: 'Start with one source or several', description: 'Combine Sources now takes a topic, link, or file on its own, or uses several inputs together.' },
+        { feature: 'gallery', title: 'Keep working while images generate', description: 'Progress appears on the Library thumbnail or in Canvas Image Gallery while the tab stays open.' },
+        { feature: 'guest', title: 'Carry guest maps into your account', description: 'Eligible, unexpired guest maps can be saved privately from the same browser.' },
+    ],
+    content: [
+        '## First visit and Canvas tour',
+        'The sample map is about MindScape itself. It uses the real Canvas toolbar, with Explore and Map views, a sample summary, image gallery, and quiz. The toolbar wraps on smaller screens. Save, Share, and Publish are demonstrations in the tour; they do not save or publish anything.',
+        '## Combine Sources',
+        'Create Map is still available. Combine Sources can start from one topic, link, file, or note and can include additional sources. New comparison maps are no longer available; saved comparisons still open from the Library.',
+        '## Images in Canvas and Library',
+        'Image Studio closes after a request is accepted. Library covers show their own loading state and keep the previous cover until the replacement is saved. In Canvas you can generate images from supported nodes and see pending jobs in Image Gallery, where failed jobs can be retried or dismissed. Keep the tab open while a job runs. Generation uses the configured Cloudflare image service, with no Pollinations image fallback.',
+        '## Guest maps',
+        'Unexpired guest maps can be imported privately into your Library after signup and sign-in in the same browser. If you already have an account, use Save guest maps to Library. A draft stays in the browser after a failed save, until it expires.',
+        '## Home, help, and navigation',
+        'The Home composer cycles through example prompts and respects reduced-motion settings. The public stats count-up takes about 1.5 seconds once visible if the totals are ready; late totals appear without restarting the animation. The FAQ now reflects current sources, account rules, and sharing options. About tells the project’s story. The sign-in page pairs MindScape artwork with the existing login form, and the changelog separates changes in development from the archive.',
+    ],
+} as const;
+
+export const CHANGELOG_ENTRIES = [UNRELEASED_UPDATE, ...CHANGELOG_DATA];
+
 export const CURRENT_VERSION = '1.6.7';
 export const STORAGE_KEY = 'mindscape_changelog_version';

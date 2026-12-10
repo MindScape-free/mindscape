@@ -337,7 +337,6 @@ describe('MindMap React.memo optimization', () => {
         onStartQuiz={jest.fn()}
         generatingNode={null}
         selectedLanguage="en"
-        onLanguageChange={jest.fn()}
         onAIPersonaChange={jest.fn()}
         aiPersona="Teacher"
         onRegenerate={jest.fn()}

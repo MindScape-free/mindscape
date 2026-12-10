@@ -1,0 +1,78 @@
+import type { Category, SingleMindMapData, SubCategory, SubTopic } from '@/types/mind-map';
+
+export const MINDSCAPE_TOUR_URL = '/canvas?tour=mindscape';
+// Update only after reviewing the visitor-facing tour against the release.
+export const TOUR_REVIEWED_FOR_VERSION = '1.6.7';
+
+const node = (id: string, name: string, description: string, icon: string): SubCategory =>
+  ({ id, name, description, icon });
+
+const group = (id: string, name: string, thought: string, subCategories: SubCategory[]): Category =>
+  ({ id, name, thought, icon: 'layers', subCategories });
+
+const branch = (id: string, name: string, icon: string, thought: string, categories: Category[]): SubTopic =>
+  ({ id, name, icon, thought, insight: thought, categories });
+
+export const MINDSCAPE_TOUR_MAP: SingleMindMapData = {
+  mode: 'single',
+  topic: 'MindScape',
+  summary: 'Turn topics and sources into maps you can explore, study, organize, and share.',
+  icon: 'brain-circuit',
+  subTopics: [
+    branch('create', 'Create a map', 'sparkles', 'Choose a mode on Home based on what you want to learn.', [
+      group('home-modes', 'Two ways to create', 'Start with one topic or build a map from one or more sources.', [
+        node('create-map', 'Create Map', 'Enter a topic, paste a supported link, or attach a PDF, image, or plain-text file on Home. As a guest, you can try a limited number of basic maps without an account.', 'file-text'),
+        node('combine-sources', 'Combine Sources', 'Sign in and enter a topic, paste a link or note, or attach a file. One source is enough; add more before generating if you need them.', 'layers'),
+      ]),
+      group('source-types', 'What can I add?', 'Start from a question or bring material you already have.', [
+        node('files', 'Files and notes', 'PDFs need readable text. You can also add images or plain text; Combine Sources supports DOCX as well. Avoid uploading sensitive material.', 'paperclip'),
+        node('links', 'YouTube and websites', 'Paste a link. Videos need a usable transcript, and websites need readable page content. If a source fails, try pasting the relevant text as a note.', 'globe'),
+      ]),
+    ]),
+    branch('explore', 'Explore in Canvas', 'network', 'You are in Canvas. Read the outline here, or open the Branch View card to see the same ideas as connected branches.', [
+      group('canvas-views', 'Two ways to look at a map', 'Both views are available on this tour. In Profile → Preferences, choose the Canvas view and map depth that MindScape should start with on your account.', [
+        node('explore-view', 'Explore View', 'Map at a glance shows counts for the map you are viewing. Use its sub-map and image counts to open Nested Maps or Image Gallery when available. Open a branch and a category, then use View details to pick Beginner, Intermediate, or Expert. The icons in the same row are shortcuts for that concept.', 'list'),
+        node('map-view', 'Branch View', 'Select a card to open its notes. The map automatically fits alongside the notes, or above them on a narrow screen. The icons below the notes offer actions for that card. On your own maps, pan the fixed Branch View rather than scrolling the page. Hide details for more map space. Use Fit map to see the open branches together. Download branches exports the visible diagram as PDF, PNG, or PowerPoint, without notes.', 'network'),
+      ]),
+      group('canvas-tools', 'Go deeper on your own maps', 'Matching actions use the same labels and icons across Canvas modes. The tour does not make live AI requests.', [
+        node('explanations', 'Node explanations and examples', 'Open a node to read more. On your own maps, explanation and example tools can generate more detail using your AI provider.', 'lightbulb'),
+        node('nested-maps', 'Nested maps', 'Generate sub-map creates a map for one idea. Saved sub-maps appear here under their parent, not as separate Library cards. Open Nested Maps from any map. Select a card to light up its route. The green Current label marks the map already open in Canvas. On your own maps, a sub-map without children can be deleted after confirming in the side panel.', 'layers'),
+        node('summaries', 'Map Summary and read aloud', 'Use Map Summary on a generated map to recap the whole map. Choose Quiz on a sub-topic to test that branch. In either Canvas view, Q&A suggests questions for the selected card. Choose Short, Standard, or Detailed, then select a question to open it in Chat. Only the question is shown in the chat bubble. Where audio is available, Listen reads the summary aloud.', 'volume-2'),
+      ]),
+    ]),
+    branch('study', 'Study and practice', 'graduation-cap', 'Test what you understood, then revisit the ideas that need work.', [
+      group('study-tools', 'Practice tools', 'Try the tour quiz, or use the study tools on a generated map.', [
+        node('quizzes', 'Quizzes and node Q&A', 'Quiz checks understanding with answer choices. Q&A suggests questions about the selected node and opens answers in Chat. Select Start quick check to try a prewritten quiz without a model or account.', 'circle-check'),
+        node('canvas-chat', 'Canvas chat', 'When signed in, use Ask in Chat on a subtopic, category, or concept in either view. Hover over an option or move keyboard focus to it for a short hint. Summarize gives a short recap, Explain teaches it in plain language, and Deep Dive explores examples and connections. You can ask follow-up questions in the same Canvas chat. Chat is a Canvas tool, not a fourth creation mode. Learning references open as links rather than embedded videos or images.', 'message-circle'),
+      ]),
+      group('images', 'Visual study aids', 'Some concepts make more sense with a picture.', [
+        node('node-images', 'Generate a concept image', 'Where available, open Generate image on a node. Image Studio is separate from the text model and depends on the image service being configured.', 'image'),
+      ]),
+    ]),
+    branch('keep', 'Save and share', 'library', 'Keep a personal copy or choose who should see it.', [
+      group('saving-maps', 'Where maps live', 'Guest maps and account maps are stored differently.', [
+        node('guest-maps', 'Guest maps', 'Guest-generated maps stay in the browser that created them for up to 24 hours. Reopen the latest one from Home or Library. After signup in that browser, unexpired maps are saved privately when you sign in. If you already have an account, use Save guest maps to Library.', 'clock'),
+        node('library', 'Your Library', 'Sign in to save and organize maps in your Library. New maps saved from Canvas can get a Library cover in the background. This tour is only a sample and is not added to your account. You can also open it from the sign-in page without signing in.', 'library'),
+      ]),
+      group('sharing-maps', 'Share or discover', 'Choose intentionally before sharing your work.', [
+        node('share-link', 'Share by link', 'On a supported saved map, Share creates a link that anyone with the link can open. It does not list the map in Community.', 'link'),
+        node('community', 'Community', 'Browse maps other people have published. Publishing a map makes it discoverable in Community; it is different from sharing privately by link.', 'users'),
+      ]),
+    ]),
+    branch('settings', 'Settings and help', 'settings', 'Learn which options change the output and where to get unstuck.', [
+      group('settings-help', 'Pick your setup', 'You do not need a provider to use this tour.', [
+        node('map-settings', 'Depth, language, and persona', 'When signed in, choose the output language in Home’s map settings before generating. You can also pick how much detail to request and the teaching style there.', 'sliders-horizontal'),
+        node('ai-lab', 'AI Lab and provider limits', 'Open Profile > AI Lab to configure your provider. Model availability and usage limits depend on that provider.', 'settings'),
+        node('help', 'FAQ and feedback', 'FAQ answers questions about sources, accounts, and map tools. Changelog separates changes in development from earlier release notes and lets you try linked features, then return to the same note. Use Feedback to report a problem or suggest an improvement.', 'circle-help'),
+      ]),
+    ]),
+  ],
+};
+
+export const MINDSCAPE_TOUR_QUIZ = {
+  question: 'What should you choose to build one map from a PDF and a set of notes?',
+  options: ['Create Map', 'Combine Sources', 'Map Summary'],
+  correctIndex: 1,
+  explanation: 'Combine Sources works with one source or brings multiple sources into the same map. Create Map is still available for quick single-source maps.',
+} as const;
+

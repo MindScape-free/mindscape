@@ -6,6 +6,12 @@ html {
   scroll-behavior: smooth;
 }
 
+/* The live Branch View is fixed; only its own notes should scroll. */
+html:has([data-canvas-branch-viewport]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -67,6 +73,8 @@ html {
        Derived from: py-3 (0.75rem) x2 + h-14 (3.5rem) + 1px border x2.
        Pages with full-height layouts must subtract this instead of hardcoding. */
     --navbar-height: calc(5rem + 2px);
+    --canvas-toolbar-top: calc(var(--navbar-height) + 0.25rem);
+    --canvas-workspace-top: calc(var(--canvas-toolbar-top) + 3.75rem);
   }
 }
 

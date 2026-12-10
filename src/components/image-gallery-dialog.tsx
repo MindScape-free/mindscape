@@ -1,7 +1,8 @@
 
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
+import { ChangelogReturnLink } from '@/components/changelog-return-link';
 import Image from 'next/image';
 import {
   Dialog,
@@ -26,6 +27,7 @@ import {
 
 interface ImageGalleryDialogProps {
   isOpen: boolean;
+  showChangelogReturn?: boolean;
   onClose: () => void;
   images: GeneratedImage[];
   onDownload: (url: string, name: string) => void;
@@ -35,6 +37,7 @@ interface ImageGalleryDialogProps {
 
 export function ImageGalleryDialog({
   isOpen,
+  showChangelogReturn = false,
   onClose,
   images,
   onDownload,
@@ -118,7 +121,7 @@ export function ImageGalleryDialog({
     [onDelete]
   );
 
-  const GalleryItem = ({ image }: { image: GeneratedImage }) => {
+  const renderGalleryItem = (image: GeneratedImage) => {
     const aspectRatio = image.settings?.aspectRatio || '1:1';
     const aspectRatioClass =
       aspectRatio === '16:9' ? 'aspect-video' :
@@ -127,6 +130,7 @@ export function ImageGalleryDialog({
 
     return (
       <Card
+        key={image.id}
         className={cn(
           "group relative overflow-hidden transition-all duration-300 hover:ring-2 hover:ring-violet-500/50 mb-4 break-inside-avoid",
           aspectRatioClass,
@@ -134,25 +138,25 @@ export function ImageGalleryDialog({
         )}
         onClick={() => image.status === 'completed' && setPreviewImage(image)}
       >
-        <Image
-          src={image.url}
-          alt={image.name}
-          fill
-          sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-          className={cn(
-            "object-cover transition-transform duration-500",
-            image.status === 'completed' && "group-hover:scale-110",
-            image.status !== 'completed' && "blur-sm opacity-60"
-          )}
-        />
+        {image.status === 'completed' && (
+          <Image src={image.url} alt={image.name} fill unoptimized
+            sizes="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-110" />
+        )}
         {image.status === 'generating' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-            <Loader2 className="h-8 w-8 animate-spin text-violet-400" />
+          <div role="status" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-violet-500/10 p-2 text-center">
+            <Loader2 className="h-7 w-7 text-violet-300 motion-safe:animate-spin" aria-hidden="true" />
+            <span className="text-xs font-semibold">Generating image…<span className="sr-only"> {image.name}</span></span>
           </div>
         )}
         {image.status === 'failed' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-            <AlertTriangle className="h-8 w-8 text-destructive" />
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/90 p-2 text-center">
+            <AlertTriangle className="h-5 w-5 text-destructive" aria-hidden="true" />
+            <p className="text-xs">Image generation failed.</p>
+            <div className="flex flex-wrap justify-center gap-1">
+              <Button type="button" variant="outline" size="sm" aria-label={`Retry image for ${image.name}`} onClick={event => handleRegenerateClick(event, image)}>Retry</Button>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Dismiss failed image for ${image.name}`} onClick={event => handleDeleteClick(event, image)}><X className="h-4 w-4" aria-hidden="true" /></Button>
+            </div>
           </div>
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20 opacity-60 group-hover:opacity-100 transition-opacity" />
@@ -245,7 +249,7 @@ export function ImageGalleryDialog({
           </div>
         </div>
 
-        {(image.status === 'completed' || image.status === 'failed') && (
+        {image.status === 'completed' && (
           <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-all duration-300 -translate-y-2 group-hover:translate-y-0 flex gap-2">
             <Button
               size="icon"
@@ -298,7 +302,7 @@ export function ImageGalleryDialog({
             <div className="space-y-1">
               <DialogTitle>Image Gallery</DialogTitle>
               <DialogDescription>
-                Images generated for the current mind map.
+                Images for this mind map. You can close the gallery while an image is generating.
               </DialogDescription>
             </div>
             <Button variant="ghost" size="icon" onClick={onClose}>
@@ -306,14 +310,13 @@ export function ImageGalleryDialog({
               <span className="sr-only">Close</span>
             </Button>
           </DialogHeader>
+          {showChangelogReturn && <Suspense fallback={null}><ChangelogReturnLink insideDialog /></Suspense>}
           <ScrollArea className="flex-grow">
             {images.length > 0 ? (
               <div className="flex gap-4 p-1">
                 {masonryColumns.map((col, colIndex) => (
                   <div key={colIndex} className="flex-1 flex flex-col gap-4">
-                    {col.map((image) => (
-                      <GalleryItem key={image.id} image={image} />
-                    ))}
+                    {col.map(renderGalleryItem)}
                   </div>
                 ))}
               </div>
@@ -328,10 +331,10 @@ export function ImageGalleryDialog({
                 </div>
                 <div className="space-y-3 max-w-sm relative z-10 px-4">
                   <h3 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-br from-white to-zinc-500 tracking-tight font-orbitron uppercase">
-                    Void Canvas
+                    No images yet
                   </h3>
                   <p className="text-[13px] text-zinc-400 leading-relaxed font-medium">
-                    No visual artifacts discovered. Use the <strong className="text-purple-400 font-bold">Visual Insight Lab</strong> on any knowledge node to materialize your concepts into stunning AI-generated imagery.
+                    Choose Generate image on a concept card to add an illustration to this gallery.
                   </p>
                 </div>
               </div>
@@ -354,6 +357,7 @@ export function ImageGalleryDialog({
                 src={previewImage.url}
                 alt={previewImage.name}
                 fill
+                unoptimized
                 sizes="90vw"
                 className="object-contain"
               />

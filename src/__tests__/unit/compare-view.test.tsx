@@ -1,23 +1,5 @@
-/**
- * End-to-end tests for Compare Mode features.
- *
- * Covers:
- * 1. Basic 2-topic comparison flow
- * 2. Multi-party comparison (3+ topics)
- * 3. Audience-aware reformatting toggle
- * 4. Argument map rendering (via schema validation — DimensionBentoCard has canMoveUp bug)
- * 5. Dimension scoring with radar scores (via schema validation)
- * 6. Error states and retry behavior
- * 7. Custom dimensions add/edit/delete (via schema validation)
- *
- * NOTE: Several rendering tests are replaced with schema/data validation tests because
- * DimensionBentoCard has a production ReferenceError: `canMoveUp is not defined` at
- * compare-view.tsx:1479. This blocks rendering any dimension cards. The schema tests
- * verify the data contracts that feed the comparison engine.
- */
-
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { CompareView } from '@/components/mind-map/compare-view';
 import { createMockCompareMindMap } from '../helpers/test-data';
 import { CompareMindMapSchema } from '@/ai/compare/schema';
@@ -131,6 +113,8 @@ jest.mock('@/components/ui/tooltip', () => ({
   TooltipPortal: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+
 jest.mock('@/lib/comparison-history', () => ({
   saveComparison: jest.fn(), loadComparisonHistory: jest.fn().mockResolvedValue([]), deleteComparison: jest.fn(),
 }));
@@ -184,18 +168,18 @@ describe('1. Basic 2-Topic Comparison Flow', () => {
   it('renders Similarities section with unityNexus nodes', () => {
     const data = createMockCompareMindMap({ compareData: buildCompareData() }) as any;
     render(<CompareView data={data} />);
-    expect(screen.getByText('Similarities')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Similarities' })).toBeVisible();
     expect(screen.getByText('Component Model')).toBeTruthy();
     expect(screen.getByText('Virtual DOM')).toBeTruthy();
     expect(screen.getByText('Reactive Data')).toBeTruthy();
     expect(screen.getByText('Large Ecosystem')).toBeTruthy();
   });
 
-  it('renders Synthesis Horizon', () => {
+  it('shows the key takeaway once', () => {
     const data = createMockCompareMindMap({ compareData: buildCompareData() }) as any;
     render(<CompareView data={data} />);
-    expect(screen.getByText('Final Analysis')).toBeTruthy();
-    expect(screen.getByText(/Both are excellent choices/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Key takeaway' })).toBeVisible();
+    expect(screen.getAllByText(/Both are excellent choices/)).toHaveLength(1);
   });
 
   it('renders relevant links', () => {
@@ -210,8 +194,7 @@ describe('1. Basic 2-Topic Comparison Flow', () => {
     const data = createMockCompareMindMap({ compareData: buildCompareData() }) as any;
     const onSubCategoryClick = jest.fn();
     render(<CompareView data={data} onSubCategoryClick={onSubCategoryClick} />);
-    const card = screen.getByText('Component Model').closest('[class*="cursor-pointer"]');
-    fireEvent.click(card!);
+    fireEvent.click(screen.getByRole('button', { name: 'Component Model' }));
     expect(onSubCategoryClick).toHaveBeenCalledWith(expect.objectContaining({ title: 'Component Model' }));
   });
 
@@ -274,7 +257,7 @@ describe('2. Multi-Party Comparison (3+ Topics)', () => {
 describe('3. Audience-Aware Reformatting Toggle', () => {
   it('renders audience toggle buttons', () => {
     const data = createMockCompareMindMap({ compareData: buildCompareData() }) as any;
-    render(<CompareView data={data} />);
+    render(<CompareView data={data} onAudienceChange={jest.fn()} />);
     expect(screen.getByText('general', { selector: 'button' })).toBeTruthy();
     expect(screen.getByText('executive', { selector: 'button' })).toBeTruthy();
     expect(screen.getByText('technical', { selector: 'button' })).toBeTruthy();
@@ -292,9 +275,9 @@ describe('3. Audience-Aware Reformatting Toggle', () => {
     const data = createMockCompareMindMap({
       compareData: buildCompareData({ root: { title: 'Test', topicA: 'A', topicB: 'B', audience: 'technical' } }),
     }) as any;
-    render(<CompareView data={data} />);
+    render(<CompareView data={data} onAudienceChange={jest.fn()} />);
     const technicalBtn = screen.getByText('technical', { selector: 'button' });
-    expect(technicalBtn.className).toContain('bg-primary/20');
+    expect(technicalBtn).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('validates all audience values in schema', () => {
@@ -403,9 +386,9 @@ describe('6. Error States and Retry Behavior', () => {
   it('renders fallback UI when compareData is missing', () => {
     const data = createMockCompareMindMap({ compareData: undefined }) as any;
     render(<CompareView data={data} />);
-    expect(screen.getByText('Intelligence Sync Required')).toBeTruthy();
-    expect(screen.getByText(/older intelligence architecture/)).toBeTruthy();
-    expect(screen.getByText('Update Intelligence Stream')).toBeTruthy();
+    expect(screen.getByText('Comparison data unavailable')).toBeTruthy();
+    expect(screen.getByText(/does not contain the data needed/)).toBeTruthy();
+    expect(screen.getByText('Create a new map')).toBeTruthy();
   });
 
   it('renders full UI when unityNexus and dimensions are empty arrays (not undefined)', () => {
@@ -417,7 +400,7 @@ describe('6. Error States and Retry Behavior', () => {
       },
     } as any) as CompareMindMapData;
     render(<CompareView data={data} />);
-    expect(screen.getByText('Final Analysis')).toBeTruthy();
+    expect(screen.getByText('No criteria are available for this comparison.')).toBeVisible();
   });
 
   it('renders a fallback instead of empty Synthesis Horizon panels when synthesis is missing', () => {
@@ -425,12 +408,11 @@ describe('6. Error States and Retry Behavior', () => {
       compareData: buildCompareData({ synthesisHorizon: {} as any }),
     }) as any;
     render(<CompareView data={data} />);
-    expect(screen.getByText('Final Analysis')).toBeTruthy();
-    expect(screen.getByText(/No expert verdict was generated/)).toBeTruthy();
-    expect(screen.getByText(/No future outlook was generated/)).toBeTruthy();
+    expect(screen.queryByText('No future outlook was generated')).not.toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Performance' })).toBeVisible();
   });
 
-  it('schema requires minimum unityNexus and dimensions (validates data contracts)', () => {
+  it('schema requires at least one criterion (validates data contracts)', () => {
     const result = CompareMindMapSchema.safeParse({
       mode: 'compare', topic: 'T',
       compareData: {
@@ -499,26 +481,124 @@ describe('7. Custom Dimensions Add/Edit/Delete', () => {
 describe('CompareView — Swap Topics & Action Buttons', () => {
   it('renders action buttons', () => {
     const data = createMockCompareMindMap({ compareData: buildCompareData() }) as any;
-    render(<CompareView data={data} />);
-    expect(screen.getByText('Practice Arena')).toBeTruthy();
-    expect(screen.getByText('Start Topic Quiz')).toBeTruthy();
-    expect(screen.getByText('Ask AI Assistant')).toBeTruthy();
+    render(<CompareView data={data} onStartDebate={jest.fn()} onStartContrastQuiz={jest.fn()} onShowTimeline={jest.fn()} />);
+    expect(screen.getByText('Start Debate')).toBeTruthy();
+    expect(screen.getByText('Quiz')).toBeTruthy();
+    expect(screen.getByText('Generate Timeline Map')).toBeTruthy();
     expect(screen.getByText('Swap Topics')).toBeTruthy();
   });
 
-  it('calls onStartDebate when Practice Arena is clicked', () => {
+  it('calls onStartDebate when Start Debate is clicked', () => {
     const data = createMockCompareMindMap({ compareData: buildCompareData() }) as any;
     const onStartDebate = jest.fn();
     render(<CompareView data={data} onStartDebate={onStartDebate} />);
-    fireEvent.click(screen.getByText('Practice Arena'));
+    fireEvent.click(screen.getByText('Start Debate'));
     expect(onStartDebate).toHaveBeenCalledWith('React', 'Vue');
   });
 
-  it('calls onStartContrastQuiz when Start Topic Quiz is clicked', () => {
+  it('calls the standard quiz callback when Quiz is clicked', () => {
     const data = createMockCompareMindMap({ compareData: buildCompareData() }) as any;
     const onStartContrastQuiz = jest.fn();
     render(<CompareView data={data} onStartContrastQuiz={onStartContrastQuiz} />);
-    fireEvent.click(screen.getByText('Start Topic Quiz'));
+    fireEvent.click(screen.getByText('Quiz'));
     expect(onStartContrastQuiz).toHaveBeenCalled();
   });
+});
+
+it('swaps the actual insights and not just the column labels', () => {
+  const data = createMockCompareMindMap({ compareData: buildCompareData() }) as CompareMindMapData;
+  render(<CompareView data={data} />);
+  const react = screen.getByText('React uses fiber architecture');
+  expect(react.parentElement).toHaveTextContent('React');
+  expect(screen.getByRole('heading', { name: 'React vs Vue' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Swap Topics' }));
+  expect(screen.getByRole('heading', { name: 'Vue vs React' })).toBeVisible();
+  expect(screen.getByText('Vue uses optimized reactivity').parentElement?.firstChild).toHaveTextContent('Vue');
+  expect(screen.getByText('React uses fiber architecture').parentElement?.firstChild).toHaveTextContent('React');
+});
+
+it('uses the correct topic and text for image generation after a swap', () => {
+  const onGenerateImage = jest.fn();
+  const data = createMockCompareMindMap({ compareData: buildCompareData() }) as CompareMindMapData;
+  render(<CompareView data={data} onGenerateImage={onGenerateImage} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Swap Topics' }));
+  const row = within(screen.getByRole('article', { name: 'Performance' }));
+  fireEvent.click(row.getByRole('button', { name: 'Actions' }));
+  fireEvent.keyDown(row.getByRole('button', { name: 'Generate image' }), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Vue' }));
+  expect(onGenerateImage).toHaveBeenCalledWith({ name: expect.stringMatching(/^Vue.+Performance$/), description: 'Vue uses optimized reactivity' });
+});
+
+it('uses matching action names while keeping a timeline, a chat explanation, and a comparison quiz distinct', () => {
+  const data = createMockCompareMindMap({ compareData: buildCompareData() }) as CompareMindMapData;
+  const onShowTimeline = jest.fn();
+  const onExplainInChat = jest.fn();
+  const onStartContrastQuiz = jest.fn();
+  render(<CompareView data={data} onShowTimeline={onShowTimeline} onExplainInChat={onExplainInChat} onStartContrastQuiz={onStartContrastQuiz} />);
+  fireEvent.click(screen.getByText('Study and analysis tools'));
+  fireEvent.click(screen.getByRole('button', { name: 'Generate Timeline Map' }));
+  expect(onShowTimeline).toHaveBeenCalledTimes(1);
+  expect(onExplainInChat).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Quiz' }));
+  expect(onStartContrastQuiz).toHaveBeenCalledTimes(1);
+  expect(onExplainInChat).not.toHaveBeenCalled();
+  const explain = screen.getAllByRole('button', { name: /^Explain in Chat about / })[0];
+  fireEvent.click(explain);
+  expect(onExplainInChat).toHaveBeenCalledTimes(1);
+  expect(onExplainInChat.mock.calls[0][0]).toMatch(/^Explain /);
+  expect(onExplainInChat.mock.calls[0][0]).toContain('in plain language');
+  expect(onShowTimeline).toHaveBeenCalledTimes(1);
+  expect(onStartContrastQuiz).toHaveBeenCalledTimes(1);
+});
+
+it('hides only the selected criterion for a recall check and restores the original content', () => {
+  const data = createMockCompareMindMap({ compareData: buildCompareData() }) as CompareMindMapData;
+  const onStartQuiz = jest.fn();
+  render(<CompareView data={data} onStartQuiz={onStartQuiz} />);
+  const row = within(screen.getByRole('article', { name: 'Performance' }));
+  fireEvent.click(row.getByRole('button', { name: 'Test yourself' }));
+  expect(row.getByText('React uses fiber architecture')).not.toBeVisible();
+  expect(screen.getByText('React has excellent TS support')).toBeVisible();
+  expect(row.getByRole('status')).toHaveTextContent('How does Performance differ across React and Vue?');
+  fireEvent.click(row.getByRole('button', { name: 'Reveal comparison' }));
+  expect(row.getByText('React uses fiber architecture')).toBeVisible();
+  expect(row.getByText('Why it matters')).toBeVisible();
+  expect(onStartQuiz).not.toHaveBeenCalled();
+});
+
+it('shows named extra topics and does not borrow an insight for a missing topic', () => {
+  const original = buildCompareData();
+  const data = createMockCompareMindMap({ compareData: buildCompareData({
+    root: { title: 'Comparison', topicA: 'React', topicB: 'Vue', topics: ['React', 'Vue', 'Angular'] },
+    dimensions: original.dimensions.map((dim, i) => i ? dim : { ...dim, topicInsights: [{ topic: 'Angular', insight: 'Angular compiles its templates' }] }),
+  }) }) as CompareMindMapData;
+  render(<CompareView data={data} />);
+  expect(screen.getByRole('heading', { name: 'React vs Vue vs Angular' })).toBeVisible();
+  expect(within(screen.getByRole('article', { name: 'Performance' })).getByText('Angular compiles its templates')).toBeVisible();
+  expect(within(screen.getByRole('article', { name: 'TypeScript Support' })).getByText('Not covered in this comparison.')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Swap Topics' }));
+  expect(screen.getByRole('heading', { name: 'Vue vs React vs Angular' })).toBeVisible();
+});
+
+it('keeps the sample free of writes and hides source controls when no safe links exist', () => {
+  const original = buildCompareData();
+  const data = createMockCompareMindMap({ compareData: buildCompareData({
+    dimensions: [{ ...original.dimensions[0], sources: [{ claim: 'Invalid reference', url: 'javascript:alert(1)', confidence: 'low' }] }],
+    relevantLinks: [{ title: 'Unsafe reference', url: 'ftp://example.com/file' }],
+  }) }) as CompareMindMapData;
+  render(<CompareView data={data} preview />);
+  expect(screen.queryByRole('button', { name: /save comparison|comparison history|add criterion/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /sources/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: /unsafe reference/i })).not.toBeInTheDocument();
+});
+
+it('opens Q&A scoped to a comparison criterion or similarity, not the whole map', () => {
+  const onPracticeClick = jest.fn();
+  render(<CompareView data={createMockCompareMindMap({ compareData: buildCompareData() }) as CompareMindMapData} onPracticeClick={onPracticeClick} />);
+  const row = within(screen.getByRole('article', { name: 'Performance' }));
+  fireEvent.click(row.getByRole('button', { name: 'Actions' }));
+  fireEvent.click(row.getByRole('button', { name: 'Q&A' }));
+  expect(onPracticeClick).toHaveBeenLastCalledWith(expect.objectContaining({ level: 'Category', topic: 'Performance', notes: expect.stringContaining('Vue uses optimized reactivity') }));
+  fireEvent.click(screen.getByRole('button', { name: 'Q&A for Component Model' }));
+  expect(onPracticeClick).toHaveBeenLastCalledWith(expect.objectContaining({ level: 'Concept', topic: 'Component Model' }));
 });

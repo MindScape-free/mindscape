@@ -10,44 +10,9 @@ interface StatItem {
   suffix: string;
 }
 
-function AnimatedCounter({ value, label, suffix = '' }: { value: number; label: string; suffix?: string }) {
-  const shouldReduceMotion = usePrefersReducedMotion();
-  const [display, setDisplay] = useState(0);
-  const ref = useRef<HTMLDivElement>(null);
-  const hasAnimated = useRef(false);
+const COUNT_UP_MS = 1500;
 
-  useEffect(() => {
-    if (shouldReduceMotion) {
-      hasAnimated.current = true;
-      const t = setTimeout(() => setDisplay(value), 0);
-      return () => clearTimeout(t);
-    }
-    if (hasAnimated.current) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !hasAnimated.current) {
-          hasAnimated.current = true;
-          const duration = 2000;
-          const steps = 60;
-          const increment = value / steps;
-          let current = 0;
-          const timer = setInterval(() => {
-            current += increment;
-            if (current >= value) {
-              setDisplay(value);
-              clearInterval(timer);
-            } else {
-              setDisplay(Math.floor(current));
-            }
-          }, duration / steps);
-        }
-      },
-      { threshold: 0.3 }
-    );
-    if (ref.current) observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [value, shouldReduceMotion]);
-
+function StatCard({ value, label, suffix }: StatItem) {
   const formatNumber = (num: number): string => {
     if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
     if (num >= 1000) return `${(num / 1000).toFixed(1)}K`;
@@ -55,10 +20,10 @@ function AnimatedCounter({ value, label, suffix = '' }: { value: number; label: 
   };
 
   return (
-    <div ref={ref} className="clay-card p-6 md:p-7 rounded-[2rem] text-center group select-none transition-all">
+    <div className="clay-card p-6 md:p-7 rounded-[2rem] text-center group select-none transition-all">
       <div className="text-3xl md:text-4xl font-black text-white tabular-nums tracking-tight">
         <span className="bg-gradient-to-b from-white to-white/70 bg-clip-text text-transparent">
-          {formatNumber(display)}
+          {formatNumber(value)}
         </span>
         <span className="text-violet-400 drop-shadow-sm">{suffix}</span>
       </div>
@@ -91,6 +56,50 @@ export function StatsCounter() {
     { value: 0, label: 'Study Hours', suffix: '+' },
   ]);
   const [loading, setLoading] = useState(true);
+  const sectionRef = useRef<HTMLElement>(null);
+  const [visibleAt, setVisibleAt] = useState<number | null>(null);
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || shouldReduceMotion) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisibleAt(performance.now());
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      setVisibleAt(performance.now());
+      observer.disconnect();
+    }, { threshold: 0.15 });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [shouldReduceMotion]);
+
+  useEffect(() => {
+    if (loading || shouldReduceMotion || visibleAt === null) return;
+    const remaining = COUNT_UP_MS - (performance.now() - visibleAt);
+    if (remaining <= 0) {
+      setProgress(1);
+      return;
+    }
+    let frame = 0;
+    const animate = (time: number) => {
+      const fraction = Math.max(0, Math.min(1, (time - visibleAt) / COUNT_UP_MS));
+      setProgress(1 - Math.pow(1 - fraction, 2));
+      if (fraction < 1) frame = requestAnimationFrame(animate);
+    };
+    frame = requestAnimationFrame(animate);
+    const deadline = window.setTimeout(() => {
+      cancelAnimationFrame(frame);
+      setProgress(1);
+    }, remaining);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(deadline);
+    };
+  }, [loading, shouldReduceMotion, visibleAt]);
+
 
   useEffect(() => {
     let mounted = true;
@@ -115,7 +124,7 @@ export function StatsCounter() {
   }, []);
 
   return (
-    <section className="py-10 md:py-14 relative overflow-hidden">
+    <section ref={sectionRef} className="py-10 md:py-14 relative overflow-hidden">
       <style jsx>{`
         @media (prefers-reduced-motion: no-preference) {
           @keyframes shimmer {
@@ -156,15 +165,12 @@ export function StatsCounter() {
               ))}
             </>
           ) : (
-            stats.map((stat, i) => (
-              <motion.div
+            stats.map(stat => (
+              <StatCard
                 key={stat.label}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={shouldReduceMotion ? { duration: 0 } : { delay: i * 0.1 }}
-              >
-                <AnimatedCounter value={stat.value} label={stat.label} suffix={stat.suffix} />
-              </motion.div>
+                {...stat}
+                value={shouldReduceMotion ? stat.value : Math.floor(stat.value * progress)}
+              />
             ))
           )}
         </div>

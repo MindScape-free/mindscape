@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { SupabaseClient, Session, AuthChangeEvent } from '@supabase/supabase-js';
 import { createClient } from '@/lib/client';
+import { requestGuestMapImport, requestGoogleGuestMapImport } from '@/lib/guest-map-import';
 
 export interface User {
   id: string;
@@ -18,10 +19,10 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   isUserLoading: boolean;
-  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (email: string, password: string, username?: string) => Promise<{ error: Error | null }>;
+  signIn: (email: string, password: string, saveGuestMaps?: boolean) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, username?: string) => Promise<{ error: Error | null; needsEmailConfirmation?: boolean }>;
   signOut: () => Promise<void>;
-  signInWithGoogle: () => Promise<{ error: Error | null }>;
+  signInWithGoogle: (saveGuestMaps?: boolean) => Promise<{ error: Error | null }>;
   resetPassword: (email: string) => Promise<{ error: Error | null }>;
   isAdmin: boolean;
 }
@@ -61,100 +62,90 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   useEffect(() => {
     let cancelled = false;
+    let adminTimer: ReturnType<typeof setTimeout> | undefined;
+    let activeUserId: string | null = null;
+    let hasAuthEvent = false;
 
-    const checkAdminStatus = async (userId: string) => {
-      try {
-        const { data } = await supabase.from('users').select('is_admin').eq('id', userId).single();
-        return data?.is_admin === true;
-      } catch (err) {
-        console.error('Admin status check failed:', err);
-        return false;
-      }
-    };
-
-    const initializeAuth = async () => {
-      try {
-        const { data: { session }, error } = await supabase.auth.getSession();
-        if (cancelled) return;
-        if (error) {
-          console.error('Failed to get auth session:', error);
-        }
-        if (session?.user) {
-          const userData = session.user;
-          setUser({
-            id: userData.id,
-            uid: userData.id,
-            email: userData.email || null,
-            displayName: userData.user_metadata?.username as string | null || userData.email?.split('@')[0] || null,
-            photoURL: userData.user_metadata?.avatar_url as string | null || null,
-          });
-          setSession(session);
-
-          const isSystemAdmin = await checkAdminStatus(userData.id);
-          if (!cancelled) setIsAdmin(isSystemAdmin);
-        }
-      } catch (err) {
-        console.error('Failed to get auth session:', err);
-      } finally {
-        if (!cancelled) setIsUserLoading(false);
-      }
-    };
-
-    initializeAuth();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event: AuthChangeEvent, session: Session | null) => {
+    const applySession = (nextSession: Session | null) => {
       if (cancelled) return;
-      if (session?.user) {
-        const userData = session.user;
-        setUser({
-          id: userData.id,
-          uid: userData.id,
-          email: userData.email || null,
-          displayName: userData.user_metadata?.username as string | null || userData.email?.split('@')[0] || null,
-          photoURL: userData.user_metadata?.avatar_url as string | null || null,
-        });
-        setSession(session);
+      const nextUser = nextSession?.user;
+      setSession(nextSession);
+      setUser(nextUser ? {
+        id: nextUser.id,
+        uid: nextUser.id,
+        email: nextUser.email || null,
+        displayName: nextUser.user_metadata?.username as string | null || nextUser.email?.split('@')[0] || null,
+        photoURL: nextUser.user_metadata?.avatar_url as string | null || null,
+      } : null);
+      setIsUserLoading(false);
 
-        const isSystemAdmin = await checkAdminStatus(userData.id);
-        if (!cancelled) setIsAdmin(isSystemAdmin);
-      } else {
-        setUser(null);
-        setSession(null);
-        setIsAdmin(false);
-      }
-      if (!cancelled) setIsUserLoading(false);
+      const nextId = nextUser?.id ?? null;
+      if (nextId === activeUserId) return;
+      activeUserId = nextId;
+      setIsAdmin(false);
+      if (adminTimer !== undefined) clearTimeout(adminTimer);
+      if (!nextId) return;
+
+      // Auth events must return before making another request with this client.
+      adminTimer = setTimeout(async () => {
+        try {
+          const { data } = await supabase.from('users').select('is_admin').eq('id', nextId).single();
+          if (!cancelled && activeUserId === nextId) setIsAdmin(data?.is_admin === true);
+        } catch (err) {
+          console.error('Admin status check failed:', err);
+        }
+      }, 0);
+    };
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, nextSession: Session | null) => {
+      hasAuthEvent = true;
+      applySession(nextSession);
+    });
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) console.error('Failed to get auth session:', error);
+      if (!hasAuthEvent) applySession(data.session);
+    }).catch(err => {
+      console.error('Failed to get auth session:', err);
+      if (!hasAuthEvent) applySession(null);
     });
 
     return () => {
       cancelled = true;
+      if (adminTimer !== undefined) clearTimeout(adminTimer);
       subscription.unsubscribe();
     };
   }, [supabase]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string, saveGuestMaps = false) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
+    const cancelImport = saveGuestMaps ? requestGuestMapImport(email) : undefined;
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) cancelImport?.();
     return { error: error as Error | null };
   }, [supabase]);
 
   const signUp = useCallback(async (email: string, password: string, username?: string) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
-    const { error } = await supabase.auth.signUp({
+    const cancelImport = requestGuestMapImport(email);
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { data: { username: username || email.split('@')[0] } },
     });
-    return { error: error as Error | null };
+    if (error) cancelImport?.();
+    return { error: error as Error | null, needsEmailConfirmation: !error && !data.session };
   }, [supabase]);
 
   const signOut = useCallback(async () => {
     if (supabase) await supabase.auth.signOut();
   }, [supabase]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (saveGuestMaps = false) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
     const origin = typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
     const redirectUrl = `${origin}/auth/callback`;
+    const cancelImport = saveGuestMaps ? requestGoogleGuestMapImport() : undefined;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { 
@@ -165,6 +156,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         },
       },
     });
+    if (error) cancelImport?.();
     return { error: error as Error | null };
   }, [supabase]);
 

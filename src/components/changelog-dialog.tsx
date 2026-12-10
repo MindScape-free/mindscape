@@ -15,36 +15,39 @@ import { PartyPopper, ArrowRight, ExternalLink } from 'lucide-react';
 import { CHANGELOG_DATA, CURRENT_VERSION, STORAGE_KEY } from '@/lib/changelog-data';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
+import { useAuth } from '@/lib/auth-context';
 
 export function ChangelogDialog() {
     const [isOpen, setIsOpen] = useState(false);
+    const { user } = useAuth();
+    const isSignedIn = Boolean(user);
 
     useEffect(() => {
-        // Check local storage on mount
-        const lastSeenVersion = localStorage.getItem(STORAGE_KEY);
-
-        if (lastSeenVersion !== CURRENT_VERSION) {
-            // Small delay for better UX (don't pop up immediately on load)
-            const timer = setTimeout(() => {
-                setIsOpen(true);
-            }, 1500);
+        if (!isSignedIn) return;
+        try {
+            const lastSeenVersion = localStorage.getItem(STORAGE_KEY);
+            if (!lastSeenVersion) {
+                localStorage.setItem(STORAGE_KEY, CURRENT_VERSION);
+                return;
+            }
+            if (lastSeenVersion === CURRENT_VERSION) return;
+            const timer = setTimeout(() => setIsOpen(true), 1500);
             return () => clearTimeout(timer);
+        } catch {
+            // Updates stay available from the notification menu without browser storage.
         }
-    }, []);
+    }, [isSignedIn]);
 
     const handleClose = () => {
         setIsOpen(false);
-        localStorage.setItem(STORAGE_KEY, CURRENT_VERSION);
+        try { localStorage.setItem(STORAGE_KEY, CURRENT_VERSION); } catch { /* storage may be blocked */ }
     };
-
-    // Allow manual trigger via custom event or global state if needed later
-    // For now, it just auto-shows on new version.
 
     if (!CHANGELOG_DATA.length) return null;
     const latest = CHANGELOG_DATA[0];
 
     return (
-        <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
+        <Dialog open={isSignedIn && isOpen} onOpenChange={(open) => !open && handleClose()}>
             <DialogContent className="w-[calc(100vw-1.5rem)] sm:max-w-[500px] max-h-[90dvh] flex flex-col p-0 overflow-hidden bg-card border-border text-foreground gap-0 shadow-2xl">
 
                 {/* Header with Gradient Background */}

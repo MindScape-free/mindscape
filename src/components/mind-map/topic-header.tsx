@@ -9,24 +9,67 @@ import {
     Brain,
     RefreshCw,
     List,
-    Search
 } from 'lucide-react';
 import { cn, truncateText } from '@/lib/utils';
-import { MindMapData } from '@/types/mind-map';
+import { CanvasActionIcon } from './canvas-action-icons';
+import { HeroMetrics } from './hero-metrics';
+import type { MindMapData, NestedExpansionItem, SubTopic } from '@/types/mind-map';
+
+type AssetCount = { count: number; open?: () => void };
+type OverviewExtras = { subMaps?: AssetCount; images?: AssetCount };
+type MapStructureStatsProps = OverviewExtras & { subTopics: readonly SubTopic[]; className?: string };
+
+export function MapStructureStats({ subTopics, className, subMaps, images }: MapStructureStatsProps) {
+    let categories = 0;
+    let concepts = 0;
+    for (const branch of subTopics) {
+        categories += branch.categories?.length ?? 0;
+        for (const category of branch.categories ?? []) concepts += category.subCategories?.length ?? 0;
+    }
+    const metrics = [
+        { id: 'subtopics', label: 'Sub-topics', count: subTopics.length },
+        { id: 'categories', label: 'Categories', count: categories },
+        { id: 'concepts', label: 'Concepts', count: concepts },
+    ] as const;
+    const extras = [
+        { label: 'Direct sub-maps', action: 'Open Nested Maps', icon: CanvasActionIcon.NestedMaps, metric: subMaps },
+        { label: 'Images', action: 'Open Image Gallery', icon: CanvasActionIcon.Gallery, metric: images },
+    ];
+    const hasExtras = extras.some(({ metric }) => (metric?.count ?? 0) > 0);
+    if (!subTopics.length && !hasExtras) return null;
+    return (
+        <HeroMetrics title="Map at a glance" metrics={metrics} className={className}>
+            {hasExtras && <div className="mt-2 grid grid-cols-1 gap-1.5 min-[380px]:grid-cols-2">
+                {extras.map(({ label, action, metric, icon: Icon }) => {
+                    if (!metric?.count) return null;
+                    const content = <><Icon className="size-3.5 shrink-0 text-violet-300" aria-hidden /><span><strong className="font-semibold tabular-nums text-zinc-100">{metric.count.toLocaleString()}</strong> {label}</span></>;
+                    const base = "flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-2 text-left text-xs text-zinc-300";
+                    return metric.open ? (
+                        <button key={label} type="button" aria-label={action + ": " + metric.count + " " + label.toLowerCase()} onClick={metric.open}
+                            className={cn(base, "border border-transparent transition-colors hover:border-white/10 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}>
+                            {content}<ChevronRight className="ml-auto size-3 shrink-0 text-zinc-400" aria-hidden />
+                        </button>
+                    ) : <p key={label} className={base}>{content}</p>;
+                })}
+            </div>}
+        </HeroMetrics>
+    );
+}
 
 interface TopicHeaderProps {
     mindMap: MindMapData;
     mindMapStack: MindMapData[];
     activeStackIndex: number;
     onStackSelect?: (index: number) => void;
+    onMapSelect?: (id: string) => void;
     description?: string;
     showBadge?: boolean;
-    badgeText?: string;
     persona?: string;
     depth?: 'low' | 'medium' | 'deep';
     isMinimal?: boolean;
     rootMap?: { id: string; topic: string; icon?: string } | null;
-    allSubMaps?: any[];
+    allSubMaps?: NestedExpansionItem[];
+    overview?: OverviewExtras;
     centered?: boolean;
 }
 
@@ -38,14 +81,15 @@ export const TopicHeader = ({
     mindMapStack,
     activeStackIndex,
     onStackSelect,
+    onMapSelect,
     description,
     showBadge,
-    badgeText,
     persona,
     depth,
     isMinimal = false,
     rootMap,
     allSubMaps,
+    overview,
     centered = false
 }: TopicHeaderProps) => {
     // Compute true hierarchical path based on rootMap and allSubMaps
@@ -100,10 +144,10 @@ export const TopicHeader = ({
             if (subMap) {
                 path.unshift({
                     id: subMap.id,
-                    topic: subMap.topic || subMap.fullData?.shortTitle,
+                    topic: subMap.topic || subMap.fullData?.shortTitle || mindMap.topic,
                     depth: subMap.depth
                 });
-                currentId = subMap.fullData?.parentMapId || (subMap.fullData as any)?.parent_map_id;
+                currentId = subMap.parentMapId || subMap.fullData?.parentMapId;
             } else {
                 if (currentId === mindMap.id) {
                     const parentId = (mindMap as any).parentMapId;
@@ -131,139 +175,48 @@ export const TopicHeader = ({
             const stackIdx = mindMapStack.findIndex(m => m.id === item.id);
             if (stackIdx !== -1) {
                 onStackSelect?.(stackIdx);
+            } else {
+                onMapSelect?.(item.id);
             }
         }
     };
 
-    // Responsive font-size scaling based on title length
     const titleText = mindMap.shortTitle || mindMap.topic;
-    const titleLen = titleText?.length || 0;
-
-    const titleSizeClass = isMinimal
-        ? titleLen > 80
-            ? "text-3xl md:text-5xl"
-            : titleLen > 50
-                ? "text-4xl md:text-6xl"
-                : titleLen > 30
-                    ? "text-5xl md:text-7xl"
-                    : "text-5xl md:text-8xl"
-        : titleLen > 90
-            ? "text-xl md:text-3xl"
-            : titleLen > 55
-                ? "text-2xl md:text-4xl"
-                : titleLen > 30
-                    ? "text-3xl md:text-5xl"
-                    : "text-4xl md:text-6xl";
+    const titleSize = titleText.length > 85 ? "text-2xl sm:text-3xl" : titleText.length > 45 ? "text-3xl sm:text-4xl" : "text-3xl sm:text-5xl";
+    const isNested = Boolean(mindMap.mode === "single" && (mindMap.parentMapId || mindMap.isSubMap)) || hierarchicalPath.length > 1;
+    const ancestors = hierarchicalPath.slice(0, -1);
+    const PersonaIcon = ({ Teacher: UserRound, Concise: Zap, Creative: Palette, Sage: Brain })[persona as "Teacher" | "Concise" | "Creative" | "Sage"] ?? Bot;
+    const DepthIcon = depth === "low" ? RefreshCw : depth === "deep" ? Sparkles : List;
 
     return (
-        <div className={cn(
-            "relative animate-in fade-in slide-in-from-top-4 duration-1000 mt-8",
-            isMinimal ? "mb-0" : "mb-6"
-        )}>
-            {/* Premium Container */}
-            <div className={cn(
-                "relative overflow-hidden transition-all duration-500 group",
-                isMinimal
-                    ? "bg-transparent border-none shadow-none min-h-0"
-                    : "rounded-3xl border border-white/10 bg-[#09090b] shadow-2xl min-h-[220px] hover:border-primary/30"
-            )}>
-
-                {/* Content Layer */}
-                <div className={cn(
-                    "relative z-10 flex flex-col justify-center max-w-full transition-all duration-500",
-                    (isMinimal || centered) ? "p-4 items-center text-center" : "p-8 md:px-14 md:py-12 h-full min-h-[220px]"
-                )}>
-
-                    {/* Badge Integration */}
-                    {showBadge && (
-                        <div className={cn("mb-6 flex flex-wrap gap-2", (isMinimal || centered) && "justify-center")}>
-                            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/20 border border-primary/30 text-primary text-[10px] font-black tracking-[0.2em] uppercase backdrop-blur-md shadow-[0_0_15px_rgba(var(--primary),0.1)]">
-                                <Sparkles className="h-3.5 w-3.5" />
-                                {badgeText || 'Mind Map'}
-                            </div>
-
-                            {/* Persona Badge */}
-                            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-zinc-900/50 border border-white/10 text-zinc-300 text-[10px] font-black tracking-[0.2em] uppercase backdrop-blur-md">
-                                {!persona && <Bot className="h-3 w-3 text-zinc-400" />}
-                                {persona === 'Teacher' && <UserRound className="h-3 w-3 text-blue-400" />}
-                                {persona === 'Concise' && <Zap className="h-3 w-3 text-amber-400" />}
-                                {persona === 'Creative' && <Palette className="h-3 w-3 text-pink-400" />}
-                                {persona === 'Sage' && <Brain className="h-3 w-3 text-purple-400" />}
-                                {persona || 'Teacher'}
-                            </div>
-
-                            {/* Depth Badge */}
-                            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-zinc-900/50 border border-white/10 text-zinc-300 text-[10px] font-black tracking-[0.2em] uppercase backdrop-blur-md">
-                                {depth === 'low' && <RefreshCw className="h-3 w-3 opacity-50" />}
-                                {depth === 'medium' && <List className="h-3 w-3 opacity-50" />}
-                                {depth === 'deep' && <Sparkles className="h-3 w-3 text-purple-400" />}
-                                {depth === 'low' ? 'Quick' : depth === 'medium' ? 'Balanced' : depth === 'deep' ? 'Detailed' : 'Balanced'}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Breadcrumbs / Navigation Stack */}
-                    {hierarchicalPath.length > 1 && (
-                        <div className={cn("flex flex-wrap items-center gap-2 mb-6", (isMinimal || centered) && "justify-center")}>
-                            {hierarchicalPath.map((pathItem, idx) => {
-                                const isCurrentMap = idx === hierarchicalPath.length - 1;
-                                const levelLabel = `L${pathItem.depth}`;
-
-                                return (
-                                    <React.Fragment key={idx}>
-                                        <button
-                                            onClick={() => handlePathClick(pathItem)}
-                                            className={cn(
-                                                "text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5",
-                                                isCurrentMap
-                                                    ? "text-primary/90 cursor-default pointer-events-none"
-                                                    : "text-zinc-500 hover:text-zinc-300"
-                                            )}
-                                        >
-                                            <span className="opacity-50">{levelLabel}</span>
-                                            <span>{truncateText(pathItem.topic, 25)}</span>
-                                        </button>
-                                        {!isCurrentMap && (
-                                            <ChevronRight className="w-3 h-3 text-zinc-700" />
-                                        )}
-                                    </React.Fragment>
-                                );
-                            })}
-                        </div>
-                    )}
-
-                    <h1 className={cn(
-                        "font-black text-white tracking-tighter transition-transform duration-500 break-words text-balance",
-                        isMinimal
-                            ? cn(titleSizeClass, "leading-[0.8] mb-2 uppercase font-orbitron bg-clip-text text-transparent bg-gradient-to-b from-white via-white/90 to-white/40")
-                            : cn(titleSizeClass, "leading-[1.1]", !centered && "group-hover:-translate-x-1")
-                    )}>
-                        {titleText}
-                    </h1>
-
-                    {/* Mission Objective Subtitle */}
-                    <div className={cn("flex items-center gap-2 mt-3 animate-in fade-in duration-700 delay-200", (isMinimal || centered) ? "justify-center" : "slide-in-from-left-4")}>
-                        <div className="p-1 rounded-full bg-white/5 border border-white/10">
-                            <Search className="w-3 h-3 text-zinc-500" />
-                        </div>
-                        <span className="text-sm font-bold text-zinc-500 uppercase tracking-widest font-orbitron break-words">
-                            {mindMap.topic}
+        <header className={cn("relative isolate overflow-hidden", isMinimal ? "mt-4" : "mb-6 mt-6 rounded-2xl border border-white/10 bg-zinc-950 shadow-xl sm:rounded-3xl")}>
+            {!isMinimal && <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_left,rgba(139,92,246,0.19),transparent_64%)]" />}
+            <div className={cn("grid min-w-0 items-center gap-4 p-4 sm:gap-6 sm:p-6 lg:px-8", !isMinimal && "lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]", centered && "text-center")}>
+                <div className="min-w-0">
+                    <nav aria-label="Map ancestry" className={cn("mb-2.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs", centered && "justify-center")}>
+                        {ancestors.map((ancestor, index) => (
+                            <React.Fragment key={ancestor.id ?? index}>
+                                <button type="button" onClick={() => handlePathClick(ancestor)} title={ancestor.topic}
+                                    className="max-w-full truncate rounded px-1 py-1 text-zinc-300 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                    {truncateText(ancestor.topic, 52)}
+                                </button>
+                                <ChevronRight className="size-3 shrink-0 text-zinc-500" aria-hidden />
+                            </React.Fragment>
+                        ))}
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-violet-500/15 px-2 py-1 font-medium text-violet-200">
+                            {isNested ? <CanvasActionIcon.SubMap className="size-3" aria-hidden /> : <CanvasActionIcon.CreateMap className="size-3" aria-hidden />}
+                            {isNested ? "Sub-map" : "Mind map"}
                         </span>
-                    </div>
-
-                    {description && (
-                        <p className={cn("text-lg md:text-xl text-zinc-400 font-medium leading-relaxed max-w-2xl mt-6 animate-in fade-in duration-700 delay-300", (isMinimal || centered) ? "text-center mx-auto" : "slide-in-from-left-4")}>
-                            {description}
-                        </p>
-                    )}
+                    </nav>
+                    <h1 className={cn("break-words text-balance font-bold leading-[1.09] tracking-tight text-white", titleSize)}>{titleText}</h1>
+                    {description && <p className="mt-2 max-w-prose text-sm leading-relaxed text-zinc-300">{description}</p>}
+                    {showBadge && <div className={cn("mt-3 flex flex-wrap items-center gap-2 text-xs text-zinc-300", centered && "justify-center")}>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"><PersonaIcon className="size-3.5 text-sky-300" aria-hidden /> {persona || "Teacher"}</span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"><DepthIcon className="size-3.5 text-violet-300" aria-hidden /> {depth === "low" ? "Quick" : depth === "deep" ? "Detailed" : "Balanced"}</span>
+                    </div>}
                 </div>
+                {mindMap.mode === "single" && <MapStructureStats subTopics={mindMap.subTopics ?? []} {...overview} />}
             </div>
-
-            {/* Animated Background Glow */}
-            <div className="absolute -top-32 -left-32 w-80 h-80 bg-primary/10 rounded-full blur-[120px] opacity-40 group-hover:opacity-60 transition-opacity duration-1000 animate-pulse" />
-
-            {/* Decorative Grid Pattern Overlay */}
-            <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:32px_32px]" />
-        </div>
+        </header>
     );
 };

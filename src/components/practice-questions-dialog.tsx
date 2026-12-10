@@ -1,193 +1,87 @@
 'use client';
 
-import { useCallback } from 'react';
-import { motion } from 'framer-motion';
-import {
-    Loader2,
-    Swords,
-    ChevronRight,
-    Sparkles,
-    Brain,
-    Zap
-} from 'lucide-react';
+import { useId, useState } from 'react';
+import { ArrowUpRight, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { cleanCitations } from '@/lib/utils';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
+import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canvas-action-icons';
+import { cleanCitations, cn } from '@/lib/utils';
+import { DEFAULT_QA_ANSWER_DEPTH, QA_ANSWER_OPTIONS, type QAAnswerDepth, type PracticeLevel } from '@/lib/practice-scope';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface PracticeQuestionsDialogProps {
     isOpen: boolean;
     onClose: () => void;
     topic: string;
+    level?: PracticeLevel;
     questions: string[];
     isLoading: boolean;
-    onQuestionClick: (question: string) => void;
+    onQuestionClick: (question: string, depth: QAAnswerDepth) => void;
     onRegenerate?: () => void;
 }
 
-export function PracticeQuestionsDialog({
-    isOpen,
-    onClose,
-    topic,
-    questions: rawQuestions,
-    isLoading,
-    onQuestionClick,
-    onRegenerate
-}: PracticeQuestionsDialogProps) {
-    const questions = rawQuestions || [];
-
-    const handleQuestionClick = useCallback((q: string) => {
-      onQuestionClick(cleanCitations(q));
-    }, [onQuestionClick]);
-
-    const containerVariants = {
-        hidden: { opacity: 0 },
-        show: {
-            opacity: 1,
-            transition: {
-                staggerChildren: 0.1
-            }
-        }
-    };
-
-    const itemVariants = {
-        hidden: { opacity: 0, y: 10 },
-        show: { opacity: 1, y: 0 }
-    };
+export function PracticeQuestionsDialog({ isOpen, onClose, topic, level, questions, isLoading, onQuestionClick, onRegenerate }: PracticeQuestionsDialogProps) {
+    const radioName = useId();
+    const [depth, setDepth] = useState<QAAnswerDepth>(DEFAULT_QA_ANSWER_DEPTH);
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>             <DialogContent className="sm:max-w-2xl p-0 overflow-hidden gap-0">
-                <DialogHeader className="p-6 pb-2 space-y-4">
-                    <DialogDescription className="sr-only">
-                        Practice questions for {topic}
-                    </DialogDescription>
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-amber-500/10 rounded-xl border border-amber-500/20 shadow-[0_0_15px_rgba(245,158,11,0.2)]">
-                                <Swords className="w-5 h-5 text-amber-500" />
-                            </div>
-                            <div>
-                                <DialogTitle className="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-orange-200 to-amber-200">
-                                    Practice Arena
-                                </DialogTitle>
-                                <p className="text-[10px] text-zinc-400 font-mono uppercase tracking-widest mt-0.5">
-                                    Interactive Challenge Mode
-                                </p>
-                            </div>
+        <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
+            <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] gap-4 overflow-y-auto rounded-2xl p-4 sm:max-w-xl sm:p-6">
+                <DialogHeader className="pr-7 text-left">
+                    <div className="flex items-center gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/10 text-violet-300">
+                            <CanvasActionIcon.Practice className="size-5" aria-hidden />
+                        </span>
+                        <div className="min-w-0">
+                            <DialogTitle className="text-lg font-semibold">{CanvasActionLabel.Practice}: {topic}</DialogTitle>
+                            {level && <p className="mt-1 text-xs text-muted-foreground">{level}</p>}
                         </div>
                     </div>
-
-                    <div className="pt-2 border-t border-white/5">
-                        <h3 className="text-lg font-medium text-zinc-100 leading-tight">
-                            {topic}
-                        </h3>
-                        <p className="text-xs text-zinc-500 mt-1">
-                            Select a question to launch a focused debate session with the AI.
-                        </p>
-                    </div>
+                    <DialogDescription className="mt-2 text-sm">Choose an answer length, then select a question to open it in Chat.</DialogDescription>
                 </DialogHeader>
 
-                <div className="relative min-h-[300px] max-h-[60vh] flex flex-col">
-                    {isLoading ? (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center space-y-6 bg-zinc-950/20">
-                            <div className="relative">
-                                <div className="absolute inset-0 bg-amber-500/20 blur-3xl rounded-full animate-pulse" />
-                                <div className="relative z-10 w-16 h-16 rounded-2xl border border-amber-500/20 flex items-center justify-center bg-zinc-900/50 backdrop-blur-sm shadow-xl">
-                                    <Loader2 className="w-8 h-8 text-amber-500 animate-spin" />
-                                </div>
-                            </div>
-                            <div className="space-y-2">
-                                <h4 className="text-sm font-bold text-zinc-300 animate-pulse">
-                                    Constructing Challenge...
-                                </h4>
-                                <p className="text-[10px] text-zinc-500 font-mono uppercase tracking-widest">
-                                    Analyzing Concepts
-                                </p>
-                            </div>
-                        </div>
-                    ) : !questions || questions.length === 0 ? (
-                        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-6">
-                            <div className="w-16 h-16 bg-zinc-900/50 rounded-2xl flex items-center justify-center border border-white/5 rotate-3 shadow-lg">
-                                <Brain className="w-8 h-8 text-zinc-600" />
-                            </div>
-                            <div className="space-y-1">
-                                <p className="text-zinc-400 font-medium">Ready to Practice?</p>
-                                <p className="text-xs text-zinc-600 max-w-[200px] mx-auto">
-                                    Generate a specific set of questions for this topic.
-                                </p>
-                            </div>
-                            {onRegenerate && (
-                                <Button
-                                    onClick={onRegenerate}
-                                    size="sm"
-                                    className="gap-2 bg-amber-600/20 hover:bg-amber-500/30 text-amber-500 border border-amber-500/30"
-                                >
-                                    <Zap className="w-3.5 h-3.5 fill-current" />
-                                    Generate Questions
-                                </Button>
-                            )}
-                        </div>
-                    ) : (
-                        <ScrollArea className="flex-1 p-6 pt-0">
-                            <motion.div
-                                variants={containerVariants}
-                                initial="hidden"
-                                animate="show"
-                                className="space-y-3 pb-4"
-                            >
-                                {questions.map((q, idx) => (
-                                    <motion.button
-                                        key={idx}
-                                        variants={itemVariants}
-                                        onClick={() => handleQuestionClick(q)}
-                                        className="w-full group relative text-left p-4 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 hover:border-amber-500/30 transition-all duration-300 overflow-hidden"
-                                    >
-                                        <div className="absolute inset-0 bg-gradient-to-r from-amber-500/0 via-amber-500/0 to-amber-500/0 group-hover:via-amber-500/5 group-hover:to-amber-500/10 transition-all duration-500" />
-
-                                        <div className="flex gap-4 relative z-10">
-                                            <div className="flex-shrink-0 mt-0.5">
-                                                <div className="w-6 h-6 rounded-md bg-black/40 border border-white/10 flex items-center justify-center text-[10px] font-bold text-zinc-500 font-mono group-hover:bg-amber-500 group-hover:text-white group-hover:border-amber-400 transition-all duration-300">
-                                                    {idx + 1}
-                                                </div>
-                                            </div>
-
-                                            <div className="flex-1 space-y-2">
-                                                <p className="text-sm text-zinc-300 group-hover:text-white font-medium leading-relaxed transition-colors">
-                                                    {cleanCitations(q)}
-                                                </p>
-
-                                                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300 transform translate-y-2 group-hover:translate-y-0">
-                                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-500">
-                                                        Start Session <ChevronRight className="w-3 h-3" />
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </motion.button>
-                                ))}
-                            </motion.div>
-                        </ScrollArea>
-                    )}
-                </div>
-                {/* Footer Actions */}
-                {onRegenerate && !isLoading && questions.length > 0 && (
-                    <div className="p-4 border-t border-white/5 bg-black/20 flex justify-end">
-                        <Button
-                            onClick={onRegenerate}
-                            variant="ghost"
-                            size="sm"
-                            className="text-xs gap-2 text-zinc-500 hover:text-amber-400 hover:bg-amber-500/10"
-                        >
-                            <Sparkles className="w-3.5 h-3.5" />
-                            Refresh Challenge Set
-                        </Button>
+                <fieldset className="min-w-0">
+                    <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Answer length</legend>
+                    <div className="grid grid-cols-3 gap-1.5">
+                        {QA_ANSWER_OPTIONS.map(option => (
+                            <label key={option.id} className="min-w-0 cursor-pointer">
+                                <input type="radio" name={radioName} className="peer sr-only" checked={depth === option.id} value={option.id} onChange={() => setDepth(option.id)} />
+                                <span className={cn('block h-full rounded-xl border px-2 py-2 text-center transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring sm:px-3', depth === option.id
+                                    ? 'border-primary/45 bg-primary/15 text-violet-200'
+                                    : 'border-white/10 bg-white/[0.025] text-muted-foreground hover:bg-white/[0.06]')}>
+                                    <span className="block text-xs font-semibold sm:text-sm">{option.label}</span>
+                                    <span className="mt-0.5 block text-[10px] leading-tight sm:text-[11px]">{option.hint}</span>
+                                </span>
+                            </label>
+                        ))}
                     </div>
+                </fieldset>
+
+                {isLoading ? (
+                    <p role="status" className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.025] p-3 text-sm text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin" aria-hidden />Generating questions for this node…
+                    </p>
+                ) : questions.length === 0 ? (
+                    <p className="rounded-xl border border-white/10 bg-white/[0.025] p-3 text-sm text-muted-foreground">No questions available yet.</p>
+                ) : (
+                    <ul aria-label="Questions for this node" className="m-0 space-y-1.5">
+                        {questions.map((question, index) => (
+                            <li key={index}>
+                                <button type="button" onClick={() => onQuestionClick(cleanCitations(question), depth)}
+                                    className="flex w-full items-start gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2.5 text-left text-sm leading-relaxed hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                    <span className="shrink-0 font-mono text-xs leading-6 text-violet-300" aria-hidden>{index + 1}</span>
+                                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{cleanCitations(question)}</span>
+                                    <ArrowUpRight className="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+
+                {onRegenerate && !isLoading && (
+                    <Button type="button" onClick={onRegenerate} variant="ghost" size="sm" className="justify-self-end gap-2 text-muted-foreground">
+                        <RefreshCw className="size-3.5" aria-hidden />
+                        {questions.length ? 'Refresh questions' : 'Generate questions'}
+                    </Button>
                 )}
             </DialogContent>
         </Dialog>

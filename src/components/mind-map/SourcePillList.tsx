@@ -96,8 +96,9 @@ export function SourcePillList({ sources, onRemove, onClearAll, contextUsage }: 
               )}
 
               <button
+                type="button" aria-label={'Remove ' + source.label}
                 onClick={() => onRemove(source.id)}
-                className="opacity-0 group-hover:opacity-100 transition-opacity ml-1 p-0.5 rounded-full hover:bg-white/10 text-zinc-500 hover:text-red-400"
+                className="ml-1 shrink-0 rounded-full p-1 text-muted-foreground hover:bg-white/10 hover:text-red-400 focus-visible:outline-primary"
               >
                 <X className="w-3 h-3" />
               </button>
