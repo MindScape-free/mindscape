@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 
 import type { ChatAnswerLength } from '@/lib/chat-answer-length';
-import { parseStreamChunk } from '@/lib/stream-parser';
+import { readChatStream } from '@/lib/stream-parser';
 
 interface StreamingChatOptions {
   onChunk?: (chunk: string) => void;
@@ -108,75 +108,32 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
         throw new Error(errorData.error || `HTTP ${response.status}`);
       }
 
-      const reader = response.body?.getReader();
-      if (!reader) {
-        throw new Error('No response body');
-      }
+      if (!response.body) throw new Error('No response body');
 
-      const decoder = new TextDecoder();
       let accumulatedText = '';
-
-      const processChunk = (chunk: string) => {
-        if (!chunk) return;
-        // Check for error markers
-        if (chunk.startsWith('[ERROR]')) {
-          throw new Error(chunk.replace('[ERROR]', '').trim());
-        }
-
-        // Universal prefixed event parsing — lossless by design, see
-        // src/lib/stream-parser.ts. Text containing A:/S:/H:/C:/O: is never
-        // dropped: unparseable C:/O: segments fall through to onText.
-        parseStreamChunk(chunk, {
-          onText: (delta) => {
-            accumulatedText += delta;
-            fullTextRef.current = accumulatedText;
-            setText(accumulatedText);
-            optionsRef.current.onChunk?.(delta);
-          },
-          onReasoning: (rText) => {
-            setReasoning(prev => prev + rText);
-          },
-          onToolCall: ({ name, args }) => {
-            setToolCalls(prev => [...prev, { name, args, status: 'calling' }]);
-          },
-          onToolResult: ({ result }) => {
-            setToolCalls(prev => {
-              const last = prev[prev.length - 1];
-              if (last && last.status === 'calling') {
-                return [...prev.slice(0, -1), { ...last, result, status: 'completed' }];
-              }
-              return prev;
-            });
-          },
-        });
-      };
-
-      try {
-        while (true) {
-          if (!isCurrentStream()) {
-            await reader.cancel().catch(() => {});
-            return;
-          }
-
-          const { done, value } = await reader.read();
-
-          if (!isCurrentStream()) {
-            await reader.cancel().catch(() => {});
-            return;
-          }
-
-          if (done) {
-            const tail = decoder.decode();
-            if (tail) processChunk(tail);
-            break;
-          }
-
-          const chunk = decoder.decode(value, { stream: true });
-          processChunk(chunk);
-        }
-      } finally {
-        reader.releaseLock();
-      }
+      await readChatStream(response.body, {
+        onText: (delta) => {
+          accumulatedText += delta;
+          fullTextRef.current = accumulatedText;
+          setText(accumulatedText);
+          optionsRef.current.onChunk?.(delta);
+        },
+        onReasoning: (rText) => {
+          setReasoning(prev => prev + rText);
+        },
+        onToolCall: ({ name, args }) => {
+          setToolCalls(prev => [...prev, { name, args, status: 'calling' }]);
+        },
+        onToolResult: (result) => {
+          setToolCalls(prev => {
+            const last = prev[prev.length - 1];
+            if (last && last.status === 'calling') {
+              return [...prev.slice(0, -1), { ...last, result, status: 'completed' }];
+            }
+            return prev;
+          });
+        },
+      }, controller.signal);
 
       if (!isCurrentStream()) return;
       setIsStreaming(false);

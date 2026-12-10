@@ -45,7 +45,7 @@ export default function VisualLearningTool() {
               <ArrowRight className="w-5 h-5" aria-hidden="true" />
             </Button>
           </Link>
-          <Link href="/about" className="w-full sm:w-auto">
+          <Link href="/use-cases/ai-mind-map-generator#map-generator-steps" className="w-full sm:w-auto">
             <Button size="lg" variant="outline" className="w-full sm:w-auto rounded-full px-8 h-12 sm:h-14 font-bold text-base sm:text-lg">
               How It Works
             </Button>

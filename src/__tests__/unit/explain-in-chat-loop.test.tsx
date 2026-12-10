@@ -5,6 +5,10 @@ import { MindMap } from '@/components/mind-map';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { createMockMindMapData } from '../helpers/test-data';
 import type { ChatSession } from '@/types/chat';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getMapSources } from '@/lib/supabase-db';
+import { useCanvasSourceFiles } from '@/hooks/use-canvas-source-files';
+import { useCanvasChatState } from '@/hooks/use-canvas-chat-state';
 
 // ── Streaming harness state (controlled per test) ────────────────────────────
 let mockStreamState = {
@@ -257,6 +261,7 @@ jest.mock('@/app/actions/community', () => ({
 
 jest.mock('@/lib/supabase-db', () => ({
   getSupabaseClient: () => ({}),
+  getMapSources: jest.fn(),
 }));
 
 jest.mock('@/lib/serialize', () => ({
@@ -393,6 +398,40 @@ describe('Explain in Chat render-loop regression', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Some chat changes couldn’t be saved.');
     fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
     expect(mockRetryFailedSaves).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the saved PDF text on the first file-aware chat request after a fresh mount', async () => {
+    const saved = createMockMindMapData({ id: 'map-1', userId: 'owner', sourceFileType: 'pdf' });
+    const db = {} as SupabaseClient;
+    const original = 'data:application/pdf;base64,JVBERi0xLjQK';
+    const text = 'Private extracted PDF paragraph from the saved attachment.';
+    let finish!: (rows: Awaited<ReturnType<typeof getMapSources>>) => void;
+    jest.mocked(getMapSources).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+
+    function ReloadedPdfChat() {
+      const source = useCanvasSourceFiles(saved, db, 'owner');
+      const chat = useCanvasChatState(saved.id, Boolean(source.sourceFileContent));
+      return <ChatPanel isOpen onClose={jest.fn()} topic={saved.topic} mindMapData={saved}
+        initialMessage="Explain the document"
+        usePdfContext={chat.useFileAwareContext}
+        sourceFileContent={source.sourceFileContent}
+        sourceFileType="pdf"
+        isSourceContextLoading={source.isSourceContextLoading}
+      />;
+    }
+
+    render(<TooltipProvider><ReloadedPdfChat /></TooltipProvider>);
+    expect(mockStartStream).not.toHaveBeenCalled();
+    await act(async () => finish([{
+      canvas_slot: 'primary', source_type: 'pdf', raw_content: original,
+      metadata: { hasPdf: true, extractedText: text },
+    }]));
+    expect(mockStartStream).toHaveBeenCalledWith(expect.objectContaining({
+      question: 'Explain the document',
+      usePdfContext: true,
+      attachments: [expect.objectContaining({ type: 'pdf', content: text })],
+    }));
+    expect(JSON.stringify(mockStartStream.mock.calls)).not.toContain(original);
   });
 
   it('keeps a manually selected chat when another session appears in history', () => {

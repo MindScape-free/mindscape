@@ -1,3 +1,4 @@
+import { encodeChatStreamEvent } from '@/lib/stream-parser';
 import { NextRequest, NextResponse } from 'next/server';
 import { executeGoogleSearch } from '@/ai/search/google-search';
 import { normalizeSearchResults, filterAuthoritativeSources } from '@/ai/search/search-normalizer';
@@ -320,12 +321,11 @@ ${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
 
     // Create streaming response via orchestrator
     const encoder = new TextEncoder();
-    
+    let canceled = false;
+
     const stream = new ReadableStream({
       async start(controller) {
         try {
-
-
           console.log('🌊 [ChatStream] Starting Orchestrator mode...');
 
           const { aiProviderTimeout } = getEnv();
@@ -344,16 +344,12 @@ ${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
               userId: currentUserId,
             },
             (chunk) => {
+              if (canceled) return;
               if (chunk.reasoning) {
-                controller.enqueue(encoder.encode(`R:${chunk.reasoning}`));
+                controller.enqueue(encodeChatStreamEvent(encoder, { type: 'reasoning', delta: chunk.reasoning }));
               }
               if (chunk.text) {
-                // For Phase 3 consistency, we now use T: prefix for all chat text
-                controller.enqueue(encoder.encode(`T:${chunk.text}`));
-              }
-              if (chunk.done) {
-                controller.close();
-                return;
+                controller.enqueue(encodeChatStreamEvent(encoder, { type: 'text', delta: chunk.text }));
               }
             },
             {
@@ -364,25 +360,28 @@ ${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
             }
           );
 
-          // Ensure stream is closed if orchestrateStream resolves without emitting done
-          try { controller.close(); } catch { /* already closed */ }
-        } catch (error: any) {
+          if (!canceled) controller.enqueue(encodeChatStreamEvent(encoder, { type: 'done' }));
+        } catch (error) {
+          if (canceled) return;
           console.error('Stream error:', error);
-          const safeMsg = process.env.NODE_ENV === 'development'
-            ? (error.message || 'Stream failed')
+          const message = process.env.NODE_ENV === 'development' && error instanceof Error && error.message
+            ? error.message
             : 'Unable to complete response. Please try again.';
-          controller.enqueue(encoder.encode(`[ERROR] ${safeMsg}`));
-          try { controller.close(); } catch { /* already closed */ }
+          controller.enqueue(encodeChatStreamEvent(encoder, { type: 'error', message }));
+        } finally {
+          if (!canceled) controller.close();
         }
-      }
+      },
+      cancel() {
+        canceled = true;
+      },
     });
 
     console.log(`✨ [ChatStream] Stream response ready (init took ${Date.now() - startTime}ms)`);
     return new NextResponse(stream, {
       headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache',
-        'Connection': 'keep-alive',
+        'Content-Type': 'application/x-ndjson; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
       },
     });
 

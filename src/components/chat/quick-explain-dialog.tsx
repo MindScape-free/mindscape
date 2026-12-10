@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { parseStreamChunk } from '@/lib/stream-parser';
+import { readChatStream } from '@/lib/stream-parser';
 import { MarkdownRenderer } from './markdown-renderer';
 import { EntityAction } from './entity-action-menu';
 import { Quiz, QuizResult } from '@/ai/schemas/quiz-schema';
@@ -134,32 +134,15 @@ export function QuickExplainDrawer({
 
         if (!response.ok) throw new Error('Failed to generate explanation');
 
-        const reader = response.body?.getReader();
-        if (!reader) throw new Error('No response stream');
+        if (!response.body) throw new Error('No response stream');
 
         let fullText = '';
-        const decoder = new TextDecoder();
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const chunk = decoder.decode(value, { stream: true });
-          
-          if (chunk.startsWith('[ERROR]')) {
-            throw new Error(chunk.replace('[ERROR]', '').trim());
-          }
-
-          // Lossless prefixed event parsing — see src/lib/stream-parser.ts.
-          // Reasoning/tool events are intentionally ignored here (explanation
-          // text only); prose containing A:/S:/H:/C:/O: is preserved verbatim.
-          parseStreamChunk(chunk, {
-            onText: (delta) => {
-              fullText += delta;
-              setExplanation(fullText);
-            },
-          });
-        }
+        await readChatStream(response.body, {
+          onText: (delta) => {
+            fullText += delta;
+            setExplanation(fullText);
+          },
+        });
 
         if (!fullText) throw new Error('No explanation generated');
         onExplanationGeneratedRef.current(topic, fullText);

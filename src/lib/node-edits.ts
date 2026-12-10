@@ -1,4 +1,5 @@
-import type { Category, SingleMindMapData, SubCategory, SubTopic } from '@/types/mind-map';
+import type { Category, MindMapData, SingleMindMapData, SubCategory, SubTopic } from '@/types/mind-map';
+import { isUUIDv4 } from './node-identity';
 
 export type NodeEditOperation = 'delete' | 'regenerate' | 'extend';
 export type NodeEditKind = 'Sub-topic' | 'Category' | 'Concept';
@@ -26,6 +27,38 @@ export function findEditTarget(topics: SubTopic[], id: string): NodeTarget | und
     }
   }
   return found.length === 1 ? found[0] : undefined;
+}
+
+export type LegacyNodeSelection = { revision: string; path: number[]; name: string };
+
+export function canOfferNodeEdit(map: MindMapData | undefined, userId: string | undefined, readOnly: boolean) {
+  return Boolean(map && userId && map.userId === userId && !readOnly && map.mode !== 'compare'
+    && (isUUIDv4(map.id) || (!map.id && map.canvasDraftId)));
+}
+
+export function getLegacyNodeSelection(topics: SubTopic[], id: string, revision: unknown): LegacyNodeSelection | undefined {
+  if (typeof revision !== 'string' || !revision) return;
+  const target = findEditTarget(topics, id);
+  if (!target) return;
+  const path = [topics.indexOf(target.topic)];
+  if (target.category) path.push(target.topic.categories.indexOf(target.category));
+  if (target.concept && target.category) path.push(target.category.subCategories.indexOf(target.concept));
+  return { revision, path, name: target.node.name };
+}
+
+export function findLegacyEditTarget(topics: SubTopic[], selection: LegacyNodeSelection, revision: string | null): NodeTarget | undefined {
+  if (selection.revision !== revision) return;
+  const [ti, ci, si] = selection.path;
+  const topic = topics[ti];
+  if (!topic) return;
+  const category = ci === undefined ? undefined : topic.categories?.[ci];
+  if (ci !== undefined && !category) return;
+  const concept = si === undefined ? undefined : category?.subCategories?.[si];
+  if (si !== undefined && !concept) return;
+  const node = concept ?? category ?? topic;
+  // Positional recovery is only for legacy nodes without a durable ID.
+  if (isUUIDv4(node.id) || node.name !== selection.name) return;
+  return { topic, category, concept, node, kind: concept ? 'Concept' : category ? 'Category' : 'Sub-topic' };
 }
 
 export function subtreeNodes(target: NodeTarget): MapNode[] {

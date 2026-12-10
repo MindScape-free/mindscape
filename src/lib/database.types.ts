@@ -1468,6 +1468,16 @@ export type Database = {
           similarity: number
         }[]
       }
+      import_guest_canvas_map: {
+        Args: {
+          p_content: Json
+          p_map_id: string
+          p_metadata: Json
+          p_owner_id: string
+          p_sources: Json
+        }
+        Returns: string
+      }
       increment_fork_count: { Args: { map_id: string }; Returns: undefined }
       increment_public_map_views: {
         Args: { p_map_id: string }

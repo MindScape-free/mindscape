@@ -3,25 +3,30 @@ import { TextEncoder } from 'node:util';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getPendingGuestMapIds, importGuestMaps, requestGuestMapImport, requestGoogleGuestMapImport } from '@/lib/guest-map-import';
-import { ghostGetAllMeta, ghostGetMap, ghostSaveMap } from '@/lib/ghost-storage';
+import { ghostGetAllMeta, ghostGetMap, ghostSaveMap, ghostSaveMapWithSources } from '@/lib/ghost-storage';
+import { deleteSourceDraft, readSourceDraft, writeSourceDraft } from '@/lib/source-draft-storage';
 import { GuestMapImportNotice } from '@/components/guest-map-import-notice';
 
 jest.mock('@/lib/client', () => ({ createClient: jest.fn() }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: jest.fn() }));
+jest.mock('@/lib/source-draft-storage', () => ({
+  writeSourceDraft: jest.fn(),
+  readSourceDraft: jest.fn(),
+  deleteSourceDraft: jest.fn().mockResolvedValue(undefined),
+}));
 import { useAuth } from '@/lib/auth-context';
 
 const account = { id: 'user-a', email: 'owner@example.com', app_metadata: { provider: 'email' } };
 const draft = (topic: string) => ghostSaveMap({ mode: 'single', topic, subTopics: [], isPublic: true });
 
-type Row = { id: string; user_id: string; topic: string; is_public: boolean };
+type Row = { id: string; user_id: string; topic: string };
 type Result = { data: Row | null; error: { code: string } | null };
-function fakeDatabase(handler: (row: Row) => Result | Promise<Result>, existing?: () => Row | null) {
-  const equal = jest.fn();
-  const lookup = { eq: equal, maybeSingle: async () => ({ data: existing?.(), error: null }) };
-  equal.mockReturnValue(lookup);
-  const insert = jest.fn((row: Row) => ({ select: () => ({ single: () => handler(row) }) }));
-  const client = { from: () => ({ insert, select: () => lookup }) } as unknown as SupabaseClient;
-  return { client, insert, equal };
+function fakeDatabase(handler: (row: Row) => Result | Promise<Result>) {
+  const rpc = jest.fn(async (_name: string, args: { p_map_id: string; p_owner_id: string; p_metadata: { topic: string } }) => {
+    const { data, error } = await handler({ id: args.p_map_id, user_id: args.p_owner_id, topic: args.p_metadata.topic });
+    return { data: data?.user_id === args.p_owner_id ? data?.id : null, error };
+  });
+  return { client: { rpc } as unknown as SupabaseClient, rpc };
 }
 
 beforeAll(() => {
@@ -32,6 +37,9 @@ beforeAll(() => {
 beforeEach(() => {
   localStorage.clear();
   jest.mocked(useAuth).mockReset();
+  jest.mocked(writeSourceDraft).mockReset().mockResolvedValue(undefined);
+  jest.mocked(readSourceDraft).mockReset();
+  jest.mocked(deleteSourceDraft).mockClear();
 });
 afterEach(cleanup);
 
@@ -61,32 +69,76 @@ it('requires the Google callback and binds the request to the resulting account'
   expect(getPendingGuestMapIds({ ...google, id: 'user-b' }, false)).toEqual([]);
 });
 
-it('removes only maps acknowledged by the private account insert', async () => {
+it('removes only maps acknowledged by the private account import', async () => {
   const ok = draft('Saved');
   const fail = draft('Not saved');
   const wrong = draft('Wrong owner');
-  const { client, insert } = fakeDatabase(row =>
+  const { client, rpc } = fakeDatabase(row =>
     row.topic === 'Not saved' ? { data: null, error: { code: '503' } } :
     { data: row.topic === 'Wrong owner' ? { ...row, user_id: 'user-b' } : row, error: null });
   expect(await importGuestMaps(client, account.id, [ok, fail, wrong])).toEqual({ saved: 1, failed: 2 });
-  expect(insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: account.id, is_public: false, parent_map_id: null }));
+  expect(rpc).toHaveBeenCalledWith('import_guest_canvas_map', expect.objectContaining({ p_owner_id: account.id }));
   expect(ghostGetAllMeta().map(meta => meta.id)).toEqual([fail, wrong]);
 });
 
-it('confirms duplicates by stable ID and authenticated owner without overwriting edits', async () => {
+it('reuses the same account and draft identity on retry after a lost response', async () => {
   const id = draft('Original guest map');
   let ownerRow: Row | null = null;
   let attempt = 0;
-  const { client, insert, equal } = fakeDatabase(row => {
+  const { client, rpc } = fakeDatabase(row => {
     ownerRow ??= { ...row, topic: 'Account edit' };
-    return { data: null, error: { code: ++attempt === 1 ? '503' : '23505' } };
-  }, () => ownerRow);
+    return ++attempt === 1 ? { data: null, error: { code: '503' } } : { data: ownerRow, error: null };
+  });
   expect(await importGuestMaps(client, account.id, [id])).toEqual({ saved: 0, failed: 1 });
   expect(ghostGetMap(id)).not.toBeNull();
   expect(await importGuestMaps(client, account.id, [id])).toEqual({ saved: 1, failed: 0 });
-  expect(insert.mock.calls[0][0].id).toBe(insert.mock.calls[1][0].id);
-  expect(equal).toHaveBeenCalledWith('user_id', account.id);
+  expect(rpc.mock.calls[0][1]).toEqual(rpc.mock.calls[1][1]);
   expect(ghostGetMap(id)).toBeNull();
+});
+
+it('keeps the draft and its attachments after a failed import, then clears both after retry', async () => {
+  const sources = {
+    originalPdfFileContent: 'data:application/pdf;base64,JVBERg==',
+    sourceFileContent: 'Extracted text',
+    sourceFile2Content: 'data:image/png;base64,AAAA',
+  };
+  const id = await ghostSaveMapWithSources({
+    mode: 'single', topic: 'Guest sources', subTopics: [], sourceFileType: 'pdf', sourceFile2Type: 'image',
+    videoSourceCoverage: ['Transcript', 'On-screen text'], ...sources,
+  }, 'pdf');
+  expect(writeSourceDraft).toHaveBeenCalledWith('guest-attachments', id, expect.objectContaining(sources));
+  expect(ghostGetMap(id)?.originalPdfFileContent).toBeUndefined();
+  jest.mocked(readSourceDraft).mockResolvedValue(sources);
+  let attempt = 0;
+  const { client, rpc } = fakeDatabase(row =>
+    ++attempt === 1 ? { data: null, error: { code: '23514' } } : { data: row, error: null });
+  expect(await importGuestMaps(client, account.id, [id])).toEqual({ saved: 0, failed: 1 });
+  expect(ghostGetMap(id)).not.toBeNull();
+  expect(deleteSourceDraft).not.toHaveBeenCalled();
+  expect(rpc).toHaveBeenCalledWith('import_guest_canvas_map', expect.objectContaining({
+    p_content: expect.objectContaining({ videoSourceCoverage: ['Transcript', 'On-screen text'] }),
+    p_sources: [
+      expect.objectContaining({ canvas_slot: 'primary', raw_content: sources.originalPdfFileContent,
+        metadata: expect.objectContaining({ extractedText: 'Extracted text' }) }),
+      expect.objectContaining({ canvas_slot: 'secondary', raw_content: sources.sourceFile2Content }),
+    ],
+  }));
+  expect(await importGuestMaps(client, account.id, [id])).toEqual({ saved: 1, failed: 0 });
+  expect(rpc.mock.calls[1][1]).toEqual(rpc.mock.calls[0][1]);
+  expect(ghostGetMap(id)).toBeNull();
+  expect(deleteSourceDraft).toHaveBeenCalledWith('guest-attachments', id);
+});
+
+it('retains a draft with unreadable attachments and does not send a partial import', async () => {
+  const id = await ghostSaveMapWithSources({
+    mode: 'single', topic: 'Unavailable attachment', subTopics: [], sourceFileContent: 'source',
+  }, 'text');
+  jest.mocked(readSourceDraft).mockRejectedValueOnce(new Error('Storage unavailable'));
+  const { client, rpc } = fakeDatabase(row => ({ data: row, error: null }));
+  expect(await importGuestMaps(client, account.id, [id])).toEqual({ saved: 0, failed: 1 });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(ghostGetMap(id)).not.toBeNull();
+  expect(deleteSourceDraft).not.toHaveBeenCalled();
 });
 
 it('leaves the draft recoverable when the signed-in session changes during the save', async () => {
@@ -114,11 +166,11 @@ it('offers a recovery button for a user who already signed up and reports confir
 it('imports automatically after auth appears and nowhere before that', async () => {
   const id = draft('Before signup');
   requestGuestMapImport(account.email);
-  const { client, insert } = fakeDatabase(row => ({ data: row, error: null }));
+  const { client, rpc } = fakeDatabase(row => ({ data: row, error: null }));
   jest.mocked(useAuth).mockReturnValue({ session: null, supabase: client } as ReturnType<typeof useAuth>);
   const { rerender } = render(<GuestMapImportNotice />);
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  expect(insert).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
   jest.mocked(useAuth).mockReturnValue({ session: { user: account }, supabase: client } as ReturnType<typeof useAuth>);
   await act(async () => { rerender(<GuestMapImportNotice />); });
   expect(await screen.findByText('Saved 1 guest map privately to your Library.')).toBeInTheDocument();
@@ -128,15 +180,12 @@ it('imports automatically after auth appears and nowhere before that', async () 
 it('records the signup handoff through AuthProvider and saves only after email confirmation produces a session', async () => {
   const id = draft('Guest created using Create Map');
   let onAuthEvent: ((event: string, session: unknown) => void) | undefined;
-  const { client, insert } = fakeDatabase(row => ({ data: row, error: null }));
+  const { client, rpc } = fakeDatabase(row => ({ data: row, error: null }));
   const realAuth = jest.requireActual<typeof import('@/lib/auth-context')>('@/lib/auth-context');
   const { createClient } = jest.requireMock('@/lib/client') as { createClient: jest.Mock };
-  const fromMindMaps = client.from;
   createClient.mockReturnValue({
     ...client,
-    from: (table: string) => table === 'users'
-      ? { select: () => ({ eq: () => ({ single: async () => ({ data: { is_admin: false } }) }) }) }
-      : fromMindMaps.call(client, table),
+    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { is_admin: false } }) }) }) }),
     auth: {
       onAuthStateChange: (callback: typeof onAuthEvent) => {
         onAuthEvent = callback;
@@ -154,7 +203,7 @@ it('records the signup handoff through AuthProvider and saves only after email c
 
   render(<realAuth.AuthProvider><SignupHarness /><GuestMapImportNotice /></realAuth.AuthProvider>);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit signup' })); });
-  expect(insert).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
   expect(ghostGetMap(id)).not.toBeNull();
   await act(async () => { onAuthEvent?.('SIGNED_IN', { user: account }); });
   expect(await screen.findByText('Saved 1 guest map privately to your Library.')).toBeInTheDocument();

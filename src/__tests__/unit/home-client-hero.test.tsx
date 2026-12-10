@@ -13,6 +13,8 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import HomeClient from '@/app/HomeClient';
 import { safeSetItem } from '@/lib/storage';
+import { parsePdfContent } from '@/lib/pdf-processor';
+import { stagePdfUpload } from '@/lib/pdf-upload-draft';
 
 // ── Shared mock state (jest.mock factories may only close over vars prefixed 'mock') ──
 
@@ -94,6 +96,11 @@ jest.mock('@/lib/storage', () => ({
 
 jest.mock('@/lib/pdf-processor', () => ({
   parsePdfContent: jest.fn(),
+}));
+
+jest.mock('@/lib/pdf-upload-draft', () => ({
+  stagePdfUpload: jest.fn(),
+  removePdfUpload: jest.fn(),
 }));
 
 jest.mock('@/lib/image-processor', () => ({
@@ -528,6 +535,26 @@ describe('Create Map input and source validation', () => {
     expect(screen.getByRole('button', { name: 'Generate Mind Map' })).toBeDisabled();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('stages the original PDF separately from the extracted text used for generation', async () => {
+    mockUser = { id: 'user-1' };
+    const pdf = new File(['%PDF-1.4'], 'source.pdf', { type: 'application/pdf' });
+    Object.defineProperty(pdf, 'arrayBuffer', { value: async () => new ArrayBuffer(8) });
+    jest.mocked(parsePdfContent).mockResolvedValueOnce({ content: 'Extracted text', pageCount: 1 });
+    jest.mocked(stagePdfUpload).mockResolvedValueOnce(undefined);
+    render(<HomeClient />);
+
+    fireEvent.change(screen.getByLabelText('Upload file for mind map'), { target: { files: [pdf] } });
+    await screen.findByText('source.pdf');
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Mind Map' }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('/canvas?sessionId=vision-')));
+
+    const sessionId = new URL(mockPush.mock.calls[0][0], 'https://example.test').searchParams.get('sessionId');
+    expect(stagePdfUpload).toHaveBeenCalledWith(sessionId, pdf);
+    expect(safeSetItem).toHaveBeenCalledWith(`session-content-${sessionId}`, {
+      file: 'Extracted text', text: '', originalFile: undefined, pdfDraft: true,
+    });
   });
 
   it('routes a website with a long domain ending through the same source detector in both modes', () => {

@@ -79,6 +79,7 @@ const CreateMindmapDialog = dynamic(
 );
 
 import { toPlainObject } from '@/lib/serialize';
+import { withoutMapSourceFiles } from '@/lib/without-map-source-files';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -133,6 +134,7 @@ interface ChatPanelProps {
   onUsePdfContextChange?: (usePdf: boolean) => void;
   sourceFileContent?: string | null;
   sourceFileType?: 'text' | 'pdf' | 'image' | null;
+  isSourceContextLoading?: boolean;
   onMindMapGenerated?: (data: MindMapData) => void;
   onOpenPinnedMessages?: () => void;
   onAddMindMapPin?: (question: ChatMessage, response?: ChatMessage) => void;
@@ -160,6 +162,7 @@ export function ChatPanel({
   onUsePdfContextChange,
   sourceFileContent,
   sourceFileType,
+  isSourceContextLoading = false,
   onMindMapGenerated,
   onAddMindMapPin,
   onRemoveMindMapPin,
@@ -462,7 +465,7 @@ export function ChatPanel({
             setIsGeneratingRelated(true);
             generateRelatedQuestionsAction({
               topic: session.title && session.title !== 'General Conversation' ? session.title : (currentTopic || 'General Conversation'),
-              mindMapData: currentMindMapData ? toPlainObject(currentMindMapData) : undefined,
+              mindMapData: currentMindMapData ? toPlainObject(withoutMapSourceFiles(currentMindMapData)) : undefined,
               history: session.messages.slice(-10).map(m => ({
                 role: m.role === 'ai' ? 'assistant' : 'user',
                 content: m.content
@@ -651,7 +654,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   const handleSend = useCallback(async (messageToSend?: ChatLaunchMessage) => {
     const content = (typeof messageToSend === 'object' ? messageToSend.content : messageToSend || input).trim();
     const modelPrompt = typeof messageToSend === 'object' ? messageToSend.modelPrompt : undefined;
-    if (!content || !activeSessionId) return;
+    if (!content || !activeSessionId || isSourceContextLoading) return;
 
     const currentAttachments = [...attachments];
     const newMessage: ChatMessage = { 
@@ -733,7 +736,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       provider: providerOptionsConfig.provider,
       token: session?.access_token,
       model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || 'openai',
-      mindMapData: mindMapData ? toPlainObject(mindMapData) : undefined,
+      mindMapData: mindMapData ? toPlainObject(withoutMapSourceFiles(mindMapData)) : undefined,
     });
 
   }, [
@@ -753,6 +756,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     session?.access_token,
     sessionId,
     sourceFileContent,
+    isSourceContextLoading,
     sourceFileType,
     usePdfContext,
     mindMapData,
@@ -827,7 +831,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     setQuizShowingDifficultySelector(false);
 
     // Context for mind map if available - serialize timestamps for JSON delivery
-    const mindMapContext = mindMapData ? JSON.stringify(toPlainObject(mindMapData)) : undefined;
+    const mindMapContext = mindMapData ? JSON.stringify(toPlainObject(withoutMapSourceFiles(mindMapData))) : undefined;
 
     const { data, error } = await generateQuizAction({
       topic: topic === 'General Conversation' ? 'General Knowledge' : topic,
@@ -1340,11 +1344,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   }, [initialMessage]);
 
   useEffect(() => {
-    if (isOpen && initialMessage && !hasSentInitialMessage.current && activeSession) {
+    if (isOpen && initialMessage && !hasSentInitialMessage.current && activeSession && !isSourceContextLoading) {
       hasSentInitialMessage.current = true;
       handleSend(initialMessage);
     }
-  }, [isOpen, initialMessage, initialMode, activeSession, handleSend, handleStartQuiz]);
+  }, [isOpen, initialMessage, initialMode, activeSession, handleSend, handleStartQuiz, isSourceContextLoading]);
 
 
 
@@ -1585,7 +1589,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
    * Regenerates the last assistant response.
    */
   const handleRegenerate = async (index: number) => {
-    if (!activeSessionId || !activeSession) return;
+    if (!activeSessionId || !activeSession || isSourceContextLoading) return;
 
     // Find the user message that prompted this response
     const userMessageIndex = index - 1;
@@ -1648,7 +1652,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       provider: providerOptionsConfig.provider,
       token: session?.access_token,
       model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || 'openai',
-      mindMapData: mindMapData ? toPlainObject(mindMapData) : undefined,
+      mindMapData: mindMapData ? toPlainObject(withoutMapSourceFiles(mindMapData)) : undefined,
     });
   };
 
@@ -2351,10 +2355,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
             </div>
           </div>
         </ScrollArea>
+        {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
         <ChatComposer
           input={input}
           setInput={setInput}
-          isLoading={isLoading}
+          isLoading={isLoading || isSourceContextLoading}
           attachments={attachments}
           removeAttachment={removeAttachment}
           isProcessingFiles={isProcessingFiles}
@@ -2686,6 +2691,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label="Use source context"
+                        aria-pressed={usePdfContext}
                         onClick={() => onUsePdfContextChange?.(!usePdfContext)}
                         className={cn(
                           "h-8 w-8 rounded-lg transition-all",
@@ -2738,7 +2745,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                       <CanvasActionIcon.QuickExplain /> Quick Explanations
                       {historyExplanations.length > 0 && <span className="ml-auto text-primary">{historyExplanations.length}</span>}
                     </DropdownMenuItem>
-                    {sourceFileContent && sourceFileType !== 'pdf' && sourceFileType !== 'image' && (
+                    {sourceFileContent && (
                       <DropdownMenuItem className="min-h-11" onSelect={() => onUsePdfContextChange?.(!usePdfContext)}>
                         <CanvasActionIcon.SourceContext /> {usePdfContext ? 'Turn source context off' : 'Turn source context on'}
                       </DropdownMenuItem>

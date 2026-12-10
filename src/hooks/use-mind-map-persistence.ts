@@ -6,7 +6,8 @@ import { MindMapData } from '@/types/mind-map';
 import { useToast } from '@/hooks/use-toast';
 import { trackMapCreated, trackStudyTime, trackNodesAdded, trackNestedExpansion } from '@/lib/tracker';
 import { Achievement } from '@/lib/achievements';
-import { saveMindMap, saveMindMapWithSources, getUserProfile, updateUserField, type CanvasSourceWrite } from '@/lib/supabase-db';
+import { saveMindMap, saveMindMapWithSources, getUserProfile, updateUserField } from '@/lib/supabase-db';
+import { canvasSourceWrites } from '@/lib/canvas-source-writes';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
 import { mapMindMapRow } from '@/lib/map-mappers';
 import { queueAutomaticLibraryCover } from '@/lib/automatic-library-cover';
@@ -185,29 +186,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         nestedExpansions: nestedExpansions || mapToSave.nestedExpansions || [],
       };
 
-      const sources: CanvasSourceWrite[] = [];
-      const primary = normalizedMap.originalPdfFileContent || normalizedMap.sourceFileContent;
-      const secondary = normalizedMap.originalPdf2FileContent || normalizedMap.sourceFile2Content;
-      const isComparison = normalizedMap.mode === 'compare';
-      if (primary) sources.push({
-        canvas_slot: 'primary',
-        source_type: normalizedMap.sourceFileType || 'document',
-        ...(isComparison ? {} : { source_title: safeTopic, source_url: normalizedMap.sourceUrl }),
-        raw_content: primary,
-        metadata: {
-          ...(isComparison ? { compareSide: 'A' } : { originalLength: primary.length }),
-          hasPdf: Boolean(normalizedMap.originalPdfFileContent),
-        },
-      });
-      if (secondary) sources.push({
-        canvas_slot: 'secondary',
-        source_type: normalizedMap.sourceFile2Type || 'document',
-        raw_content: secondary,
-        metadata: {
-          ...(isComparison ? { compareSide: 'B' } : { originalLength: secondary.length }),
-          hasPdf: Boolean(normalizedMap.originalPdf2FileContent),
-        },
-      });
+      const sources = canvasSourceWrites(normalizedMap, safeTopic);
       const nodeTreeVersion = mapToSave.nodeTreeVersion ?? null;
       finalId = sources.length
         ? await saveMindMapWithSources(supabase, targetId ?? key, !targetId, metadataToSave, contentToSave, nodeTreeVersion, sources)

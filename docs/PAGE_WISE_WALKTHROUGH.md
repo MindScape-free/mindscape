@@ -10,6 +10,6 @@
 | `/login`, `/signup`, `/auth/callback`, `/auth/reset-password` | Authentication entry points and completion. | [App routes](../src/app), [auth context](../src/lib/auth-context.tsx) |
 | `/faq` and `/feedback` | Help Center and feedback. Site help content is separate from map-generated study content. | [FAQ data](../src/data/faq.ts), [Feedback](../src/app/feedback/FeedbackClient.tsx) |
 | `/admin` | Restricted overview, user, activity, and feedback tools. | [admin page](../src/app/admin/page.tsx), [API reference](API_REFERENCE.md) |
-| `/about`, `/changelog`, `/use-cases/*` | Product information, changelog, and examples. | [App routes](../src/app) |
+| `/changelog`, `/use-cases/*` | Product information, changelog, and examples. | [App routes](../src/app) |
 
 Use a map ID to reopen a signed-in map from the Library; shared and published map URLs are distinct and not an editing shortcut. For provider or source troubleshooting, start with [the current FAQ copy](../src/data/faq.ts).

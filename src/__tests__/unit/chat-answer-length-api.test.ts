@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/chat/stream/route';
+import { readChatStream } from '@/lib/stream-parser';
 import { orchestrateStream } from '@/ai/providers/orchestrator';
 
 jest.mock('@/ai/providers/orchestrator', () => ({ orchestrateStream: jest.fn() }));
@@ -49,4 +50,36 @@ it('lets specialized callers keep their own instructions when the setting is abs
 it('rejects unknown lengths without contacting a model', async () => {
   expect((await ask('What is an eclipse?', 'unsupported')).status).toBe(400);
   expect(orchestrateStream).not.toHaveBeenCalled();
+});
+
+it('streams typed deltas and completes after the provider returns', async () => {
+  jest.mocked(orchestrateStream).mockImplementationOnce(async (_request, emit) => {
+    emit({ text: 'Answer with R: and [ERROR]', reasoning: 'Think', done: false });
+    return {
+      content: 'Answer', raw: 'Answer', provider: 'mock', model: 'mock', latencyMs: 0,
+      repairApplied: false, salvaged: false,
+    };
+  });
+  const response = await ask('Question');
+  expect(response.headers.get('content-type')).toBe('application/x-ndjson; charset=utf-8');
+  const onText = jest.fn();
+  const onReasoning = jest.fn();
+  await expect(readChatStream(response.body!, { onText, onReasoning })).resolves.toBeUndefined();
+  expect(onText.mock.calls).toEqual([['Answer with R: and [ERROR]']]);
+  expect(onReasoning.mock.calls).toEqual([['Think']]);
+});
+
+it.each([false, true])('reports a provider failure after partial output (%s)', async partial => {
+  jest.mocked(orchestrateStream).mockImplementationOnce(async (_request, emit) => {
+    if (partial) {
+      emit({ text: 'Partial answer', done: false });
+      emit({ text: '', done: true });
+    }
+    throw new Error('private provider detail');
+  });
+  const response = await ask('Question');
+  const onText = jest.fn();
+  await expect(readChatStream(response.body!, { onText }))
+    .rejects.toThrow('Unable to complete response. Please try again.');
+  expect(onText.mock.calls).toEqual(partial ? [['Partial answer']] : []);
 });

@@ -114,6 +114,8 @@ interface MindMapProps {
   onExplainInChat: (message: string) => void;
   onGenerateNewMap: (topic: string, nodeId?: string, contextPath?: string, mode?: 'foreground' | 'background', branchDepth?: 'low' | 'medium' | 'deep', explicitParentMapId?: string) => void | Promise<void>;
   onViewSource?: () => void;
+  hasSourceFile?: boolean;
+  hasFileContext?: boolean;
   onOpenNestedMap?: (mapData: any, expansionId: string) => void;
   onStartQuiz: (topic?: string) => void;
   onFirstMapExplore?: (view: 'explore' | 'branch') => void;
@@ -197,6 +199,8 @@ export const MindMap = React.memo(({
   useFileAware = false,
   onToggleFileAware,
   onViewSource,
+  hasSourceFile = Boolean(data.sourceFileContent || data.originalPdfFileContent || data.sourceFile2Content || data.originalPdf2FileContent),
+  hasFileContext = Boolean(data.sourceFileContent || data.sourceFile2Content || data.pdfContext),
   onOpenPinnedMessages,
   pinnedMessagesCount = 0,
   onQuizDeepenRef,
@@ -1491,7 +1495,8 @@ export const MindMap = React.memo(({
         isRegenerating={isRegenerating}
         useFileAware={useFileAware}
         onToggleFileAware={onToggleFileAware}
-        hasSourceFile={!!data.sourceFileContent}
+        hasSourceFile={hasSourceFile}
+        hasFileContext={hasFileContext}
         onViewSource={onViewSource}
         onOpenPinnedMessages={onOpenPinnedMessages}
         pinnedMessagesCount={pinnedMessagesCount}

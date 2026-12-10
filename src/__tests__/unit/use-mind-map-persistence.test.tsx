@@ -192,6 +192,7 @@ it('keeps a failed attachment save dirty and confirms a retry only after the tra
       canvasDraftId: 'attachment-draft',
       sourceFileType: 'pdf',
       originalPdfFileContent: 'PDF data',
+      sourceFileContent: 'Extracted PDF text',
     });
     const confirmation = { isCurrent: () => true, markCommitted: jest.fn() };
     writeWithSources.mockRejectedValueOnce(new Error('Attachment write failed'));
@@ -213,6 +214,9 @@ it('keeps a failed attachment save dirty and confirms a retry only after the tra
     });
     expect(confirmation.markCommitted).toHaveBeenCalledTimes(1);
     expect(onRemoteUpdate).toHaveBeenCalledTimes(1);
+    expect(writeWithSources.mock.calls[1]?.[6][0]).toMatchObject({
+      raw_content: 'PDF data', metadata: { hasPdf: true, extractedText: 'Extracted PDF text' },
+    });
 
     await act(async () => { await result.current.saveMap(draft, undefined, true); });
     expect(writeWithSources.mock.calls.map(([, id, create, , , , sources]) =>

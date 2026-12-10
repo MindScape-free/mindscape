@@ -1,89 +1,101 @@
-import { parseStreamChunk } from '@/lib/stream-parser';
+/** @jest-environment node */
+import { encodeChatStreamEvent, readChatStream } from '@/lib/stream-parser';
+import type { ChatStreamEvent } from '@/lib/stream-parser';
 
-interface Collectors {
-  text: string[];
-  reasoning: string[];
-  toolCalls: { name: string; args: any }[];
-  toolResults: any[];
+const encoder = new TextEncoder();
+const encode = (...events: ChatStreamEvent[]) =>
+  new Uint8Array(Buffer.concat(events.map(event => encodeChatStreamEvent(encoder, event))));
+
+function stream(...chunks: Uint8Array[]) {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      chunks.forEach(chunk => controller.enqueue(chunk));
+      controller.close();
+    },
+  });
 }
 
-function run(chunk: string): Collectors {
-  const c: Collectors = { text: [], reasoning: [], toolCalls: [], toolResults: [] };
-  parseStreamChunk(chunk, {
-    onText: (t) => c.text.push(t),
-    onReasoning: (r) => c.reasoning.push(r),
-    onToolCall: (call) => c.toolCalls.push(call),
-    onToolResult: (result) => c.toolResults.push(result),
+const prose = 'T: R: C: O: [ERROR] 🧭\n{"type":"error"}\r\n';
+const reply = encode(
+  { type: 'reasoning', delta: 'Think first' },
+  { type: 'text', delta: prose },
+  { type: 'tool-call', name: 'search', args: { query: 'T: R:' } },
+  { type: 'tool-result', result: 42 },
+  { type: 'text', delta: 'Done ✅' },
+  { type: 'done' },
+);
+
+async function expectReply(chunks: Uint8Array[]) {
+  const events: unknown[] = [];
+  await readChatStream(stream(...chunks), {
+    onReasoning: delta => events.push(['reasoning', delta]),
+    onText: delta => events.push(['text', delta]),
+    onToolCall: call => events.push(['call', call]),
+    onToolResult: result => events.push(['result', result]),
   });
-  return c;
+  expect(events).toEqual([
+    ['reasoning', 'Think first'],
+    ['text', prose],
+    ['call', { name: 'search', args: { query: 'T: R:' } }],
+    ['result', 42],
+    ['text', 'Done ✅'],
+  ]);
 }
 
-describe('parseStreamChunk()', () => {
-  it('routes T: segments to onText (stripping the prefix)', () => {
-    const c = run('T:Hello world');
-    expect(c.text.join('')).toBe('Hello world');
-  });
+it('reads coalesced frames and preserves text at every byte split', async () => {
+  await expectReply([reply]);
+  for (let split = 1; split < reply.length; split++) {
+    await expectReply([reply.slice(0, split), reply.slice(split)]);
+  }
+  await expectReply(Array.from(reply, byte => Uint8Array.of(byte)));
+});
 
-  it('routes R: segments to onReasoning', () => {
-    const c = run('R:thinking step');
-    expect(c.reasoning.join('')).toBe('thinking step');
-    expect(c.text).toEqual([]);
-  });
+it('reports provider errors at every byte split without adding the message to the answer', async () => {
+  const errorReply = encode(
+    { type: 'text', delta: 'Partial answer' },
+    { type: 'error', message: 'Provider disconnected 🛑' },
+  );
+  for (let split = 0; split < errorReply.length; split++) {
+    const onText = jest.fn();
+    await expect(readChatStream(stream(errorReply.slice(0, split), errorReply.slice(split)), { onText }))
+      .rejects.toThrow('Provider disconnected 🛑');
+    expect(onText.mock.calls).toEqual([['Partial answer']]);
+  }
+});
 
-  it('routes valid C: tool calls to onToolCall', () => {
-    const c = run('C:{"name":"search","args":{"q":"x"}}');
-    expect(c.toolCalls).toEqual([{ name: 'search', args: { q: 'x' } }]);
-    expect(c.text).toEqual([]);
-  });
+it.each(['[ERROR] Legacy provider failure\n', '{"type":"text","delta":7}\n', '{"type":"unexpected"}\n'])(
+  'rejects invalid frames without rendering them',
+  async frame => {
+    const onText = jest.fn();
+    await expect(readChatStream(stream(encoder.encode(frame)), { onText })).rejects.toThrow('could not be read');
+    expect(onText).not.toHaveBeenCalled();
+  },
+);
 
-  it('routes valid O: tool results to onToolResult', () => {
-    const c = run('O:{"result":{"ok":true}}');
-    expect(c.toolResults).toEqual([{ ok: true }]);
-    expect(c.text).toEqual([]);
-  });
+it('rejects an early EOF with or without an incomplete trailing frame', async () => {
+  const first = encode({ type: 'text', delta: 'Partial' });
+  for (const tail of ['', '{"type":"done"}']) {
+    const onText = jest.fn();
+    await expect(readChatStream(stream(first, encoder.encode(tail)), { onText })).rejects.toThrow('ended early');
+    expect(onText.mock.calls).toEqual([['Partial']]);
+  }
+});
 
-  it('handles multiple concatenated events in one chunk', () => {
-    const c = run('R:deep thoughtT:Answer text');
-    expect(c.reasoning.join('')).toBe('deep thought');
-    expect(c.text.join('')).toBe('Answer text');
+it('propagates a transport failure', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.error(new Error('Connection lost')); },
   });
+  await expect(readChatStream(body, {})).rejects.toThrow('Connection lost');
+  expect(body.locked).toBe(false);
+});
 
-  it('PRESERVES prose containing A:/S:/H: (regression: previously dropped)', () => {
-    // AI text that legitimately contains "A:"/"S:"/"H:" must survive verbatim.
-    const chunk = 'T:Key: A: Option 1, S: Option 2, H: Option 3';
-    const c = run(chunk);
-    expect(c.text.join('')).toBe('Key: A: Option 1, S: Option 2, H: Option 3');
-  });
-
-  it('PRESERVES prose containing C: that is NOT valid JSON (regression: previously dropped)', () => {
-    // e.g. "Options: C: red, C: blue" — the C: prefix is prose, not a tool call.
-    const chunk = 'T:Options: C: red, C: blue';
-    const c = run(chunk);
-    expect(c.text.join('')).toBe('Options: C: red, C: blue');
-    expect(c.toolCalls).toEqual([]);
-  });
-
-  it('PRESERVES prose containing O: that is NOT valid JSON', () => {
-    const chunk = 'T:Note: O: the end.';
-    const c = run(chunk);
-    expect(c.text.join('')).toBe('Note: O: the end.');
-    expect(c.toolResults).toEqual([]);
-  });
-
-  it('appends plain text with no recognized prefix as text', () => {
-    const c = run('some raw delta');
-    expect(c.text.join('')).toBe('some raw delta');
-  });
-
-  it('preserves A:/S:/H: prefixes as literal text even when they start a segment', () => {
-    // A chunk that starts mid-stream at an "A:" boundary must not be parsed
-    // as a control event.
-    const c = run('A: remainder');
-    expect(c.text.join('')).toBe('A: remainder');
-  });
-
-  it('does not crash on an empty chunk', () => {
-    const c = run('');
-    expect(c.text).toEqual([]);
-  });
+it('cancels a pending read on abort and releases the reader', async () => {
+  const cancel = jest.fn();
+  const body = new ReadableStream<Uint8Array>({ cancel });
+  const controller = new AbortController();
+  const pending = readChatStream(body, {}, controller.signal);
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(body.locked).toBe(false);
 });

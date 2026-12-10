@@ -7,12 +7,18 @@ import { rateLimit } from '@/lib/rate-limit';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 import { generateMindMapAction } from '@/app/actions/generation';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
-import { applyNodeEdit, countMapNodes, findEditTarget, linkedNodeMaps, subtreeNodes } from '@/lib/node-edits';
+import { applyNodeEdit, countMapNodes, findEditTarget, findLegacyEditTarget, linkedNodeMaps, subtreeNodes } from '@/lib/node-edits';
 import type { NodeEditPreview } from '@/lib/node-edits';
 import type { NestedExpansionItem, SingleMindMapData, SubCategory, SubTopic } from '@/types/mind-map';
 
 const idSchema = z.string().uuid();
-const inputSchema = z.object({ mapId: idSchema, nodeId: idSchema, operation: z.enum(['delete', 'regenerate', 'extend']) });
+const inputSchema = z.object({
+  mapId: idSchema, nodeId: idSchema, operation: z.enum(['delete', 'regenerate', 'extend']),
+  legacy: z.object({
+    revision: z.string().min(1).max(64), path: z.array(z.number().int().nonnegative()).min(1).max(3),
+    name: z.string().min(1).max(2000),
+  }).optional(),
+});
 const confirmSchema = inputSchema.extend({
   token: z.string().regex(/^[0-9a-f]{64}$/), deleteLinked: z.boolean(),
   language: z.string().max(80).optional(),
@@ -29,7 +35,8 @@ async function getPlan(owner: string, input: Input) {
   if (!map || map.mode === 'compare') throw new Error('Only the owner of a saved learning map can edit its nodes.');
 
   const topics = map.content?.subTopics as SubTopic[] | undefined;
-  const target = Array.isArray(topics) && findEditTarget(topics, input.nodeId);
+  const target = Array.isArray(topics) && (findEditTarget(topics, input.nodeId)
+    ?? (input.legacy && findLegacyEditTarget(topics, input.legacy, map.updated_at)));
   if (!target || !topics) throw new Error('This node is not saved or has changed. Save the map in Canvas or reopen it before editing.');
   if (input.operation === 'extend' && target.concept) throw new Error('Generate more nodes is available for sub-topics and categories.');
 
@@ -100,12 +107,12 @@ export async function previewMindMapNodeEdit(request: unknown): Promise<{ previe
 export async function commitMindMapNodeEdit(request: unknown) {
   const parsed = confirmSchema.safeParse(request);
   if (!parsed.success) return { error: 'Choose a saved node and confirm its changes.' };
-  const { token, operation, deleteLinked, mapId, nodeId, provider, model, language } = parsed.data;
+  const { token, operation, deleteLinked, mapId, nodeId, legacy, provider, model, language } = parsed.data;
   try {
     const owner = await requireAuth();
     const limit = await rateLimit(`node-edit:${owner}`, 'ai');
     if (!limit.success) return { error: 'Too many map edits. Wait a moment and try again.' };
-    const plan = await getPlan(owner, { mapId, nodeId, operation });
+    const plan = await getPlan(owner, { mapId, nodeId, operation, legacy });
     if (plan.preview.token !== token) return { error: 'This map or its linked sub-maps changed. Close this dialog and review the action again.' };
     if (deleteLinked && (plan.preview.uncertain || operation === 'extend' || !plan.preview.linked.length)) {
       return { error: 'These linked sub-maps cannot be safely deleted from this dialog.' };

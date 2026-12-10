@@ -6,7 +6,7 @@ These are application internals. Handlers and their schemas are authoritative; n
 
 | Route | Methods | Current purpose and access |
 | --- | --- | --- |
-| [`/api/chat/stream`](../src/app/api/chat/stream/route.ts) | POST | Requires a verified bearer session. Streams chat text/reasoning; the client reader and parser define the application framing. |
+| [`/api/chat/stream`](../src/app/api/chat/stream/route.ts) | POST | Requires a verified bearer session. Streams newline-delimited JSON. Text and reasoning frames carry a delta. A done frame confirms completion, and an error frame carries a display message. |
 | [`/api/generate-image`](../src/app/api/generate-image/route.ts) | GET, POST | Signed-in GET returns the Studio's image options. POST generates with the configured free renderer and never uses the text provider. |
 | [`/api/generate-audio`](../src/app/api/generate-audio/route.ts) | POST | Verified session and rate limit; forwards text-to-speech requests using the supported provider flow. |
 | [`/api/generate-quiz-direct`](../src/app/api/generate-quiz-direct/route.ts) | POST | Verified session and rate limit; direct quiz generation. Other quiz paths use server actions. |

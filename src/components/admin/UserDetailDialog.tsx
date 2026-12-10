@@ -6,6 +6,8 @@ import { useAuth } from '@/lib/auth-context';
 import { mapMindMapRows } from '@/lib/map-mappers';
 import { useToast } from '@/hooks/use-toast';
 import { adminDeleteUserAction } from '@/app/actions';
+import { adminGetUserLoginDatesAction } from '@/app/actions/admin';
+import { formatAdminUserLoginDates, type AdminUserLoginDates } from '@/lib/admin-user-login-dates';
 import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -49,6 +51,7 @@ interface UserDetailDialogProps {
 export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted, rank }: UserDetailDialogProps) {
   const { supabase, isAdmin, session } = useAuth();
   const { toast } = useToast();
+  const [loginResult, setLoginResult] = useState<{ userId: string; data: AdminUserLoginDates | null; failed: boolean } | null>(null);
   const [chatCount, setChatCount] = useState<number | null>(null);
   const [userMaps, setUserMaps] = useState<MindMapData[]>([]);
   const [isLoadingMaps, setIsLoadingMaps] = useState(false);
@@ -83,6 +86,16 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
   // so adding it would be unnecessary noise in the dep array.
 
   const userId = user?.id;
+  useEffect(() => {
+    if (!isOpen || !isAdmin || !userId) return;
+    let active = true;
+    void adminGetUserLoginDatesAction(userId).then(result => {
+      if (active) setLoginResult({ userId, data: result.success ? result.data : null, failed: !result.success });
+    }).catch(() => {
+      if (active) setLoginResult({ userId, data: null, failed: true });
+    });
+    return () => { active = false; };
+  }, [isOpen, isAdmin, userId]);
   const handleCopyId = useCallback(() => {
     if (!userId) return;
     navigator.clipboard.writeText(userId);
@@ -149,15 +162,10 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
   if (!user) return null;
 
   const stats = user.statistics || {};
-  const userCreatedAt = (() => {
-    if (!user.createdAt) return null;
-    try {
-      const d = new Date(user.createdAt);
-      return isNaN(d.getTime()) ? null : d;
-    } catch (e) {
-      return null;
-    }
-  })();
+  const loginForUser = loginResult?.userId === userId ? loginResult : null;
+  const loginDates = formatAdminUserLoginDates(loginForUser?.data);
+  const loginLoading = isAdmin && !loginForUser;
+  const unavailable = loginForUser?.failed ? 'Unavailable' : null;
 
   // Compute Dashboard Metrics for this user
   const userHealthScore = Math.min(100, Math.round(
@@ -203,10 +211,8 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
               { label: 'AI Chats', value: chatCount ?? '-', icon: BarChart3, color: 'yellow', isLoading: isLoadingMaps },
               { label: 'Daily Streak', value: `${stats.currentStreak || 0}d`, icon: Flame, color: 'orange' },
               { label: 'Time Spent', value: `${Math.floor((stats.totalStudyTimeMinutes || 0) / 60)}h`, icon: Clock, color: 'sky' },
-              { label: 'Joined Date', value: userCreatedAt ? format(userCreatedAt, 'dd/MM/yy') : '-', icon: UserRound, color: 'violet' },
-              { label: 'Last Active', value: stats.lastActiveDate 
-                ? format(new Date(stats.lastActiveDate), 'dd MMM')
-                : '-', icon: Globe, color: 'indigo' },
+              { label: 'Joined Date', value: unavailable ?? loginDates.joined, note: loginDates.earliestRecorded ? 'Earliest recorded sign-in: ' + loginDates.earliestRecorded : null, icon: UserRound, color: 'violet', isLoading: loginLoading },
+              { label: 'Last Active', value: unavailable ?? loginDates.lastActive, note: 'Last successful sign-in', icon: Globe, color: 'indigo', isLoading: loginLoading },
             ].map((stat, idx) => {
               const theme = getStatCardTheme(stat.color);
               return (
@@ -241,6 +247,7 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
                         </span>
                       )}
                     </div>
+                    {stat.note && !stat.isLoading && <p className="text-xs leading-snug text-muted-foreground">{stat.note}</p>}
                   </div>
                 </motion.div>
               );

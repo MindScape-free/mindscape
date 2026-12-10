@@ -8,12 +8,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Static routes
   const staticRoutes = [
     '',
-    '/about',
     '/faq',
     '/community',
     '/library',
     '/changelog',
     '/feedback',
+    '/privacy',
     '/use-cases/ai-mind-map-generator',
     '/use-cases/visual-learning-tool',
   ].map((route) => ({

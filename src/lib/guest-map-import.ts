@@ -1,5 +1,6 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { ghostDeleteMap, ghostGetAllMeta, ghostGetMap } from './ghost-storage';
+import { ghostDeleteMap, ghostGetAllMeta, ghostReadMap } from './ghost-storage';
+import { canvasSourceWrites } from './canvas-source-writes';
 
 export const GUEST_MAPS_IMPORTED = 'mindscape:guest-maps-imported';
 const INTENT_KEY = 'ms_guest_map_import';
@@ -99,30 +100,30 @@ export async function importGuestMaps(
   for (const meta of drafts) {
     if (!isCurrent()) break;
     try {
-      const map = ghostGetMap(meta.id);
+      const map = await ghostReadMap(meta);
       if (!map) continue;
       const id = await draftMapId(userId, meta.id);
       if (!isCurrent()) break;
-      const { data, error } = await supabase.from('mindmaps').insert({
-        id,
-        user_id: userId,
-        topic: map.topic || meta.topic || 'Untitled',
-        summary: map.summary || null,
-        depth: map.depth || 'medium',
-        ai_persona: map.aiPersona || 'Teacher',
-        mode: map.mode || 'single',
-        source_url: map.sourceUrl || null,
-        source_file_type: map.sourceFileType || null,
-        node_count: map.nodeCount || meta.nodeCount || 0,
-        is_public: false,
-        is_sub_map: false,
-        parent_map_id: null,
-        thumbnail_url: map.thumbnailUrl || null,
-        thumbnail_prompt: map.thumbnailPrompt || '',
-        pinned_messages: map.pinnedMessages || [],
-        search_sources: map.searchSources || null,
-        search_timestamp: map.searchTimestamp || null,
-        content: {
+      const topic = map.topic || meta.topic || 'Untitled';
+      const { data, error } = await supabase.rpc('import_guest_canvas_map', {
+        p_owner_id: userId,
+        p_map_id: id,
+        p_metadata: {
+          topic,
+          summary: map.summary || null,
+          depth: map.depth || 'medium',
+          ai_persona: map.aiPersona || 'Teacher',
+          mode: map.mode || 'single',
+          source_url: map.sourceUrl || null,
+          source_file_type: map.sourceFileType || meta.sourceType || null,
+          node_count: map.nodeCount || meta.nodeCount || 0,
+          thumbnail_url: map.thumbnailUrl || null,
+          thumbnail_prompt: map.thumbnailPrompt || '',
+          pinned_messages: map.pinnedMessages || [],
+          search_sources: map.searchSources || null,
+          search_timestamp: map.searchTimestamp || null,
+        },
+        p_content: {
           subTopics: map.mode !== 'compare' ? map.subTopics || [] : [],
           compareData: map.compareData || null,
           nodes: 'nodes' in map ? map.nodes || [] : [],
@@ -130,16 +131,12 @@ export async function importGuestMaps(
           explanations: map.explanations || {},
           shortTitle: map.shortTitle || null,
           nestedExpansions: map.nestedExpansions || [],
+          ...(map.videoSourceCoverage?.length ? { videoSourceCoverage: map.videoSourceCoverage } : {}),
         },
-      }).select('id,user_id').single();
-
-      let confirmed = !error && data?.id === id && data?.user_id === userId;
-      if (error?.code === '23505' && isCurrent()) {
-        const existing = await supabase.from('mindmaps').select('id,user_id').eq('id', id).eq('user_id', userId).maybeSingle();
-        confirmed = !existing.error && existing.data?.id === id && existing.data?.user_id === userId;
-      }
+        p_sources: canvasSourceWrites({ ...map, sourceFileType: map.sourceFileType || meta.sourceType }, topic),
+      });
       if (!isCurrent()) break;
-      if (confirmed) {
+      if (!error && data === id) {
         ghostDeleteMap(meta.id);
         saved++;
       } else {

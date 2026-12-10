@@ -78,6 +78,7 @@ import { mapMindMapRow, mapPublicMindMapRow } from '@/lib/map-mappers';
 import { cn, depthFromServer } from '@/lib/utils';
 import { loadComparisonHistory } from '@/lib/comparison-history';
 import { toPlainObject } from '@/lib/serialize';
+import { withoutMapSourceFiles } from '@/lib/without-map-source-files';
 import { mindscapeMap } from '@/lib/mindscape-data';
 import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
 import { useMindMapStack } from '@/hooks/use-mind-map-stack';
@@ -96,7 +97,7 @@ import { useActivity } from '@/contexts/activity-context';
 import { resolveDepthWithConfidence, analyzeTopicComplexity } from '@/lib/depth-analysis';
 import { trackGenerationStart, trackGenerationComplete, trackGenerationFailed, type AIGenerationMeta } from '@/lib/tracker';
 import { useMapTracking } from '@/hooks/use-tracking';
-import { ghostGetLatestMap, ghostSaveMap } from '@/lib/ghost-storage';
+import { ghostGetLatestMap, ghostSaveMapWithSources } from '@/lib/ghost-storage';
 import { analytics } from '@/lib/tracker';
 import { GhostSignupBanner } from '@/components/ghost-signup-banner';
 
@@ -355,17 +356,22 @@ function MindMapPageContent() {
   const {
     sourceFileContent, sourceFileType, originalPdfFileContent,
     sourceFile2Content, sourceFile2Type, originalPdf2FileContent,
-    isSourceFileModalOpen,
-    setSourceFileContent, setSourceFileType, setOriginalPdfFileContent,
-    syncFromMapData, setIsSourceFileModalOpen, loadMapSources,
-  } = useCanvasSourceFiles();
+    hasSourceFile, isSourceContextLoading,
+  } = useCanvasSourceFiles(mindMap, supabase, user?.id);
+  const activeMapKey = canvasMapKey(mindMap);
+  const [sourceModalKey, setSourceModalKey] = useState<string>();
+  const isSourceFileModalOpen = Boolean(activeMapKey && sourceModalKey === activeMapKey);
+  const chatSourceContent = sourceFileContent || sourceFile2Content;
+  const restoredSourceType = sourceFileContent ? sourceFileType : sourceFile2Type;
+  const chatSourceType = restoredSourceType === 'image' || restoredSourceType === 'pdf' ? restoredSourceType : 'text';
+  const hasFileContext = Boolean(chatSourceContent || mindMap?.pdfContext);
 
   // Chat state
   const {
     isChatOpen, chatInitialMessage, chatInitialView, chatMode, chatTopic, useFileAwareContext,
     handleToggleFileAware, handleOpenPinnedMessages,
     setIsChatOpen, setChatInitialMessage, setChatInitialView, setChatMode, setChatTopic, setUseFileAwareContext,
-  } = useCanvasChatState();
+  } = useCanvasChatState(activeMapKey, hasFileContext);
 
   // Dialog state
   const {
@@ -470,8 +476,6 @@ function MindMapPageContent() {
         requestMapGeneration(kind, input, options, stage => {
           if (lastFetchedParamsRef.current === currentParamsKey) setGenerationStage(stage);
         });
-      syncFromMapData({});
-      setUseFileAwareContext(false);
 
       let result: { data: MindMapData | null; error: string | null } = { data: null, error: null };
       let currentMode = 'standard';
@@ -517,7 +521,7 @@ function MindMapPageContent() {
           result.data = { ...mindscapeMap, id: 'mindscape' } as MindMapWithId;
         } else if (params.guestMapId === 'latest') {
           currentMode = 'saved';
-          const entry = ghostGetLatestMap();
+          const entry = await ghostGetLatestMap();
           result = entry
             ? { data: { ...entry.data, id: undefined }, error: null }
             : { data: null, error: 'There is no recent guest map in this browser.' };
@@ -652,7 +656,6 @@ function MindMapPageContent() {
               } else {
                 result = { data: ghostResult.data, error: null };
                 // Save to localStorage for persistence across page navigations
-                ghostSaveMap(ghostResult.data, 'text');
                 analytics.trackGhostMapGenerated('text', Date.now() - startTime, ghostResult.data.nodeCount || 0);
               }
             } else {
@@ -681,7 +684,7 @@ function MindMapPageContent() {
           }
  else if (params.sessionId) {
             const sessionType = safeGetItem<string>(`session-type-${params.sessionId}`);
-            sessionContent = safeGetItem<{file?: string; text?: string; originalFile?: string}>(`session-content-${params.sessionId}`);
+            sessionContent = safeGetItem<{file?: string; text?: string; originalFile?: string; pdfDraft?: boolean}>(`session-content-${params.sessionId}`);
 
             // Bug #14: surface expired/missing session immediately instead of hanging loader
             if (!sessionContent || !sessionType) {
@@ -700,17 +703,19 @@ function MindMapPageContent() {
                 fileContent = '';
                 additionalText = '';
               }
+              if (sessionContent.pdfDraft) {
+                const { readPdfUpload } = await import('@/lib/pdf-upload-draft');
+                originalPdf = await readPdfUpload(params.sessionId).catch(() => undefined);
+                if (!originalPdf) throw new Error('The original PDF could not be restored. Upload it again from Home.');
+              }
 
               if (sessionType) {
-                setSourceFileType(sessionType);
                 pendingSourceFileType = sessionType;
               }
               if (fileContent) {
-                setSourceFileContent(fileContent);
                 pendingSourceFileContent = fileContent;
               }
               if (originalPdf) {
-                setOriginalPdfFileContent(originalPdf);
                 pendingOriginalPdfContent = originalPdf;
               }
 
@@ -723,7 +728,6 @@ function MindMapPageContent() {
                     result = { data: null, error: ghostResult.error || 'Ghost image generation failed.' };
                   } else {
                     result = { data: ghostResult.data, error: null };
-                    ghostSaveMap(ghostResult.data, 'image');
                     analytics.trackGhostMapGenerated('image', Date.now() - startTime, ghostResult.data.nodeCount || 0);
                   }
                 } else {
@@ -757,7 +761,6 @@ function MindMapPageContent() {
                     result = { data: null, error: ghostResult.error || 'Ghost YouTube generation failed.' };
                   } else {
                     result = { data: ghostResult.data, error: null };
-                    ghostSaveMap(ghostResult.data, 'youtube');
                     analytics.trackGhostMapGenerated('youtube', Date.now() - startTime, ghostResult.data.nodeCount || 0);
                   }
                 } else {
@@ -791,7 +794,6 @@ function MindMapPageContent() {
                     result = { data: null, error: ghostResult.error || 'Ghost PDF generation failed.' };
                   } else {
                     result = { data: ghostResult.data, error: null };
-                    ghostSaveMap(ghostResult.data, 'pdf');
                     analytics.trackGhostMapGenerated('pdf', Date.now() - startTime, ghostResult.data.nodeCount || 0);
                   }
                 } else {
@@ -825,7 +827,6 @@ function MindMapPageContent() {
                     result = { data: null, error: ghostResult.error || 'Ghost text generation failed.' };
                   } else {
                     result = { data: ghostResult.data, error: null };
-                    ghostSaveMap(ghostResult.data, 'text');
                     analytics.trackGhostMapGenerated('text', Date.now() - startTime, ghostResult.data.nodeCount || 0);
                   }
                 } else {
@@ -859,7 +860,6 @@ function MindMapPageContent() {
                     result = { data: null, error: ghostResult.error || 'Ghost website generation failed.' };
                   } else {
                     result = { data: ghostResult.data, error: null };
-                    ghostSaveMap(ghostResult.data, 'website');
                     analytics.trackGhostMapGenerated('website', Date.now() - startTime, ghostResult.data.nodeCount || 0);
                   }
                 } else {
@@ -961,18 +961,29 @@ function MindMapPageContent() {
             Object.assign(result.data, {
               id: undefined,
               canvasDraftId: crypto.randomUUID(),
-              userId: user?.id,
+              userId: params.isGhost ? undefined : user?.id,
               ...(currentMode === 'multi-source' ? { mode: 'multi' } : {}),
               sourceFileContent: pendingSourceFileContent ?? result.data.sourceFileContent,
               sourceFileType: pendingSourceFileType ?? result.data.sourceFileType ?? (params.topic && !parentMapId ? 'text' : undefined),
+              sourceUrl: result.data.sourceUrl ??
+                (pendingSourceFileType === 'youtube' || pendingSourceFileType === 'website' ? pendingSourceFileContent ?? undefined : undefined),
               originalPdfFileContent: pendingOriginalPdfContent ?? result.data.originalPdfFileContent,
-              sourceFile2Content: (sessionContent as { file2?: string })?.file2,
-              sourceFile2Type: (sessionContent as { file2Type?: string })?.file2Type,
+              sourceFile2Content: (sessionContent as { file2?: string })?.file2 ?? result.data.sourceFile2Content,
+              sourceFile2Type: (sessionContent as { file2Type?: string })?.file2Type ?? result.data.sourceFile2Type,
               parentMapId,
               isSubMap: Boolean(parentMapId),
             });
           }
           if (!canvasMapKey(result.data)) result.data.canvasDraftId = crypto.randomUUID();
+          const pdfSession = sessionContent?.pdfDraft && params.sessionId;
+          const clearStagedPdf = () => {
+            if (pdfSession) void import('@/lib/pdf-upload-draft').then(module => module.removePdfUpload(pdfSession)).catch(console.warn);
+          };
+          if (isNewlyGenerated && params.isGhost) {
+            const guestId = await ghostSaveMapWithSources(result.data, result.data.sourceFileType || 'text');
+            if (guestId) clearStagedPdf();
+            else toast({ variant: 'destructive', title: 'Could not save guest draft in this browser' });
+          }
           // Refresh balance after any successful AI generation
           refreshBalance();
           setMindMaps((prevMaps: any[]) => {
@@ -1001,23 +1012,7 @@ function MindMapPageContent() {
 
           setIsLoading(false);
 
-          if (result.data.pdfContext || result.data.sourceFileContent) {
-            setUseFileAwareContext(true);
-          }
-
-          syncFromMapData({
-            ...result.data,
-            sourceFileContent: pendingSourceFileContent ?? result.data.sourceFileContent,
-            sourceFileType: pendingSourceFileType ?? result.data.sourceFileType,
-            originalPdfFileContent: pendingOriginalPdfContent ?? result.data.originalPdfFileContent,
-          });
-
-          // Phase 2: If map was loaded without embedded sources, fetch from map_sources table
-          if (result.data.id && user && !result.data.sourceFileContent && !result.data.originalPdfFileContent) {
-            loadMapSources(supabase, user.id, result.data.id, result.data);
-          }
-
-          if (isNewlyGenerated && user && result.data) {
+          if (isNewlyGenerated && user && !params.isGhost && result.data) {
             const draft = result.data;
             markCanvasEdited(draft);
             void saveCanvasRevision(draft, false).then(savedId => {
@@ -1025,6 +1020,7 @@ function MindMapPageContent() {
                 if (window.location.search === startingLocation && canvasMapKey(mindMapRef.current) === canvasMapKey(draft)) {
                   navigateToMap(savedId, draft.topic || params.topic || undefined);
                 }
+                clearStagedPdf();
 
                 // Award points for creating a new map
                 const topicName = draft.topic;
@@ -1351,13 +1347,6 @@ function MindMapPageContent() {
   }, [fetchMapHierarchy, isReadOnlyPublicView]);
 
 
-  // Set default chat mode to PDF-Aware if the mind map has PDF context
-  useEffect(() => {
-    if (mindMap?.pdfContext || mindMap?.sourceFileContent) {
-      setUseFileAwareContext(true);
-    }
-  }, [mindMap?.id, mindMap?.pdfContext, mindMap?.sourceFileContent, setUseFileAwareContext]);
-
   // Bug #39: stable ref so awardXP changes never recreate the interval
   const awardXPRef = useRef(awardXP);
   useEffect(() => { awardXPRef.current = awardXP; }, [awardXP]);
@@ -1465,14 +1454,11 @@ function MindMapPageContent() {
   }, [handleSaveMapFromHook, isReadOnlyPublicView, user, toast, awardXP, mapTracker, router]);
 
   const handleExplainInChat = useCallback((message: ChatLaunchMessage) => {
-    if (mindMapRef.current?.pdfContext || mindMapRef.current?.sourceFileContent) {
-      setUseFileAwareContext(true);
-    }
     setChatInitialMessage(message);
     setChatMode('chat');
     setChatInitialView(undefined);
     setIsChatOpen(true);
-  }, [setUseFileAwareContext, setChatInitialMessage, setChatMode, setChatInitialView, setIsChatOpen]);
+  }, [setChatInitialMessage, setChatMode, setChatInitialView, setIsChatOpen]);
 
   const handleStartQuizForTopic = useCallback((topic?: string) => {
     setChatTopic(topic);
@@ -1481,11 +1467,8 @@ function MindMapPageContent() {
   }, [setChatTopic, setChatMode, setIsChatOpen]);
 
   const handleViewSource = useCallback(() => {
-    if (!originalPdfFileContent && !sourceFileContent && mindMapRef.current?.id && user) {
-      loadMapSources(supabase, user.id, mindMapRef.current.id, mindMapRef.current);
-    }
-    setIsSourceFileModalOpen(true);
-  }, [originalPdfFileContent, sourceFileContent, user, loadMapSources, supabase, setIsSourceFileModalOpen]);
+    setSourceModalKey(activeMapKey);
+  }, [activeMapKey]);
 
   const handleRegenerateClick = useCallback(async () => {
     // Ensure we match the Title Case values in our SelectItems
@@ -1689,7 +1672,7 @@ function MindMapPageContent() {
         id: shareId,
         original_map_id: cleanId,
         original_author_id: user?.id ?? null,
-        content: toPlainObject(mindMap),
+        content: toPlainObject(withoutMapSourceFiles(mindMap)),
         is_shared: true,
         shared_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -1842,6 +1825,8 @@ function MindMapPageContent() {
             useFileAware={useFileAwareContext}
             onToggleFileAware={handleToggleFileAware}
             onViewSource={handleViewSource}
+            hasSourceFile={hasSourceFile}
+            hasFileContext={hasFileContext}
             rootMap={mapHierarchy.rootMap}
             allSubMaps={mapHierarchy.allSubMaps}
             hierarchyLoading={hierarchyLoading}
@@ -1994,9 +1979,9 @@ function MindMapPageContent() {
       </button>
 
       {/* View Source File Button */}
-      {(sourceFileContent || sourceFile2Content) && (sourceFileType || sourceFile2Type) && (
+      {hasSourceFile && (
         <button
-          onClick={() => setIsSourceFileModalOpen(true)}
+          onClick={handleViewSource}
           className="clay-btn fixed bottom-24 right-6 rounded-full p-4 text-zinc-300 transition-all hover:scale-110 hover:text-white z-50 group flex items-center justify-center"
           aria-label="View Source File"
           title="View Source File"
@@ -2016,11 +2001,12 @@ function MindMapPageContent() {
       )}
 
       <SourceFileModal
+        key={activeMapKey}
         isOpen={isSourceFileModalOpen}
-        onClose={() => setIsSourceFileModalOpen(false)}
-        sourceFileContent={sourceFileContent}
-        sourceFileType={sourceFileType}
-        originalPdfFileContent={originalPdfFileContent}
+        onClose={() => setSourceModalKey(undefined)}
+        sourceFileContent={sourceFileContent ?? null}
+        sourceFileType={sourceFileType ?? null}
+        originalPdfFileContent={originalPdfFileContent ?? null}
         sourceFile2Content={sourceFile2Content}
         sourceFile2Type={sourceFile2Type}
         originalPdf2FileContent={originalPdf2FileContent}
@@ -2047,8 +2033,9 @@ function MindMapPageContent() {
           sessionId={params.mapId || params.sessionId || undefined}
           usePdfContext={useFileAwareContext}
           onUsePdfContextChange={setUseFileAwareContext}
-          sourceFileContent={sourceFileContent}
-          sourceFileType={sourceFileType as "text" | "image" | "pdf"}
+          sourceFileContent={chatSourceContent}
+          sourceFileType={chatSourceType}
+          isSourceContextLoading={isSourceContextLoading}
           onMindMapGenerated={async (data) => {
             const draft = { ...data, id: undefined, canvasDraftId: crypto.randomUUID(), userId: user?.id };
             handleReplaceCurrentMap(draft);

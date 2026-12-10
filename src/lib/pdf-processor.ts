@@ -35,15 +35,11 @@ async function getPdfJsLib() {
         throw new Error('parsePdfContent can only be used in a browser environment.');
     }
 
-    const pdfjsDist = require('pdfjs-dist/legacy/build/pdf');
+    const pdfjsDist = await import('pdfjs-dist/legacy/build/pdf.mjs');
 
     pdfjsDist.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
     return pdfjsDist;
-}
-
-interface TextItem {
-    str: string;
 }
 
 export interface PDFParseProgress {
@@ -90,8 +86,8 @@ export async function parsePdfContent(
                 const textContent = await page.getTextContent();
 
                 // Extract text items, filter and trim
-                lines = (textContent.items as TextItem[])
-                    .map((item: TextItem) => item.str.trim())
+                lines = textContent.items
+                    .map(item => 'str' in item ? item.str.trim() : '')
                     .filter((str: string) => str.length > 0);
             } finally {
                 page.cleanup?.();

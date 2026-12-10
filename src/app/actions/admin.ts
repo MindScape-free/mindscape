@@ -1,5 +1,6 @@
 'use server';
 
+import type { AdminUserLoginDates } from '@/lib/admin-user-login-dates';
 import { z } from 'zod';
 import { getSupabaseAdmin, logActivityAdmin } from '@/lib/supabase-server';
 import { requireAdmin } from '@/lib/require-auth';
@@ -184,6 +185,36 @@ export async function adminGetUsersAction(page = 1, pageSize = 50) {
   } catch (error: any) {
     console.error('❌ adminGetUsersAction failed:', error.message);
     return { success: false, error: toSafeActionError(error, 'Failed to fetch users.') };
+  }
+}
+
+export async function adminGetUserLoginDatesAction(userId: string) {
+  try {
+    await requireAdmin();
+    if (!userId || !UUID_REGEX.test(userId)) {
+      return { success: false as const, error: 'Valid user ID is required.' };
+    }
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase.rpc('get_admin_user_login_dates', { p_user_id: userId }).maybeSingle<AdminUserLoginDates>();
+    if (!error) return { success: true as const, data };
+
+    // A rollout without the new RPC can still read the latest Auth date.
+    if (error.code !== 'PGRST202' && error.code !== '42883') throw error;
+    const result = await supabase.auth.admin.getUserById(userId);
+    if (result.error) throw result.error;
+    const account = result.data.user;
+    if (!account || account.is_anonymous) return { success: true as const, data: null };
+    return {
+      success: true as const,
+      data: {
+        account_created_at: account.created_at ?? null,
+        first_sign_in_at: null,
+        earliest_recorded_sign_in_at: account.last_sign_in_at ?? null,
+        last_sign_in_at: account.last_sign_in_at ?? null,
+      } satisfies AdminUserLoginDates,
+    };
+  } catch (error) {
+    return { success: false as const, error: toSafeActionError(error, 'Could not read sign-in dates.') };
   }
 }
 

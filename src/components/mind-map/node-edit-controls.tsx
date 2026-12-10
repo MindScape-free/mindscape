@@ -6,12 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { isUUIDv4 } from '@/lib/node-identity';
-import type { NodeEditOperation, NodeEditPreview } from '@/lib/node-edits';
+import type { LegacyNodeSelection, NodeEditOperation, NodeEditPreview } from '@/lib/node-edits';
 import { cn } from '@/lib/utils';
 import { CanvasActionIcon, CanvasActionLabel } from './canvas-action-icons';
 
 export type OpenNodeEdit = (id: string, operation: NodeEditOperation) => void;
-export type PendingNodeEdit = { mapId: string; nodeId: string; operation: NodeEditOperation };
+export type PendingNodeEdit = { mapId: string; nodeId: string; operation: NodeEditOperation; legacy?: LegacyNodeSelection };
 
 const titleFor: Record<NodeEditOperation, string> = {
   delete: 'Delete node', regenerate: 'Regenerate node', extend: 'Generate more nodes',

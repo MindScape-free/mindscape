@@ -54,6 +54,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/upgrade-fixture.sql -f supabase/tests/baseline/assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/cron-assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/canvas-source-assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/guest-import-assertions.sql
       - name: Upgrade a database with existing records
         env:
           PGHOST: 127.0.0.1
@@ -68,6 +69,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/cron-assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/canvas-source-assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/guest-import-assertions.sql
 
   quality:
     name: Quality Checks

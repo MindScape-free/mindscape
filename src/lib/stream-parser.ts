@@ -1,75 +1,105 @@
-/**
- * Shared streaming protocol parser for MindScape chat / quick-explain streams.
- *
- * The server (`src/app/api/chat/stream/route.ts`) emits prefixed events:
- *   T:<text delta>        - assistant text
- *   R:<reasoning delta>   - chain-of-thought reasoning
- *   C:<tool-call JSON>    - `{ "name", "args" }`
- *   O:<tool-result JSON>  - `{ "result" }`
- *
- * Network chunks are arbitrary byte slices that may contain zero, one, or many
- * concatenated events, so we split on the prefix boundaries and route each
- * segment to the matching handler.
- *
- * LOSS LESS-BY-DESIGN: AI prose can legitimately contain "A:", "S:", "H:",
- * "C:", "O:", etc. (e.g. "Options: C: red, C: blue"). Only the four protocol
- * prefixes above are treated as markers. Anything else - and any C:/O:
- * segment that is NOT valid JSON - is emitted as text so no content is ever
- * silently dropped mid-response.
- *
- * KNOWN LIMITATION: "R:" appearing in the middle of free-form prose is routed
- * to onReasoning (it is a genuine protocol event the server emits for
- * chain-of-thought). In the chat panel it is surfaced in the reasoning
- * section rather than lost; consumers with no reasoning surface should pass
- * an onReasoning handler if they must never drop content. Fully eliminating
- * this ambiguity would require server-side event delimiting (length-prefixed
- * framing), which is intentionally out of scope for this minimal fix.
- */
+export type ChatStreamEvent =
+  | { type: 'text' | 'reasoning'; delta: string }
+  | { type: 'tool-call'; name: string; args: unknown }
+  | { type: 'tool-result'; result: unknown }
+  | { type: 'error'; message: string }
+  | { type: 'done' };
 
-export interface StreamEventHandlers {
-  /** Assistant text delta. */
+interface StreamEventHandlers {
   onText?: (text: string) => void;
-  /** Reasoning delta (chain-of-thought). */
   onReasoning?: (text: string) => void;
-  /** Valid tool-call event: name + parsed args. */
-  onToolCall?: (call: { name: string; args: any }) => void;
-  /** Valid tool-result event: parsed result payload. */
-  onToolResult?: (result: any) => void;
+  onToolCall?: (call: { name: string; args: unknown }) => void;
+  onToolResult?: (result: unknown) => void;
 }
 
-// Only the real protocol prefixes. NOTE: intentionally NOT A/S/H - those are
-// plain text and must never be treated as event boundaries.
-const EVENT_PREFIX = /(?=[TRCO]:)/;
+const invalidFrame = 'The chat response could not be read. Please try again.';
 
-export function parseStreamChunk(chunk: string, handlers: StreamEventHandlers): void {
-  const events = chunk.split(EVENT_PREFIX);
-  for (const event of events) {
-    if (!event) continue;
+export function encodeChatStreamEvent(encoder: TextEncoder, event: ChatStreamEvent) {
+  return encoder.encode(JSON.stringify(event) + '\n');
+}
 
-    if (event.startsWith('T:')) {
-      handlers.onText?.(event.slice(2));
-    } else if (event.startsWith('R:')) {
-      handlers.onReasoning?.(event.slice(2));
-    } else if (event.startsWith('C:')) {
-      try {
-        const { name, args } = JSON.parse(event.slice(2));
-        handlers.onToolCall?.({ name: name as string, args });
-      } catch {
-        // Not a tool call - plain AI text that happens to contain "C:". Preserve it.
-        handlers.onText?.(event);
-      }
-    } else if (event.startsWith('O:')) {
-      try {
-        const { result } = JSON.parse(event.slice(2));
-        handlers.onToolResult?.(result);
-      } catch {
-        // Not a tool result - plain AI text that happens to contain "O:". Preserve it.
-        handlers.onText?.(event);
-      }
-    } else {
-      // No known prefix - plain text. This covers chunks that start mid-event
-      // as well as prose containing arbitrary colons ("Note: ...").
-      handlers.onText?.(event);
+function parseFrame(line: string): ChatStreamEvent {
+  let frame: unknown;
+  try {
+    frame = JSON.parse(line);
+  } catch {
+    throw new Error(invalidFrame);
+  }
+
+  if (typeof frame === 'object' && frame !== null && 'type' in frame) {
+    switch (frame.type) {
+      case 'text':
+      case 'reasoning':
+        if ('delta' in frame && typeof frame.delta === 'string') {
+          return { type: frame.type, delta: frame.delta };
+        }
+        break;
+      case 'tool-call':
+        if ('name' in frame && typeof frame.name === 'string' && 'args' in frame) {
+          return { type: frame.type, name: frame.name, args: frame.args };
+        }
+        break;
+      case 'tool-result':
+        if ('result' in frame) return { type: frame.type, result: frame.result };
+        break;
+      case 'error':
+        if ('message' in frame && typeof frame.message === 'string' && frame.message.trim()) {
+          return { type: frame.type, message: frame.message };
+        }
+        break;
+      case 'done':
+        return { type: frame.type };
     }
+  }
+
+  throw new Error(invalidFrame);
+}
+
+/** Read newline-delimited JSON frames, buffering incomplete lines across network reads. */
+export async function readChatStream(
+  body: ReadableStream<Uint8Array>,
+  handlers: StreamEventHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const cancelRead = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener('abort', cancelRead, { once: true });
+
+  let pending = '';
+  try {
+    while (true) {
+      signal?.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal?.throwIfAborted();
+      if (done) throw new Error('The chat response ended early. Please try again.');
+
+      try {
+        pending += decoder.decode(value, { stream: true });
+      } catch {
+        throw new Error(invalidFrame);
+      }
+
+      let start = 0;
+      for (let end = pending.indexOf('\n'); end !== -1; end = pending.indexOf('\n', start)) {
+        signal?.throwIfAborted();
+        const event = parseFrame(pending.slice(start, end));
+        start = end + 1;
+
+        switch (event.type) {
+          case 'text': handlers.onText?.(event.delta); break;
+          case 'reasoning': handlers.onReasoning?.(event.delta); break;
+          case 'tool-call': handlers.onToolCall?.({ name: event.name, args: event.args }); break;
+          case 'tool-result': handlers.onToolResult?.(event.result); break;
+          case 'error': throw new Error(event.message);
+          case 'done': return;
+        }
+      }
+      pending = pending.slice(start);
+    }
+  } finally {
+    signal?.removeEventListener('abort', cancelRead);
+    cancelRead();
+    reader.releaseLock();
   }
 }

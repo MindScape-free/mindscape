@@ -33,14 +33,15 @@ export function SourceFileModal({
   mindMap,
 }: SourceFileModalProps) {
   const [activeTab, setActiveTab] = useState<'A' | 'B'>('A');
-  const hasSecondSource = !!sourceFile2Content || !!sourceFile2Type;
-  
-  if (!sourceFileContent && !sourceFileType && !hasSecondSource) return null;
+  const hasPrimarySource = Boolean(sourceFileContent || originalPdfFileContent);
+  const hasSecondSource = Boolean(sourceFile2Content || originalPdf2FileContent);
+  if (!hasPrimarySource && !hasSecondSource) return null;
 
-  const currentContent = activeTab === 'A' ? sourceFileContent : sourceFile2Content;
-  const currentType = activeTab === 'A' ? sourceFileType : sourceFile2Type;
-  const currentPdf = activeTab === 'A' ? originalPdfFileContent : originalPdf2FileContent;
-  const currentTopic = activeTab === 'A' ? (mindMap as any)?.topic1 || 'Topic A' : (mindMap as any)?.topic2 || 'Topic B';
+  const visibleTab = hasPrimarySource && hasSecondSource ? activeTab : hasPrimarySource ? 'A' : 'B';
+  const currentContent = visibleTab === 'A' ? sourceFileContent : sourceFile2Content;
+  const currentType = visibleTab === 'A' ? sourceFileType : sourceFile2Type;
+  const currentPdf = visibleTab === 'A' ? originalPdfFileContent : originalPdf2FileContent;
+  const currentTopic = visibleTab === 'A' ? (mindMap as any)?.topic1 || 'Topic A' : (mindMap as any)?.topic2 || 'Topic B';
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -76,7 +77,7 @@ export function SourceFileModal({
             )}
           </DialogTitle>
           <div className="flex items-center gap-3">
-            {hasSecondSource && (
+            {hasPrimarySource && hasSecondSource && (
               <div role="tablist" aria-label="Source files" className="flex items-center bg-white/5 rounded-full p-1 border border-white/10 mr-4">
                 <button
                   type="button"
@@ -127,8 +128,10 @@ export function SourceFileModal({
                   className="object-contain shadow-2xl"
                 />
               </div>
-            ) : currentType === 'pdf' && currentPdf ? (               <div className="flex-1 w-full rounded-xl overflow-hidden shadow-inner clay-inset">
+            ) : currentPdf ? (
+              <div className="flex-1 w-full rounded-xl overflow-hidden shadow-inner clay-inset">
                 <BlobPdfViewer
+                  key={visibleTab}
                   dataUri={currentPdf}
                   className="border-none w-full h-full block bg-white"
                 />

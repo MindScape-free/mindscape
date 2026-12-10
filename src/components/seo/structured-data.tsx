@@ -1,6 +1,6 @@
 
 interface StructuredDataProps {
-  type: 'Organization' | 'WebSite' | 'SoftwareApplication' | 'FAQPage' | 'AboutPage' | 'HowTo' | 'Article' | 'BreadcrumbList';
+  type: 'Organization' | 'WebSite' | 'SoftwareApplication' | 'FAQPage' | 'HowTo' | 'Article' | 'BreadcrumbList';
   data?: any;
 }
 

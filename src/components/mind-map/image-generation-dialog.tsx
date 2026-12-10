@@ -50,32 +50,43 @@ export function ImageGenerationDialog({
   const [model, setModel] = useState('auto');
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [error, setError] = useState('');
+  const [availabilityCheck, setAvailabilityCheck] = useState(0);
   const generating = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
-    const controller = new AbortController();
     const reset = setTimeout(() => {
       setPrompt(initialPrompt.slice(0, 2000));
       setAspectRatio(target === 'thumbnail' ? '16:9' : '1:1');
       setStyle('none');
       setModel('auto');
-      setCatalogue(null);
       setError('');
+    }, 0);
+    return () => clearTimeout(reset);
+  }, [isOpen, initialPrompt, target]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const controller = new AbortController();
+    const startCheck = setTimeout(() => {
+      setCatalogue(null);
       void fetch('/api/generate-image', { cache: 'no-store', signal: controller.signal })
         .then(async response => {
           const data = await response.json();
-          if (!controller.signal.aborted) setCatalogue(response.ok ? data : {
-            models: [], available: false, message: data?.error || 'Image options are unavailable.',
-          });
+          if (controller.signal.aborted) return;
+          if (response.ok && data?.available === true && Array.isArray(data.models) && data.models.length > 0) {
+            setCatalogue({ available: true, models: data.models });
+          } else {
+            setCatalogue({ models: [], available: false, message: data?.message || data?.error || 'Image generation is temporarily unavailable.' });
+          }
         })
         .catch(() => {
-          if (!controller.signal.aborted) setCatalogue({ models: [], available: false, message: 'Image options could not be loaded. Reopen the studio to retry.' });
+          if (!controller.signal.aborted) setCatalogue({ models: [], available: false, message: 'Could not check the image service. Try again.' });
         });
     }, 0);
-    return () => { clearTimeout(reset); controller.abort(); };
-  }, [isOpen, initialPrompt, target]);
+    return () => { clearTimeout(startCheck); controller.abort(); };
+  }, [isOpen, availabilityCheck]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -146,20 +157,26 @@ export function ImageGenerationDialog({
               <summary className="cursor-pointer text-sm font-medium">Advanced · Model</summary>
               <label className="mt-3 block space-y-2 text-sm">
                 <span>Image model</span>
-                <select className={field} value={model} onChange={event => setModel(event.target.value)}>
+                <select className={field} value={model} disabled={!catalogue?.available} onChange={event => setModel(event.target.value)}>
                   <option value="auto">Auto (free allocation)</option>
                   {catalogue?.models.map(item => <option key={item.id} value={item.id}>{item.label} · {item.provider}</option>)}
                 </select>
               </label>
             </details>
           </fieldset>
-          <div role="status" className="min-h-5 text-sm text-muted-foreground">
-            {!catalogue ? 'Checking image availability.'
+          <div role="status" className={catalogue?.available === false ? "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-sm text-foreground" : "min-h-5 text-sm text-muted-foreground"}>
+            <span>{!catalogue ? 'Checking image availability.'
               : !catalogue.available ? catalogue.message || 'No free image renderer is available.'
-              : chosen?.label + ' · ' + chosen?.provider}
+              : chosen?.label + ' · ' + chosen?.provider}</span>
+            {catalogue?.available === false && (
+              <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => {
+                setCatalogue(null);
+                setAvailabilityCheck(value => value + 1);
+              }}>Check again</Button>
+            )}
           </div>
           {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-foreground">{error}</p>}
-          <p className="text-sm text-muted-foreground">{target === 'thumbnail' ? 'Watch progress on the map cover.' : 'Watch progress in Image Gallery.'} You can keep working while the image is generated.</p>
+          {catalogue?.available && <p className="text-sm text-muted-foreground">{target === 'thumbnail' ? 'Watch progress on the map cover.' : 'Watch progress in Image Gallery.'} You can keep working while the image is generated.</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={!catalogue?.available || !prompt.trim() || isEnhancing || isSubmitting}>

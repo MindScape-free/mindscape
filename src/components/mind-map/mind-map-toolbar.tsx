@@ -66,6 +66,7 @@ interface MindMapToolbarProps {
     useFileAware?: boolean;
     onToggleFileAware?: () => void;
     hasSourceFile?: boolean;
+    hasFileContext?: boolean;
     onViewSource?: () => void;
     pinnedMessagesCount?: number;
     onOpenPinnedMessages?: () => void;
@@ -108,6 +109,7 @@ export const MindMapToolbar = memo(({
     useFileAware = false,
     onToggleFileAware,
     hasSourceFile = false,
+    hasFileContext = hasSourceFile,
     onViewSource,
     pinnedMessagesCount = 0,
     onOpenPinnedMessages,
@@ -227,7 +229,7 @@ export const MindMapToolbar = memo(({
                     )}
 
                     {/* File Aware Toggle - HIGHLIGHTED GOLD/YELLOW - Hidden on small mobile */}
-                    {hasSourceFile && onToggleFileAware && (
+                    {hasFileContext && onToggleFileAware && (
                         <div className={isTour ? "block" : "hidden sm:block"}>
                             <Tooltip>
                                 <TooltipTrigger asChild>

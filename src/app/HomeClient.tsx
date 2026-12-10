@@ -175,7 +175,7 @@ function Hero({
 }: {
   onGenerate: (
     topic: string,
-    fileInfo?: { name: string; type: string; content: string; originalContent?: string },
+    fileInfo?: { name: string; type: string; content: string; originalContent?: string; originalPdf?: File },
     urlInfo?: { name: string; type: 'youtube' | 'website'; url: string } | null
   ) => void;
   onMultiGenerate: (mergedContent: string, sourceCount: number) => void;
@@ -405,7 +405,7 @@ function Hero({
         content = await file.text();
       }
       if (!content.trim()) throw new Error('The attachment has no readable content.');
-      setUploadedFile({ name: file.name, type, content });
+      setUploadedFile({ name: file.name, type, content, ...(type === 'pdf' ? { originalPdf: file } : {}) });
       setTimeout(() => topicInputRef.current?.focus(), 100);
       onScrollToInput?.();
     } catch {
@@ -886,7 +886,7 @@ export default function Home() {
     return () => container.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const writeSourceSession = (sessionId: string, sourceType: string, content: { file: string; text: string; originalFile?: string }) => {
+  const writeSourceSession = (sessionId: string, sourceType: string, content: { file: string; text: string; originalFile?: string; pdfDraft?: boolean }) => {
     try {
       if (safeSetItem(`session-type-${sessionId}`, sourceType).success &&
           safeSetItem(`session-content-${sessionId}`, content).success) return true;
@@ -973,7 +973,7 @@ export default function Home() {
     }
 
     if (fileInfo) {
-      const sessionId = `vision-${Date.now()}`;
+      const sessionId = `vision-${crypto.randomUUID()}`;
       
       trackGenerationStart(sessionId, {
         sourceType: fileInfo.type as any,
@@ -983,7 +983,22 @@ export default function Home() {
         userId: user?.id
       });
 
-      if (!writeSourceSession(sessionId, fileInfo.type, { file: fileInfo.content, text: topic, originalFile: fileInfo.originalContent })) return;
+      // Keep PDF bytes out of sessionStorage, which can be smaller than a valid upload.
+      const pdfDraft = Boolean(fileInfo.originalPdf);
+      if (pdfDraft) {
+        try {
+          const { stagePdfUpload } = await import('@/lib/pdf-upload-draft');
+          await stagePdfUpload(sessionId, fileInfo.originalPdf);
+        } catch {
+          setIsGenerating(false);
+          toast({ variant: 'destructive', title: 'Could not keep the original PDF', description: 'Allow browser storage and try again.' });
+          return;
+        }
+      }
+      if (!writeSourceSession(sessionId, fileInfo.type, { file: fileInfo.content, text: topic, originalFile: fileInfo.originalContent, pdfDraft })) {
+        if (pdfDraft) void import('@/lib/pdf-upload-draft').then(module => module.removePdfUpload(sessionId)).catch(console.warn);
+        return;
+      }
       router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
       return;
     }

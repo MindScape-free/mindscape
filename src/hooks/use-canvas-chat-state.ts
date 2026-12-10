@@ -8,7 +8,7 @@ import type { ChatLaunchMessage } from '@/types/chat';
  * Tracks open/close state, chat mode, initial messages,
  * and related handler callbacks.
  */
-export function useCanvasChatState() {
+export function useCanvasChatState(mapKey?: string, hasFileContext = false) {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatInitialMessage, setChatInitialMessage] = useState<ChatLaunchMessage | undefined>(undefined);
   const [chatInitialView, setChatInitialView] = useState<
@@ -16,11 +16,16 @@ export function useCanvasChatState() {
   >(undefined);
   const [chatMode, setChatMode] = useState<'chat' | 'quiz'>('chat');
   const [chatTopic, setChatTopic] = useState<string | undefined>(undefined);
-  const [useFileAwareContext, setUseFileAwareContext] = useState(false);
+  const [fileContextPreference, setFileContextPreference] = useState<{ mapKey?: string; enabled: boolean }>();
+  const useFileAwareContext = hasFileContext &&
+    (fileContextPreference?.mapKey === mapKey ? fileContextPreference?.enabled ?? true : true);
+  const setUseFileAwareContext = useCallback((enabled: boolean) => {
+    setFileContextPreference({ mapKey, enabled });
+  }, [mapKey]);
 
   const handleToggleFileAware = useCallback(() => {
-    setUseFileAwareContext(prev => !prev);
-  }, []);
+    setUseFileAwareContext(!useFileAwareContext);
+  }, [setUseFileAwareContext, useFileAwareContext]);
 
   const handleOpenPinnedMessages = useCallback(() => {
     setChatInitialView('canvas-pins');
@@ -37,7 +42,7 @@ export function useCanvasChatState() {
       setChatInitialView(undefined);
       setIsChatOpen(true);
     },
-    []
+    [setUseFileAwareContext]
   );
 
   const handleStartQuizForTopic = useCallback((topic?: string) => {

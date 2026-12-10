@@ -28,7 +28,7 @@ The archive is ordered by version, not by date. The existing 1.6.7 date conflict
 | One or several inputs in Combine Sources; comparison creation retired while saved comparison maps stay readable | `src/app/HomeClient.tsx`, `src/hooks/use-multi-source.ts`, `src/app/canvas/CanvasClient.tsx`, and `src/components/mind-map/compare-view.tsx` |
 | Nonblocking cover and gallery generation, visible progress and retry, and Cloudflare image routing | `src/app/library/LibraryClient.tsx`, `src/components/image-gallery-dialog.tsx`, `src/lib/image-studio-jobs.ts`, and `src/app/api/generate-image/route.ts` |
 | Same-browser import of unexpired guest maps; failed saves retain the draft until expiration | `src/lib/guest-map-import.ts`, `src/lib/ghost-storage.ts`, and `src/lib/auth-context.tsx` |
-| Rotating Home prompts, the 1.5-second stats animation cap, updated FAQ and About copy | `src/components/mind-map/animated-composer-input.tsx`, `src/components/home/stats-counter.tsx`, `src/data/faq.ts`, and `src/app/about/page.tsx` |
+| Rotating Home prompts, the 1.5-second stats animation cap, updated FAQ and About copy | `src/components/mind-map/animated-composer-input.tsx`, `src/components/home/stats-counter.tsx`, `src/data/faq.ts`; standalone About page later retired |
 
 The sign-in layout update is also recorded in the new note; its UI lives in `src/app/login/page.tsx`.
 

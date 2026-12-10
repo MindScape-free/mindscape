@@ -96,3 +96,9 @@ Canvas save review. Each new map has its own identity even when titles match. Au
 Chat history review. Live Chat keeps saves tied to the session being edited and shows a retry when a save fails. The tour previews Chat without saving a session.
 
 Source save review. Live Canvas confirms an attachment-backed save after the map and its attachments commit together. Saving again updates the same attachment positions. The tour uses bundled sample files and its existing source controls remain accurate.
+
+PDF source review. Reopened PDF maps show the original in View Source File. File-aware Chat uses the restored extracted text when available. The tour still previews these controls with bundled source notes.
+
+Guest import review. Saving guest maps to Library also saves their stored attachments and video source coverage. A failed import keeps the draft in the browser for retry. The tour still uses a bundled map.
+
+Chat streaming review. Live Chat and Quick Explain decode framed responses and show provider failures separately from answer text. The sample tour still previews the existing Chat actions.
