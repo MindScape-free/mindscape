@@ -18,7 +18,7 @@ const request = {
 };
 const full = { subTopics: [{ name: 'A' }, { name: 'B' }] };
 const reply = (value: unknown, finish = 'stop') => Response.json({
-  model: 'meta/muse-ember-1.1:free',
+  model: 'nvidia/nemotron-3.5-super-vl:free',
   choices: [{ message: { content: JSON.stringify(value) }, finish_reason: finish }],
 });
 
@@ -33,7 +33,8 @@ describe('OpenRouter production map routing', () => {
     expect(result.content).toEqual(full);
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body).toMatchObject({
-      model: 'meta/muse-ember-1.1:free',
+      model: 'nvidia/nemotron-3.5-super-vl:free',
+      reasoning: { effort: 'none', exclude: true },
       response_format: { type: 'json_object' },
       provider: { require_parameters: true },
     });
@@ -46,7 +47,7 @@ describe('OpenRouter production map routing', () => {
       .mockResolvedValueOnce(reply(full));
     expect((await new OpenRouterAdapter().generate(request)).content).toEqual(full);
     expect(fetchMock.mock.calls.map(call => JSON.parse(String(call[1]?.body)).model))
-      .toEqual(['meta/muse-ember-1.1:free', 'openrouter/free']);
+      .toEqual(['nvidia/nemotron-3.5-super-vl:free', 'openrouter/free']);
   });
 
   it('does not retry account-wide authentication or quota failures', async () => {

@@ -11,7 +11,7 @@ import { mapModel } from './model-mapper';
 
 // Prefer a verified structured-text model over random routing for map generation.
 // Keep a second free route for unavailable models or invalid map output.
-const MAP_PRIMARY_MODEL = 'meta/muse-ember-1.1:free';
+const MAP_PRIMARY_MODEL = 'nvidia/nemotron-3.5-super-vl:free';
 const FREE_ROUTER = 'openrouter/free';
 const STRUCTURED_MAP_TASKS = new Set(['generate-mind-map', 'generate-mind-map-from-text', 'generate-mindmap-website']);
 
@@ -220,6 +220,8 @@ export class OpenRouterAdapter implements IAIProvider {
         const body = {
           model, messages, temperature: isMap ? 0.2 : 0.7,
           max_tokens: request.maxTokens || (isMap ? 4096 : 2048),
+          // Keep the completion budget for the map JSON itself, not hidden reasoning.
+          ...(isMap ? { reasoning: { effort: 'none', exclude: true } } : {}),
           ...(request.schema ? { response_format: { type: 'json_object' }, provider: { require_parameters: true } } : {}),
         };
         try {
@@ -252,6 +254,7 @@ export class OpenRouterAdapter implements IAIProvider {
             repairApplied: parsedContent.repairApplied, salvaged: parsedContent.salvaged,
           };
         } catch (error) {
+          if (isMap) console.warn('[OpenRouter] Map model attempt failed:', model, error instanceof Error ? error.name : 'unknown');
           failure = error;
         }
       }
