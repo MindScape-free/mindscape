@@ -25,11 +25,18 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { LeafNodeCard } from './leaf-node-card';
+import actionStyles from './node-action-appearance.module.css';
+import { NodeRegenerationCards, type NodeRegeneration } from './node-regeneration';
+import { NodeEditMenu, type OpenNodeEdit } from './node-edit-controls';
+import type { NestedExpansionItem } from '@/types/mind-map';
 import { InsightCard } from './insight-card';
+import { nodeInsight } from '@/lib/node-insight';
 import { buildPracticeScope, type PracticeScope } from '@/lib/practice-scope';
 import { getAccordionCategoryId, getAccordionSubTopicId } from '@/lib/mind-map-expansion';
 
 interface MindMapAccordionProps {
+    onEditNode?: OpenNodeEdit;
+    nodeRegeneration?: NodeRegeneration;
     mindMap: any;
     mainTopic?: string;
     onGenerateNewMap: (topic: string, parentId: string, contextPath: string, mode?: 'foreground' | 'background') => void | Promise<void>;
@@ -37,7 +44,7 @@ interface MindMapAccordionProps {
     onStartQuiz: (topic: string) => void;
     onOpenNestedMap?: (data: any, id: string) => void;
     generatingNode: string | null;
-    nestedExpansions: any[];
+    nestedExpansions: NestedExpansionItem[];
     isGlobalBusy?: boolean;
     onPracticeClick: (scope: PracticeScope) => void;
     onExplainWithExample?: (node: any) => void;
@@ -56,10 +63,14 @@ const cleanCitations = (text: string) => {
     return text.replace(/\[\d+\]/g, '').trim();
 };
 
+const matchesExpansion = (item: NestedExpansionItem, node: { id?: string; name: string }) =>
+    item.fullData?.sourceNodeId ? item.fullData.sourceNodeId === node.id : item.topic === node.name;
+
 const actionMenuClass = (isOpen: boolean) => cn(
+    actionStyles.group,
     'flex shrink-0 items-center gap-1.5 sm:flex-wrap sm:gap-3',
     isOpen
-        ? 'max-sm:mt-2 max-sm:gap-0.5 max-sm:rounded-xl max-sm:border max-sm:border-white/[0.07] max-sm:bg-white/[0.025] max-sm:p-1 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-0 max-sm:[&_button]:flex-1 max-sm:[&_button]:rounded-lg max-sm:[&_button>svg]:size-3.5 max-sm:[&_button[aria-pressed=true]]:bg-transparent max-sm:[&_button[aria-pressed=true]]:text-violet-200 max-sm:[&_button[aria-pressed=true]]:shadow-none'
+        ? 'max-sm:mt-2 max-sm:gap-0.5 max-sm:rounded-xl max-sm:border max-sm:border-white/[0.07] max-sm:bg-white/[0.025] max-sm:p-1 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-0 max-sm:[&_button]:flex-1 max-sm:[&_button]:rounded-lg max-sm:[&_button>svg]:size-3.5 max-sm:[&_button[aria-pressed=true]]:shadow-none'
         : 'max-sm:h-0 max-sm:[&_button]:hidden'
 );
 
@@ -86,6 +97,8 @@ const MindMapAccordionComponent = ({
     onGenerateNewMap,
     onExplainInChat,
     onStartQuiz,
+    onEditNode,
+    nodeRegeneration,
     onOpenNestedMap,
     generatingNode,
     nestedExpansions,
@@ -128,6 +141,7 @@ const MindMapAccordionComponent = ({
             {mindMap.subTopics.map((subTopic: any, index: number) => {
                 const SubTopicIcon = resolveMapIcon(subTopic.icon, Layers);
                 const subTopicId = getAccordionSubTopicId(subTopic, index);
+                const topicNote = nodeInsight(subTopic, subTopic.categories);
                 const deepeningTags = (mindMap as any).deepeningTags || [];
 
                 return (
@@ -185,11 +199,11 @@ const MindMapAccordionComponent = ({
                                     title={cleanCitations(subTopic.name)}
                                     menuId={`${actionIdPrefix}-topic-${subTopicId}`}
                                     open={openActionMenu === `${actionIdPrefix}-topic-${subTopicId}`}
-                                    onToggle={() => toggleActions(`${actionIdPrefix}-topic-${subTopicId}`, subTopicId, Boolean(subTopic.insight))}
+                                    onToggle={() => toggleActions(`${actionIdPrefix}-topic-${subTopicId}`, subTopicId, Boolean(topicNote))}
                                 />
                             )}
                             <div id={`${actionIdPrefix}-topic-${subTopicId}`} role="group" aria-label="Sub-topic actions" className={actionMenuClass(openSubTopics.includes(subTopicId) && openActionMenu === `${actionIdPrefix}-topic-${subTopicId}`)}>
-                                {subTopic.insight && (
+                                {topicNote && (
                                     <Tooltip>
                                         <TooltipTrigger asChild>
                                             <button 
@@ -216,10 +230,11 @@ const MindMapAccordionComponent = ({
                                             <TooltipTrigger asChild>
                                                 <button
                                                     type="button"
-                                                    aria-label={nestedExpansions.some(exp => exp.topic === subTopic.name && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(subTopic.name)}` : `Generate sub-map for ${cleanCitations(subTopic.name)}`}
+                                                    data-node-action-state={nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) ? "linked" : undefined}
+                                                    aria-label={nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(subTopic.name)}` : `Generate sub-map for ${cleanCitations(subTopic.name)}`}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        const existing = nestedExpansions.find(exp => exp.topic === subTopic.name);
+                                                        const existing = nestedExpansions.find(exp => matchesExpansion(exp, subTopic));
                                                         if (existing?.fullData && onOpenNestedMap) {
                                                             onOpenNestedMap(existing.fullData, existing.id);
                                                         } else {
@@ -228,18 +243,18 @@ const MindMapAccordionComponent = ({
                                                     }}
                                                     className={cn(
                                                         "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                                        nestedExpansions.some(exp => exp.topic === subTopic.name)
+                                                        nestedExpansions.some(exp => matchesExpansion(exp, subTopic))
                                                             ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300'
                                                             : 'sm:bg-white/5 text-zinc-400 hover:bg-primary hover:text-white'
                                                     )}
                                                 >
-                                                    {nestedExpansions.some(exp => exp.topic === subTopic.name && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="w-4 h-4" /> : <CanvasActionIcon.SubMap className="w-4 h-4" />}
-                                                    {nestedExpansions.some(exp => exp.topic === subTopic.name) && (
+                                                    {nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="w-4 h-4" /> : <CanvasActionIcon.SubMap className="w-4 h-4" />}
+                                                    {nestedExpansions.some(exp => matchesExpansion(exp, subTopic)) && (
                                                         <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
                                                     )}
                                                 </button>
                                             </TooltipTrigger>
-                                            <TooltipContent><p>{nestedExpansions.some(exp => exp.topic === subTopic.name && exp.fullData) && onOpenNestedMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
+                                            <TooltipContent><p>{nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
                                         </Tooltip>
 
                                         <Tooltip>
@@ -273,7 +288,8 @@ const MindMapAccordionComponent = ({
                                     <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
                                 </Tooltip>
 
-                                <AskInChatMenu topic={subTopic.name} ancestors={[mainTopic]} onAsk={onExplainInChat} className="max-sm:data-[state=closed]:bg-transparent max-sm:data-[state=closed]:text-violet-300" />
+                                <AskInChatMenu topic={subTopic.name} ancestors={[mainTopic]} onAsk={onExplainInChat} />
+                                <NodeEditMenu nodeId={subTopic.id} onEdit={onEditNode} extend />
 
                                 <div className={cn(
                                     "max-sm:absolute max-sm:right-2.5 max-sm:top-2.5 max-sm:size-11 w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 transition-transform duration-500",
@@ -284,17 +300,20 @@ const MindMapAccordionComponent = ({
                             </div>
                         </div>
 
-                        {showInsight === subTopicId && subTopic.insight && (
+                        {showInsight === subTopicId && topicNote && (!nodeRegeneration || nodeRegeneration.nodeId !== subTopic.id) && (
                             <div className="px-3 pb-3 sm:px-8 sm:pb-4">
-                                <InsightCard text={subTopic.insight} title={subTopic.name} mode="topic" />
+                                <InsightCard text={topicNote.text} title={subTopic.name} mode="topic" label={topicNote.isInsight ? undefined : "Branch overview"} />
                             </div>
                         )}
 
-                        <AccordionContent className="px-2 pb-3 pt-1 sm:px-4 sm:pb-6 sm:pt-2 lg:px-8 lg:pb-8">
+                        {nodeRegeneration && nodeRegeneration.nodeId === subTopic.id ? (
+                            <div className="px-2 pb-3 sm:px-6"><NodeRegenerationCards name={nodeRegeneration.name} count={subTopic.categories?.length ?? 0} /></div>
+                        ) : <AccordionContent className="px-2 pb-3 pt-1 sm:px-4 sm:pb-6 sm:pt-2 lg:px-8 lg:pb-8">
                             <div className="space-y-3">
                                 {subTopic.categories?.map((category: any, catIndex: number) => {
                                     const CategoryIcon = resolveMapIcon(category.icon, FolderOpen);
                                     const catId = getAccordionCategoryId(category, index, catIndex);
+                                    const categoryNote = nodeInsight(category, category.subCategories);
 
                                     return (
                                         <div key={catId} className="rounded-2xl bg-white/[0.02] border border-white/5 overflow-hidden shadow-inner">
@@ -328,11 +347,11 @@ const MindMapAccordionComponent = ({
                                                         title={cleanCitations(category.name)}
                                                         menuId={`${actionIdPrefix}-category-${catId}`}
                                                         open={openActionMenu === `${actionIdPrefix}-category-${catId}`}
-                                                        onToggle={() => toggleActions(`${actionIdPrefix}-category-${catId}`, catId, Boolean(category.insight))}
+                                                        onToggle={() => toggleActions(`${actionIdPrefix}-category-${catId}`, catId, Boolean(categoryNote))}
                                                     />
                                                 )}
                                                 <div id={`${actionIdPrefix}-category-${catId}`} role="group" aria-label="Category actions" className={actionMenuClass(openCategories.includes(catId) && openActionMenu === `${actionIdPrefix}-category-${catId}`)}>
-                                                    {category.insight && (
+                                                    {categoryNote && (
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
                                                                     <button 
@@ -357,34 +376,26 @@ const MindMapAccordionComponent = ({
                                                     <div className="flex items-center gap-1 max-sm:contents" onClick={e => e.stopPropagation()}>
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" aria-label={nestedExpansions.some(exp => exp.topic === category.name && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(category.name)}` : `Generate sub-map for ${cleanCitations(category.name)}`} className={cn(
+                                                                    <Button variant="ghost" size="icon" data-node-action-state={nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) ? "linked" : undefined} aria-label={nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(category.name)}` : `Generate sub-map for ${cleanCitations(category.name)}`} className={cn(
                                                                         "h-8 w-8 transition-colors duration-300 rounded-xl relative",
-                                                                        nestedExpansions.some(exp => exp.topic === category.name)
+                                                                        nestedExpansions.some(exp => matchesExpansion(exp, category))
                                                                             ? 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 hover:text-emerald-300'
                                                                             : 'sm:bg-white/5 text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
                                                                     )} onClick={() => {
-                                                                        const existing = nestedExpansions.find(exp => exp.topic === category.name);
+                                                                        const existing = nestedExpansions.find(exp => matchesExpansion(exp, category));
                                                                         if (existing?.fullData && onOpenNestedMap) {
                                                                             onOpenNestedMap(existing.fullData, existing.id);
                                                                         } else {
                                                                             onGenerateNewMap(category.name, catId, `${mainTopic} > ${subTopic.name}`, 'background');
                                                                         }
                                                                     }} disabled={isGlobalBusy}>
-                                                                        {nestedExpansions.some(exp => exp.topic === category.name && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="h-4 w-4" /> : <CanvasActionIcon.SubMap className="h-4 w-4" />}
-                                                                        {nestedExpansions.some(exp => exp.topic === category.name) && (
+                                                                        {nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="h-4 w-4" /> : <CanvasActionIcon.SubMap className="h-4 w-4" />}
+                                                                        {nestedExpansions.some(exp => matchesExpansion(exp, category)) && (
                                                                             <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
                                                                         )}
                                                                     </Button>
                                                                 </TooltipTrigger>
-                                                                <TooltipContent><p>{nestedExpansions.some(exp => exp.topic === category.name && exp.fullData) && onOpenNestedMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
-                                                            </Tooltip>
-                                                            <Tooltip>
-                                                                <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl sm:bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300" onClick={() => onStartQuiz(category.name)}>
-                                                                        <CanvasActionIcon.Quiz className="h-4 w-4" />
-                                                                    </Button>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
+                                                                <TooltipContent><p>{nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
                                                             </Tooltip>
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
@@ -394,9 +405,18 @@ const MindMapAccordionComponent = ({
                                                                 </TooltipTrigger>
                                                                 <TooltipContent><p>{CanvasActionLabel.Practice}</p></TooltipContent>
                                                             </Tooltip>
+                                                            <Tooltip>
+                                                                <TooltipTrigger asChild>
+                                                                    <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl sm:bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300" onClick={() => onStartQuiz(category.name)}>
+                                                                        <CanvasActionIcon.Quiz className="h-4 w-4" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
+                                                            </Tooltip>
                                                     </div>
 
-                                                    <AskInChatMenu topic={category.name} ancestors={[mainTopic, subTopic.name]} onAsk={onExplainInChat} className="max-sm:data-[state=closed]:bg-transparent max-sm:data-[state=closed]:text-violet-300" />
+                                                    <AskInChatMenu topic={category.name} ancestors={[mainTopic, subTopic.name]} onAsk={onExplainInChat} />
+                                                    <NodeEditMenu nodeId={category.id} onEdit={onEditNode} extend />
 
                                                     <div className={cn(
                                                         "max-sm:absolute max-sm:right-2.5 max-sm:top-2.5 max-sm:size-11 w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 transition-transform duration-300",
@@ -407,19 +427,24 @@ const MindMapAccordionComponent = ({
                                                 </div>
                                             </div>
 
-                                            {showInsight === catId && category.insight && (
+                                            {showInsight === catId && categoryNote && (!nodeRegeneration || nodeRegeneration.nodeId !== category.id) && (
                                                 <div className="px-2 pb-2 sm:px-6">
-                                                    <InsightCard text={category.insight} title={category.name} mode="category" />
+                                                    <InsightCard text={categoryNote.text} title={category.name} mode="category" label={categoryNote.isInsight ? undefined : "Category overview"} />
                                                 </div>
                                             )}
 
-                                            {openCategories.includes(catId) && (
+                                            {nodeRegeneration && nodeRegeneration.nodeId === category.id ? (
+                                                <div className="px-2 pb-3 sm:px-6"><NodeRegenerationCards name={nodeRegeneration.name} count={category.subCategories?.length ?? 0} /></div>
+                                            ) : openCategories.includes(catId) && (
                                                 <div className="px-2 pb-2 pt-1 sm:px-3 sm:pb-3 sm:pt-2 lg:px-6 lg:pb-6 animate-in slide-in-from-top-4 duration-500">
                                                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17.5rem),1fr))] sm:gap-4 xl:gap-6">
-                                                        {category.subCategories?.map((sub: any, subIndex: number) => (
+                                                        {category.subCategories?.map((sub: any, subIndex: number) => nodeRegeneration && nodeRegeneration.nodeId === sub.id ? (
+                                                            <NodeRegenerationCards key={sub.id} name={nodeRegeneration.name} count={1} compact />
+                                                        ) : (
                                                             <LeafNodeCard
                                                                 key={sub.id || subIndex}
                                                                 node={sub}
+                                                                onEditNode={onEditNode}
                                                                 onSubCategoryClick={onSubCategoryClick}
                                                                 onGenerateImage={onGenerateImage}
                                                                 onExplainInChat={onExplainInChat}
@@ -429,7 +454,7 @@ const MindMapAccordionComponent = ({
                                                                 chatAncestors={[mainTopic, subTopic.name, category.name]}
                                                                 nodeId={sub.id || `node-${index}-${catIndex}-${subIndex}`}
                                                                 contextPath={`${mainTopic} > ${subTopic.name} > ${category.name} > ${sub.name}`}
-                                                                existingExpansion={nestedExpansions.find(e => e.topic === sub.name)}
+                                                                existingExpansion={nestedExpansions.find(e => matchesExpansion(e, sub))}
                                                                 onOpenMap={onOpenNestedMap}
                                                                 isGlobalBusy={isGlobalBusy}
                                                                 onPracticeClick={onPracticeClick}
@@ -443,7 +468,7 @@ const MindMapAccordionComponent = ({
                                     );
                                 })}
                             </div>
-                        </AccordionContent>
+                        </AccordionContent>}
                     </AccordionItem>
                 );
             })}

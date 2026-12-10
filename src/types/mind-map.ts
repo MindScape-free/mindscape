@@ -170,6 +170,8 @@ export interface NestedExpansionItem {
 
 export interface BaseMindMapData {
   id?: string;
+  /** Local identity retained while a Canvas draft becomes a saved map. */
+  canvasDraftId?: string;
   topic: string;
   thought?: string;
   shortTitle?: string;
@@ -178,6 +180,8 @@ export interface BaseMindMapData {
   uid?: string; // Legacy alias
   isSubMap?: boolean;
   parentMapId?: string;
+  sourceNodeId?: string;
+  nodeTreeVersion?: string;
   createdAt?: string | number | Date;
   updatedAt?: string | number | Date;
   summary?: string;

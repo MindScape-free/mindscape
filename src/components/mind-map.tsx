@@ -37,6 +37,8 @@ import { cn } from '@/lib/utils';
 import { MindMapAccordion } from './mind-map/mind-map-accordion';
 import { CompareView } from './mind-map/compare-view';
 import { MindMapTreeView } from './mind-map/mind-map-tree-view';
+import type { NodeRegeneration } from './mind-map/node-regeneration';
+import type { OpenNodeEdit } from './mind-map/node-edit-controls';
 import { useToast } from '@/hooks/use-toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { Button } from './ui/button';
@@ -129,6 +131,8 @@ interface MindMapProps {
   onUpdate?: (updatedData: Partial<MindMapData> | ((prev: MindMapData) => Partial<MindMapData>)) => void;
   status: MindMapStatus;
   hasUnsavedChanges?: boolean;
+  onEditNode?: OpenNodeEdit;
+  nodeRegeneration?: NodeRegeneration;
   onDeleteNestedMap?: (id: string) => void | Promise<void>;
   onPracticeQuestionClick?: (question: ChatLaunchMessage) => void;
   rootMap?: { id: string; topic: string; icon?: string } | null;
@@ -181,6 +185,8 @@ export const MindMap = React.memo(({
   status,
   hasUnsavedChanges = false,
   onDeleteNestedMap,
+  onEditNode,
+  nodeRegeneration,
   onPracticeQuestionClick,
   rootMap,
   allSubMaps,
@@ -1541,7 +1547,7 @@ export const MindMap = React.memo(({
                 <ZapOff className="h-12 w-12 text-zinc-700" />
                 <h3 className="text-xl font-bold text-zinc-400">No Content Found</h3>
                 <p className="text-sm text-zinc-600 max-w-xs">
-                  The AI didn&apos;t return a structured map for this topic. Try a different topic or regenerate.
+                  There are no sub-topics in this map. You can regenerate the map from the toolbar.
                 </p>
               </div>
             ) : (
@@ -1552,6 +1558,8 @@ export const MindMap = React.memo(({
                   setOpenSubTopics={setOpenSubTopics}
                   openCategories={openCategories}
                   setOpenCategories={setOpenCategories}
+                  onEditNode={onEditNode}
+                  nodeRegeneration={nodeRegeneration}
                   onExploreContent={onFirstMapExplore ? () => onFirstMapExplore('explore') : undefined}
                   onGenerateNewMap={onGenerateNewMap}
                   onSubCategoryClick={handleSubCategoryClick}
@@ -1578,6 +1586,8 @@ export const MindMap = React.memo(({
                 key={data.id || data.topic}
                 data={data}
                 onNodeClick={handleRadialNodeClick}
+                nodeRegeneration={nodeRegeneration}
+                onEditNode={onEditNode}
                 onExploreContent={onFirstMapExplore ? () => onFirstMapExplore('branch') : undefined}
                 onGenerateNewMap={handleRadialGenerateNewMap}
                 generatingNode={generatingNode}

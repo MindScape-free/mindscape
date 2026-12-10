@@ -200,7 +200,11 @@ export function ChatPanel({
     createSession,
     deleteSession: deleteSessionFromDb,
     isLoading: isSessionLoading,
-    isSyncing
+    isSyncing,
+    hasSaveError,
+    hasLoadError,
+    retryFailedSaves,
+    retryLoad,
   } = useChatPersistence();
 
   // 1. STATE MANAGEMENT
@@ -1252,6 +1256,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   const setActiveSessionIdRef = useRef(setActiveSessionId);
   const setHasOpenedBeforeRef = useRef(setHasOpenedBefore);
   const setLastViewRef = useRef(setLastView);
+  const initializedSessionContext = useRef<string | null>(null);
   useEffect(() => {
     startNewChatRef.current = startNewChat;
     loadAllUserPinsRef.current = loadAllUserPins;
@@ -1268,12 +1273,17 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       const timeoutId = setTimeout(() => {
         const currentSessions = latestSessionsRef.current;
         const currentActiveSessionId = latestActiveSessionIdRef.current;
+        const context = sessionId ?? '';
+        const sameContext = initializedSessionContext.current === context;
+        if (sameContext && currentSessions.some(s => s.id === currentActiveSessionId)) return;
+        if (isSessionLoading || hasLoadError) return;
+        initializedSessionContext.current = context;
         if (sessionId) {
           // We are opening a specific Mind Map's chat
           const existingMapSession = currentSessions.find(s => s.mapId === sessionId);
           if (existingMapSession) {
             setActiveSessionIdRef.current(existingMapSession.id);
-          } else if (!isSessionLoading) {
+          } else {
             startNewChatRef.current(topic);
           }
         } else {
@@ -1283,19 +1293,20 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
           } else if (currentSessions.length > 0) {
             // Resume the most recent session
             setActiveSessionIdRef.current(currentSessions[0].id);
-          } else if (!isSessionLoading) {
+          } else {
             // No sessions exist at all, start a new one
             startNewChatRef.current('General Conversation');
           }
         }
         
-        if (!initialView) setView('chat');
+        if (!initialView && !sameContext) setView('chat');
       }, 0);
       return () => clearTimeout(timeoutId);
     } else {
+      initializedSessionContext.current = null;
       hasSentInitialMessage.current = false;
     }
-  }, [isOpen, topic, isSessionLoading, sessionId, sessions.length, initialView]);
+  }, [isOpen, topic, isSessionLoading, hasLoadError, sessionId, sessions.length, initialView]);
 
   // Apply initialView — runs after session effect so it wins
   useEffect(() => {
@@ -1655,23 +1666,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
    */
   const handleDeleteSession = (e: React.MouseEvent, sessionId: string) => {
     e.stopPropagation();
-
-    const remainingSessions = sessions.filter(s => s.id !== sessionId);
-
-    // If we deleted the active session, switch to another one
-    if (activeSessionId === sessionId) {
-      if (remainingSessions.length > 0) {
-        // Switch to the most recent remaining session
-        setActiveSessionId(remainingSessions[0].id);
-      } else {
-        // No sessions left, create a new one
-        setActiveSessionId(null);
-        setTimeout(() => startNewChat(topic), 0);
-      }
-    }
-
-    // Call the hook to delete from Supabase/State
-    deleteSessionFromDb(sessionId);
+    void deleteSessionFromDb(sessionId);
   }
 
   /**
@@ -2902,6 +2897,18 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
           </div>
         </div>
 
+        {hasSaveError && (
+          <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/30 px-4 py-2 text-sm">
+            <span>Some chat changes couldn’t be saved.</span>
+            <Button type="button" variant="outline" size="sm" onClick={retryFailedSaves}>Retry save</Button>
+          </div>
+        )}
+        {hasLoadError && (
+          <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/30 px-4 py-2 text-sm">
+            <span>Couldn’t load chat history.</span>
+            <Button type="button" variant="outline" size="sm" onClick={retryLoad}>Retry loading</Button>
+          </div>
+        )}
         {view === 'chat' ? renderChatView() : view === 'history' ? renderHistoryView() : view === 'pins' ? renderPinsView() : view === 'canvas-pins' ? renderCanvasPinsView() : renderPinChatView()}
 
         <QuickExplainDrawer

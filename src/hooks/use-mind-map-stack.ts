@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { MindMapData } from '@/types/mind-map';
-import { normalizeMindMapNodeIds } from '@/lib/node-identity';
+import { isUUIDv4, normalizeMindMapNodeIds } from '@/lib/node-identity';
+import { canvasMapKey } from '@/lib/canvas-save-guard';
 
 export type MindMapStatus = 'idle' | 'generating' | 'syncing' | 'error';
 
@@ -28,11 +29,9 @@ export function useMindMapStack(options: {
 
     const currentMap = useMemo(() => stack[activeIndex], [stack, activeIndex]);
     const currentMapRef = useRef(currentMap);
-    const activeIndexRef = useRef(activeIndex);
     const optionsRef = useRef(options);
     const isPushingRef = useRef(false);
     useEffect(() => { currentMapRef.current = currentMap; }, [currentMap]);
-    useEffect(() => { activeIndexRef.current = activeIndex; }, [activeIndex]);
     useEffect(() => { optionsRef.current = options; });
 
     if (pendingActiveId) {
@@ -72,7 +71,8 @@ export function useMindMapStack(options: {
         isPushingRef.current = true;
 
         const mapSnapshot = currentMapRef.current;
-        const idxSnapshot = activeIndexRef.current;
+        const parentKey = canvasMapKey(mapSnapshot);
+        const { persistenceAdapter, expansionAdapter } = optionsRef.current;
         let actualParentId = mapSnapshot?.id;
 
         setStatus('generating');
@@ -86,16 +86,16 @@ export function useMindMapStack(options: {
                 throw new Error('Open the parent map before creating a sub-map.');
             }
             if (!actualParentId) {
-                actualParentId = await optionsRef.current.persistenceAdapter.persist(mapSnapshot, undefined, true);
+                actualParentId = await persistenceAdapter.persist(mapSnapshot, undefined, true);
                 if (!actualParentId) throw new Error('The parent map could not be saved. No sub-map was created.');
                 const savedParentId = actualParentId;
-                setStack(prev => prev.map((map, index) => index === idxSnapshot && !map.id && map.topic === mapSnapshot.topic
+                setStack(prev => prev.map(map => !map.id && (parentKey ? canvasMapKey(map) === parentKey : map === mapSnapshot)
                     ? { ...map, id: savedParentId }
                     : map));
             }
 
             const parentTopic = mapSnapshot.topic;
-            const result = await optionsRef.current.expansionAdapter.generate(topic, parentTopic, navOptions.branchDepth);
+            const result = await expansionAdapter.generate(topic, parentTopic, navOptions.branchDepth);
 
             if (result.error) {
                 throw new Error(result.error);
@@ -117,17 +117,23 @@ export function useMindMapStack(options: {
             const { data: newMap } = normalizeMindMapNodeIds({
                 ...mapWithDefaults,
                 id: undefined,
+                canvasDraftId: undefined,
                 isPublic: false,
                 isSubMap: true,
                 parentMapId: actualParentId,
+                sourceNodeId: isUUIDv4(nodeId) ? nodeId : undefined,
+                nodeTreeVersion: undefined,
             });
 
-            const newId = await optionsRef.current.persistenceAdapter.persist(newMap, undefined, true);
+            const newId = await persistenceAdapter.persist(newMap, undefined, true);
             if (!newId) throw new Error('The sub-map could not be saved. Please try again.');
             // The child's parent ID is the source of truth; don't embed a second copy.
             setStack(prev => prev.some(map => map.id === newId) ? prev : [...prev, { ...newMap, id: newId }]);
 
-            const shouldOpen = navOptions.mode === 'foreground' && activeIndexRef.current === idxSnapshot;
+            const activeMap = currentMapRef.current;
+            const shouldOpen = navOptions.mode === 'foreground' && (
+                activeMap === mapSnapshot || canvasMapKey(activeMap) === (parentKey ?? actualParentId)
+            );
             if (shouldOpen) setPendingActiveId(newId);
             return { newId, parentId: actualParentId, shouldOpen };
         } catch (err: any) {

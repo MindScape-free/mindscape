@@ -1,5 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { createClient as createBrowserClient } from './client';
+import type { ChatSession } from '@/types/chat';
+import type { Database } from './database.types';
 
 let clientInstance: SupabaseClient | null = null;
 
@@ -183,14 +185,15 @@ export async function updateUserField(supabase: SupabaseClient, userId: string, 
 
 // ── Mind Maps ──────────────────────────────────────────────────────────────
 
-export async function saveMindMap(supabase: SupabaseClient, userId: string, mapId: string | null, metadata: any, content: any) {
+export async function saveMindMap(supabase: SupabaseClient, userId: string, mapId: string | null, metadata: any, content: any, nodeTreeVersion?: string | null) {
   if (mapId) {
-    const { data, error } = await supabase.from('mindmaps')
+    let query = supabase.from('mindmaps')
       .update({ ...metadata, content, updated_at: new Date().toISOString() })
       .eq('id', mapId)
-      .eq('user_id', userId)
-      .select('id')
-      .maybeSingle();
+      .eq('user_id', userId);
+    if (nodeTreeVersion === null) query = query.is('content->>nodeTreeVersion', null);
+    else if (nodeTreeVersion !== undefined) query = query.eq('content->>nodeTreeVersion', nodeTreeVersion);
+    const { data, error } = await query.select('id').maybeSingle();
     if (error) throw error;
     if (!data?.id) throw new Error('This mind map could not be found or is no longer editable.');
     return data.id as string;
@@ -225,38 +228,35 @@ export async function getUserMindMaps(supabase: SupabaseClient, userId: string) 
 
 // ── Map Sources (Phase 2: Source Separation) ───────────────────────────────
 
-export interface MapSourceData {
-  id?: string;
-  userId: string;
-  mapId: string;
-  sourceType: string;
-  sourceTitle?: string | null;
-  sourceUrl?: string | null;
-  rawContent: string;
-  metadata?: Record<string, any>;
-  createdAt?: string;
+export interface CanvasSourceWrite {
+  canvas_slot: 'primary' | 'secondary';
+  source_type: string;
+  source_title?: string;
+  source_url?: string;
+  raw_content: string;
+  metadata: Record<string, string | boolean | number>;
 }
 
-export async function saveMapSource(
+export async function saveMindMapWithSources(
   supabase: SupabaseClient,
-  source: MapSourceData
+  mapId: string,
+  create: boolean,
+  metadata: Database['public']['Tables']['mindmaps']['Insert'],
+  content: Database['public']['Tables']['mindmaps']['Row']['content'],
+  nodeTreeVersion: string | null,
+  sources: CanvasSourceWrite[],
 ): Promise<string> {
-  const { data, error } = await supabase
-    .from('map_sources')
-    .insert({
-      user_id: source.userId,
-      map_id: source.mapId,
-      source_type: source.sourceType,
-      source_title: source.sourceTitle || null,
-      source_url: source.sourceUrl || null,
-      raw_content: source.rawContent,
-      metadata: source.metadata || {},
-    })
-    .select('id')
-    .single();
-
+  const { data, error } = await supabase.rpc('save_canvas_map_with_sources', {
+    p_map_id: mapId,
+    p_create: create,
+    p_metadata: metadata,
+    p_content: content,
+    p_expected_node_version: nodeTreeVersion,
+    p_sources: sources,
+  });
   if (error) throw error;
-  return data.id as string;
+  if (data !== mapId) throw new Error('The database did not confirm the map and its attachments.');
+  return data;
 }
 
 export async function getMapSources(
@@ -294,27 +294,42 @@ export async function deleteMapSourcesForMap(
 
 // ── Chat Sessions ──────────────────────────────────────────────────────────
 
-export async function saveChatSession(supabase: SupabaseClient, userId: string, session: any) {
-  await supabase.from('chat_sessions').upsert({
-    id: session.id,
-    user_id: userId,
+export async function saveChatSession(supabase: SupabaseClient, userId: string, session: ChatSession, create: boolean) {
+  const updates = {
     map_id: session.mapId,
     map_title: session.mapTitle,
     title: session.title,
     messages: session.messages,
     weak_tags: session.weakTags,
     quiz_history: session.quizHistory,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: 'id' });
+    updated_at: new Date(session.updatedAt).toISOString(),
+  };
+  if (create) {
+    const { error } = await supabase.from('chat_sessions').insert({
+      ...updates,
+      id: session.id,
+      user_id: userId,
+      created_at: new Date(session.createdAt).toISOString(),
+    });
+    if (!error) return;
+    // An earlier insert may have committed before the connection failed.
+    if (error.code !== '23505') throw error;
+  }
+  const { data, error } = await supabase.from('chat_sessions').update(updates)
+    .eq('id', session.id).eq('user_id', userId).select('id').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('This chat session no longer exists.');
 }
 
 export async function getChatSessions(supabase: SupabaseClient, userId: string) {
-  const { data } = await supabase.from('chat_sessions').select('*').eq('user_id', userId).order('updated_at', { ascending: false });
-  return data || [];
+  const { data, error } = await supabase.from('chat_sessions').select('*').eq('user_id', userId).order('updated_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Database['public']['Tables']['chat_sessions']['Row'][];
 }
 
 export async function deleteChatSession(supabase: SupabaseClient, userId: string, sessionId: string) {
-  await supabase.from('chat_sessions').delete().eq('id', sessionId).eq('user_id', userId);
+  const { error } = await supabase.from('chat_sessions').delete().eq('id', sessionId).eq('user_id', userId);
+  if (error) throw error;
 }
 
 // ── Public Maps ────────────────────────────────────────────────────────────

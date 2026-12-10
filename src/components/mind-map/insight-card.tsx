@@ -8,9 +8,10 @@ interface InsightCardProps {
     text: string;
     title: string;
     mode?: 'topic' | 'category' | 'node';
+    label?: string;
 }
 
-export const InsightCard = ({ text, mode = 'node' }: InsightCardProps) => {
+export const InsightCard = ({ text, mode = 'node', label }: InsightCardProps) => {
     return (
         <Card className="relative overflow-hidden border border-white/5 bg-zinc-900/60 backdrop-blur-xl rounded-2xl p-5 shadow-2xl group transition-all duration-500 hover:bg-zinc-900/80">
             {/* Subtle glow effect */}
@@ -36,9 +37,9 @@ export const InsightCard = ({ text, mode = 'node' }: InsightCardProps) => {
                 <div className="space-y-1.5 flex-1 min-w-0">
                     <div className="flex items-center justify-between">
                         <h5 className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500 flex items-center gap-2">
-                            {mode === 'topic' ? 'Strategic Insight' : 
+                            {label ?? (mode === 'topic' ? 'Strategic Insight' :
                              mode === 'category' ? 'Conceptual Bridge' : 
-                             'Key Takeaway'}
+                             'Key Takeaway')}
                         </h5>
                         <div className="flex gap-1">
                             <div className="w-1 h-1 rounded-full bg-white/20" />

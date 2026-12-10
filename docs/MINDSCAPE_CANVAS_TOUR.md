@@ -85,4 +85,14 @@ Create Map and Combine Sources share link detection. If the browser cannot keep 
 
 Instagram Reel links only use a readable public caption, not the video audio. If a caption is unavailable, paste the caption, transcript, or notes instead.
 
+Regenerating a node shows loading cards on the affected branch without blocking the rest of Canvas. Owner node editing is available only on real, saved maps. The Canvas tour describes it in Nested maps; the sample remains read-only.
+
 Mobile Chat review: The Canvas tour still describes the same Ask in Chat actions. The live phone panel groups secondary controls under More chat actions; the sample tour does not open the live Chat panel.
+
+Community map privacy review. Public Canvas links still open the published copy, while editable map records are readable by their owners. The sample tour uses its bundled map and its existing links remain accurate.
+
+Canvas save review. Each new map has its own identity even when titles match. Autosave follows the edited map while another map is open. The sample tour uses a bundled map, so its save-related examples and links still apply.
+
+Chat history review. Live Chat keeps saves tied to the session being edited and shows a retry when a save fails. The tour previews Chat without saving a session.
+
+Source save review. Live Canvas confirms an attachment-backed save after the map and its attachments commit together. Saving again updates the same attachment positions. The tour uses bundled sample files and its existing source controls remain accurate.

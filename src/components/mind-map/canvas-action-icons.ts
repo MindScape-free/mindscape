@@ -1,7 +1,7 @@
 import {
     Archive, BookmarkPlus, ClipboardList, FolderOpen, GitCompareArrows, Info, Swords, Timer, BookMarked, BookOpenText, CopyPlus, Database, MessageCircleQuestionMark, FileSearch,
     FolderTree, GitFork, GitPullRequestCreate, ImagePlus, Images, Link2, ListChecks, ListCollapse,
-    ListMinus, MessageCircle, MessageSquarePlus, Network, NotebookText, RotateCcw, Telescope, UploadCloud, Zap,
+    ListMinus, MessageCircle, MessageSquarePlus, Network, NotebookText, RotateCcw, SquarePen, Telescope, UploadCloud, Zap,
 } from 'lucide-react';
 
 // Reuse the same symbol for the same action, not merely for the same kind of content.
@@ -30,6 +30,7 @@ export const CanvasActionIcon = {
     CopyMap: CopyPlus,
     Publish: UploadCloud,
     RegenerateMap: RotateCcw,
+    EditNode: SquarePen,
     AskInChat: MessageCircle,
     Explain: BookOpenText,
     Summarize: ListMinus,
@@ -41,7 +42,7 @@ export const CanvasActionIcon = {
 
 // Titles are shared with icons so each action keeps its identity across surfaces.
 export const CanvasActionLabel = {
-    Quiz: 'Quiz', Practice: 'Q&A', MapSummary: 'Map Summary',
+    EditNode: 'Edit node', Quiz: 'Quiz', Practice: 'Q&A', MapSummary: 'Map Summary',
     GenerateImage: 'Generate image', SubMap: 'Generate sub-map', OpenSubMap: 'Open sub-map',
     CompareDebate: 'Start Debate', TimelineMap: 'Generate Timeline Map',
     ComparisonHistory: 'Comparison History', SaveComparison: 'Save comparison to history',

@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { isPrivateIp, assertSafeOutboundUrl } from '@/lib/ssrf-guard';
 import { extractWebsiteContent } from '@/app/actions/website';
 import { setPdfContext, getPdfContext } from '@/lib/pdf-context-store';

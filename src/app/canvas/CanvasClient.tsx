@@ -68,7 +68,11 @@ import {
 } from '@/app/actions';
 import { requestMapGeneration } from '@/lib/map-generation-client';
 import type { MapGenerationStage } from '@/lib/map-generation-progress';
-import { normalizeMindMapNodeIds } from '@/lib/node-identity';
+import { isUUIDv4, normalizeMindMapNodeIds } from '@/lib/node-identity';
+import { commitMindMapNodeEdit, previewMindMapNodeEdit } from '@/app/actions/node-edits';
+import { NodeEditDialog, type OpenNodeEdit, type PendingNodeEdit } from '@/components/mind-map/node-edit-controls';
+import type { NodeEditPreview } from '@/lib/node-edits';
+import type { NodeRegeneration } from '@/components/mind-map/node-regeneration';
 import { mapMindMapRow, mapPublicMindMapRow } from '@/lib/map-mappers';
 // shareMindMapAction removed - using client-side sharing
 import { cn, depthFromServer } from '@/lib/utils';
@@ -82,7 +86,7 @@ import { MapSwitchIndicator } from '@/components/mind-map/map-switch-indicator';
 import { useAIConfig } from '@/contexts/ai-config-context';
 import { useMindMapRouter } from '@/hooks/use-mind-map-router';
 import { useMindMapPersistence } from '@/hooks/use-mind-map-persistence';
-import { createCanvasSaveGuard } from '@/lib/canvas-save-guard';
+import { canvasMapKey, createCanvasSaveGuard, updateCanvasMapByKey, type CanvasSaveConfirmation } from '@/lib/canvas-save-guard';
 import { useMindMapPinnedMessages } from '@/hooks/use-mind-map-pinned-messages';
 import { useCanvasSourceFiles } from '@/hooks/use-canvas-source-files';
 import { useCanvasChatState } from '@/hooks/use-canvas-chat-state';
@@ -151,12 +155,31 @@ function MindMapPageContent() {
 
   const [feedbackMap, setFeedbackMap] = useState<{ id: string; userId: string; context: FirstMapContext; cycle: number }>();
   const [mode, setMode] = useState<string | null>(null);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const [saveGuard] = useState(createCanvasSaveGuard);
-  const markCanvasEdited = useCallback(() => {
-    saveGuard.markEdited();
-    setHasUnsavedChanges(true);
-  }, [saveGuard]);
+  const [dirtyMapKeys, setDirtyMapKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [nodeEdit, setNodeEdit] = useState<PendingNodeEdit>();
+  const nodeEditBusy = useRef(false);
+  const [regeneratingBranch, setRegeneratingBranch] = useState<(NodeRegeneration & { mapId: string })>();
+  const blockedRegenerationMaps = useRef<ReadonlySet<string>>(new Set());
+  const [saveGuards] = useState(() => new Map<string, ReturnType<typeof createCanvasSaveGuard>>());
+  const getSaveGuard = useCallback((key: string) => {
+    let guard = saveGuards.get(key);
+    if (!guard) {
+      guard = createCanvasSaveGuard();
+      saveGuards.set(key, guard);
+    }
+    return guard;
+  }, [saveGuards]);
+  const markCanvasEdited = useCallback((map: MindMapData | undefined) => {
+    const key = canvasMapKey(map);
+    if (!key) return;
+    getSaveGuard(key).markEdited();
+    setDirtyMapKeys(keys => new Set(keys).add(key));
+  }, [getSaveGuard]);
+  const autosaves = useRef(new Map<string, {
+    confirmation: CanvasSaveConfirmation;
+    ownerId?: string;
+    timer?: ReturnType<typeof setTimeout>;
+  }>());
   // Universal Nested Maps Dialog state
   const [mapHierarchy, setMapHierarchy] = useState<{
     rootMap: { id: string; topic: string; icon?: string } | null;
@@ -171,7 +194,7 @@ function MindMapPageContent() {
 
 
   const { setStatus: setGlobalStatus, setActiveTaskName } = useActivity();
-  const handleUpdateRef = useRef<(data: Partial<MindMapData>) => void>(() => { });
+  const handleSavedMapRef = useRef<(data: MindMapData, key: string, replaceSnapshot: boolean) => void>(() => {});
   const quizDeepenRef = useRef<((w: { tag: string; score: number }[], t: string) => void) | null>(null);
   const zoomToNodeRef = useRef<((nodeName: string) => void) | null>(null);
   const [resonanceNodes, setResonanceNodes] = useState<string[]>([]);
@@ -211,10 +234,26 @@ function MindMapPageContent() {
 
   const persistenceOptions = useMemo(() => ({
     generateNewCover: true,
-    onRemoteUpdate: (data: MindMapData) => handleUpdateRef.current(data),
+    onRemoteUpdate: (data: MindMapData, key: string, replaceSnapshot: boolean) => handleSavedMapRef.current(data, key, replaceSnapshot),
   }), []);
 
-  const { aiPersona, updatePersona: handlePersonaChange, subscribeToMap, saveMap: handleSaveMap, setupAutoSave } = useMindMapPersistence(persistenceOptions);
+  const { aiPersona, updatePersona: handlePersonaChange, subscribeToMap, saveMap: handleSaveMap } = useMindMapPersistence(persistenceOptions);
+  const captureCanvasSave = useCallback((key: string) => getSaveGuard(key).capture(() => {
+    setDirtyMapKeys(keys => {
+      if (!keys.has(key)) return keys;
+      const remaining = new Set(keys);
+      remaining.delete(key);
+      return remaining;
+    });
+  }), [getSaveGuard]);
+  const saveCanvasRevision = useCallback((map: MindMapData, silent: boolean, captured?: CanvasSaveConfirmation) => {
+    const key = canvasMapKey(map);
+    if (!key) return Promise.resolve(undefined);
+    const confirmation = captured ?? captureCanvasSave(key);
+    clearTimeout(autosaves.current.get(key)?.timer);
+    autosaves.current.set(key, { confirmation, ownerId: user?.id });
+    return handleSaveMap(map, map.id, silent, confirmation);
+  }, [captureCanvasSave, handleSaveMap, user?.id]);
 
   // Sync URL persona with persistence on mount
   useEffect(() => {
@@ -246,8 +285,6 @@ function MindMapPageContent() {
       return result;
     }
   }), [params.persona, aiPersona, params.lang, params.depth, params.useSearch, config, user?.id, refreshBalance]);
-  // sourceContextRefs is provided by useCanvasSourceFiles() above
-
   // 2. HOOK INITIALIZATION
   const {
     stack: mindMaps,
@@ -267,16 +304,12 @@ function MindMapPageContent() {
   } = useMindMapStack({
     expansionAdapter,
     persistenceAdapter: {
-      persist: async (map, id, silent) => {
-        const mapToSave = {
-          ...map,
-          sourceFileContent: sourceContextRefs.current.content || undefined,
-          sourceFileType: sourceContextRefs.current.type || undefined,
-          originalPdfFileContent: sourceContextRefs.current.originalPdf || undefined,
-        };
-        const finalId = await handleSaveMap(mapToSave, id, silent, 0, undefined, true);
-        return finalId;
-      }
+      persist: (map, id, silent) => handleSaveMap({
+        ...map,
+        sourceFileContent: sourceFileContent ?? map.sourceFileContent,
+        sourceFileType: sourceFileType ?? map.sourceFileType,
+        originalPdfFileContent: originalPdfFileContent ?? map.originalPdfFileContent,
+      }, id, silent, undefined, true),
     }
   });
 
@@ -290,16 +323,15 @@ function MindMapPageContent() {
   // Refs to track mindMap for stable callbacks (declared before any callback/effect reads them)
   const mindMapRef = useRef(mindMap);
   const { notice: mapSwitchNotice, begin: beginMapSwitch, isCurrent: isCurrentMapSwitch, cancel: cancelMapSwitch } = useCanvasMapSwitch(mindMap?.id, mindMap?.topic);
-  const currentMapIdRef = useRef<string | null>(null);
+  const hasUnsavedChanges = dirtyMapKeys.has(canvasMapKey(mindMap) ?? '');
   useEffect(() => {
     mindMapRef.current = mindMap;
-    currentMapIdRef.current = mindMap?.id ?? null;
   }, [mindMap]);
 
-  // Sync ref with actual function
   useEffect(() => {
-    handleUpdateRef.current = handleUpdateCurrentMap;
-  }, [handleUpdateCurrentMap]);
+    handleSavedMapRef.current = (data, key, replaceSnapshot) =>
+      setMindMaps(stack => updateCanvasMapByKey(stack, key, data, replaceSnapshot));
+  }, [setMindMaps]);
 
   // PINNED MESSAGES
   const handlePinsUpdate = useCallback((updatedPins: any[]) => {
@@ -323,7 +355,7 @@ function MindMapPageContent() {
   const {
     sourceFileContent, sourceFileType, originalPdfFileContent,
     sourceFile2Content, sourceFile2Type, originalPdf2FileContent,
-    isSourceFileModalOpen, sourceContextRefs,
+    isSourceFileModalOpen,
     setSourceFileContent, setSourceFileType, setOriginalPdfFileContent,
     syncFromMapData, setIsSourceFileModalOpen, loadMapSources,
   } = useCanvasSourceFiles();
@@ -367,10 +399,10 @@ function MindMapPageContent() {
   // Real-time sync listener (Phase 3.3)
   useEffect(() => {
     const activeMap = mindMapRef.current;
-    if (!activeMap?.id || hookStatus !== 'idle' || isReadOnlyPublicView) return;
+    if (!activeMap?.id || hookStatus !== 'idle' || isReadOnlyPublicView || hasUnsavedChanges) return;
     const unsubscribe = subscribeToMap(activeMap.id, activeMap, hookStatus === 'idle');
     return () => unsubscribe();
-  }, [mindMap?.id, hookStatus, subscribeToMap, isReadOnlyPublicView]);
+  }, [mindMap?.id, hookStatus, subscribeToMap, isReadOnlyPublicView, hasUnsavedChanges]);
 
   // Sync to Global Activity Context
   useEffect(() => {
@@ -401,8 +433,6 @@ function MindMapPageContent() {
   // open increments exactly once.
   const viewCountedMapIdRef = useRef<string | null>(null);
 
-  const normalizeTopic = (t: string) => t.trim().toLowerCase().replace(/[-_]+/g, ' ');
-
   useEffect(() => {
     const fetchMindMapData = async () => {
       // Ghost mode: don't wait for user loading since there is no user
@@ -410,6 +440,7 @@ function MindMapPageContent() {
       if (isGeneratingRef.current) return;
 
       const currentParamsKey = getParamKey();
+      const startingLocation = window.location.search;
 
       // If we already have this map in our state, just switch to it
       const cleanPublicParam = params.publicMapId?.replace(/^public_/, '');
@@ -417,8 +448,7 @@ function MindMapPageContent() {
       const existingMapIndex = mindMaps.findIndex((m: any) => {
         if (cleanPublicParam && m.id === cleanPublicParam) return true;
         if (params.mapId && (m.id === params.mapId || m.id === cleanMapParam)) return true;
-        if (params.topic && m.topic && normalizeTopic(m.topic) === normalizeTopic(params.topic)) return true;
-        if (params.isSelfReference && normalizeTopic(m.topic) === 'mindscape core architecture') return true;
+        if (params.isSelfReference && m.id === 'mindscape') return true;
         return false;
       });
 
@@ -504,7 +534,7 @@ function MindMapPageContent() {
             currentMode = 'saved';
             const cleanRegenId = effectiveMapId.replace(/^public_/, '');
             let topicToRegen = params.topic || (mindMapsRef.current.find((m: any) => m.id === cleanRegenId)?.topic);
-            let ownedMapRow: { topic?: string; is_public?: boolean; mode?: string; is_sub_map?: boolean; parent_map_id?: string | null; content?: { parentMapId?: string } } | null = null;
+            let ownedMapRow: { topic?: string; is_public?: boolean; mode?: string; is_sub_map?: boolean; parent_map_id?: string | null; content?: { parentMapId?: string; sourceNodeId?: string; nodeTreeVersion?: string } } | null = null;
             if (user && !params.sharedMapId && !params.mapId?.startsWith('share_')) {
               const { data: mapRow } = await supabase
                 .from('mindmaps')
@@ -548,6 +578,8 @@ function MindMapPageContent() {
                 id: cleanRegenId,
                 userId: user.id,
                 isPublic: Boolean(ownedMapRow.is_public),
+                sourceNodeId: ownedMapRow.content?.sourceNodeId,
+                nodeTreeVersion: ownedMapRow.content?.nodeTreeVersion,
                 parentMapId: ownedMapRow.parent_map_id ?? ownedMapRow.content?.parentMapId ?? undefined,
                 isSubMap: Boolean(ownedMapRow.parent_map_id || ownedMapRow.is_sub_map || ownedMapRow.content?.parentMapId),
               } as MindMapData;
@@ -927,14 +959,20 @@ function MindMapPageContent() {
           const isNewlyGenerated = !['saved', 'self-reference', 'studio'].includes(currentMode);
           if (isNewlyGenerated) {
             Object.assign(result.data, {
+              id: undefined,
+              canvasDraftId: crypto.randomUUID(),
+              userId: user?.id,
               ...(currentMode === 'multi-source' ? { mode: 'multi' } : {}),
               sourceFileContent: pendingSourceFileContent ?? result.data.sourceFileContent,
               sourceFileType: pendingSourceFileType ?? result.data.sourceFileType ?? (params.topic && !parentMapId ? 'text' : undefined),
               originalPdfFileContent: pendingOriginalPdfContent ?? result.data.originalPdfFileContent,
+              sourceFile2Content: (sessionContent as { file2?: string })?.file2,
+              sourceFile2Type: (sessionContent as { file2Type?: string })?.file2Type,
               parentMapId,
               isSubMap: Boolean(parentMapId),
             });
           }
+          if (!canvasMapKey(result.data)) result.data.canvasDraftId = crypto.randomUUID();
           // Refresh balance after any successful AI generation
           refreshBalance();
           setMindMaps((prevMaps: any[]) => {
@@ -948,11 +986,11 @@ function MindMapPageContent() {
               }
             }
 
-            const loadedId = result.data!.id;
-            const existingIndex = prevMaps.findIndex(m => loadedId
-              ? m.id === loadedId
-              : !m.isSubMap && !m.parentMapId && m.topic && normalizeTopic(m.topic) === normalizeTopic(result.data!.topic!));
-            if (existingIndex !== -1 && (loadedId || (!params.compareHistoryId && currentMode !== 'compare'))) {
+            const loadedMap = result.data!;
+            const existingIndex = prevMaps.findIndex(m => loadedMap.id
+              ? m.id === loadedMap.id
+              : canvasMapKey(m) === canvasMapKey(loadedMap));
+            if (existingIndex !== -1) {
               setActiveMindMapIndexState(existingIndex);
               return params.isRegenerating ? prevMaps.map((map, index) => index === existingIndex ? result.data! : map) : prevMaps;
             }
@@ -980,31 +1018,16 @@ function MindMapPageContent() {
           }
 
           if (isNewlyGenerated && user && result.data) {
-
-            // Inject source file content that we just parsed from session storage
-            const dataToSave = {
-              ...result.data,
-              sourceFile2Content: (sessionContent as { file2?: string })?.file2,
-              sourceFile2Type: (sessionContent as { file2Type?: string })?.file2Type,
-            } as unknown as MindMapData;
-
-            const existingMapWithId = currentMode === 'compare' ? undefined : mindMapsRef.current.find(m => !m.isSubMap && !m.parentMapId && !dataToSave.parentMapId && m.topic && normalizeTopic(m.topic) === normalizeTopic(result.data!.topic!) && m.id);
-            handleSaveMap(dataToSave, existingMapWithId?.id).then((savedId: any) => {
+            const draft = result.data;
+            markCanvasEdited(draft);
+            void saveCanvasRevision(draft, false).then(savedId => {
               if (savedId) {
-                if (result.data && currentMode !== 'compare') result.data.id = savedId;
-                dataToSave.id = savedId;
-              }
-              if (savedId && !existingMapWithId?.id) {
-                setMindMaps((prev: any[]) => prev.map(m =>
-                  (currentMode === 'compare' || dataToSave.parentMapId ? m === result.data : !m.isSubMap && !m.parentMapId && m.topic && normalizeTopic(m.topic) === normalizeTopic(result.data!.topic || params.topic || ''))
-                    ? { ...m, id: savedId } : m
-                ));
-                handleUpdateCurrentMap({ id: savedId });
-                currentMapIdRef.current = savedId;
-                navigateToMap(savedId!, result.data!.topic || params.topic || undefined);
+                if (window.location.search === startingLocation && canvasMapKey(mindMapRef.current) === canvasMapKey(draft)) {
+                  navigateToMap(savedId, draft.topic || params.topic || undefined);
+                }
 
                 // Award points for creating a new map
-                const topicName = result.data!.topic;
+                const topicName = draft.topic;
                 if (currentMode === 'compare') {
                   awardXP('MAP_COMPARE', { topic: topicName }).catch((err) => console.error("[XP] Failed:", err));
                 } else if (currentMode === 'multi-source') {
@@ -1037,7 +1060,7 @@ function MindMapPageContent() {
     // cause infinite re-render loops. The effect uses getParamKey as the primary
     // trigger and reads stable refs/closures for the rest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getParamKey, user, isUserLoading, handleSaveMap, toast, params, config, aiPersona, setMindMaps, setActiveMindMapIndexState, activeMindMapIndex, navigateToMap, handleUpdateCurrentMap, setActiveMindMapIndex]);
+  }, [getParamKey, user, isUserLoading, handleSaveMap, saveCanvasRevision, markCanvasEdited, toast, params, config, aiPersona, setMindMaps, setActiveMindMapIndexState, activeMindMapIndex, navigateToMap, handleUpdateCurrentMap, setActiveMindMapIndex]);
 
 
   // Track views for community maps (covers maps that become public in the stack,
@@ -1060,44 +1083,122 @@ function MindMapPageContent() {
   }, [mindMap?.id, mindMap?.isPublic]);
 
 
-  const saveCanvasRevision = useCallback((map: MindMapData, id: string | undefined, silent: boolean) => {
-    const confirmation = saveGuard.capture(() => setHasUnsavedChanges(false));
-    return handleSaveMap(map, id, silent, 0, confirmation);
-  }, [handleSaveMap, saveGuard]);
-
   const handleSaveMapFromHook = useCallback(async (silent = true) => {
     const map = mindMapRef.current;
     if (!map || params.isSelfReference || isReadOnlyPublicView) return;
-    const activeId = map.id || currentMapIdRef.current || undefined;
-    await saveCanvasRevision(map, activeId, silent);
+    await saveCanvasRevision(map, silent);
   }, [saveCanvasRevision, params.isSelfReference, isReadOnlyPublicView]);
 
-  // 4. Auto-Save Effect
+  // Each edited map keeps its debounce when the user switches Canvas views.
+  useEffect(() => {
+    const scheduled = autosaves.current;
+    for (const [key, job] of scheduled) {
+      if (user && user.id === job.ownerId && dirtyMapKeys.has(key)) continue;
+      clearTimeout(job.timer);
+      scheduled.delete(key);
+    }
+    if (!user) return;
+    for (const map of mindMaps) {
+      const key = canvasMapKey(map);
+      if (!key || !dirtyMapKeys.has(key) || scheduled.get(key)?.confirmation.isCurrent() || (map.userId && map.userId !== user.id)) continue;
+      clearTimeout(scheduled.get(key)?.timer);
+      const confirmation = captureCanvasSave(key);
+      scheduled.set(key, { ownerId: user.id, confirmation, timer: setTimeout(() => {
+        if (confirmation.isCurrent()) void saveCanvasRevision(map, true, confirmation);
+      }, 3000) });
+    }
+  }, [mindMaps, dirtyMapKeys, captureCanvasSave, saveCanvasRevision, user]);
+
+  useEffect(() => {
+    const scheduled = autosaves.current;
+    return () => {
+      for (const job of scheduled.values()) clearTimeout(job.timer);
+      scheduled.clear();
+    };
+  }, []);
 
   useEffect(() => {
     // Warn on tab close if unsaved
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges && !isReadOnlyPublicView) {
+      if (dirtyMapKeys.size) {
         e.preventDefault();
         e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
 
-    const cleanupAutoSave = setupAutoSave(
-      mindMap,
-      hasUnsavedChanges && !isReadOnlyPublicView,
-      params.isSelfReference || isReadOnlyPublicView,
-      handleSaveMapFromHook
-    );
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      cleanupAutoSave();
-    };
-  }, [mindMap, hasUnsavedChanges, isReadOnlyPublicView, params.isSelfReference, handleSaveMapFromHook, setupAutoSave]);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [dirtyMapKeys]);
 
   // Fetch complete map hierarchy (root + all sub-maps) — single query
+  const canEditNodes = Boolean(user && mindMap?.userId === user.id && isUUIDv4(mindMap.id)
+    && mindMap.mode !== 'compare' && !isReadOnlyPublicView && !isPublicUrl && !params.isSelfReference && !params.guestMapId);
+
+  const openNodeEdit: OpenNodeEdit = (nodeId, operation) => {
+    if (!canEditNodes || !mindMap?.id) return;
+    if (nodeEditBusy.current) {
+      toast({ title: 'A node edit is already running', description: 'You can keep exploring while it finishes.' });
+      return;
+    }
+    if (hasUnsavedChanges || hookStatus !== 'idle') {
+      toast({ title: 'Save the map first', description: 'Finish or save your current changes before editing a node.' });
+      return;
+    }
+    setNodeEdit({ mapId: mindMap.id, nodeId, operation });
+  };
+
+  const confirmNodeEdit = async (request: PendingNodeEdit, preview: NodeEditPreview, deleteLinked: boolean) => {
+    if (!canEditNodes || request.mapId !== mindMapRef.current?.id || hasUnsavedChanges || nodeEditBusy.current) {
+      return 'The current map is not ready to edit. Save or reopen it and try again.';
+    }
+    nodeEditBusy.current = true;
+    const run = async () => {
+      try {
+        const result = await commitMindMapNodeEdit({
+          ...request, token: preview.token, deleteLinked, language: params.lang,
+          provider: config.provider, model: resolveActiveProviderTextModel(config),
+        });
+        if (result.error || !result.update) return result.error ?? 'Could not save this edit.';
+        const deleted = new Set(result.deletedIds);
+        const updated = { ...result.update, updatedAt: result.updatedAt };
+        const active = mindMapRef.current;
+        if (active?.id === request.mapId) {
+          mindMapRef.current = { ...active, ...updated };
+        }
+        const withoutDeleted = mindMapsRef.current.filter(map => !map.id || !deleted.has(map.id));
+        const activeWasDeleted = Boolean(active?.id && deleted.has(active.id));
+        const destination = activeWasDeleted ? withoutDeleted.find(map => map.id === request.mapId) : active;
+        const activeIndex = destination?.id ? withoutDeleted.findIndex(map => map.id === destination.id) : -1;
+        setMindMaps(previous => previous.flatMap(map => {
+          if (map.id && deleted.has(map.id)) return [];
+          return [map.id === request.mapId ? { ...map, ...updated } : map];
+        }));
+        if (activeIndex >= 0) setActiveMindMapIndexState(activeIndex);
+        if (activeWasDeleted && destination?.id) navigateToMap(destination.id, destination.topic);
+        if (deleted.size) setMapHierarchy(previous => ({
+          ...previous, allSubMaps: previous.allSubMaps.filter(map => !deleted.has(map.id)),
+        }));
+        if (request.operation !== 'delete') refreshBalance();
+        toast({ title: request.operation === 'delete' ? 'Node deleted' : request.operation === 'regenerate' ? 'Node regenerated' : 'New nodes added' });
+      } finally {
+        nodeEditBusy.current = false;
+      }
+    };
+
+    if (request.operation !== 'regenerate') return run();
+    setRegeneratingBranch({ mapId: request.mapId, nodeId: request.nodeId, name: preview.name });
+    blockedRegenerationMaps.current = new Set(deleteLinked ? preview.linked.map(map => map.id) : []);
+    void run().then(error => {
+      if (error) toast({ variant: 'destructive', title: 'Could not regenerate node', description: error });
+    }).catch(() => {
+      toast({ variant: 'destructive', title: 'Could not confirm regeneration', description: 'Reopen the map before trying again.' });
+    }).finally(() => {
+      blockedRegenerationMaps.current = new Set();
+      setRegeneratingBranch(undefined);
+    });
+    return undefined;
+  };
+
   const fetchMapHierarchy = useCallback(async (currentMapData: MindMapData) => {
     if (!user || !currentMapData.id) return;
     const currentMapId = currentMapData.id;
@@ -1326,17 +1427,16 @@ function MindMapPageContent() {
         const mergedMap = { ...currentMap, ...resolved } as MindMapData;
         // Update ref FIRST so the supabase listener has the correct data when it fires
         mindMapRef.current = mergedMap;
-        handleUpdateCurrentMap(resolved);
-        markCanvasEdited();
+        handleReplaceCurrentMap(mergedMap);
+        markCanvasEdited(mergedMap);
         // Save immediately - mindMapRef now has the correct data
-        const activeId = currentMap?.id || currentMapIdRef.current || undefined;
-        void saveCanvasRevision(mergedMap, activeId, true);
+        void saveCanvasRevision(mergedMap, true);
       } else {
         handleUpdateCurrentMap(resolved);
-        markCanvasEdited();
+        markCanvasEdited(currentMap);
       }
     }
-  }, [handleUpdateCurrentMap, saveCanvasRevision, markCanvasEdited, isReadOnlyPublicView]);
+  }, [handleUpdateCurrentMap, handleReplaceCurrentMap, saveCanvasRevision, markCanvasEdited, isReadOnlyPublicView]);
 
   const onManualSave = useCallback(async () => {
     if (isReadOnlyPublicView) {
@@ -1418,6 +1518,10 @@ function MindMapPageContent() {
     const id = mapData?.id || expansionId;
     const source = mindMapRef.current;
     if (id && id === source?.id) return;
+    if (id && blockedRegenerationMaps.current.has(id)) {
+      toast({ title: 'Sub-map update in progress', description: 'This sub-map is marked for removal if regeneration succeeds.' });
+      return;
+    }
 
     const inMemory = mindMapsRef.current.find(map => map.id === id);
     const entry = mapHierarchy.allSubMaps.find(item => item.id === id);
@@ -1533,9 +1637,10 @@ function MindMapPageContent() {
       return;
     }
     if (explicitParentMapId && explicitParentMapId !== parent.id) return;
-    const localChild = parent.id ? mindMapsRef.current.find(map => map.parentMapId === parent.id && map.topic === subTopic) : undefined;
+    const matchesOrigin = (topic: string, origin?: string) => origin ? origin === nodeId : topic === subTopic;
+    const localChild = parent.id ? mindMapsRef.current.find(map => map.parentMapId === parent.id && matchesOrigin(map.topic, map.sourceNodeId)) : undefined;
     const existing = [...(parent.nestedExpansions ?? []), ...mapHierarchy.allSubMaps.filter(item => parent.id && item.parentMapId === parent.id)]
-      .find(item => (item.status === 'completed' || !item.status) && item.topic === subTopic);
+      .find(item => (item.status === 'completed' || !item.status) && matchesOrigin(item.topic, item.fullData?.sourceNodeId));
     if (localChild?.id || existing) {
       if (mode === 'foreground') await handleOpenNestedMap(localChild ?? existing?.fullData, localChild?.id ?? existing!.id);
       else toast({ title: 'Sub-map already exists', description: 'You can open it from Nested Maps.' });
@@ -1552,7 +1657,7 @@ function MindMapPageContent() {
         beginMapSwitch({ id: result.newId, topic: subTopic, kind: 'Sub-map' });
         navigateToMap(result.newId, subTopic, true);
       }
-      else if (!parent.id && mindMapRef.current?.topic === parent.topic) navigateToMap(result.parentId, parent.topic);
+      else if (!parent.id && canvasMapKey(mindMapRef.current) === canvasMapKey(parent)) navigateToMap(result.parentId, parent.topic);
       toast({ title: 'Sub-map saved', description: 'Find it under its parent in Nested Maps.' });
     } catch (error) {
       refreshBalance();
@@ -1687,6 +1792,7 @@ function MindMapPageContent() {
   return (
     <>
       <MapSwitchIndicator notice={mapSwitchNotice} />
+      {nodeEdit?.mapId === mindMap.id && nodeEdit && <NodeEditDialog request={nodeEdit} previewEdit={previewMindMapNodeEdit} onConfirm={confirmNodeEdit} onClose={() => setNodeEdit(undefined)} />}
       {activeFeedback && <FirstMapFeedback key={activeFeedback.userId + ':' + activeFeedback.id + ':' + activeFeedback.cycle} mapId={activeFeedback.id} context={activeFeedback.context}
         paused={isChatOpen || isSourceFileModalOpen || isRegenDialogOpen || Boolean(mapSwitchNotice)} />}
       <h1 className="sr-only">{mindMap.topic} Mind Map</h1>
@@ -1709,6 +1815,8 @@ function MindMapPageContent() {
             onSaveMap={onManualSave}
             onExplainInChat={handleExplainInChat}
             onGenerateNewMap={handleGenerateAndOpenSubMap}
+            onEditNode={canEditNodes ? openNodeEdit : undefined}
+            nodeRegeneration={regeneratingBranch?.mapId === mindMap.id ? regeneratingBranch : undefined}
             onOpenNestedMap={handleOpenNestedMap}
             onStartQuiz={feedbackMapId ? topic => { noteFeedbackContext('quiz'); handleStartQuizForTopic(topic); } : handleStartQuizForTopic}
             onFirstMapExplore={feedbackMapId ? noteFeedbackContext : undefined}
@@ -1942,9 +2050,10 @@ function MindMapPageContent() {
           sourceFileContent={sourceFileContent}
           sourceFileType={sourceFileType as "text" | "image" | "pdf"}
           onMindMapGenerated={async (data) => {
-            handleReplaceCurrentMap(data);
-            markCanvasEdited();
-            return await saveCanvasRevision(data, data.id, true);
+            const draft = { ...data, id: undefined, canvasDraftId: crypto.randomUUID(), userId: user?.id };
+            handleReplaceCurrentMap(draft);
+            markCanvasEdited(draft);
+            return await saveCanvasRevision(draft, true);
           }}
           onOpenPinnedMessages={handleOpenPinnedMessages}
           onAddMindMapPin={(question, response) => {

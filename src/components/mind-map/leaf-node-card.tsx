@@ -2,6 +2,8 @@
 
 import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canvas-action-icons';
 import { ViewDetailsMenu } from './view-details-menu';
+import actionStyles from './node-action-appearance.module.css';
+import { NodeEditMenu, type OpenNodeEdit } from './node-edit-controls';
 
 import React, { memo } from 'react';
 import { resolveMapIcon } from './map-icons';
@@ -29,6 +31,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
 
 interface LeafNodeCardProps {
+    onEditNode?: OpenNodeEdit;
     node: SubCategory;
     onSubCategoryClick: (subCategory: SubCategory, mode?: ExplanationMode, trigger?: HTMLElement | null) => void;
     onGenerateImage: (subCategory: SubCategory) => void;
@@ -57,6 +60,7 @@ interface LeafNodeCardProps {
 
 export const LeafNodeCard = memo(function LeafNodeCard({
     node,
+    onEditNode,
     onSubCategoryClick,
     onGenerateImage,
     onExplainInChat,
@@ -221,12 +225,14 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
 
                 <div className={"mt-auto w-full border-t border-white/5 pt-2.5 sm:pt-4"}>
-                    <div role="group" aria-label="Concept actions" className={styles.actions}>
+                    <div role="group" aria-label="Concept actions" className={cn(styles.actions, actionStyles.group)}>
+                            <ViewDetailsMenu showMobileLabel className={styles.detailsAction} onSelect={(mode, trigger) => onSubCategoryClick(node, mode, trigger)} />
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <Button
                                         variant="ghost"
                                         size="icon"
+                                        data-node-action-state={existingExpansion?.fullData ? "linked" : undefined}
                                         aria-label={existingExpansion?.fullData && onOpenMap ? `Open sub-map for ${cleanCitations(node.name)}` : `Generate sub-map for ${cleanCitations(node.name)}`}
                                         className={cn(
                                             "h-8 w-8 rounded-xl transition-colors duration-300 relative shrink-0",
@@ -246,7 +252,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                             <>
                                                 {existingExpansion?.fullData && onOpenMap ? <CanvasActionIcon.OpenSubMap className="h-4 w-4" /> : <CanvasActionIcon.SubMap className="h-4 w-4" />}
                                                 {existingExpansion && (
-                                                    <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
+                                                    <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-emerald-500 rounded-full" aria-hidden="true" />
                                                 )}
                                             </>
                                         )}
@@ -266,15 +272,6 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
                             <Tooltip>
                                 <TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300 shrink-0" onClick={handleQuizClick}>
-                                        <CanvasActionIcon.Quiz className="h-4 w-4" />
-                                    </Button>
-                                </TooltipTrigger>
-                                <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
-                            </Tooltip>
-
-                            <Tooltip>
-                                <TooltipTrigger asChild>
                                     <Button variant="ghost" size="icon" aria-label={`Q&A for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-colors duration-300 shrink-0" onClick={(e) => {
                                         e.stopPropagation();
                                         onPracticeClick(buildPracticeScope('Concept', node, chatAncestors));
@@ -283,6 +280,15 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent><p>{CanvasActionLabel.Practice}</p></TooltipContent>
+                            </Tooltip>
+
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(node.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300 shrink-0" onClick={handleQuizClick}>
+                                        <CanvasActionIcon.Quiz className="h-4 w-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
                             </Tooltip>
 
                             <AskInChatMenu topic={node.name} ancestors={chatAncestors} onAsk={onExplainInChat} />
@@ -296,7 +302,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                 <TooltipContent><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
                             </Tooltip>
 
-                            <ViewDetailsMenu showMobileLabel className={styles.detailsAction} onSelect={(mode, trigger) => onSubCategoryClick(node, mode, trigger)} />
+                            <NodeEditMenu nodeId={node.id} onEdit={onEditNode} className={styles.editAction} />
                     </div>
                 </div>
             </div>

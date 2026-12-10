@@ -560,6 +560,7 @@ export type Database = {
       }
       map_sources: {
         Row: {
+          canvas_slot: string | null
           created_at: string
           id: string
           map_id: string
@@ -571,6 +572,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          canvas_slot?: string | null
           created_at?: string
           id?: string
           map_id: string
@@ -582,6 +584,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          canvas_slot?: string | null
           created_at?: string
           id?: string
           map_id?: string
@@ -1585,6 +1588,17 @@ export type Database = {
         Returns: Json
       }
       refresh_platform_analytics: { Args: never; Returns: Json }
+      save_canvas_map_with_sources: {
+        Args: {
+          p_content: Json
+          p_create: boolean
+          p_expected_node_version: string | null
+          p_map_id: string
+          p_metadata: Json
+          p_sources: Json
+        }
+        Returns: string
+      }
       search_user_concepts: {
         Args: { p_limit?: number; p_query: string }
         Returns: {

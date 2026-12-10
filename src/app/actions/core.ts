@@ -177,7 +177,8 @@ export function mapToMindMapDataSync(
     return {
       name: normalizedName,
       icon: st.icon || 'flag',
-      insight: st.insight || '',
+      insight: typeof st.insight === 'string' ? st.insight.trim() : '',
+      thought: typeof st.thought === 'string' ? st.thought.trim() : undefined,
       id: resolveNodeId(st.id),
       categories: (st.categories || []).map((cat: any): Category => {
         const catName = (cat.name || '').trim().replace(/[:.!?]$/, '');
@@ -185,7 +186,8 @@ export function mapToMindMapDataSync(
         return {
           name: catName,
           icon: cat.icon || 'folder',
-          insight: cat.insight || '',
+          insight: typeof cat.insight === 'string' ? cat.insight.trim() : '',
+          thought: typeof cat.thought === 'string' ? cat.thought.trim() : undefined,
           id: resolveNodeId(cat.id),
           subCategories: (cat.subCategories || [])
             .map((sub: any) => {

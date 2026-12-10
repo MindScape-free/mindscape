@@ -6,7 +6,7 @@ import { MindMapData } from '@/types/mind-map';
 import { useToast } from '@/hooks/use-toast';
 import { trackMapCreated, trackStudyTime, trackNodesAdded, trackNestedExpansion } from '@/lib/tracker';
 import { Achievement } from '@/lib/achievements';
-import { saveMindMap, getUserProfile, updateUserField, saveMapSource } from '@/lib/supabase-db';
+import { saveMindMap, saveMindMapWithSources, getUserProfile, updateUserField, type CanvasSourceWrite } from '@/lib/supabase-db';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
 import { mapMindMapRow } from '@/lib/map-mappers';
 import { queueAutomaticLibraryCover } from '@/lib/automatic-library-cover';
@@ -14,28 +14,17 @@ import type { CanvasSaveConfirmation } from '@/lib/canvas-save-guard';
 
 interface PersistenceOptions {
   generateNewCover?: boolean;
-  onRemoteUpdate?: (data: MindMapData) => void;
+  onRemoteUpdate?: (data: MindMapData, key: string, replaceSnapshot: boolean) => void;
 }
 
 export function useMindMapPersistence(options: PersistenceOptions = {}) {
   const { generateNewCover = false } = options;
   const { user, supabase } = useAuth();
   const { toast } = useToast();
-  const activeSaveRef = useRef<Promise<void> | null>(null);
-  const saveQueueRef = useRef<{ mapToSave: MindMapData; existingId?: string; isSilent: boolean; retryCount?: number; confirmation?: CanvasSaveConfirmation } | null>(null);
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSavedTopicMapIdRef = useRef<Record<string, string>>({});
+  const saveQueues = useRef(new Map<string, Promise<string | undefined>>());
+  const savedDraftIds = useRef(new Map<string, string>());
+  const localDraftKeys = useRef(new WeakMap<MindMapData, string>());
   const [aiPersona, setAiPersona] = useState<string>('Teacher');
-  const saveMapRef = useRef<((mapToSave: MindMapData, existingId?: string, isSilent?: boolean, retryCount?: number, confirmation?: CanvasSaveConfirmation, stackWrite?: boolean) => Promise<string | undefined>) | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (retryTimerRef.current) {
-        clearTimeout(retryTimerRef.current);
-        retryTimerRef.current = null;
-      }
-    };
-  }, []);
 
   const showAchievementToasts = useCallback((achievements: Achievement[]) => {
     const tierEmoji: Record<string, string> = { bronze: '🥉', silver: '🥈', gold: '🥇', platinum: '💎' };
@@ -94,44 +83,24 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         const remoteUpdatedAt = getMillis(remoteData.updated_at);
         const localUpdatedAt = getMillis((currentMap as any)?.updatedAt);
         // 1 s tolerance to suppress same-save echoes
-        if (remoteUpdatedAt > localUpdatedAt + 1000 && onRemoteUpdateRef.current) {
+        if (remoteUpdatedAt > localUpdatedAt + 1000 && !saveQueues.current.has(`${user.id}:${mapId}`) && onRemoteUpdateRef.current) {
           const content = remoteData.content || {};
           const mapped = mapMindMapRow(remoteData) || {};
-          onRemoteUpdateRef.current({ ...content, ...mapped, id: mapId } as MindMapData);
+          onRemoteUpdateRef.current({ ...content, ...mapped, id: mapId } as MindMapData, mapId, true);
         }
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [user, supabase]);
 
-  const saveMap = useCallback(async (mapToSave: MindMapData, existingId?: string, isSilent = false, currentRetryCount = 0, confirmation?: CanvasSaveConfirmation, stackWrite = false) => {
+  const writeMap = useCallback(async (mapToSave: MindMapData, targetId: string | null, key: string, isSilent: boolean, confirmation?: CanvasSaveConfirmation, stackWrite = false) => {
     if (!mapToSave || !user || !supabase) {
       if (stackWrite) throw new Error('Sign in to save sub-maps with their parent.');
       return;
     }
-    // Stack operations need confirmation for this exact write, not a queued snapshot.
-    if (stackWrite) while (activeSaveRef.current) await activeSaveRef.current;
     if (mapToSave.mode === 'compare' && !mapToSave.compareData) { console.warn('Refused to save empty comparison map'); return; }
-    if (mapToSave.mode !== 'compare' && (!mapToSave.subTopics || mapToSave.subTopics.length === 0)) { console.warn('Refused to save empty mind map'); return; }
+    if (mapToSave.mode !== 'compare' && (!mapToSave.subTopics || (mapToSave.subTopics.length === 0 && !mapToSave.nodeTreeVersion))) { console.warn('Refused to save empty mind map'); return; }
 
-    const topicKey = mapToSave.mode === 'compare' || mapToSave.isSubMap || mapToSave.parentMapId ? undefined : mapToSave.topic?.toLowerCase().trim();
-    const cachedMapId = topicKey ? lastSavedTopicMapIdRef.current[topicKey] : undefined;
-
-    // Queue if a save is already in progress — replaces the stale pending save with latest data
-    if (activeSaveRef.current) {
-      saveQueueRef.current = { 
-        mapToSave, 
-        existingId: existingId || mapToSave.id || cachedMapId, 
-        isSilent,
-        retryCount: currentRetryCount,
-        confirmation,
-      };
-      return;
-    }
-
-    let releaseSave!: () => void;
-    activeSaveRef.current = new Promise<void>(resolve => { releaseSave = resolve; });
-    const targetId = existingId || mapToSave.id || cachedMapId || null;
     let finalId: string | undefined;
 
     try {
@@ -153,7 +122,6 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
 
       const { 
         subTopics, compareData, nodes, edges, explanations, 
-        sourceFileContent, originalPdfFileContent,
         aiPersona: mapAiPersona, nodeCount: mapNodeCount, isSubMap: mapIsSubMap, 
         sourceFileType: mapSourceFileType, isPublic: mapIsPublic, thumbnailUrl: mapThumbnailUrl,
         shortTitle,
@@ -178,6 +146,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       const effectiveIsPublic = Boolean(mapIsPublic || mapToSave.isPublic || (mapToSave as any).is_public);
 
       const metadataToSave: any = {
+        ...(!targetId && mapToSave.canvasDraftId ? { id: mapToSave.canvasDraftId } : {}),
         topic: safeTopic,
         summary,
         user_id: user.id,
@@ -202,6 +171,8 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       }
 
       const contentToSave = {
+        ...(mapToSave.sourceNodeId ? { sourceNodeId: mapToSave.sourceNodeId } : {}),
+        ...(mapToSave.nodeTreeVersion ? { nodeTreeVersion: mapToSave.nodeTreeVersion } : {}),
         ...(mapToSave.videoSourceCoverage?.length ? { videoSourceCoverage: mapToSave.videoSourceCoverage } : {}),
         subTopics: subTopics || [],
         compareData: compareData || null,
@@ -214,11 +185,35 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         nestedExpansions: nestedExpansions || mapToSave.nestedExpansions || [],
       };
 
-      finalId = await saveMindMap(supabase, user.id, targetId, metadataToSave, contentToSave);
-      if (topicKey && finalId) {
-        lastSavedTopicMapIdRef.current[topicKey] = finalId;
-      }
+      const sources: CanvasSourceWrite[] = [];
+      const primary = normalizedMap.originalPdfFileContent || normalizedMap.sourceFileContent;
+      const secondary = normalizedMap.originalPdf2FileContent || normalizedMap.sourceFile2Content;
+      const isComparison = normalizedMap.mode === 'compare';
+      if (primary) sources.push({
+        canvas_slot: 'primary',
+        source_type: normalizedMap.sourceFileType || 'document',
+        ...(isComparison ? {} : { source_title: safeTopic, source_url: normalizedMap.sourceUrl }),
+        raw_content: primary,
+        metadata: {
+          ...(isComparison ? { compareSide: 'A' } : { originalLength: primary.length }),
+          hasPdf: Boolean(normalizedMap.originalPdfFileContent),
+        },
+      });
+      if (secondary) sources.push({
+        canvas_slot: 'secondary',
+        source_type: normalizedMap.sourceFile2Type || 'document',
+        raw_content: secondary,
+        metadata: {
+          ...(isComparison ? { compareSide: 'B' } : { originalLength: secondary.length }),
+          hasPdf: Boolean(normalizedMap.originalPdf2FileContent),
+        },
+      });
+      const nodeTreeVersion = mapToSave.nodeTreeVersion ?? null;
+      finalId = sources.length
+        ? await saveMindMapWithSources(supabase, targetId ?? key, !targetId, metadataToSave, contentToSave, nodeTreeVersion, sources)
+        : await saveMindMap(supabase, user.id, targetId, metadataToSave, contentToSave, nodeTreeVersion);
       if (!finalId) throw new Error('The database did not confirm that the map was saved.');
+      if (!targetId) savedDraftIds.current.set(`${user.id}:${key}`, finalId);
       confirmation?.markCommitted();
 
       if (generateNewCover && finalId && !targetId && !metadataToSave.is_sub_map && !mapToSave.parentMapId && !effectiveIsPublic && !metadataToSave.thumbnail_url) {
@@ -259,44 +254,12 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       }
 
       // RULE-NODE-06 & RULE-03: Ensure client state adopts canonical normalized node IDs
-      if (!stackWrite && onRemoteUpdateRef.current && normalizedMap && (!confirmation || confirmation.isCurrent())) {
+      if (!stackWrite && onRemoteUpdateRef.current) {
         onRemoteUpdateRef.current({
           ...normalizedMap,
           id: finalId || targetId || normalizedMap.id,
-        });
-      }
-
-      // Phase 2: Store raw source content in dedicated map_sources table
-      const rawSourcePayload = originalPdfFileContent || sourceFileContent;
-      if (mapToSave.mode === 'compare' && !targetId && finalId) {
-        const sources = [
-          { side: 'A', type: mapSourceFileType, content: rawSourcePayload, original: !!originalPdfFileContent },
-          { side: 'B', type: mapToSave.sourceFile2Type, content: mapToSave.originalPdf2FileContent || mapToSave.sourceFile2Content, original: !!mapToSave.originalPdf2FileContent },
-        ];
-        const writes = sources.flatMap(source => source.content ? [saveMapSource(supabase, {
-          userId: user.id, mapId: finalId!, sourceType: source.type || 'document',
-          rawContent: source.content, metadata: { compareSide: source.side, hasPdf: source.original },
-        })] : []);
-        for (const save of await Promise.allSettled(writes)) {
-          if (save.status === 'rejected') console.warn('Could not store a comparison attachment.', save.reason);
-        }
-      } else if (mapToSave.mode !== 'compare' && rawSourcePayload && finalId) {
-        try {
-          await saveMapSource(supabase, {
-            userId: user.id,
-            mapId: finalId,
-            sourceType: mapSourceFileType || mapToSave.sourceFileType || 'document',
-            sourceTitle: safeTopic,
-            sourceUrl: mapToSave.sourceUrl || null,
-            rawContent: rawSourcePayload,
-            metadata: {
-              originalLength: rawSourcePayload.length,
-              hasPdf: !!originalPdfFileContent,
-            },
-          });
-        } catch (sourceErr) {
-          console.warn('Non-fatal: failed to persist map_sources:', sourceErr);
-        }
+          userId: user.id,
+        }, key, !confirmation || confirmation.isCurrent());
       }
 
       // Phase 3: Asynchronous Knowledge Indexing (concepts & map_concepts)
@@ -344,33 +307,28 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       console.error('Supabase save failed:', err);
       if (stackWrite) throw err;
       toast({ variant: 'destructive', title: 'Save Failed', description: err.message || 'An unknown error occurred.' });
-    } finally {
-      activeSaveRef.current = null;
-      releaseSave();
-      // Process queued save (latest pending data) after current one completes
-      const pending = saveQueueRef.current;
-      if (pending) {
-        saveQueueRef.current = null;
-        const retryCount = pending.retryCount ?? 0;
-        if (retryCount < 3) {
-          const pendingTopicKey = pending.mapToSave.mode === 'compare' || pending.mapToSave.isSubMap || pending.mapToSave.parentMapId ? undefined : pending.mapToSave.topic?.toLowerCase().trim();
-          const effectiveId = pending.existingId || pending.mapToSave.id || (pendingTopicKey ? lastSavedTopicMapIdRef.current[pendingTopicKey] : undefined);
-          if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-          retryTimerRef.current = setTimeout(() => {
-            retryTimerRef.current = null;
-            if (pending.confirmation && !pending.confirmation.isCurrent()) return;
-            saveMapRef.current?.(pending.mapToSave, effectiveId, pending.isSilent, retryCount + 1, pending.confirmation);
-          }, 500 * Math.pow(2, retryCount));
-        } else {
-          console.warn('⚠️ Max save retries reached. Abandoning queued save.');
-        }
-      }
     }
   }, [user, supabase, toast, aiPersona, showAchievementToasts, generateNewCover]);
 
-  useEffect(() => {
-    saveMapRef.current = saveMap;
-  }, [saveMap]);
+  const saveMap = useCallback((map: MindMapData, existingId?: string, isSilent = false, confirmation?: CanvasSaveConfirmation, stackWrite = false) => {
+    const explicitId = existingId || map.id;
+    let key = map.canvasDraftId || explicitId || localDraftKeys.current.get(map);
+    if (!key) {
+      key = crypto.randomUUID();
+      localDraftKeys.current.set(map, key);
+    }
+    const mapKey = key;
+    const queueKey = `${user?.id}:${mapKey}`;
+    const run = () => writeMap(map, explicitId || savedDraftIds.current.get(queueKey) || null, mapKey, isSilent, confirmation, stackWrite);
+    const previous = saveQueues.current.get(queueKey);
+    const save = previous ? previous.then(run, run) : run();
+    saveQueues.current.set(queueKey, save);
+    const release = () => {
+      if (saveQueues.current.get(queueKey) === save) saveQueues.current.delete(queueKey);
+    };
+    void save.then(release, release);
+    return save;
+  }, [user?.id, writeMap]);
 
   // Track study time every 5 minutes (only if user has been active)
   const lastActivityRef = useRef<number>(0);
@@ -395,11 +353,5 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
     };
   }, [user, supabase]);
 
-  const setupAutoSave = useCallback((mindMap: MindMapData | undefined, hasUnsavedChanges: boolean, isSelfReference: boolean, persistFn: (silent: boolean) => void) => {
-    if (!user || !mindMap || isSelfReference || !hasUnsavedChanges) return () => {};
-    const timer = setTimeout(() => persistFn(true), 3000);
-    return () => clearTimeout(timer);
-  }, [user]);
-
-  return { aiPersona, updatePersona, subscribeToMap, saveMap, setupAutoSave };
+  return { aiPersona, updatePersona, subscribeToMap, saveMap };
 }

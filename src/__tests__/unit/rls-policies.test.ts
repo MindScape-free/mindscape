@@ -286,6 +286,25 @@ describe('RLS hardening regression guard', () => {
     expect(grantLine![1]).toContain('service_role');
   });
 
+  it('limits editable map reads to owners and serves publications separately', () => {
+    const clientReads = policiesFor(model, 'mindmaps').filter(policy =>
+      (policy.command === 'SELECT' || policy.command === 'ALL')
+      && (policy.roles.length === 0 || policy.roles.some(role => ['public', 'anon', 'authenticated'].includes(role)))
+    );
+    expect(clientReads).toEqual([
+      expect.objectContaining({
+        command: 'SELECT',
+        roles: ['authenticated'],
+        usingExpr: 'user_id = (select auth.uid())',
+      }),
+    ]);
+    expect(policiesFor(model, 'public_mindmaps')).toContainEqual(expect.objectContaining({
+      command: 'SELECT',
+      roles: ['anon', 'authenticated'],
+      usingExpr: 'is_public = true',
+    }));
+  });
+
   it('client moderation can manage public_mindmaps via is_admin() escape hatch', () => {
     const policies = policiesFor(model, 'public_mindmaps');
     const updatePolicy = policies.find(p => p.command === 'UPDATE');

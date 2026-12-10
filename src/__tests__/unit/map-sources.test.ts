@@ -1,74 +1,39 @@
-import { saveMapSource, getMapSources, deleteMapSourcesForMap, MapSourceData } from '@/lib/supabase-db';
+import { saveMindMapWithSources, getMapSources, deleteMapSourcesForMap, type CanvasSourceWrite } from '@/lib/supabase-db';
 
 describe('Phase 2 — Source Separation (map_sources)', () => {
   const mockUserId = '11111111-1111-4111-8111-111111111111';
   const mockMapId = '22222222-2222-4222-8222-222222222222';
   const mockSourceId = '33333333-3333-4333-8333-333333333333';
 
-  // ── 1. Separate Source Persistence ─────────────────────────────────────────
-  describe('saveMapSource()', () => {
-    it('persists raw source content to map_sources with valid metadata', async () => {
-      const mockInsert = jest.fn().mockReturnValue({
-        select: jest.fn().mockReturnValue({
-          single: jest.fn().mockResolvedValue({
-            data: { id: mockSourceId },
-            error: null,
-          }),
-        }),
-      });
+  describe('saveMindMapWithSources()', () => {
+    const source: CanvasSourceWrite = {
+      canvas_slot: 'primary',
+      source_type: 'pdf',
+      source_title: 'Distributed Systems Whitepaper',
+      raw_content: 'PDF contents',
+      metadata: { hasPdf: true },
+    };
 
-      const mockSupabase = {
-        from: jest.fn().mockReturnValue({
-          insert: mockInsert,
-        }),
-      };
-
-      const sourcePayload: MapSourceData = {
-        userId: mockUserId,
-        mapId: mockMapId,
-        sourceType: 'pdf',
-        sourceTitle: 'Distributed Systems Whitepaper',
-        sourceUrl: 'https://example.com/paper.pdf',
-        rawContent: 'A'.repeat(50000), // 50 KB raw text
-        metadata: { pageCount: 15, author: 'Lamport' },
-      };
-
-      const sourceId = await saveMapSource(mockSupabase as any, sourcePayload);
-      expect(sourceId).toBe(mockSourceId);
-      expect(mockSupabase.from).toHaveBeenCalledWith('map_sources');
-      expect(mockInsert).toHaveBeenCalledWith({
-        user_id: mockUserId,
-        map_id: mockMapId,
-        source_type: 'pdf',
-        source_title: 'Distributed Systems Whitepaper',
-        source_url: 'https://example.com/paper.pdf',
-        raw_content: 'A'.repeat(50000),
-        metadata: { pageCount: 15, author: 'Lamport' },
+    it('sends the revision and raw attachments in a single RPC', async () => {
+      const client = { rpc: jest.fn().mockResolvedValue({ data: mockMapId, error: null }) };
+      await expect(saveMindMapWithSources(client as any, mockMapId, false, { topic: 'Updated' }, {}, 'node-version', [source]))
+        .resolves.toBe(mockMapId);
+      expect(client.rpc).toHaveBeenCalledWith('save_canvas_map_with_sources', {
+        p_map_id: mockMapId,
+        p_create: false,
+        p_metadata: { topic: 'Updated' },
+        p_content: {},
+        p_expected_node_version: 'node-version',
+        p_sources: [source],
       });
     });
 
-    it('throws error when database insert fails', async () => {
-      const mockSupabase = {
-        from: jest.fn().mockReturnValue({
-          insert: jest.fn().mockReturnValue({
-            select: jest.fn().mockReturnValue({
-              single: jest.fn().mockResolvedValue({
-                data: null,
-                error: new Error('RLS violation: user does not own parent map'),
-              }),
-            }),
-          }),
-        }),
-      };
-
-      await expect(
-        saveMapSource(mockSupabase as any, {
-          userId: mockUserId,
-          mapId: mockMapId,
-          sourceType: 'website',
-          rawContent: 'Sample content',
-        })
-      ).rejects.toThrow('RLS violation');
+    it.each([
+      { data: null, error: new Error('Source failed') },
+      { data: null, error: null },
+    ])('rejects an error or missing confirmation', async response => {
+      const client = { rpc: jest.fn().mockResolvedValue(response) };
+      await expect(saveMindMapWithSources(client as any, mockMapId, true, {}, {}, null, [source])).rejects.toThrow();
     });
   });
 

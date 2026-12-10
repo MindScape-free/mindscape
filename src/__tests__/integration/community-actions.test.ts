@@ -197,6 +197,8 @@ describe('publishMindMapAction', () => {
         shortTitle: 'Short Source',
         sourceFileContent: 'PRIVATE_RAW_TEXT',
         originalPdfFileContent: 'PRIVATE_PDF_BASE64',
+        sourceFile2Content: 'PRIVATE_SECOND_SOURCE',
+        pinnedMessages: [{ content: 'PRIVATE_CHAT' }],
       },
     });
 
@@ -219,6 +221,9 @@ describe('publishMindMapAction', () => {
     expect(pubEntry.content.authorAvatar).toBe('https://example.com/avatar.png');
     expect(pubEntry.content.sourceFileContent).toBeUndefined();
     expect(pubEntry.content.originalPdfFileContent).toBeUndefined();
+    expect(pubEntry.content.sourceFile2Content).toBeUndefined();
+    expect(pubEntry.content.pinnedMessages).toBeUndefined();
+    expect(pubEntry.content.subTopics).toEqual([{ id: 'st-1', name: 'Core' }]);
 
     const mindmapRow = store.mindmaps.get(mockMapId)!;
     expect(mindmapRow.is_public).toBe(true);

@@ -4,15 +4,20 @@ import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canva
 
 import { createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type Dispatch, type SetStateAction } from 'react';
 import { resolveMapIcon } from './map-icons';
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileText, Focus, FolderOpen, Layers, Minus, Network, PanelRight, Plus, Scan, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileText, Focus, FolderOpen, Layers, Minus, Network, PanelRight, Plus, RefreshCw, Scan, X, type LucideIcon } from 'lucide-react';
 import type { ExplanationMode, MindMapData, SubCategory } from '@/types/mind-map';
 import { buildPracticeScope, type PracticeScope } from '@/lib/practice-scope';
 import { getInitialTreeCollapsed, getTreeCategoryId, getTreeSubCategoryId, getTreeSubTopicId } from '@/lib/mind-map-expansion';
 import { cn } from '@/lib/utils';
+import { nodeInsight } from '@/lib/node-insight';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { BranchExportMenu } from './branch-export-menu';
 import { ViewDetailsMenu } from './view-details-menu';
 import { AskInChatMenu } from './ask-in-chat-menu';
+import actionStyles from './node-action-appearance.module.css';
+import { NodeRegenerationCards, NodeRegenerationLines, type NodeRegeneration } from './node-regeneration';
+import { findEditTarget, subtreeNodes } from '@/lib/node-edits';
+import { NodeEditMenu, type OpenNodeEdit } from './node-edit-controls';
 import styles from './branch-view.module.css';
 
 type Kind = 'root' | 'branch' | 'group' | 'concept';
@@ -58,6 +63,8 @@ function DetailAction({ icon: Icon, label, onClick, expanded }: {
 }
 
 interface MindMapTreeViewProps {
+    onEditNode?: OpenNodeEdit;
+    nodeRegeneration?: NodeRegeneration;
     data: MindMapData;
     onExploreContent?: () => void;
     allowPageScroll?: boolean;
@@ -95,10 +102,10 @@ function layout(data: MindMapData, collapsed: Set<string>) {
     const branches = data.mode !== 'compare' ? (data.subTopics ?? []).map((branch, i) => {
         const id = getTreeSubTopicId(branch, i);
         const tone = BRANCH_ACCENTS[i % BRANCH_ACCENTS.length];
-        return add({ id, kind: 'branch', parentId: root.id, label: branch.name, icon: branch.icon, description: branch.thought || branch.insight, practice: buildPracticeScope('Sub-topic', branch, [data.topic]), count: branch.categories?.length ?? 0, tone }, 1,
+        return add({ id, kind: 'branch', parentId: root.id, label: branch.name, icon: branch.icon, description: nodeInsight(branch, branch.categories)?.text, practice: buildPracticeScope('Sub-topic', branch, [data.topic]), count: branch.categories?.length ?? 0, tone }, 1,
             () => (branch.categories ?? []).map((group, j) => {
                 const groupId = getTreeCategoryId(group, id, j);
-                return add({ id: groupId, kind: 'group', parentId: id, label: group.name, icon: group.icon, description: group.thought || group.insight, practice: buildPracticeScope('Category', group, [data.topic, branch.name]), count: group.subCategories?.length ?? 0, tone }, 2,
+                return add({ id: groupId, kind: 'group', parentId: id, label: group.name, icon: group.icon, description: nodeInsight(group, group.subCategories)?.text, practice: buildPracticeScope('Category', group, [data.topic, branch.name]), count: group.subCategories?.length ?? 0, tone }, 2,
                     () => (group.subCategories ?? []).map((concept, k) => add({
                         id: getTreeSubCategoryId(concept, groupId, k), kind: 'concept', parentId: groupId,
                         label: concept.name, icon: concept.icon, description: concept.description || concept.insight, practice: buildPracticeScope('Concept', concept, [data.topic, branch.name, group.name]), count: 0, tone, concept,
@@ -134,7 +141,7 @@ function zoomAround(camera: Camera, factor: number, point: Point): Camera {
 }
 
 export const MindMapTreeView = memo(function MindMapTreeView({
-    data, allowPageScroll = false, onExploreContent, onNodeClick, generatingNode, onExplainInChat, onStartQuiz, onPracticeClick, onGenerateImage,
+    data, allowPageScroll = false, onEditNode, nodeRegeneration, onExploreContent, onNodeClick, generatingNode, onExplainInChat, onStartQuiz, onPracticeClick, onGenerateImage,
     focusedNodeName, collapsedNodes: providedCollapsed, onCollapsedNodesChange,
 }: MindMapTreeViewProps) {
     const viewport = useRef<HTMLDivElement>(null);
@@ -156,6 +163,11 @@ export const MindMapTreeView = memo(function MindMapTreeView({
     const setCollapsed = onCollapsedNodesChange ?? setInternalCollapsed;
     const graph = useMemo(() => layout(data, collapsed), [data, collapsed]);
     const selected = graph.byId.get(selectedId) ?? graph.root;
+    const regeneratingIds = useMemo(() => {
+        const target = nodeRegeneration && data.mode !== 'compare' && findEditTarget(data.subTopics ?? [], nodeRegeneration.nodeId);
+        return new Set(target ? subtreeNodes(target).map(node => node.id) : []);
+    }, [data, nodeRegeneration]);
+    const selectedRegenerating = regeneratingIds.has(selected.id);
     const path = getPath(selected, graph.byId);
     const activePath = new Set(path.map(node => node.id));
 
@@ -410,9 +422,12 @@ export const MindMapTreeView = memo(function MindMapTreeView({
                             const canExpand = node.kind !== 'root' && node.count > 0;
                             const isCollapsed = collapsed.has(node.id);
                             const isSelected = selected.id === node.id;
+                            const showingPlaceholder = regeneratingIds.has(node.id);
+                            const isRegenerationRoot = nodeRegeneration?.nodeId === node.id;
                             return <div key={node.id} className={cn(styles.node, node.kind === 'root' && styles.root, node.kind === 'branch' && styles.branch, isSelected && styles.selected, !isSelected && activePath.has(node.id) && styles.activePath)}
                                 style={{ '--tone': node.tone, left: node.x, top: node.y, width: node.w, height: node.h } as CSSProperties}>
-                                <button type="button" className={styles.nodeButton} aria-label={node.label} aria-pressed={isSelected} title={node.label}
+                                <button type="button" className={styles.nodeButton} aria-label={showingPlaceholder ? node.label + ", regenerating" : node.label} aria-pressed={isSelected} title={node.label}
+                                    disabled={showingPlaceholder && !isRegenerationRoot}
                                     onClick={event => {
                                         focusNode(node);
                                         if (node.kind !== 'root') onExploreContent?.();
@@ -427,8 +442,9 @@ export const MindMapTreeView = memo(function MindMapTreeView({
                                             if (b.left < r.left || b.right > r.right || b.top < r.top || b.bottom > r.bottom) focusNode(node, false, false);
                                         }
                                     }}>
-                                    <span className={styles.icon}><Icon aria-hidden="true" /></span>
-                                    <span className={styles.label}>{node.label}</span>
+                                    <span className={styles.icon}>{isRegenerationRoot ? <RefreshCw aria-hidden="true" className="motion-safe:animate-spin" /> : <Icon aria-hidden="true" />}</span>
+                                    {showingPlaceholder && !isRegenerationRoot ? <NodeRegenerationLines /> : <span className={styles.label}>{node.label}</span>}
+                                    {isRegenerationRoot && <span role="status" className="sr-only">Regenerating {node.label}</span>}
                                 </button>
                                 {canExpand && <button type="button" className={styles.expand} aria-label={(isCollapsed ? 'Expand ' : 'Collapse ') + node.label} aria-expanded={!isCollapsed}
                                     title={(isCollapsed ? 'Show ' : 'Hide ') + node.count + ' connected ' + (node.count === 1 ? 'card' : 'cards')}
@@ -464,25 +480,26 @@ export const MindMapTreeView = memo(function MindMapTreeView({
                             ))}
                         </nav>}
                         <div className={styles.detailBody}>
-                            <p aria-live="polite">{description || (selected.count ? 'Choose a connected card to see what it covers.' : 'No notes are available for this card.')}</p>
+                            {selectedRegenerating && nodeRegeneration ? <NodeRegenerationCards name={nodeRegeneration.name} count={selected.count || 1} compact /> : <p aria-live="polite">{description || (selected.count ? 'Choose a connected card to see what it covers.' : 'No notes are available for this card.')}</p>}
                             {generatingNode === selected.label && <p role="status">Generating.</p>}
                         </div>
                     </div>
-                    {hasActions && <TooltipProvider delayDuration={250}>
-                        <div className={styles.actions} role="group" aria-label="Card actions">
+                    {hasActions && !selectedRegenerating && <TooltipProvider delayDuration={250}>
+                        <div className={cn(styles.actions, actionStyles.group)} role="group" aria-label="Card actions">
                             {canExpandSelected && <DetailAction icon={selectedExpanded ? ChevronsDownUp : ChevronsUpDown}
                                 label={(selectedExpanded ? 'Hide' : 'Show') + ' connected cards'} expanded={selectedExpanded} onClick={() => toggle(selected)} />}
                             {selected.kind !== 'root' && <DetailAction icon={Focus} label="Center card" onClick={() => focusNode(selected, true)} />}
                             {onNodeClick && selected.concept && <ViewDetailsMenu className={styles.action} onSelect={(mode, trigger) => onNodeClick({ ...selected.concept!, type: 'subcategory' }, mode, trigger)} />}
-                            {onExplainInChat && <AskInChatMenu topic={selected.label} ancestors={path.slice(0, -1).map(node => node.label)} className={styles.action} onAsk={prompt => {
-                                closeDetails(false);
-                                onExplainInChat(prompt);
-                            }} />}
                             {onGenerateImage && <DetailAction icon={CanvasActionIcon.GenerateImage} label={CanvasActionLabel.GenerateImage} onClick={() => onGenerateImage(selected.label, description)} />}
                             {onPracticeClick && selected.practice && <DetailAction icon={CanvasActionIcon.Practice} label={CanvasActionLabel.Practice} onClick={() => {
                                 if (selected.practice) onPracticeClick(selected.practice);
                             }} />}
                             {selected.kind !== 'root' && onStartQuiz && <DetailAction icon={CanvasActionIcon.Quiz} label={CanvasActionLabel.Quiz} onClick={() => onStartQuiz(selected.label)} />}
+                            {onExplainInChat && <AskInChatMenu topic={selected.label} ancestors={path.slice(0, -1).map(node => node.label)} className={styles.action} onAsk={prompt => {
+                                closeDetails(false);
+                                onExplainInChat(prompt);
+                            }} />}
+                            {selected.kind !== 'root' && <NodeEditMenu nodeId={selected.id} onEdit={onEditNode} extend={selected.kind !== 'concept'} className={styles.action} />}
                         </div>
                     </TooltipProvider>}
                 </aside>

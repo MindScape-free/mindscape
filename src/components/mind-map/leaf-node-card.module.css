@@ -5,6 +5,8 @@
     gap: .25rem;
 }
 
+.actions:has(.editAction) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+
 .actions > button {
     min-width: 0;
     width: 100%;
@@ -18,7 +20,8 @@
 
 /* Phone cards keep every action reachable without shrinking the icons into tiny targets. */
 @media (width < 40rem) {
-    .actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .375rem; }
+    .actions, .actions:has(.editAction) { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .375rem; }
+    .actions:has(.editAction) > .detailsAction { grid-column: span 1; }
     .actions > button { min-height: 2.75rem; }
     .actions > .detailsAction {
         grid-column: span 2;

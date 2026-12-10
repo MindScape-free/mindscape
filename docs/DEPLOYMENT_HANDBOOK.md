@@ -33,6 +33,12 @@ For password reset, verify that Supabase Auth allows the intended origin plus `/
 
 No live Vercel settings, deployed revision, Supabase schema, or cron run was checked for this document.
 
+### Database baseline and upgrade checks
+
+The initial remote schema version, `20260614150629`, now defines the application tables needed by later migrations. It was reconstructed from the two original schema files in Git history and checked against the generated database types and migration chain. The version is unchanged so a linked database that already recorded it proceeds with pending migrations. Review the migration history before upgrading a database provisioned outside that history.
+
+The **Database migrations** CI job uses a disposable local Supabase stack. It resets to the complete migration history for a fresh install, then separately resets to version `20261002000007`, inserts fixtures, and applies pending migrations. In both cases it checks profile creation, preserved map and chat data, publication access, account deletion, and cron registration. Verify a hosted upgrade on a separate staging copy with the target's actual migration history and data shape before release.
+
 ### Self-service account deletion
 
 Apply the migration 20261210000001_self_service_account_deletion.sql in staging before exposing the new Profile → Security flow. The server action must run with the server-only service role. The function commits owned account data cleanup, Auth deletion, and the aggregate survey count together. User-owned Storage objects block deletion instead of allowing a partial success; MindScape currently does not write account-owned objects through Supabase Storage.

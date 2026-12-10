@@ -139,23 +139,29 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
     const targetAuthorId = isSourceOwner ? verifiedUserId : (existingPub?.original_author_id || sourceMap.user_id);
 
     // Sanitize content and embed display metadata inside public_mindmaps.content
-    const baseContent =
+    const baseContent: Record<string, unknown> =
       publicData.content && typeof publicData.content === 'object' && Object.keys(publicData.content).length > 0
         ? publicData.content
         : (sourceMap.content && typeof sourceMap.content === 'object' ? sourceMap.content : {});
 
-    const { sourceFileContent: _sfc, originalPdfFileContent: _opfc, ...restContent } = baseContent as Record<string, any>;
+    const publishedFields = [
+      'subTopics', 'compareData', 'nodes', 'edges', 'explanations', 'nestedExpansions',
+      'icon', 'videoSourceCoverage',
+    ] as const;
+    const displayContent = Object.fromEntries(publishedFields
+      .filter(field => Object.hasOwn(baseContent, field))
+      .map(field => [field, baseContent[field]]));
 
-    const thumbnailUrl = publicData.thumbnailUrl || restContent.thumbnailUrl || sourceMap.thumbnail_url || undefined;
-    const shortTitle = publicData.shortTitle || restContent.shortTitle || undefined;
-    const depth = publicData.depth || restContent.depth || sourceMap.depth || undefined;
-    const mode = publicData.mode || restContent.mode || sourceMap.mode || undefined;
-    const authorAvatar = publicData.authorAvatar || restContent.authorAvatar || undefined;
-    const aiPersona = publicData.aiPersona || restContent.aiPersona || sourceMap.ai_persona || undefined;
-    const nodeCount = publicData.nodeCount ?? restContent.nodeCount ?? sourceMap.node_count ?? undefined;
+    const thumbnailUrl = publicData.thumbnailUrl || baseContent.thumbnailUrl || sourceMap.thumbnail_url || undefined;
+    const shortTitle = publicData.shortTitle || baseContent.shortTitle || undefined;
+    const depth = publicData.depth || baseContent.depth || sourceMap.depth || undefined;
+    const mode = publicData.mode || baseContent.mode || sourceMap.mode || undefined;
+    const authorAvatar = publicData.authorAvatar || baseContent.authorAvatar || undefined;
+    const aiPersona = publicData.aiPersona || baseContent.aiPersona || sourceMap.ai_persona || undefined;
+    const nodeCount = publicData.nodeCount ?? baseContent.nodeCount ?? sourceMap.node_count ?? undefined;
 
     const sanitizedContent: Record<string, any> = {
-      ...restContent,
+      ...displayContent,
       ...(thumbnailUrl ? { thumbnailUrl } : {}),
       ...(shortTitle ? { shortTitle } : {}),
       ...(depth ? { depth } : {}),

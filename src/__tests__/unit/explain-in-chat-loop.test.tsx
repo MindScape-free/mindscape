@@ -34,6 +34,8 @@ const mockResetStream = jest.fn();
 // Stateful session harness simulating useChatPersistence setSessions behavior
 let harnessSessions: ChatSession[] = [];
 let harnessActiveSessionId: string | null = null;
+let harnessSaveError = false;
+const mockRetryFailedSaves = jest.fn();
 const sessionUpdateCallbacks = new Set<() => void>();
 const mockUpdateSession = jest.fn((sessionId: string, updates: Partial<ChatSession>) => {
   harnessSessions = harnessSessions.map((s) =>
@@ -209,6 +211,8 @@ jest.mock('@/hooks/use-chat-persistence', () => ({
       deleteSession: jest.fn(),
       isLoading: false,
       isSyncing: false,
+      hasSaveError: harnessSaveError,
+      retryFailedSaves: mockRetryFailedSaves,
     };
   },
 }));
@@ -352,6 +356,8 @@ describe('Explain in Chat render-loop regression', () => {
       },
     ];
     harnessActiveSessionId = 'session-1';
+    harnessSaveError = false;
+    mockRetryFailedSaves.mockClear();
     mockStartStream.mockClear();
     mockStopStream.mockClear();
     mockResetStream.mockClear();
@@ -379,6 +385,28 @@ describe('Explain in Chat render-loop regression', () => {
     expect(screen.getByRole('heading', { name: 'Chat History' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to chat' }));
     expect(screen.getByRole('textbox', { name: 'Ask a question' })).toHaveAttribute('id', 'chat-input');
+  });
+
+  it('shows the chat save failure and offers a retry', () => {
+    harnessSaveError = true;
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Some chat changes couldn’t be saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry save' }));
+    expect(mockRetryFailedSaves).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a manually selected chat when another session appears in history', () => {
+    const other = { ...harnessSessions[0], id: 'session-2', mapId: 'map-2', title: 'Another chat' };
+    harnessSessions = [...harnessSessions, other];
+    render(<ChatPanel isOpen onClose={jest.fn()} sessionId="map-1" topic="Quantum Physics" />);
+    act(() => { jest.runOnlyPendingTimers(); });
+    act(() => {
+      harnessActiveSessionId = other.id;
+      harnessSessions = [...harnessSessions, { ...other, id: 'session-3' }];
+      sessionUpdateCallbacks.forEach(callback => callback());
+    });
+    act(() => { jest.runOnlyPendingTimers(); });
+    expect(harnessActiveSessionId).toBe(other.id);
   });
 
   it('fits the sheet above a resized visual viewport only while composing', () => {

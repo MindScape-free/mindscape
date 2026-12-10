@@ -1,0 +1,30 @@
+/* The same action reads the same way at every depth and on every Canvas surface.
+   Keep layout, sizing and branch-title colours in each view. */
+.group button {
+  background: hsl(var(--secondary));
+  border: 1px solid hsl(var(--border) / .58);
+  color: hsl(var(--secondary-foreground));
+  box-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.group button:is(:hover:not(:disabled), :focus-visible, [data-state="open"], [aria-pressed="true"], [aria-expanded="true"]) {
+  background: color-mix(in srgb, hsl(var(--primary)) 17%, hsl(var(--secondary)));
+  border-color: color-mix(in srgb, hsl(var(--primary)) 42%, hsl(var(--border)));
+  color: hsl(var(--foreground));
+}
+
+.group button[data-node-action-state="linked"] {
+  background: color-mix(in srgb, #10b981 14%, hsl(var(--secondary)));
+  border-color: color-mix(in srgb, #10b981 32%, hsl(var(--border)));
+  color: #6ee7b7;
+}
+
+.group button[data-node-action-state="linked"]:is(:hover:not(:disabled), :focus-visible) {
+  background: color-mix(in srgb, #10b981 21%, hsl(var(--secondary)));
+  color: #a7f3d0;
+}
+
+.group button:disabled {
+  opacity: .5;
+}

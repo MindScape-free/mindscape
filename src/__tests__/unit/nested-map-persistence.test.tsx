@@ -33,7 +33,7 @@ function setup(initialData: MindMapData[]) {
     const persistence = useMindMapPersistence({ onRemoteUpdate });
     const stack = useMindMapStack({
       initialData, expansionAdapter: { generate },
-      persistenceAdapter: { persist: (value, id, silent) => persistence.saveMap(value, id, silent, 0, undefined, true) },
+      persistenceAdapter: { persist: (value, id, silent) => persistence.saveMap(value, id, silent, undefined, true) },
     });
     return { ...persistence, ...stack };
   });
@@ -55,12 +55,12 @@ it('keeps the parent active, saves nested rows with the immediate parent, and re
   expect(parentGroup.entries.map(item => item.id)).toEqual(['child']);
   expect(result.current.currentMap.nestedExpansions ?? []).toHaveLength(0);
   expect(save).toHaveBeenNthCalledWith(1, mockClient, 'owner', null,
-    expect.objectContaining({ parent_map_id: 'parent', is_sub_map: true, is_public: false }), expect.anything());
+    expect.objectContaining({ parent_map_id: 'parent', is_sub_map: true, is_public: false }), expect.anything(), null);
   act(() => result.current.navigate(1));
   await act(async () => { await result.current.push('Condensation', 'condensation', { mode: 'foreground' }); });
   expect(result.current.currentMap.id).toBe('grandchild');
   expect(save).toHaveBeenNthCalledWith(2, mockClient, 'owner', null,
-    expect.objectContaining({ parent_map_id: 'child', is_sub_map: true }), expect.anything());
+    expect.objectContaining({ parent_map_id: 'child', is_sub_map: true }), expect.anything(), null);
   expect(onRemoteUpdate).not.toHaveBeenCalled();
   const local = resolveNestedMaps({ current: result.current.currentMap, stack: result.current.stack, local: [] });
   expect(local.main.id).toBe('parent');
@@ -79,16 +79,16 @@ it('waits for a concurrent parent save and never updates a same-title row when i
   let finish!: (value: string) => void;
   save.mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve; })).mockResolvedValueOnce('parent').mockResolvedValueOnce('child');
   await act(async () => {
-    const first = result.current.saveMap(map('Dust grains'), undefined, true);
+    const first = result.current.saveMap(result.current.currentMap, undefined, true);
     const second = result.current.push('Dust grains', 'node');
     expect(save).toHaveBeenCalledTimes(1);
     finish('parent');
     await Promise.all([first, second]);
   });
   expect(save).toHaveBeenCalledTimes(3);
-  expect(save).toHaveBeenNthCalledWith(2, mockClient, 'owner', 'parent', expect.anything(), expect.anything());
+  expect(save).toHaveBeenNthCalledWith(2, mockClient, 'owner', 'parent', expect.anything(), expect.anything(), null);
   expect(save).toHaveBeenNthCalledWith(3, mockClient, 'owner', null,
-    expect.objectContaining({ parent_map_id: 'parent' }), expect.anything());
+    expect.objectContaining({ parent_map_id: 'parent' }), expect.anything(), null);
   expect(result.current.currentMap.id).toBe('parent');
 });
 

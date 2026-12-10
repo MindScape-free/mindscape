@@ -31,6 +31,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  database-migrations:
+    name: Database migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.106.0
+      - name: Start disposable Supabase
+        run: supabase start
+      - name: Fresh database
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          supabase db reset --local --no-seed
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/upgrade-fixture.sql -f supabase/tests/baseline/assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/cron-assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/canvas-source-assertions.sql
+      - name: Upgrade a database with existing records
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 54322
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          supabase db reset --local --no-seed --version 20261002000007
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/upgrade-fixture.sql -f supabase/tests/baseline/legacy-source-fixture.sql
+          supabase migration up --local
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/cron-assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/canvas-source-assertions.sql
+
   quality:
     name: Quality Checks
     runs-on: ubuntu-latest

@@ -86,22 +86,20 @@ export function useCanvasSourceFiles() {
       if (sources && sources.length > 0) {
         const sideA = sources.find(source => source.metadata?.compareSide === 'A');
         const sideB = sources.find(source => source.metadata?.compareSide === 'B');
-        if (sideA || sideB) {
-          setSourceFileType(sideA?.source_type || null);
-          setSourceFileContent(sideA && !sideA.metadata?.hasPdf ? sideA.raw_content : null);
-          setOriginalPdfFileContent(sideA?.metadata?.hasPdf ? sideA.raw_content : null);
-          setSourceFile2Type(sideB?.source_type || null);
-          setSourceFile2Content(sideB && !sideB.metadata?.hasPdf ? sideB.raw_content : null);
-          setOriginalPdf2FileContent(sideB?.metadata?.hasPdf ? sideB.raw_content : null);
-          return sources;
-        }
-        const primary = sources[0];
-        setSourceFileType(primary.source_type || 'document');
-        const hasPdf = primary.source_type === 'pdf' || primary.metadata?.hasPdf;
-        setOriginalPdfFileContent(hasPdf ? primary.raw_content : null);
-        setSourceFileContent(hasPdf ? null : primary.raw_content);
-        const secondary = sources[1];
-        const secondaryPdf = secondary?.source_type === 'pdf' || secondary?.metadata?.hasPdf;
+        const primarySlot = sources.find(source => source.canvas_slot === 'primary');
+        const secondarySlot = sources.find(source => source.canvas_slot === 'secondary');
+        const comparing = Boolean(sideA || sideB);
+        const legacy = sources.filter(source => !source.canvas_slot && !source.metadata?.compareSide);
+        const primary = primarySlot ?? sideA ?? (comparing ? undefined : legacy[0]);
+        const secondary = secondarySlot ?? sideB ?? (comparing ? undefined : legacy.find(source =>
+          source.raw_content !== primary?.raw_content &&
+          (!primarySlot || source.metadata?.originalLength == null)
+        ));
+        const hasPdf = primary?.metadata?.hasPdf ?? primary?.source_type === 'pdf';
+        setSourceFileType(primary ? primary.source_type || 'document' : null);
+        setOriginalPdfFileContent(hasPdf ? primary?.raw_content ?? null : null);
+        setSourceFileContent(hasPdf ? null : primary?.raw_content ?? null);
+        const secondaryPdf = secondary?.metadata?.hasPdf ?? secondary?.source_type === 'pdf';
         setSourceFile2Type(secondary ? secondary.source_type || 'document' : null);
         setSourceFile2Content(secondary && !secondaryPdf ? secondary.raw_content : null);
         setOriginalPdf2FileContent(secondaryPdf ? secondary.raw_content : null);
