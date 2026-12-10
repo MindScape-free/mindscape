@@ -104,6 +104,7 @@ ${searchContext.summary}
 SOURCES: ${searchContext.sources.slice(0, 5).map((s, i) => `[${i + 1}] ${s.title}`).join(' | ')}`;
   }
 
+  const minBranches = depth === 'detailed' ? 4 : depth === 'balanced' ? 3 : 2;
   const prompt = `${SYSTEM_GUARANTEES}
 
 ${buildPersona(persona || 'teacher')}
@@ -155,6 +156,7 @@ SCHEMA (return ONLY this JSON - show multiple items to indicate density):
 
 RULES:
 - "mode" MUST be "single"
+- Return at least ${minBranches} complete objects in "subTopics"; the sample above shows only one object to illustrate its shape.
 - All icons: valid lucide-react kebab-case names
 - NEVER truncate — close all { and [ before stopping
 - ${searchContext ? 'Ground facts in search results.' : ''}
@@ -164,7 +166,6 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
 
   const TEMPLATE_MARKERS = ['Subtopic Name', 'Category Name', 'Subcategory Name', 'One sentence explanation', 'Specific Dimension Name', 'Reasoning about this'];
   const MAX_RETRIES = 2;
-  const minBranches = depth === 'detailed' ? 4 : depth === 'balanced' ? 3 : 2;
   const schema = AIGeneratedMindMapSchema.extend({ subTopics: AIGeneratedMindMapSchema.shape.subTopics.min(minBranches) });
   let lastError: any = null;
 

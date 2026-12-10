@@ -9,6 +9,12 @@ import {
 import { postProcess } from './post-processor';
 import { mapModel } from './model-mapper';
 
+// Prefer a verified structured-text model over random routing for map generation.
+// Keep a second free route for unavailable models or invalid map output.
+const MAP_PRIMARY_MODEL = 'meta/muse-ember-1.1:free';
+const FREE_ROUTER = 'openrouter/free';
+const STRUCTURED_MAP_TASKS = new Set(['generate-mind-map', 'generate-mind-map-from-text', 'generate-mindmap-website']);
+
 export class OpenRouterAdapter implements IAIProvider {
   readonly name = 'openrouter';
 
@@ -192,98 +198,64 @@ export class OpenRouterAdapter implements IAIProvider {
     const startTime = Date.now();
     this.healthStatus.totalCalls++;
 
-    const model = this.resolveModel(request);
-
+    const isMap = Boolean(request.strict && request.schema && !request.images?.length
+      && STRUCTURED_MAP_TASKS.has(request.taskType || ''));
+    const models = isMap ? [MAP_PRIMARY_MODEL, FREE_ROUTER] : [this.resolveModel(request)];
     const apiKey = request.apiKey || process.env.OPENROUTER_API_KEY || '';
-
-    // Guard: Require API key
     if (!apiKey) {
-      const errMsg = 'Authentication failed: OpenRouter API key missing. Please configure OPENROUTER_API_KEY in environment variables.';
       this.healthStatus.status = 'degraded';
-      throw new Error(errMsg);
+      throw new Error('Authentication failed: OpenRouter API key missing. Please configure OPENROUTER_API_KEY in environment variables.');
     }
-
+    const deadline = startTime + (request.timeout || (await import('@/lib/env')).getEnv().aiProviderTimeout || 120_000);
     const messages = [
       { role: 'system', content: request.systemPrompt },
-      { role: 'user', content: request.userPrompt }
+      { role: 'user', content: request.userPrompt },
     ];
-
-    /**
-     * Attempts to generate with the given model. If OpenRouter returns a 400
-     * indicating the model ID is invalid, we fall back to a default free model.
-     * This prevents a stale/bad model ID from permanently blocking generation.
-     */
-    const attemptGenerate = async (modelToUse: string): Promise<Response> => {
-      const body: any = {
-        model: modelToUse,
-        messages,
-        temperature: 0.7,
-        max_tokens: request.maxTokens || 2048,
-      };
-
-      // If a JSON schema validation is requested, suggest JSON format
-      if (request.schema) {
-        body.response_format = { type: 'json_object' };
-        body.provider = { require_parameters: true };
-      }
-
-      return fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
-          'HTTP-Referer': 'https://mindscape.vercel.app',
-          'X-Title': 'MindScape',
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(
-          request.timeout || 
-          (await import('@/lib/env')).getEnv().aiProviderTimeout || 
-          120000
-        ),
-      });
-    };
-
+    let failure: unknown;
     try {
-      const response = await attemptGenerate(model);
-      if (!response.ok) {
-        const detail = await response.json().catch(() => null);
-        throw new Error('OpenRouter request failed (' + response.status + '): ' + (detail?.error?.message || response.statusText));
+      for (const [index, model] of models.entries()) {
+        const remaining = deadline - Date.now();
+        if (remaining < 500) break;
+        const timeout = index === 0 && models.length > 1 ? Math.ceil(remaining * 0.7) : remaining;
+        const body = {
+          model, messages, temperature: isMap ? 0.2 : 0.7,
+          max_tokens: request.maxTokens || (isMap ? 4096 : 2048),
+          ...(request.schema ? { response_format: { type: 'json_object' }, provider: { require_parameters: true } } : {}),
+        };
+        try {
+          const response = await fetch('https://openrouter.ai/api/v1/chat/completions',
+            this.buildFetchOptions(body, apiKey, AbortSignal.timeout(timeout)));
+          if (!response.ok) {
+            const detail = await response.json().catch(() => null);
+            const error = new Error('OpenRouter request failed (' + response.status + '): ' + (detail?.error?.message || response.statusText));
+            // Changing models cannot repair credentials, billing, or shared rate limits.
+            if ([401, 402, 403, 429].includes(response.status)) {
+              failure = error;
+              break;
+            }
+            throw error;
+          }
+          const responseData = await response.json();
+          const choice = responseData?.choices?.[0];
+          const rawText = choice?.message?.content || '';
+          if (!rawText) throw new Error('OpenRouter response contains empty content.');
+          if (isMap && choice?.finish_reason === 'length') throw new Error('OpenRouter map output was truncated.');
+          const parsedContent = postProcess(rawText, request.schema, request.strict);
+          this.healthStatus.successRate = (this.healthStatus.successRate * 9 + 1) / 10;
+          this.healthStatus.consecutiveFailures = 0;
+          this.healthStatus.status = 'healthy';
+          return {
+            content: parsedContent.data, raw: rawText, provider: this.name,
+            model: typeof responseData.model === 'string' ? responseData.model : model,
+            latencyMs: Date.now() - startTime,
+            usage: { promptTokens: responseData.usage?.prompt_tokens || 0, completionTokens: responseData.usage?.completion_tokens || 0 },
+            repairApplied: parsedContent.repairApplied, salvaged: parsedContent.salvaged,
+          };
+        } catch (error) {
+          failure = error;
+        }
       }
-
-      const responseData = await response.json();
-      const choice = responseData?.choices?.[0];
-      // Hidden reasoning isn't an answer and must not be used as final content.
-      const rawText = choice?.message?.content || '';
-
-      if (!rawText) {
-        throw new Error(`OpenRouter response contains empty content (model: ${model})`);
-      }
-
-      const latencyMs = Date.now() - startTime;
-      
-      // Update Health
-      this.healthStatus.successRate = (this.healthStatus.successRate * 9 + 1) / 10;
-      this.healthStatus.consecutiveFailures = 0;
-      this.healthStatus.status = 'healthy';
-
-      // Run standardized schema parsing and JSON repair using postProcess
-      const parsedContent = postProcess(rawText, request.schema, request.strict);
-
-      return {
-        content: parsedContent.data,
-        raw: rawText,
-        provider: this.name,
-        model,
-        latencyMs,
-        usage: {
-          promptTokens: responseData?.usage?.prompt_tokens || 0,
-          completionTokens: responseData?.usage?.completion_tokens || 0,
-        },
-        repairApplied: parsedContent.repairApplied,
-        salvaged: parsedContent.salvaged,
-      };
-
+      throw failure ?? new Error('OpenRouter request timed out.');
     } catch (error: any) {
       this.healthStatus.consecutiveFailures++;
       this.healthStatus.successRate = (this.healthStatus.successRate * 9 + 0) / 10;

@@ -88,7 +88,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
       const providerTime = deadline - Date.now();
       if (providerTime <= 500) break;
       const timeout = index < routes.length - 1 ? Math.ceil(providerTime * .62) : providerTime;
-      const input = { ...request, apiKey: route.apiKey, baseUrl, model, timeout, attempt: 0 };
+      const input = { ...request, apiKey: route.apiKey, baseUrl, model, timeout, taskType: task, attempt: 0 };
       console.log('[Orchestrator] Attempting ' + route.name + ': Task=' + task + ', Model=' + (model || 'auto'));
       const result = onChunk
         ? await route.adapter.generateStream!(input, chunk => {
