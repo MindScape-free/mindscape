@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 interface ImageGenerationDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onGenerate: (settings: ImageSettings) => void;
+  onGenerate: (settings: ImageSettings) => void | Promise<void>;
   nodeName: string;
   nodeDescription: string;
   initialPrompt: string;
@@ -51,6 +51,7 @@ export function ImageGenerationDialog({
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [error, setError] = useState('');
   const generating = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,18 +77,21 @@ export function ImageGenerationDialog({
     return () => { clearTimeout(reset); controller.abort(); };
   }, [isOpen, initialPrompt, target]);
 
-  function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (generating.current || isEnhancing || !catalogue?.available || !prompt.trim()) return;
     generating.current = true;
+    setIsSubmitting(true);
     setError('');
     try {
-      onGenerate({ initialPrompt, enhancedPrompt: prompt.trim(), model, aspectRatio, style, ...SIZES[aspectRatio] });
+      const queued = onGenerate({ initialPrompt, enhancedPrompt: prompt.trim(), model, aspectRatio, style, ...SIZES[aspectRatio] });
+      if (queued) await queued;
       onClose();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not generate the image. Try again.');
     } finally {
       generating.current = false;
+      setIsSubmitting(false);
     }
   }
 
@@ -100,13 +104,18 @@ export function ImageGenerationDialog({
           <DialogDescription>{target === 'thumbnail' ? 'Thumbnail for ' : 'Illustration for '}{nodeName}. Free allocation only; no branded fallback.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <fieldset className="space-y-4">
+          <fieldset className="space-y-4" disabled={isSubmitting}>
             <div className="space-y-2">
               <label htmlFor="image-studio-prompt" className="text-sm font-medium">Prompt</label>
               <Textarea id="image-studio-prompt" value={prompt} maxLength={2000} rows={4} onChange={event => setPrompt(event.target.value)} />
               <Button type="button" variant="ghost" size="sm" disabled={!prompt.trim() || isEnhancing} onClick={async () => {
-                const enhanced = await onEnhancePrompt(prompt, style);
-                if (enhanced) setPrompt(enhanced.slice(0, 2000));
+                setError('');
+                try {
+                  const enhanced = await onEnhancePrompt(prompt, style);
+                  if (enhanced) setPrompt(enhanced.slice(0, 2000));
+                } catch {
+                  setError('Could not enhance the prompt. You can edit it or try again.');
+                }
               }}>
                 <Wand2 className="mr-2 h-4 w-4" aria-hidden="true" />
                 {isEnhancing ? 'Enhancing…' : 'Enhance prompt (uses text provider)'}
@@ -153,7 +162,7 @@ export function ImageGenerationDialog({
           <p className="text-sm text-muted-foreground">{target === 'thumbnail' ? 'Watch progress on the map cover.' : 'Watch progress in Image Gallery.'} You can keep working while the image is generated.</p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={!catalogue?.available || !prompt.trim() || isEnhancing}>
+            <Button type="submit" disabled={!catalogue?.available || !prompt.trim() || isEnhancing || isSubmitting}>
               <ImageIcon className="mr-2 h-4 w-4" aria-hidden="true" />
               {target === 'thumbnail' ? 'Generate thumbnail' : 'Generate image'}
             </Button>

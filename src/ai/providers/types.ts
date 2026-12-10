@@ -99,6 +99,7 @@ export interface ProviderCostConfig {
 // ── Orchestrator Options ───────────────────────────────────────────────
 
 export interface OrchestratorOptions {
+  freeOnly?: boolean;
   taskType?: string;
   latencyBudget?: number;                // Max ms before trying next provider
   providerOverride?: string;             // Force specific provider

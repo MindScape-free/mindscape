@@ -29,6 +29,8 @@ function buildRoutes(request: AIRequest, options: OrchestratorOptions, streaming
   const preference = options.providerOverride || (key ? inferred || 'pollinations' : undefined);
   const sorted = [...names].sort((a, b) => Number(b === preference) - Number(a === preference));
   return sorted.flatMap(name => {
+    // Only these adapters enforce a free model; trial credits and custom routers are not a guarantee.
+    if (options.freeOnly && name !== 'openrouter' && name !== 'pollinations') return [];
     const adapter: IAIProvider = providers[name];
     const apiKey = (name === (inferred || preference) ? key : undefined) || options.apiKeys?.[name] || process.env[envKeys[name]];
     if (!apiKey?.trim() || (request.images?.length && name === 'nvidia')
@@ -65,6 +67,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
   const routes = buildRoutes(request, options, Boolean(onChunk));
   const task = options.taskType || request.taskType || 'unknown';
   if (!routes.length) {
+    if (options.freeOnly) throw new Error('No free video map model is available. Try again later.');
     throw new Error('No compatible AI provider is configured. Add one working API key in Profile > AI Lab. Image inputs need a vision-capable provider.');
   }
   const deadline = Date.now() + Math.min(request.timeout || options.latencyBudget || 70_000, 70_000);

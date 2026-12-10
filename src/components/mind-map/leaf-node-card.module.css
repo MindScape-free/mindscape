@@ -15,3 +15,16 @@
 .actions > button svg {
     flex-shrink: 0;
 }
+
+/* Phone cards keep every action reachable without shrinking the icons into tiny targets. */
+@media (width < 40rem) {
+    .actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .375rem; }
+    .actions > button { min-height: 2.75rem; }
+    .actions > .detailsAction {
+        grid-column: span 2;
+        background: hsl(var(--primary) / .14);
+        color: hsl(var(--foreground));
+    }
+    .actions > .detailsAction:hover,
+    .actions > .detailsAction[data-state="open"] { background: hsl(var(--primary) / .28); }
+}

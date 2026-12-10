@@ -1,3 +1,4 @@
+import { readDatabasePages } from '@/lib/database-pages';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 
 export interface AdminStats {
@@ -45,68 +46,37 @@ export async function getAdminStats(): Promise<AdminStats> {
     throw new Error('Supabase not initialized');
   }
 
-  try {
-    // Implement efficient stats using Supabase queries
-    const { count: total, error: totalErr } = await supabase
-      .from('mindmaps')
-      .select('*', { count: 'exact', head: true });
-
-    const { count: deleted, error: deletedErr } = await supabase
-      .from('mindmaps')
-      .select('*', { count: 'exact', head: true })
-      .or('is_deleted.eq.true,deleted.eq.true');
-
-    const { count: publicCount, error: publicErr } = await supabase
-      .from('mindmaps')
-      .select('*', { count: 'exact', head: true })
-      .eq('is_public', true)
-      .not('is_deleted', 'eq', true)
-      .not('deleted', 'eq', true);
-
-    const { data: nodesData, error: nodesErr } = await supabase
-      .from('mindmaps')
-      .select('node_count')
-      .not('is_deleted', 'eq', true)
-      .not('deleted', 'eq', true);
-
-    if (totalErr || deletedErr || publicErr || nodesErr) {
-      throw totalErr || deletedErr || publicErr || nodesErr;
+  // Deleted maps are physically removed. Count recorded deletions, not absent columns.
+  const deletedRequest = supabase.from('user_events').select('id', { count: 'exact', head: true }).eq('event_type', 'map_deleted');
+  const aggregate = async () => {
+    let activeCount = 0;
+    let publicCount = 0;
+    let totalNodes = 0;
+    for await (const rows of readDatabasePages((offset, size) => supabase.from('mindmaps')
+        .select('node_count, is_public').order('id').range(offset, offset + size - 1))) {
+      activeCount += rows.length;
+      for (const row of rows) {
+        if (row.is_public) publicCount++;
+        totalNodes += row.node_count ?? 0;
+      }
     }
+    return { activeCount, publicCount, totalNodes };
+  };
+  const [deleted, counts] = await Promise.all([deletedRequest, aggregate()]);
+  if (deleted.error || deleted.count == null) throw deleted.error ?? new Error('Deleted map count unavailable');
+  return {
+    ...counts,
+    totalCreated: counts.activeCount + deleted.count,
+    deletedCount: deleted.count,
+    privateCount: counts.activeCount - counts.publicCount,
+    lastUpdatedAt: Date.now(),
+  };
 
-    const totalNodes = (nodesData || []).reduce((acc, curr) => acc + (curr.node_count || 0), 0);
-    const totalCreated = total || 0;
-    const deletedCount = deleted || 0;
-    const activeCount = totalCreated - deletedCount;
-    const pubCount = publicCount || 0;
-    const priCount = activeCount - pubCount;
-
-    return {
-      totalCreated,
-      activeCount,
-      deletedCount,
-      publicCount: pubCount,
-      privateCount: priCount,
-      totalNodes,
-      lastUpdatedAt: Date.now(),
-    };
-  } catch (error: any) {
-    console.error('[AdminService] getAdminStats failed:', error.message);
-    return {
-      totalCreated: 0,
-      activeCount: 0,
-      deletedCount: 0,
-      publicCount: 0,
-      privateCount: 0,
-      totalNodes: 0,
-      lastUpdatedAt: Date.now(),
-    };
-  }
 }
 
 export async function getMindmapsList(options: {
   limit?: number;
   offset?: number;
-  filterDeleted?: boolean;
 } = {}): Promise<{
   data: MindmapListItem[];
   total: number;
@@ -118,40 +88,41 @@ export async function getMindmapsList(options: {
     throw new Error('Supabase not initialized');
   }
 
-  const { limit = 20, offset = 0, filterDeleted = true } = options;
+  const { limit = 20, offset = 0 } = options;
 
-  let query = supabase
+  const { data: rows, count, error } = await supabase
     .from('mindmaps')
-    .select('*', { count: 'exact' })
-    .order('created_at', { ascending: false })
+    .select('id, user_id, topic, summary, mode, depth, is_public, node_count, created_at, updated_at, source_file_type, ai_persona', { count: 'exact' })
+    .order('created_at', { ascending: false, nullsFirst: false })
+    .order('id')
     .range(offset, offset + limit - 1);
 
-  if (filterDeleted) {
-    query = query.not('is_deleted', 'eq', true).not('deleted', 'eq', true);
-  }
+  if (error || count == null) throw error ?? new Error('Map list count unavailable');
 
-  const { data: rows, count, error } = await query;
-
-  if (error) {
-    console.error('[AdminService] getMindmapsList failed:', error.message);
-    return { data: [], total: 0, hasMore: false };
+  const ids = (rows ?? []).filter(row => row.is_public).map(row => row.id);
+  const views = new Map<string, number>();
+  if (ids.length) {
+    const { data: published, error: viewsError } = await supabase.from('public_mindmaps')
+      .select('id, public_views, views').in('id', ids);
+    if (viewsError) throw viewsError;
+    for (const item of published ?? []) views.set(item.id, item.public_views ?? item.views ?? 0);
   }
 
   const data: MindmapListItem[] = (rows || []).map(mapData => ({
     id: mapData.id,
     userId: mapData.user_id || 'unknown',
-    title: mapData.title || mapData.topic || mapData.short_title || 'Untitled',
+    title: mapData.topic || 'Untitled',
     summary: mapData.summary || '',
     mode: mapData.mode || 'single',
     depth: mapData.depth || 'medium',
     isPublic: mapData.is_public === true,
-    isDeleted: mapData.is_deleted === true || mapData.deleted === true,
+    isDeleted: false,
     nodeCount: mapData.node_count || 0,
-    views: mapData.public_views || mapData.views || 0,
+    views: views.get(mapData.id) ?? 0,
     createdAt: sanitizeTimestamp(mapData.created_at),
     updatedAt: sanitizeTimestamp(mapData.updated_at),
-    sourceType: mapData.source_type || mapData.source_file_type,
-    persona: mapData.ai_persona || mapData.persona,
+    sourceType: mapData.source_file_type ?? undefined,
+    persona: mapData.ai_persona ?? undefined,
   }));
 
   const total = count || 0;

@@ -4,7 +4,7 @@ This plan distinguishes current code from proposed changes. Use [the roadmap](do
 
 ## Current working tree
 
-- Home exposes Create Map, Compare Topics, and Combine Sources. Chat remains a separate tool.
+- Home exposes Create Map and Combine Sources. Combine Sources handles one input or several; Compare creation is retired and saved comparisons remain readable. Chat is a separate Canvas tool.
 - Canvas is the map workspace, with save confirmation, study controls, and help. Signed-in maps can be reopened in Library or shared using separate link and Community flows.
 - Actions are split across [src/app/actions](src/app/actions); there is no pending task to split a single actions file just because an older plan mentioned it.
 - FAQ copy is centralized in [src/data/faq.ts](src/data/faq.ts).

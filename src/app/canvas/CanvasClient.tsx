@@ -1,14 +1,19 @@
 
 'use client';
 
+import { collectDatabasePages } from '@/lib/database-pages';
+
 import 'katex/dist/katex.min.css';
 import 'prismjs/themes/prism-tomorrow.css';
 import Link from 'next/link';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { MindMap } from '@/components/mind-map';
+import { FirstMapFeedback } from '@/components/feedback/FirstMapFeedback';
+import type { FirstMapContext } from '@/lib/first-map-feedback';
 import { MindMapData, NestedExpansionItem, MindMapWithId } from '@/types/mind-map';
 import { COMPARISON_RETIRED_MESSAGE } from '@/lib/retired-compare';
+import { getCanvasLoadError } from '@/lib/canvas-load-error';
 import type { ChatLaunchMessage } from '@/types/chat';
 import { FAQSection } from '@/components/faq-section';
 import { CANVAS_FAQS } from '@/data/faq';
@@ -59,13 +64,10 @@ import { useUser } from '@/lib/auth-context';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import {
   generateMindMapAction,
-  generateMindMapFromImageAction,
-  generateMindMapFromPdfAction,
-  generateMindMapFromTextAction,
-  generateYouTubeMindMapAction,
-  generateMindMapFromWebsiteAction,
   mapToMindMapData,
 } from '@/app/actions';
+import { requestMapGeneration } from '@/lib/map-generation-client';
+import type { MapGenerationStage } from '@/lib/map-generation-progress';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
 import { mapMindMapRow, mapPublicMindMapRow } from '@/lib/map-mappers';
 // shareMindMapAction removed - using client-side sharing
@@ -90,14 +92,6 @@ import { useActivity } from '@/contexts/activity-context';
 import { resolveDepthWithConfidence, analyzeTopicComplexity } from '@/lib/depth-analysis';
 import { trackGenerationStart, trackGenerationComplete, trackGenerationFailed, type AIGenerationMeta } from '@/lib/tracker';
 import { useMapTracking } from '@/hooks/use-tracking';
-import {
-  ghostGenerateMindMap,
-  ghostGenerateFromText,
-  ghostGenerateFromPdf,
-  ghostGenerateFromImage,
-  ghostGenerateFromYouTube,
-  ghostGenerateFromWebsite,
-} from '@/app/ghost-actions';
 import { ghostGetLatestMap, ghostSaveMap } from '@/lib/ghost-storage';
 import { analytics } from '@/lib/tracker';
 import { GhostSignupBanner } from '@/components/ghost-signup-banner';
@@ -155,6 +149,7 @@ function MindMapPageContent() {
   const { config, refreshBalance } = useAIConfig();
   const { awardXP } = useXP();
 
+  const [feedbackMap, setFeedbackMap] = useState<{ id: string; userId: string; context: FirstMapContext; cycle: number }>();
   const [mode, setMode] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveGuard] = useState(createCanvasSaveGuard);
@@ -170,6 +165,7 @@ function MindMapPageContent() {
   const [hierarchyLoading, setHierarchyLoading] = useState(false);
   const [failedHierarchyMapId, setFailedHierarchyMapId] = useState<string>();
   const hierarchyRequest = useRef(0);
+  const invalidateHierarchyRequest = useCallback(() => { hierarchyRequest.current++; }, []);
   const nestedDeleteLock = useRef(false);
   const [deletedNestedMapId, setDeletedNestedMapId] = useState<string>();
 
@@ -329,8 +325,7 @@ function MindMapPageContent() {
     sourceFile2Content, sourceFile2Type, originalPdf2FileContent,
     isSourceFileModalOpen, sourceContextRefs,
     setSourceFileContent, setSourceFileType, setOriginalPdfFileContent,
-    setSourceFile2Content, setSourceFile2Type, setOriginalPdf2FileContent,
-    setIsSourceFileModalOpen, loadMapSources,
+    syncFromMapData, setIsSourceFileModalOpen, loadMapSources,
   } = useCanvasSourceFiles();
 
   // Chat state
@@ -350,6 +345,7 @@ function MindMapPageContent() {
   const activeGeneratingNodeId = generatingNodeId || localGeneratingNodeId;
 
   const setIsLoading = setIsInitialLoading;
+  const [generationStage, setGenerationStage] = useState<MapGenerationStage>('opening');
   const setError = setInitialError;
   const setGeneratingNodeId = setLocalGeneratingNodeId;
   const error = initialError;
@@ -437,8 +433,15 @@ function MindMapPageContent() {
       if (lastFetchedParamsRef.current === currentParamsKey) return;
       lastFetchedParamsRef.current = currentParamsKey;
 
+      setGenerationStage('opening');
       setIsLoading(true);
       setError(null);
+      const generate = <K extends Parameters<typeof requestMapGeneration>[0]>(kind: K, input: Parameters<typeof requestMapGeneration<K>>[1], options?: Parameters<typeof requestMapGeneration<K>>[2]) =>
+        requestMapGeneration(kind, input, options, stage => {
+          if (lastFetchedParamsRef.current === currentParamsKey) setGenerationStage(stage);
+        });
+      syncFromMapData({});
+      setUseFileAwareContext(false);
 
       let result: { data: MindMapData | null; error: string | null } = { data: null, error: null };
       let currentMode = 'standard';
@@ -525,7 +528,7 @@ function MindMapPageContent() {
               persona: params.persona || aiPersona,
               userId: user?.id
             });
-            result = await generateMindMapAction({
+            result = await generate('topic', {
               topic: topicToRegen!,
               parentTopic: params.parent || undefined,
               targetLang: params.lang,
@@ -549,6 +552,7 @@ function MindMapPageContent() {
                 isSubMap: Boolean(ownedMapRow.parent_map_id || ownedMapRow.is_sub_map || ownedMapRow.content?.parentMapId),
               } as MindMapData;
               result.data = mapWithOwnership;
+              setGenerationStage('saving');
               await handleSaveMap(mapWithOwnership, cleanRegenId);
             }
           } else if (effectiveMapId) {
@@ -610,7 +614,7 @@ function MindMapPageContent() {
             if (params.isGhost) {
               currentMode = 'ghost';
               const startTime = Date.now();
-              const ghostResult = await ghostGenerateMindMap({ topic: params.topic! });
+              const ghostResult = await generate('guest-topic', { topic: params.topic! });
               if (ghostResult.error || !ghostResult.data) {
                 result = { data: null, error: ghostResult.error || 'Ghost generation failed.' };
               } else {
@@ -628,7 +632,7 @@ function MindMapPageContent() {
               persona: params.persona || aiPersona,
               userId: user?.id
             });
-            result = await generateMindMapAction({
+            result = await generate('topic', {
               topic: params.topic!,
               parentTopic: params.parent || undefined,
               targetLang: params.lang,
@@ -682,7 +686,7 @@ function MindMapPageContent() {
                 currentMode = 'vision-image';
                 if (params.isGhost) {
                   const startTime = Date.now();
-                  const ghostResult = await ghostGenerateFromImage({ imageDataUri: fileContent!, topic: additionalText });
+                  const ghostResult = await generate('guest-image', { imageDataUri: fileContent!, topic: additionalText });
                   if (ghostResult.error || !ghostResult.data) {
                     result = { data: null, error: ghostResult.error || 'Ghost image generation failed.' };
                   } else {
@@ -698,7 +702,7 @@ function MindMapPageContent() {
                   persona: params.persona || aiPersona,
                   userId: user?.id
                 });
-                result = await generateMindMapFromImageAction({
+                result = await generate('image', {
                   imageDataUri: fileContent!,
                   context: additionalText,
                   targetLang: params.lang,
@@ -716,7 +720,7 @@ function MindMapPageContent() {
                 currentMode = 'youtube';
                 if (params.isGhost) {
                   const startTime = Date.now();
-                  const ghostResult = await ghostGenerateFromYouTube({ url: fileContent!, topic: additionalText });
+                  const ghostResult = await generate('guest-youtube', { url: fileContent!, topic: additionalText });
                   if (ghostResult.error || !ghostResult.data) {
                     result = { data: null, error: ghostResult.error || 'Ghost YouTube generation failed.' };
                   } else {
@@ -732,7 +736,7 @@ function MindMapPageContent() {
                   persona: params.persona || aiPersona,
                   userId: user?.id
                 });
-                result = await generateYouTubeMindMapAction({
+                result = await generate('youtube', {
                   url: fileContent!,
                   context: additionalText,
                   targetLang: params.lang,
@@ -750,7 +754,7 @@ function MindMapPageContent() {
                 currentMode = 'vision-pdf';
                 if (params.isGhost) {
                   const startTime = Date.now();
-                  const ghostResult = await ghostGenerateFromPdf({ text: fileContent!, topic: additionalText });
+                  const ghostResult = await generate('guest-pdf', { text: fileContent!, topic: additionalText });
                   if (ghostResult.error || !ghostResult.data) {
                     result = { data: null, error: ghostResult.error || 'Ghost PDF generation failed.' };
                   } else {
@@ -766,7 +770,7 @@ function MindMapPageContent() {
                   persona: params.persona || aiPersona,
                   userId: user?.id
                 });
-                result = await generateMindMapFromPdfAction({
+                result = await generate('pdf', {
                   text: fileContent!,
                   context: additionalText, // Include custom topic if provided
                   targetLang: params.lang,
@@ -784,7 +788,7 @@ function MindMapPageContent() {
                 currentMode = 'vision-text';
                 if (params.isGhost) {
                   const startTime = Date.now();
-                  const ghostResult = await ghostGenerateFromText({ text: fileContent!, topic: additionalText });
+                  const ghostResult = await generate('guest-text', { text: fileContent!, topic: additionalText });
                   if (ghostResult.error || !ghostResult.data) {
                     result = { data: null, error: ghostResult.error || 'Ghost text generation failed.' };
                   } else {
@@ -800,7 +804,7 @@ function MindMapPageContent() {
                   persona: params.persona || aiPersona,
                   userId: user?.id
                 });
-                result = await generateMindMapFromTextAction({
+                result = await generate('text', {
                   text: fileContent!,
                   context: additionalText,
                   targetLang: params.lang,
@@ -818,7 +822,7 @@ function MindMapPageContent() {
                 currentMode = 'website';
                 if (params.isGhost) {
                   const startTime = Date.now();
-                  const ghostResult = await ghostGenerateFromWebsite({ url: fileContent!, topic: additionalText });
+                  const ghostResult = await generate('guest-website', { url: fileContent!, topic: additionalText });
                   if (ghostResult.error || !ghostResult.data) {
                     result = { data: null, error: ghostResult.error || 'Ghost website generation failed.' };
                   } else {
@@ -834,7 +838,7 @@ function MindMapPageContent() {
                   persona: params.persona || aiPersona,
                   userId: user?.id
                 });
-                result = await generateMindMapFromWebsiteAction({
+                result = await generate('website', {
                   url: fileContent!,
                   context: additionalText,
                   targetLang: params.lang,
@@ -859,7 +863,7 @@ function MindMapPageContent() {
                   persona: params.persona || aiPersona,
                   userId: user?.id
                 });
-                result = await generateMindMapFromTextAction({
+                result = await generate('text', {
                   // No user topic → leave blank so the flow names the map from the
                   // actual sources instead of a generic "Multi-Source Synthesis" label.
                   text: additionalText || params.topic || '',
@@ -919,6 +923,18 @@ function MindMapPageContent() {
 
 
         if (result.data) {
+          const parentMapId = (params as Record<string, unknown>).parentMapId as string | undefined;
+          const isNewlyGenerated = !['saved', 'self-reference', 'studio'].includes(currentMode);
+          if (isNewlyGenerated) {
+            Object.assign(result.data, {
+              ...(currentMode === 'multi-source' ? { mode: 'multi' } : {}),
+              sourceFileContent: pendingSourceFileContent ?? result.data.sourceFileContent,
+              sourceFileType: pendingSourceFileType ?? result.data.sourceFileType ?? (params.topic && !parentMapId ? 'text' : undefined),
+              originalPdfFileContent: pendingOriginalPdfContent ?? result.data.originalPdfFileContent,
+              parentMapId,
+              isSubMap: Boolean(parentMapId),
+            });
+          }
           // Refresh balance after any successful AI generation
           refreshBalance();
           setMindMaps((prevMaps: any[]) => {
@@ -951,31 +967,25 @@ function MindMapPageContent() {
             setUseFileAwareContext(true);
           }
 
-          if (result.data.sourceFileContent) setSourceFileContent(result.data.sourceFileContent);
-          if (result.data.sourceFileType) setSourceFileType(result.data.sourceFileType);
-          if (result.data.originalPdfFileContent) setOriginalPdfFileContent(result.data.originalPdfFileContent);
-          if (result.data.sourceFile2Content) setSourceFile2Content(result.data.sourceFile2Content);
-          if (result.data.sourceFile2Type) setSourceFile2Type(result.data.sourceFile2Type);
-          if (result.data.originalPdf2FileContent) setOriginalPdf2FileContent(result.data.originalPdf2FileContent);
+          syncFromMapData({
+            ...result.data,
+            sourceFileContent: pendingSourceFileContent ?? result.data.sourceFileContent,
+            sourceFileType: pendingSourceFileType ?? result.data.sourceFileType,
+            originalPdfFileContent: pendingOriginalPdfContent ?? result.data.originalPdfFileContent,
+          });
 
           // Phase 2: If map was loaded without embedded sources, fetch from map_sources table
           if (result.data.id && user && !result.data.sourceFileContent && !result.data.originalPdfFileContent) {
             loadMapSources(supabase, user.id, result.data.id, result.data);
           }
 
-          const isNewlyGenerated = !['saved', 'self-reference', 'studio'].includes(currentMode);
           if (isNewlyGenerated && user && result.data) {
 
             // Inject source file content that we just parsed from session storage
             const dataToSave = {
               ...result.data,
-              sourceFileContent: pendingSourceFileContent || result.data.sourceFileContent,
-              sourceFileType: pendingSourceFileType || result.data.sourceFileType,
-              originalPdfFileContent: pendingOriginalPdfContent || result.data.originalPdfFileContent,
               sourceFile2Content: (sessionContent as { file2?: string })?.file2,
               sourceFile2Type: (sessionContent as { file2Type?: string })?.file2Type,
-              parentMapId: (params as Record<string, unknown>).parentMapId as string | undefined,
-              isSubMap: !!(params as Record<string, unknown>).parentMapId,
             } as unknown as MindMapData;
 
             const existingMapWithId = currentMode === 'compare' ? undefined : mindMapsRef.current.find(m => !m.isSubMap && !m.parentMapId && !dataToSave.parentMapId && m.topic && normalizeTopic(m.topic) === normalizeTopic(result.data!.topic!) && m.id);
@@ -1098,14 +1108,13 @@ function MindMapPageContent() {
     setFailedHierarchyMapId(undefined);
     try {
 
-      // Single query: fetch all user maps at once instead of N sequential round trips
-      const { data: allMaps, error: listError } = await supabase
-        .from('mindmaps')
-        .select(HIERARCHY_COLUMNS)
-        .eq('user_id', user.id)
-        .limit(500);
-      if (listError) throw listError;
-      if (!allMaps) return;
+      // Include legacy relationships beyond the first database page.
+      const allMaps = await collectDatabasePages((offset, size) => {
+        if (request !== hierarchyRequest.current) return Promise.resolve({ data: [], error: null });
+        return supabase.from('mindmaps').select(HIERARCHY_COLUMNS)
+          .eq('user_id', user.id).order('id').range(offset, offset + size - 1);
+      }, 100);
+      if (request !== hierarchyRequest.current) return;
 
       // Build a local lookup map for O(1) parent traversal
       const mapById = new Map(allMaps.map(m => [m.id, m]));
@@ -1170,28 +1179,6 @@ function MindMapPageContent() {
 
       if (iterations >= 10) unresolvedParent = true;
 
-      // A full initial page does not imply that all of this family was loaded.
-      if (!unresolvedParent && allMaps.length === 500) {
-        const scanned = new Set<string>();
-        const pending = [rootMapId];
-        while (pending.length > 0) {
-          const parent = pending.shift()!;
-          if (scanned.has(parent)) continue;
-          scanned.add(parent);
-          for (let offset = 0; ; offset += 100) {
-            const { data: children, error } = await supabase.from('mindmaps')
-              .select(HIERARCHY_COLUMNS)
-              .eq('user_id', user.id).eq('parent_map_id', parent).order('id').range(offset, offset + 99);
-            if (request !== hierarchyRequest.current) return;
-            if (error) throw error;
-            for (const child of children ?? []) {
-              mapById.set(child.id, child);
-              pending.push(child.id);
-            }
-            if (!children || children.length < 100) break;
-          }
-        }
-      }
       let rootMapData: { id: string; topic: string; icon?: string; createdAt?: string } | null = null;
       const rootParent = mapById.get(rootMapId);
       if (rootParent) {
@@ -1254,8 +1241,8 @@ function MindMapPageContent() {
         fetchMapHierarchy(mindMap);
       }
     });
-    return () => { active = false; hierarchyRequest.current++; };
-  }, [mindMap, isReadOnlyPublicView, fetchMapHierarchy]);
+    return () => { active = false; invalidateHierarchyRequest(); };
+  }, [mindMap, isReadOnlyPublicView, fetchMapHierarchy, invalidateHierarchyRequest]);
 
   const retryMapHierarchy = useCallback(() => {
     const current = mindMapRef.current;
@@ -1468,14 +1455,19 @@ function MindMapPageContent() {
   // Keep the active entry in place until the route has switched away from a deleted map.
   useEffect(() => {
     if (!deletedNestedMapId || !mindMap?.id || mindMap.id === deletedNestedMapId) return;
-    const filtered = mindMaps.filter(map => map.id !== deletedNestedMapId);
-    if (filtered.length !== mindMaps.length) {
-      const index = filtered.findIndex(map => map.id === mindMap.id);
-      if (index < 0) return;
-      setMindMaps(filtered);
-      setActiveMindMapIndexState(index);
-    }
-    setDeletedNestedMapId(undefined);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const filtered = mindMaps.filter(map => map.id !== deletedNestedMapId);
+      if (filtered.length !== mindMaps.length) {
+        const index = filtered.findIndex(map => map.id === mindMap.id);
+        if (index < 0) return;
+        setMindMaps(filtered);
+        setActiveMindMapIndexState(index);
+      }
+      setDeletedNestedMapId(undefined);
+    });
+    return () => { active = false; };
   }, [deletedNestedMapId, mindMap?.id, mindMaps, setMindMaps, setActiveMindMapIndexState]);
 
   const handleDeleteNestedMap = async (id: string) => {
@@ -1609,36 +1601,12 @@ function MindMapPageContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mindMap, isSharing, user, toast]);
 
-  if (isLoading) return <NeuralLoader sourceType={sourceFileType || undefined} />;
+  if (isLoading) return <NeuralLoader stage={generationStage} />;
 
   if (error) {
-    const isAuthError = error.toLowerCase().includes('api key') || error.toLowerCase().includes('unauthorized') || error.toLowerCase().includes('401') || error.toLowerCase().includes('authentication required') || error.toLowerCase().includes('sign in');
-    const isRateLimit = error.toLowerCase().includes('rate limit') || error.toLowerCase().includes('429');
-    const isNetworkTimeout = error.toLowerCase().includes('timeout') || error.toLowerCase().includes('fetch failed') || error.toLowerCase().includes('connection');
-
-    let title = 'We could not load this mind map';
-    let description = 'Something went wrong while building your mind map. Please try again.';
-    const comparisonRetired = error === COMPARISON_RETIRED_MESSAGE;
-    if (comparisonRetired) {
-      title = 'Compare mode has been retired';
-      description = 'Use Combine Sources on Home to create a map from one or more inputs. Saved comparisons still open from your Library.';
-    } else if (isNetworkTimeout) {
-      title = 'Connection timed out';
-      description = 'The request took too long to finish. Click Try Again to retry.';
-    } else if (isAuthError) {
-      title = 'Sign in or API key needed';
-      description = 'Sign in or check your AI provider key in Profile > AI Lab.';
-    } else if (isRateLimit) {
-      title = 'Too many requests right now';
-      description = 'The AI provider is busy right now. Please wait a minute and try again.';
-    }
-    if (params.guestMapId && error === 'There is no recent guest map in this browser.') {
-      title = 'No recent guest map';
-      description = 'Guest maps stay in the browser that created them for up to 24 hours. Try a new map or open the MindScape tour.';
-    }
-    if (error.includes('StructuredOutputError')) {
-      description = 'The AI response did not match the map format. Please try again.';
-    }
+    const { title, description, canRetry, signIn, aiLab, sample } = getCanvasLoadError(error, {
+      signedIn: Boolean(user), guest: !user && Boolean(params.isGhost || params.guestMapId),
+    });
 
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-muted-foreground p-6 sm:p-8 max-w-2xl mx-auto text-center">
@@ -1654,17 +1622,17 @@ function MindMapPageContent() {
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-3 pt-2 w-full sm:w-auto">
-          {!comparisonRetired &&           <Button onClick={() => window.location.reload()} size="lg" className="rounded-xl gap-2 font-semibold px-6">
+          {canRetry && <Button onClick={() => window.location.reload()} size="lg" className="rounded-xl gap-2 font-semibold px-6">
             <RefreshCw className="h-4 w-4" aria-hidden="true" /> Try Again
           </Button>}
-          {isAuthError && (
+          {(signIn || aiLab) && (
             <Button asChild size="lg" variant="secondary" className="rounded-xl gap-2 font-semibold px-6">
-              <Link href={user ? "/profile?tab=lab" : "/login"}>
-                <Key className="h-4 w-4" aria-hidden="true" /> {user ? "Check AI key" : "Sign in"}
+              <Link href={aiLab ? "/profile?tab=lab" : "/login"}>
+                <Key className="h-4 w-4" aria-hidden="true" /> {aiLab ? "Open AI Lab" : "Sign in"}
               </Link>
             </Button>
           )}
-          {(params.isGhost || params.guestMapId) && !user && (
+          {sample && (
             <Button variant="secondary" onClick={() => router.push(MINDSCAPE_TOUR_URL)} size="lg" className="rounded-xl font-semibold px-6">
               Explore MindScape in Canvas
             </Button>
@@ -1703,11 +1671,31 @@ function MindMapPageContent() {
     );
   }
 
+  const feedbackMapId = user && !isReadOnlyPublicView && !params.guestMapId && mindMap.mode !== 'compare' ? mindMap.id : undefined;
+  const activeFeedback = feedbackMap && feedbackMap.userId === user?.id && feedbackMap.id === feedbackMapId ? feedbackMap : undefined;
+  const noteFeedbackContext = (context: FirstMapContext) => {
+    if (!feedbackMapId || !user) return;
+    const now = Date.now();
+    setFeedbackMap(previous => {
+      if (previous?.id === feedbackMapId && previous.userId === user.id && now - previous.cycle < 86_400_000) {
+        return previous.context === context ? previous : { ...previous, context };
+      }
+      return { id: feedbackMapId, userId: user.id, context, cycle: now };
+    });
+  };
+
   return (
     <>
       <MapSwitchIndicator notice={mapSwitchNotice} />
+      {activeFeedback && <FirstMapFeedback key={activeFeedback.userId + ':' + activeFeedback.id + ':' + activeFeedback.cycle} mapId={activeFeedback.id} context={activeFeedback.context}
+        paused={isChatOpen || isSourceFileModalOpen || isRegenDialogOpen || Boolean(mapSwitchNotice)} />}
       <h1 className="sr-only">{mindMap.topic} Mind Map</h1>
-      <div className="flex flex-col items-center px-4 sm:px-8 pb-8">
+      {Array.isArray(mindMap.videoSourceCoverage) && mindMap.videoSourceCoverage.length > 0 && (
+        <p className="mx-auto mb-2 w-fit max-w-[90%] rounded-full border border-border bg-card px-3 py-1 text-center text-xs text-muted-foreground">
+          Video sources: {mindMap.videoSourceCoverage.join(' · ')}
+        </p>
+      )}
+      <div className="flex flex-col items-center px-3 sm:px-8 pb-8">
         <div className={cn(
           "w-full mx-auto",
           mindMap.mode === 'compare' ? "max-w-[1600px]" : "max-w-6xl"
@@ -1722,7 +1710,8 @@ function MindMapPageContent() {
             onExplainInChat={handleExplainInChat}
             onGenerateNewMap={handleGenerateAndOpenSubMap}
             onOpenNestedMap={handleOpenNestedMap}
-            onStartQuiz={handleStartQuizForTopic}
+            onStartQuiz={feedbackMapId ? topic => { noteFeedbackContext('quiz'); handleStartQuizForTopic(topic); } : handleStartQuizForTopic}
+            onFirstMapExplore={feedbackMapId ? noteFeedbackContext : undefined}
             generatingNode={activeGeneratingNodeId}
             selectedLanguage={params.lang}
             onAIPersonaChange={handlePersonaChange}

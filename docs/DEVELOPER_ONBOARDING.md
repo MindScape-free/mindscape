@@ -1,6 +1,6 @@
 # Developer onboarding
 
-1. Install Node and npm. Use the Node 20 line selected in [CI](../.github/workflows/ci.yml), meeting the minimum supported by the locked Next.js release.
+1. Install Node.js 22 and npm locally. Node 22 meets the requirements of both locked Next.js and Supabase client packages. [CI](../.github/workflows/ci.yml) currently still selects Node 20; do not use that workflow setting as the local setup requirement.
 2. Run `npm ci` in the repository. The `prepare` script configures the local Git hook path.
 3. Create `.env.local` with the two variables shown below. Use a development Supabase project or a local Supabase instance. Set the public URL and publishable key to that same project. Add only the server settings needed for the features you intend to test.
 4. Run `npm run dev`. Open the URL printed by Next.js. Try Home and Canvas with a disposable account and nonsensitive source text.

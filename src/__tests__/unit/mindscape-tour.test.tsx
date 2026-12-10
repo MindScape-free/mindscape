@@ -34,7 +34,7 @@ it('uses a real Canvas URL and has a dedicated branch for each part of the produ
 it('lets a visitor open the tour and complete the prewritten quiz', () => {
   render(<TooltipProvider><MindScapeCanvasTour /></TooltipProvider>);
   expect(screen.getByRole('heading', { name: 'MindScape', level: 1 })).toBeInTheDocument();
-  expect(screen.getByText('Open a topic below to explore this sample map. No sign-in needed for the tour.')).toBeInTheDocument();
+  expect(screen.getByText('Explore a sample map and try its tools. No sign-in needed.')).toBeInTheDocument();
   expect(screen.getByRole('toolbar', { name: 'Mind map toolbar' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^Try a quiz$/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByText('Study and practice', { exact: true }));
@@ -78,6 +78,33 @@ it('lets visitors use the real Canvas toolbar on the sample page', () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Publish to Community' }));
   expect(screen.getByText(/This tour does not publish it/)).toBeInTheDocument();
+});
+
+it('groups sub-topic and category actions separately from concept actions', () => {
+  render(<TooltipProvider><MindScapeCanvasTour /></TooltipProvider>);
+  fireEvent.click(screen.getByRole('button', { name: 'Expand All' }));
+  const mobileActions = screen.getByRole('button', { name: 'Actions for Create a map' });
+  expect(mobileActions).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(mobileActions);
+  expect(mobileActions).toHaveAttribute('aria-expanded', 'true');
+  const insight = screen.getByRole('button', { name: 'Toggle insights for Create a map' });
+  expect(insight).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('heading', { name: 'Strategic Insight' })).toBeVisible();
+  fireEvent.click(insight);
+  expect(insight).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByRole('heading', { name: 'Strategic Insight' })).not.toBeInTheDocument();
+  fireEvent.click(insight);
+  expect(insight).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(mobileActions);
+  expect(mobileActions).toHaveAttribute('aria-expanded', 'false');
+  expect(insight).toHaveAttribute('aria-pressed', 'false');
+  for (const name of ['Sub-topic actions', 'Category actions']) {
+    const row = screen.getAllByRole('group', { name })[0];
+    expect(within(row).getByRole('button', { name: /^Ask in Chat/ })).toBeEnabled();
+    expect(within(row).getByRole('button', { name: /^Q&A/ })).toBeEnabled();
+    expect(within(row).getByRole('button', { name: /quiz/i })).toBeEnabled();
+    expect(within(row).queryByRole('button', { name: 'View details' })).not.toBeInTheDocument();
+  }
 });
 
 it('previews a branch chat prompt without opening a live AI chat', async () => {
@@ -150,26 +177,53 @@ it('demonstrates the real Nested Maps dialog with its main map and example sub-m
   expect(screen.getByText(/without loading or generating a map/)).toBeInTheDocument();
 });
 
-it('shows actual map counts and previews the quiz for the selected sub-topic', () => {
+it('keeps a concise tour intro without repeating toolbar actions or stats', () => {
   render(<TooltipProvider><MindScapeCanvasTour /></TooltipProvider>);
-  const stats = screen.getByLabelText('Map at a glance');
-  expect(stats).toHaveTextContent('5');
-  expect(stats).toHaveTextContent('Sub-topics');
+  const intro = screen.getByRole('banner');
+  expect(within(intro).getByText('Canvas tour')).toBeInTheDocument();
+  expect(within(intro).queryByRole('button')).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Map at a glance' })).not.toBeInTheDocument();
+  expect(within(intro).queryByRole('heading', { name: 'Try the Canvas toolbar' })).not.toBeInTheDocument();
+  const guide = screen.getByRole('region', { name: 'Try the Canvas toolbar' });
+  expect(guide).toHaveAccessibleDescription(/Start in Explore View.*Branch View.*Quiz.*Map Summary.*Nothing is saved to your account/);
+  expect(within(guide).getByRole('toolbar', { name: 'Mind map toolbar' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Quiz for Create a map' }));
   expect(screen.getByRole('dialog', { name: 'Quiz: Create a map' })).toBeInTheDocument();
 });
 
-it('shows current sample asset counts and opens both destinations from the overview', () => {
+it('shows both concept sentences in Explore View and Branch View details', () => {
   render(<TooltipProvider><MindScapeCanvasTour /></TooltipProvider>);
-  const overview = screen.getByRole('region', { name: 'Map at a glance' });
-  const branches = MINDSCAPE_TOUR_MAP.subTopics;
-  const categories = branches.flatMap(branch => branch.categories);
-  expect(within(overview).getByText('Sub-topics').parentElement).toHaveTextContent(String(branches.length));
-  expect(within(overview).getByText('Categories').parentElement).toHaveTextContent(String(categories.length));
-  expect(within(overview).getByText('Concepts').parentElement).toHaveTextContent(String(categories.flatMap(category => category.subCategories).length));
-  fireEvent.click(within(overview).getByRole('button', { name: 'Open Nested Maps: 2 direct sub-maps' }));
-  expect(screen.getByRole('dialog', { name: 'Nested Maps' })).toBeInTheDocument();
-  fireEvent.click(within(screen.getByRole('dialog', { name: 'Nested Maps' })).getByRole('button', { name: 'Close' }));
-  fireEvent.click(within(overview).getByRole('button', { name: 'Open Image Gallery: 1 images' }));
-  expect(screen.getByRole('dialog', { name: 'Image Gallery' })).toBeInTheDocument();
+  const description = /Enter a topic, paste a supported link.*As a guest, you can try a limited number/;
+  expect(screen.getByText(description)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Branch View' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Expand All' }));
+  const branch = screen.getByRole('region', { name: 'MindScape Branch View' });
+  fireEvent.click(within(branch).getByRole('button', { name: 'Create Map' }));
+  const details = within(branch).getByRole('complementary', { name: 'Selected card details' });
+  expect(within(details).getByText(description)).toBeVisible();
+});
+
+it('refits Branch View after individual and bulk expansion changes, without disabling manual zoom', () => {
+  const viewportWidth = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390);
+  const viewportHeight = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
+  try {
+    render(<TooltipProvider><MindScapeCanvasTour /></TooltipProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Branch View' }));
+    const graph = screen.getByRole('region', { name: 'Connected branches' });
+    const scale = () => Number((graph.firstElementChild as HTMLElement).style.transform.match(/scale\(([^)]+)\)/)?.[1]);
+    fireEvent.click(within(graph).getByRole('button', { name: 'Expand Create a map' }));
+    const expanded = scale();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom In' }));
+    expect(scale()).toBeGreaterThan(expanded);
+    fireEvent.click(within(graph).getByRole('button', { name: 'Collapse Create a map' }));
+    const collapsed = scale();
+    expect(collapsed).toBeGreaterThan(expanded);
+    fireEvent.click(screen.getByRole('button', { name: 'Expand All' }));
+    expect(scale()).toBeLessThan(expanded);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse All' }));
+    expect(scale()).toBeCloseTo(collapsed);
+  } finally {
+    viewportWidth.mockRestore();
+    viewportHeight.mockRestore();
+  }
 });

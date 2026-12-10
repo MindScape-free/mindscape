@@ -36,7 +36,7 @@ it.each([
   expect(row).toHaveAttribute('aria-expanded', 'false');
   expect(onChat).not.toHaveBeenCalled();
   const options = within(menu).getAllByRole('menuitem');
-  expect(options.map(option => option.getAttribute('aria-label'))).toEqual(['Explain', 'Summarize', 'Deep Dive']);
+  expect(options.map(option => option.getAttribute('aria-label'))).toEqual(['Summarize', 'Explain', 'Deep Dive']);
   expect(within(menu).getByRole('menuitem', { name: 'Summarize' })).toHaveAccessibleDescription('3–5 key points.');
   const choice = within(menu).getByRole('menuitem', { name: action });
   if (action === 'Deep Dive') {

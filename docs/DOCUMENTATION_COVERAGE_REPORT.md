@@ -7,8 +7,8 @@ This index separates guides checked against the current local source from histor
 | Topic | Guide |
 | --- | --- |
 | Start locally | [README](../README.md), [developer onboarding](DEVELOPER_ONBOARDING.md) |
-| User journeys | [Page walkthrough](PAGE_WISE_WALKTHROUGH.md), [onboarding flow](ONBOARDING_FLOW.md), [Compare Topics](../COMPARE_MODE.md) |
-| Product overview | [Website blueprint](blueprint.md), [product brief](PITCH_DECK.md) |
+| User journeys | [Page walkthrough](PAGE_WISE_WALKTHROUGH.md), [onboarding flow](ONBOARDING_FLOW.md), [Saved comparisons](../COMPARE_MODE.md) |
+| Product overview | [Website blueprint](blueprint.md), [product brief](PITCH_DECK.md), [Canvas tour](MINDSCAPE_CANVAS_TOUR.md), [release note audit](CHANGELOG_CONTENT_AUDIT.md) |
 | Architecture | [System architecture](ARCHITECTURE.md), [API and actions](API_REFERENCE.md), [component inventory](COMPONENT_INVENTORY.md) |
 | Storage and operations | [Database dictionary](DATABASE_DICTIONARY.md), [admin data flow](ADMIN_DATA_FLOW.md), [deployment handbook](DEPLOYMENT_HANDBOOK.md) |
 | Contribution and validation | [Coding standards](CODING_STANDARDS.md), [design system](DESIGN_SYSTEM.md), [testing guide](TESTING_GUIDE.md) |

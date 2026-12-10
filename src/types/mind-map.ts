@@ -207,6 +207,7 @@ export interface BaseMindMapData {
   sourceFile2Type?: string;
   originalPdf2FileContent?: string;
   sourceUrl?: string;
+  videoSourceCoverage?: string[];
   videoId?: string;
   sourceType?: string;
   nodeCount?: number;
@@ -247,12 +248,16 @@ export interface SingleMindMapData extends BaseMindMapData, MindMap {
   mode: 'single';
 }
 
+export interface MultiMindMapData extends BaseMindMapData, MindMap {
+  mode: 'multi';
+}
+
 export interface CompareMindMapData extends BaseMindMapData {
   mode: 'compare';
   compareData: CompareData;
 }
 
-export type MindMapData = SingleMindMapData | CompareMindMapData;
+export type MindMapData = SingleMindMapData | MultiMindMapData | CompareMindMapData;
 
 export type MindMapWithId = MindMapData & { id: string };
 

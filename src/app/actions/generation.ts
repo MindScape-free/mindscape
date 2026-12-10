@@ -1,7 +1,9 @@
 'use server';
 
+import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import { hasVideoEvidence, videoSourceCoverage } from '@/lib/video-link';
+
 import crypto from 'crypto';
-import { AIProvider } from '@/ai/client-dispatcher';
 import {
   generateMindMap,
   GenerateMindMapInput,
@@ -27,6 +29,8 @@ import { COMPARISON_RETIRED_MESSAGE } from '@/lib/retired-compare';
 import { generateSearchContext } from './generateSearchContext';
 import { resolveApiKey, AIActionOptions } from './core-actions';
 import { mapToMindMapData, normalizeDepth, apiCache, MAX_TOPIC_LENGTH, MAX_TEXT_LENGTH, MAX_IMAGE_DATA_URI_BYTES, IMAGE_DATA_URI_REGEX } from './core';
+
+const MAP_PROMPT_VERSION = 4;
 
 export interface MapToMindMapDataOptions {
   isAiOutput?: boolean;
@@ -67,8 +71,9 @@ export async function generateMindMapAction(
     const keyTag = effectiveApiKey
       ? crypto.createHash('sha256').update(effectiveApiKey).digest('hex').slice(0, 12)
       : 'default';
-    const cacheKey = `map-v3-${topic}-${rawDepth}-${input.persona || 'teacher'}-${input.targetLang || 'en'}-${keyTag}`;
+    const cacheKey = `map-v${MAP_PROMPT_VERSION}-${topic}-${rawDepth}-${input.persona || 'teacher'}-${input.targetLang || 'en'}-${keyTag}`;
     const cacheable = !input.context && !input.useSearch;
+    if (cacheable) reportMapGenerationStage('cache');
     const cached = cacheable ? apiCache.get(cacheKey) as MindMapData | undefined : undefined;
     if (cached) {
       console.log(`⚡ [Cache Hit] Found cached mind map for topic: "${topic}"`);
@@ -81,7 +86,7 @@ export async function generateMindMapAction(
       depth: rawDepth,
       persona: input.persona || 'teacher',
       lang: input.targetLang || 'en',
-      version: 2,
+      version: MAP_PROMPT_VERSION,
       keyTag,
     })).digest('hex');
 
@@ -123,6 +128,7 @@ export async function generateMindMapAction(
       const searchKey = options.apiKeys?.pollinations || (options.provider === 'pollinations' ? effectiveApiKey : undefined) || process.env.POLLINATIONS_API_KEY;
       if (searchKey) {
         try {
+          reportMapGenerationStage('search');
           const grounded = await generateSearchContext({ query: topic, depth: normalizedDepth === 'deep' ? 'deep' : 'basic', apiKey: searchKey, provider: 'pollinations' });
           searchContext = grounded.data || null;
         } catch {
@@ -145,6 +151,7 @@ export async function generateMindMapAction(
 
     if (!generationResult) return { data: null, error: 'AI failed to generate content.' };
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(generationResult, normalizedDepth);
     sanitized.aiPersona = input.persona as string || 'Teacher';
 
@@ -200,6 +207,7 @@ export async function generateMindMapFromImageAction(
     const rawResult = await generateMindMapFromImage({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
     if (!rawResult) return { data: null, error: 'AI failed to process image.' };
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(rawResult, depth);
     sanitized.aiPersona = input.persona as string || 'Teacher';
     return { data: sanitized, error: null };
@@ -234,6 +242,7 @@ export async function generateMindMapFromPdfAction(
     const result = await generateMindMapFromPdf({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
     if (!result) return { data: null, error: 'AI failed to process PDF.' };
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result, depth);
     sanitized.aiPersona = input.persona as string || 'Teacher';
     return { data: sanitized, error: null };
@@ -256,6 +265,7 @@ export async function generateMindMapFromTextAction(
   // Multi-source generation may arrive with no user topic — the merged sources
   // in `context` are the content, so a short/empty `text` is valid there.
   const hasSourceContext = typeof input.context === 'string' && input.context.includes('--- SOURCE:');
+  const freeOnly = hasSourceContext && hasVideoEvidence(input.context || '');
   if (textValue.length < 10 && !hasSourceContext) {
     return { data: null, error: 'Text content is too short to generate a mind map.' };
   }
@@ -267,11 +277,13 @@ export async function generateMindMapFromTextAction(
     const effectiveApiKey = await resolveApiKey(options);
     const rawDepth = input.depth || 'auto';
     const depth = (rawDepth === 'auto')
-      ? await resolveDepthFast((textValue || input.context || '').substring(0, 300))
+      ? (freeOnly ? 'low' : await resolveDepthFast((textValue || input.context || '').substring(0, 300)))
       : normalizeDepth(String(rawDepth));
-    const result = await generateMindMapFromText({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
-    if (!result) return { data: null, error: 'AI failed to process text.' };
+    const result = await generateMindMapFromText({ ...input, depth, ...options, freeOnly, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
+    if (!result) return { data: null, error: freeOnly ? 'A free model could not create the video map. Try again later.' : 'AI failed to process text.' };
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result, depth);
+    if (freeOnly) sanitized.videoSourceCoverage = videoSourceCoverage(input.context || '');
     sanitized.aiPersona = input.persona as string || 'Teacher';
     return { data: sanitized, error: null };
   } catch (error) {
@@ -315,6 +327,7 @@ export async function generateYouTubeMindMapAction(
       ? (input.depth as 'low' | 'medium' | 'deep')
       : 'low';
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result.data, safeDepth);
     sanitized.aiPersona = input.persona as string || 'Teacher';
     return { data: sanitized, error: null };
@@ -359,14 +372,16 @@ export async function generateMindMapFromWebsiteAction(
     const effectiveApiKey = await resolveApiKey(options);
 
     // 1. Extract content from the website
+    reportMapGenerationStage('link');
     const extractionResult = await extractWebsiteContent(input.url);
     if (!extractionResult.success || !extractionResult.textContent) {
       return { data: null, error: extractionResult.error || 'Failed to extract content from the website.' };
     }
 
+    const freeOnly = hasVideoEvidence(extractionResult.textContent);
     const rawDepth = input.depth || 'auto';
     const depth = (rawDepth === 'auto')
-      ? await resolveDepthFast(extractionResult.title || input.url)
+      ? (freeOnly ? 'low' : await resolveDepthFast(extractionResult.title || input.url))
       : normalizeDepth(String(rawDepth));
 
     // 3. Generate the mind map using the AI flow
@@ -383,20 +398,23 @@ export async function generateMindMapFromWebsiteAction(
       context: input.context,
       sessionId: input.sessionId,
       ...options,
+      freeOnly,
       apiKey: effectiveApiKey,
       apiKeys: options.apiKeys,
       baseUrls: options.baseUrls,
     });
 
-    if (!result) return { data: null, error: 'AI failed to process website content.' };
+    if (!result) return { data: null, error: freeOnly ? 'A free model could not create the video map. Try again later.' : 'AI failed to process website content.' };
 
     // 4. Sanitize and format the output
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result, depth);
     sanitized.aiPersona = input.persona as string || 'Teacher';
     
     // Attach source metadata
     sanitized.sourceUrl = input.url;
     sanitized.sourceType = 'website';
+    if (freeOnly) sanitized.videoSourceCoverage = videoSourceCoverage(extractionResult.textContent);
 
     return { data: sanitized, error: null };
   } catch (error) {

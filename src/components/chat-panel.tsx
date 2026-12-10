@@ -92,6 +92,7 @@ import { useXP } from '@/contexts/xp-context';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { useChatPersistence } from '@/hooks/use-chat-persistence';
 import { useStreamingChat } from '@/hooks/use-streaming-chat';
+import { DEFAULT_CHAT_ANSWER_LENGTH, type ChatAnswerLength } from '@/lib/chat-answer-length';
 
 
 export interface Attachment {
@@ -196,6 +197,7 @@ export function ChatPanel({
 
   // 1. STATE MANAGEMENT
   const [input, setInput] = useState('');
+  const [answerLength, setAnswerLength] = useState<ChatAnswerLength>(DEFAULT_CHAT_ANSWER_LENGTH);
   const [isLoading, setIsLoading] = useState(false);
   const [view, setView] = useState<'chat' | 'history' | 'pins' | 'pin-chat' | 'canvas-pins'>('chat');
   const [allUserPins, setAllUserPins] = useState<PinnedMessage[]>([]);
@@ -667,6 +669,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     // Start streaming
     startStream({
       question: modelPrompt ?? content,
+      answerLength: modelPrompt ? undefined : answerLength,
       topic: activeSession?.title || topic,
       history: history.map(m => ({
         role: m.role === 'ai' ? 'assistant' : 'user',
@@ -687,6 +690,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
   }, [
     input,
+    answerLength,
     attachments,
     activeSessionId,
     activeSession?.messages,
@@ -1573,6 +1577,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     // Start streaming
     startStream({
       question: userMessage,
+      answerLength: messages[userMessageIndex].modelPrompt ? undefined : answerLength,
       topic: activeSession.title,
       history: history.map(m => ({
         role: m.role === 'ai' ? 'assistant' : 'user',
@@ -2296,6 +2301,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
           fileInputRef={fileInputRef}
           handleFileSelect={handleFileSelect}
           handleSend={handleSend}
+          answerLength={answerLength}
+          onAnswerLengthChange={setAnswerLength}
           provider={providerOptionsConfig.provider}
           onUpdateProvider={updateConfig}
           sourceFileType={sourceFileType}

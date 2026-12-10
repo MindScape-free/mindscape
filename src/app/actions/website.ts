@@ -2,6 +2,8 @@
 
 import * as cheerio from "cheerio";
 import { safeFetch, assertSafeOutboundUrl } from "@/lib/ssrf-guard";
+import { getVideoLink, VIDEO_UNREADABLE } from '@/lib/video-link';
+import { extractPublicVideo } from '@/lib/video-link-source';
 import { extractArticleFromHtml } from "@/lib/article-extractor";
 
 export async function extractWebsiteContent(url: string) {
@@ -10,6 +12,14 @@ export async function extractWebsiteContent(url: string) {
       success: false,
       error: "URL is required.",
     };
+  }
+
+  const video = getVideoLink(url);
+  if (video) {
+    const extracted = await extractPublicVideo(video);
+    if (!extracted) return { success: false, error: VIDEO_UNREADABLE };
+    const { title, content: textContent } = extracted;
+    return { success: true, title, textContent, excerpt: textContent.slice(0, 200), textBlocks: [], url: video.url };
   }
 
   // 1. Normalize protocol scheme if missing

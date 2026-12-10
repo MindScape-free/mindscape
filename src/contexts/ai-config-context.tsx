@@ -26,7 +26,7 @@ export interface AIConfig {
 
 interface AIConfigContextType {
     config: AIConfig;
-    updateConfig: (updates: Partial<AIConfig>) => void;
+    updateConfig: (updates: Partial<AIConfig>, persistProvider?: boolean) => void;
     resetConfig: () => void;
     pollenBalance: number | null;
     isBalanceLoading: boolean;
@@ -69,7 +69,7 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
         configRef.current = config;
     }, [config]);
 
-    const updateConfig = useCallback((updates: Partial<AIConfig>) => {
+    const updateConfig = useCallback((updates: Partial<AIConfig>, persistProvider = true) => {
         const hasExplicitProvider = 'provider' in updates;
 
         setConfig(current => {
@@ -81,7 +81,7 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
                 newConfig.manualProvider = updates.provider;
                 
                 // Save default provider to Supabase user_settings
-                if (user) {
+                if (user && persistProvider) {
                     const supabase = getSupabaseClient();
                     saveUserProvider(supabase, user.id, updates.provider)
                         .catch(err => console.error('Failed to save provider choice to Supabase:', err));
@@ -297,8 +297,8 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
                     if (settings.freellmapiApiKey !== undefined) {
                         remoteUpdates.freellmapiApiKey = settings.freellmapiApiKey || '';
                     }
-                    if (settings.freellmapiBaseUrl) {
-                        remoteUpdates.freellmapiBaseUrl = settings.freellmapiBaseUrl;
+                    if (settings.freellmapiBaseUrl !== undefined) {
+                        remoteUpdates.freellmapiBaseUrl = settings.freellmapiBaseUrl || DEFAULT_CONFIG.freellmapiBaseUrl;
                     }
                     if (providerRes.data?.provider) {
                         remoteUpdates.provider = providerRes.data.provider as AIProvider;
@@ -325,7 +325,6 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
                 table: 'user_settings', 
                 filter: `user_id=eq.${user.id}` 
             }, (payload) => {
-                console.log('🔔 AI Config Realtime update:', payload);
                 const data = payload.new as any;
                 if (data) {
                     const remoteUpdates: Partial<AIConfig> = {
@@ -338,8 +337,8 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
                     if ('freellmapi_api_key' in data) {
                         remoteUpdates.freellmapiApiKey = data.freellmapi_api_key || '';
                     }
-                    if (data.freellmapi_base_url) {
-                        remoteUpdates.freellmapiBaseUrl = data.freellmapi_base_url;
+                    if ('freellmapi_base_url' in data) {
+                        remoteUpdates.freellmapiBaseUrl = data.freellmapi_base_url || DEFAULT_CONFIG.freellmapiBaseUrl;
                     }
                     if (data.provider) {
                         remoteUpdates.provider = data.provider as AIProvider;

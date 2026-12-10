@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { 
-  Globe, 
+  Globe,
+  Bot,
   Video, 
   FileText, 
   Sparkles, 
@@ -29,6 +30,7 @@ import {
   COMPOSER_FIELD_CLASS,
 } from '@/components/mind-map/composer-styles';
 
+const MOBILE_SOURCE_EXAMPLES = ['Paste a link or type a topic', 'Try: How do stars form?', 'Paste a note or video link'] as const;
 const SOURCE_EXAMPLES = ['Start with a topic or paste a link', 'Try: How do stars form?', 'Paste notes or a YouTube lecture'] as const;
 
 interface MultiSourceInputProps {
@@ -40,6 +42,7 @@ interface MultiSourceInputProps {
   sourceCount: number;
   isProcessing: boolean;
   hasErrors: boolean;
+  mobileSettingsControl?: ReactNode;
 }
 
 export function MultiSourceInput({
@@ -47,7 +50,7 @@ export function MultiSourceInput({
   onAttachFile,
   onGenerate,
   isGenerating,
-  readyCount, sourceCount, isProcessing, hasErrors,
+  readyCount, sourceCount, isProcessing, hasErrors, mobileSettingsControl,
 }: MultiSourceInputProps) {
   const { config, updateConfig } = useAIConfig();
   const [value, setValue] = useState('');
@@ -87,6 +90,7 @@ export function MultiSourceInput({
           id="unified-source-input"
           aria-label="Add a topic, URL, YouTube link, or note"
           examples={SOURCE_EXAMPLES}
+          mobileExamples={MOBILE_SOURCE_EXAMPLES}
           exampleClassName="left-[37px]"
           value={value}
           onPaste={event => {
@@ -96,7 +100,7 @@ export function MultiSourceInput({
             onAdd(notes);
           }}
           onChange={(e) => setValue(e.target.value)}
-          className={cn(COMPOSER_FIELD_CLASS, 'pl-9 pr-20')}
+          className={cn(COMPOSER_FIELD_CLASS, value.trim() ? 'pl-9 pr-20' : 'pl-9 pr-20 max-sm:pr-3')}
           disabled={isGenerating}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleAdd(); }
@@ -109,7 +113,7 @@ export function MultiSourceInput({
             disabled={isGenerating}
             aria-label="Add this source"
             title="Add this source"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 items-center gap-1 rounded-lg border border-primary/30 bg-primary/20 px-2.5 text-[11px] font-semibold text-violet-100 transition-colors hover:bg-primary/30 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-8 max-sm:h-11 items-center gap-1 rounded-lg border border-primary/30 bg-primary/20 px-2.5 text-[11px] font-semibold text-violet-100 transition-colors hover:bg-primary/30 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Add
@@ -117,7 +121,7 @@ export function MultiSourceInput({
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 max-sm:gap-x-2 max-sm:gap-y-1">
         <button
           type="button"
           onClick={onAttachFile}
@@ -140,7 +144,7 @@ export function MultiSourceInput({
                   aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
                   title={`Active provider: ${meta.label}. Click to switch.`}
                 >
-                  <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                  <Bot className="size-3.5 shrink-0 text-violet-300" aria-hidden="true" />
                   {meta.label}
                 </button>
               );
@@ -166,6 +170,7 @@ export function MultiSourceInput({
             })}
           </DropdownMenuContent>
         </DropdownMenu>
+        {mobileSettingsControl}
 
         <div className="ml-auto flex w-full items-center gap-1.5 sm:w-auto">
           <Button

@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { SourceItem, SourceType } from '@/types/multi-source';
+import { getVideoLink, VIDEO_UNREADABLE } from '@/lib/video-link';
 import { detectInputType } from '@/lib/detect-source-type';
 import { parsePdfContent } from '@/lib/pdf-processor';
 import { parseDocxContent } from '@/lib/doc-processor';
@@ -35,12 +36,13 @@ export function useMultiSource(options?: MultiSourceOptions) {
     const value = rawValue.trim();
     if (!value) return null;
     const type = detectInputType(value);
+    const video = getVideoLink(value);
     const id = Math.random().toString(36).substr(2, 9);
       
     const newItem: SourceItem = {
       id,
       type: type === 'youtube' ? 'youtube' : type === 'website' ? 'website' : type === 'image' ? 'image' : 'text',
-      label: type === 'website' || type === 'youtube' || type === 'image' ? value : value.slice(0, 30) + (value.length > 30 ? '...' : ''),
+      label: video ? (video.kind === 'instagram' ? 'Instagram Reel' : 'Video link') : type === 'website' || type === 'youtube' || type === 'image' ? value : value.slice(0, 30) + (value.length > 30 ? '...' : ''),
       rawValue: value,
       content: '',
       status: 'loading'
@@ -71,9 +73,9 @@ export function useMultiSource(options?: MultiSourceOptions) {
       const res = await fetch('/api/scrape-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: url.href }),
+        body: JSON.stringify({ url: video?.url ?? url.href }),
       });
-      if (!res.ok) throw new Error('Could not read this page. Try pasting the relevant text.');
+      if (!res.ok) throw new Error(video && res.status === 422 ? VIDEO_UNREADABLE : 'Could not read this page. Try pasting the relevant text.');
       const data = await res.json();
       return markReady(data.content, data.title || url.hostname);
     } catch (error) {

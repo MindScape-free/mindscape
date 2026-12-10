@@ -1,6 +1,6 @@
 # First-visit UX audit and experiment plan
 
-> Historical walkthrough. The Water Cycle sample described below has since been replaced by the [MindScape Canvas tour](MINDSCAPE_CANVAS_TOUR.md).
+> Historical walkthrough. The Water Cycle sample described below has since been replaced by the [MindScape Canvas tour](MINDSCAPE_CANVAS_TOUR.md). Compare was available when this report was written and is now retired for new maps. The original observations remain below.
 
 ## Scope and method
 
@@ -29,8 +29,8 @@ Use a fresh browser profile or new test origin per run. Do not coach the person 
 | --- | --- | --- |
 | Find value without commitment | From Home, “Show me what this makes.” Open the sample, explain one branch, and return to Home. | First click, time to first usable interaction, account prompts, whether the visitor distinguishes the sample from live generation. |
 | Try a personal topic | As a guest, create a map for a benign, unfamiliar topic. Use a known permitted free provider in staging, or stub generation and mark the run simulated. | Submit-to-visible-map latency, rate-limit or provider errors separately, whether recovery offers a meaningful next step. |
-| Compare and combine | As a guest, find out what Compare and Combine require. Then repeat with a test account and public synthetic text sources. | Whether the account requirement was visible before input; navigation, cancellation, upload and retry behavior. |
-| Resume | Generate a guest map in a free-only staging run, leave Canvas, return through Home or Library, and try from a separate browser. | Same-browser resume, expired/missing-state messaging, no promise of automatic import or cross-device access. |
+| Try Combine Sources | As a guest, check the sign-in requirement before entering data. Then with a test account, try one public synthetic source and repeat with several, including a source that fails. | Whether the account requirement was visible before input; navigation, cancellation, upload and retry behavior. |
+| Resume | Generate a guest map in a free-only staging run, leave Canvas, return through Home or Library, and try from a separate browser. | Same-browser resume, expired/missing-state messaging, and private import of an eligible unexpired draft after signup in the same browser. |
 | Account handoff | With a throwaway staging account, sign in from an advanced mode and try to save a map. | Auth return destination, clarity of provider setup, time to first saved map, and whether anything was lost or had to be re-entered. |
 | Trust and navigation | Find supported sources, the account requirement, and the help route. Repeat with keyboard and reduced motion. | Focus order, hidden controls, mobile clipping, and whether the visitor understands what is sent to a provider. |
 

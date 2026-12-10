@@ -1,10 +1,11 @@
 
 import { getVideoId } from '@/utils/youtube/extract-id';
 import { fetchTranscriptParts, normalizeTranscript, getVideoMetadata, TranscriptPart } from '@/utils/youtube/transcript';
+import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent } from '@/ai/client-dispatcher';
 import { AIGeneratedMindMapSchema } from '@/ai/mind-map-schema';
 import { MindMapData } from '@/types/mind-map';
-import { buildPersonaInstruction, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
+import { buildPersonaInstruction, NODE_DESCRIPTION_RULE, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 export interface GenerateYouTubeMindMapInput {
   url: string;
@@ -23,7 +24,7 @@ export interface GenerateYouTubeMindMapOutput {
 const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
 
 GLOBAL RULES:
-- Descriptions: exactly 1 sentence, ≤20 words
+- ${NODE_DESCRIPTION_RULE}
 - Avoid vague words (important, various, many)
 - Prefer concrete, specific terms
 - Optional fields (thought, insight, tags, timestamp): omit if not adding value — never fabricate`;
@@ -42,6 +43,7 @@ export async function generateYouTubeMindMap(
     let metadata = await getVideoMetadata(videoId).catch(() => null);
 
     try {
+      reportMapGenerationStage('transcript');
       transcriptParts = await fetchTranscriptParts(videoId);
     } catch (tErr) {
       console.warn(`⚠️ YouTube transcript fetch failed for ${videoId}, using metadata fallback.`);
@@ -100,7 +102,7 @@ SCHEMA (return ONLY this JSON):
           "subCategories": [
             {
               "name": "Specific Point",
-              "description": "Exactly 1 sentence, ≤20 words, concrete.",
+              "description": "Two short sentences based on the video.",
               "icon": "lucide-kebab-case",
               "timestamp": 0
             }
@@ -123,6 +125,7 @@ VALIDATION:
       ? `Generate a comprehensive mind map for this YouTube video:\n\n${contextSource}\n\nAdditional instructions/focus from the user: "${input.context}"`
       : `Generate a comprehensive mind map for this YouTube video:\n\n${contextSource}`;
 
+    reportMapGenerationStage('drafting');
     const result = await generateContent({
       provider: options.provider as any,
       apiKey: options.apiKey,

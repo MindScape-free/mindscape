@@ -3,16 +3,15 @@
 MindScape turns topics and supported source material into interactive mind maps you can explore, study, save, and share.
 
 - **Create Map** starts with one topic, supported file, or link.
-- **Compare Topics** compares two inputs side by side.
-- **Combine Sources** builds one map from ready files, links, and notes.
-- **Canvas** is the map workspace. It includes exploration, explanations, practice, nested maps, source views, and a separate AI chat panel. Availability depends on the map and session.
+- **Combine Sources** lets signed-in users start with one topic, link, note, or supported file, or bring several sources into one map.
+- **Canvas** is the map workspace. It includes Explore and Branch views, explanations, quizzes, node Q&A, nested maps, source views, and a separate AI chat panel. Availability depends on the map and session.
 - **Library** holds signed-in users' saved maps. **Share Link** and **Publish to Community** are different ways of making a map visible to others.
 
-See the [page walkthrough](docs/PAGE_WISE_WALKTHROUGH.md) and [Compare guide](COMPARE_MODE.md).
+See the [page walkthrough](docs/PAGE_WISE_WALKTHROUGH.md) and [saved comparison guide](COMPARE_MODE.md). New comparison maps are no longer created.
 
 ## Run locally
 
-Use a Node version supported by the locked Next.js package; the repository's CI selects Node 20. Use the bundled npm lockfile and an isolated Supabase development project.
+Use Node.js 22 locally; the locked Supabase client requires at least Node 22. The current GitHub workflow still selects Node 20, so it does not match that dependency requirement. Use the bundled npm lockfile and an isolated Supabase development project.
 
 ```bash
 npm ci
@@ -21,9 +20,13 @@ npm run dev
 
 Create `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the development project. A local `.env.example` may be present, but it is not tracked in this repository. Features that use server privileges or upstream providers need the matching server-side configuration. Do not copy production secrets into a local example or commit them. See [Developer Onboarding](docs/DEVELOPER_ONBOARDING.md) and [Deployment](docs/DEPLOYMENT_HANDBOOK.md) for the setup boundaries.
 
+If Next exits with a native `memory allocation ... failed` error, check Windows Task Manager > Performance > Memory > Committed first. Close unused apps or restart if committed memory is close to its limit. Increasing Node's JavaScript heap limit does not add system memory. For a lower-memory local run, try `npm run dev:low-memory`. It uses one compiler worker and more aggressive Turbopack cache eviction, and can be slower. If you need to compare bundlers, run `npm run dev:low-memory -- --webpack` instead. Production builds are unchanged.
+
 ## Locked stack
 
 [`package-lock.json`](package-lock.json) resolves Next.js 16.5.0, React 19.3.1, TypeScript 5.9.3, Tailwind CSS 3.4.19, Jest 30.5.2, and Supabase JS 2.110.0. These are repository dependency versions, not a claim about a running deployment.
+
+For the latest release and its date, see [the changelog source](src/lib/changelog-data.ts).
 
 ## Development checks
 

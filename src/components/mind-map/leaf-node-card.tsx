@@ -4,9 +4,10 @@ import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canva
 import { ViewDetailsMenu } from './view-details-menu';
 
 import React, { memo } from 'react';
-import * as LucideIcons from 'lucide-react';
+import { resolveMapIcon } from './map-icons';
 import {
     FileText,
+    Play,
     Loader2,
     Copy,
     Check,
@@ -22,7 +23,7 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { cn, toPascalCase, cleanCitations } from '@/lib/utils';
+import { cn, cleanCitations } from '@/lib/utils';
 import { SubCategory, MindMapData, type ExplanationMode } from '@/types/mind-map';
 import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
@@ -73,7 +74,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
     masteryInfo,
     onOpenConceptMastery,
 }: LeafNodeCardProps) {
-    const Icon = (LucideIcons as any)[toPascalCase(node.icon || 'FileText')] || FileText;
+    const Icon = resolveMapIcon(node.icon, FileText);
 
     const { toast } = useToast();
     const [isCopied, setIsCopied] = useState(false);
@@ -129,10 +130,10 @@ export const LeafNodeCard = memo(function LeafNodeCard({
         >
             <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover/item:opacity-100 transition-opacity duration-500" />
 
-            <div className="relative z-10 p-5 flex flex-col h-full">
-                <div className="flex items-start gap-4 mb-4">
+            <div className="relative z-10 min-w-0 p-3.5 sm:p-5 flex flex-col h-full">
+                <div className="flex items-start gap-2.5 mb-2.5 sm:gap-4 sm:mb-4">
                     <div className={cn(
-                        "flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-xl border transition-all duration-500 group-hover/item:scale-110",
+                        "flex-shrink-0 size-8 sm:size-10 flex items-center justify-center rounded-xl border transition-all duration-500 group-hover/item:scale-110",
                         node.source === 'quiz'
                             ? "bg-amber-500/10 border-amber-500/30 text-amber-400 group-hover/item:bg-amber-500 group-hover/item:text-white"
                             : "bg-primary/10 border-primary/20 text-primary group-hover/item:bg-primary group-hover/item:text-white"
@@ -140,10 +141,10 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                         <Icon className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                        <h4 className="text-base font-semibold text-zinc-100 leading-snug group-hover/item:text-white transition-colors">
+                        <h4 className="text-base font-semibold text-zinc-100 leading-snug [overflow-wrap:anywhere] group-hover/item:text-white transition-colors">
                             {cleanCitations(node.name)}
                         </h4>
-                        <div className="flex items-center mt-1 gap-2">
+                        <div className="flex flex-wrap items-center mt-1 gap-2">
                             {existingExpansion && <Badge variant="outline" className="text-[10px] h-4 py-0 px-1.5 border-emerald-500/30 text-emerald-400 font-medium bg-emerald-500/5">Expanded</Badge>}
                             {node.timestamp !== undefined && videoId && (
                                 <a
@@ -154,7 +155,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                     className="no-underline"
                                 >
                                     <Badge variant="secondary" className="text-[10px] h-4 py-0 px-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border-red-500/30 flex items-center gap-1 cursor-pointer transition-colors">
-                                        <LucideIcons.Play className="w-2 h-2 fill-current" />
+                                        <Play className="w-2 h-2 fill-current" />
                                         {Math.floor(Number(node.timestamp) / 60)}:{(Number(node.timestamp) % 60).toString().padStart(2, '0')}
                                     </Badge>
                                 </a>
@@ -214,12 +215,12 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                     </div>
                 </div>
 
-                <p className="text-sm text-zinc-400 leading-relaxed mb-6 flex-grow group-hover/item:text-zinc-300 transition-colors break-words whitespace-pre-wrap">
+                <p className="text-sm text-zinc-300 sm:text-zinc-400 leading-relaxed mb-3 sm:mb-6 flex-grow group-hover/item:text-zinc-300 transition-colors break-words whitespace-pre-wrap">
                     {cleanCitations(node.description)}
                 </p>
 
 
-                <div className={"mt-auto w-full border-t border-white/5 pt-4"}>
+                <div className={"mt-auto w-full border-t border-white/5 pt-2.5 sm:pt-4"}>
                     <div role="group" aria-label="Concept actions" className={styles.actions}>
                             <Tooltip>
                                 <TooltipTrigger asChild>
@@ -295,7 +296,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                                 <TooltipContent><p>{isCopied ? 'Copied!' : 'Copy Context'}</p></TooltipContent>
                             </Tooltip>
 
-                            <ViewDetailsMenu onSelect={(mode, trigger) => onSubCategoryClick(node, mode, trigger)} />
+                            <ViewDetailsMenu showMobileLabel className={styles.detailsAction} onSelect={(mode, trigger) => onSubCategoryClick(node, mode, trigger)} />
                     </div>
                 </div>
             </div>

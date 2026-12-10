@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { languages } from '@/lib/languages';
 
 export const CANVAS_VIEW_OPTIONS = [
     { id: 'explore', label: 'Explore View' },
@@ -16,9 +17,9 @@ export type CanvasViewPreference = typeof CANVAS_VIEW_OPTIONS[number]['id'];
 export type MapDepthPreference = typeof MAP_DEPTH_OPTIONS[number]['id'];
 export type MapDepth = Exclude<MapDepthPreference, 'auto'>;
 export type MapPersona = 'teacher' | 'concise' | 'creative' | 'sage';
-export type Preferences = { defaultMapView: CanvasViewPreference; defaultDepth: MapDepthPreference; defaultAIPersona: MapPersona };
+export type Preferences = { defaultMapView: CanvasViewPreference; defaultDepth: MapDepthPreference; defaultAIPersona: MapPersona; preferredLanguage: string };
 
-export const DEFAULT_MAP_PREFERENCES: Preferences = { defaultMapView: 'explore', defaultDepth: 'auto', defaultAIPersona: 'teacher' };
+export const DEFAULT_MAP_PREFERENCES: Preferences = { defaultMapView: 'explore', defaultDepth: 'auto', defaultAIPersona: 'teacher', preferredLanguage: 'en' };
 
 export function normalizeMapPersona(value: unknown): MapPersona {
     const persona = typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -44,7 +45,9 @@ export function resolveSelectedDepth(selection: MapDepthPreference, automatic: (
 
 export function readMapPreferences(raw: unknown): Preferences {
     const values = preferenceRecord(raw);
+    const language = values.preferred_language ?? values.preferredLanguage;
     return {
+        preferredLanguage: languages.some(option => option.code === language) ? String(language) : 'en',
         defaultMapView: normalizeCanvasView(values.default_map_view ?? values.defaultMapView),
         defaultDepth: normalizeMapDepth(values.default_depth ?? values.defaultDepth),
         defaultAIPersona: normalizeMapPersona(values.default_ai_persona ?? values.defaultAIPersona),
@@ -61,7 +64,7 @@ export async function loadAccountMapPreferences(client: SupabaseClient, userId: 
     return readMapPreferences(data?.preferences);
 }
 
-type PreferenceKey = 'preferredLanguage' | 'defaultAIPersona' | keyof Preferences;
+type PreferenceKey = keyof Preferences;
 const fields: Record<PreferenceKey, string> = {
     preferredLanguage: 'preferred_language',
     defaultAIPersona: 'default_ai_persona',

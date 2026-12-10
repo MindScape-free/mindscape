@@ -53,6 +53,31 @@ it('opens the main map and searches across sub-maps without sending prompts or w
   expect(onDelete).not.toHaveBeenCalled();
 });
 
+it('reveals the selected action card inside the narrow dialog, even on a repeated selection', async () => {
+  const media = jest.spyOn(window, 'matchMedia').mockImplementation(query => ({
+    matches: query === '(prefers-reduced-motion: reduce)',
+  }) as MediaQueryList);
+  try {
+    const group = resolveNestedMaps({ current: root, stack: [root, child], local: [] });
+    render(<NestedMapsDialog isOpen onClose={jest.fn()} group={group} onOpenMap={jest.fn()} />);
+    const diagram = screen.getByRole('region', { name: 'Nested Maps diagram' });
+    const body = diagram.closest('.overflow-y-auto')!;
+    const scrollTo = jest.fn();
+    Object.defineProperty(body, 'scrollTo', { value: scrollTo });
+    expect(screen.getByRole('region', { name: 'Actions for Main map' })).toHaveClass('hidden', 'lg:block');
+    const node = within(diagram).getByRole('button', { name: 'Shared title Level 1' });
+    fireEvent.click(node);
+    const card = screen.getByRole('region', { name: 'Actions for Shared title' });
+    expect(card).not.toHaveClass('hidden');
+    expect(within(card).getByRole('button', { name: 'Open map' })).toBeEnabled();
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' }));
+    fireEvent.click(node);
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
+  } finally {
+    media.mockRestore();
+  }
+});
+
 it('has a compact empty state with the actual Generate sub-map action name', () => {
   const group = resolveNestedMaps({ current: root, stack: [], local: [] });
   render(<NestedMapsDialog isOpen onClose={jest.fn()} group={group} />);

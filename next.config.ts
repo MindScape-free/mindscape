@@ -16,6 +16,7 @@ function getSupabaseCspOrigins(): string[] {
 }
 
 const isDev = process.env.NODE_ENV === 'development';
+const lowMemoryDev = isDev && process.env.MINDSCAPE_LOW_MEMORY_DEV === '1';
 const supabaseOrigins = getSupabaseCspOrigins().join(' ');
 
 const securityHeaders = [
@@ -64,6 +65,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   experimental: {
+    // Keep memory-saving options local to the opt-in development command.
+    ...(lowMemoryDev && { cpus: 1, turbopackMemoryEviction: 'full', webpackMemoryOptimizations: true }),
     serverActions: {
       bodySizeLimit: '50mb',
     },
@@ -115,6 +118,7 @@ const nextConfig: NextConfig = {
   },
 
   webpack: (config) => {
+    if (lowMemoryDev) config.parallelism = 1;
     config.resolve.alias.canvas = false;
     config.resolve.alias.encoding = false;
     return config;

@@ -4,8 +4,8 @@ Use this as a map of the shipped source, not a roadmap or a list of live product
 
 | Flow | Entry and result | Details |
 | --- | --- | --- |
-| Create | Home → Canvas | Single-source, two-way Compare Topics, and Combine Sources paths. [Walkthrough](PAGE_WISE_WALKTHROUGH.md) |
-| Explore and study | Canvas → map views, explanation, practice, review, or separate chat | Tools for the current map; some require a session. [Architecture](ARCHITECTURE.md) |
+| Create | Home → Canvas | Create Map for one topic or source, or Combine Sources for one or more inputs. Existing comparison maps remain readable. [Walkthrough](PAGE_WISE_WALKTHROUGH.md) |
+| Explore and study | Canvas → Explore or Branch View, explanations, quizzes, node Q&A, and separate chat | Tools for the current map; some require a session. [Architecture](ARCHITECTURE.md) |
 | Keep work | Canvas → signed-in Library | Save, reopen, and export supported maps. Guest storage is browser-local. [Onboarding](ONBOARDING_FLOW.md) |
 | Share | Canvas or Library → unlisted link or Community listing | Different visibility and ownership rules. [Security notes](SECURITY_AUDIT.md) |
 | Configure | Profile → AI Lab, Preferences, Security | Provider connections, defaults, and account controls. [Onboarding](DEVELOPER_ONBOARDING.md) |

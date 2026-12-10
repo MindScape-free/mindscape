@@ -122,11 +122,11 @@ export const MindMapToolbar = memo(({
             <div
                 role="toolbar"
                 aria-label="Mind map toolbar"
-                className={cn("pointer-events-auto neural-glass p-1.5 rounded-2xl inline-flex items-center justify-start shadow-2xl border border-white/[0.12] ring-1 ring-black/45", isTour ? "w-full flex-wrap gap-x-1 gap-y-2 overflow-visible p-2 sm:p-2.5" : "max-w-[calc(100vw-1rem)] gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar sm:justify-center")}
+                className={cn("pointer-events-auto neural-glass p-1.5 rounded-2xl inline-flex items-center justify-start shadow-2xl border border-white/[0.12] ring-1 ring-black/45", isTour ? "w-full flex-wrap gap-x-1 gap-y-2 overflow-visible p-2 sm:p-2.5" : "max-w-full gap-1 overflow-x-auto no-scrollbar sm:gap-1.5")}
             >
 
                 {/* 1. LEFT SECTION: View & Navigation */}
-                <div className={isTour ? "flex shrink-0 items-center gap-1 rounded-xl bg-white/[0.04] px-1" : "flex items-center gap-1 pr-2 sm:pr-3 border-r border-white/10"}>
+                <div className={isTour ? "flex shrink-0 items-center gap-1 rounded-xl bg-white/[0.04] px-1" : "flex shrink-0 items-center gap-1 pr-2 sm:pr-3 border-r border-white/10"}>
 
                     {/* View Mode Toggle */}
                     {!isCompare && (
@@ -144,7 +144,7 @@ export const MindMapToolbar = memo(({
                                             viewMode === 'accordion' ? "bg-white/[0.12] text-white shadow-sm" : "text-zinc-400 hover:text-zinc-100"
                                         )}
                                     >
-                                        <CanvasActionIcon.Explore className="w-4 h-4" aria-hidden="true" /> Explore View
+                                        <CanvasActionIcon.Explore className="hidden h-4 w-4 min-[400px]:block" aria-hidden="true" /> Explore View
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent><p>Explore View</p></TooltipContent>
@@ -164,7 +164,7 @@ export const MindMapToolbar = memo(({
                                                 viewMode === 'map' ? "bg-purple-500/20 text-purple-400 shadow-sm" : "text-zinc-400 hover:text-zinc-100"
                                             )}
                                         >
-                                            <CanvasActionIcon.Branch className="w-4 h-4" aria-hidden="true" /> Branch View
+                                            <CanvasActionIcon.Branch className="hidden h-4 w-4 min-[400px]:block" aria-hidden="true" /> Branch View
                                         </Button>
                                     </TooltipTrigger>
                                     <TooltipContent><p>Branch View</p></TooltipContent>
@@ -174,51 +174,52 @@ export const MindMapToolbar = memo(({
                         </div>
                     )}
 
-                    {/* Expand/Collapse - Hidden on mobile */}
-                    <div className={isTour ? "block" : "hidden sm:block"}>
-                        {(viewMode === 'accordion' || viewMode === 'map' || isCompare) && (
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        aria-label={isAllExpanded ? 'Collapse All' : 'Expand All'}
-                                        onClick={onToggleExpandAll}
-                                        className="h-9 w-9 rounded-xl hover:bg-white/10 text-zinc-400 hover:text-white"
-                                    >
-                                        {isAllExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-                                    </Button>
-                                </TooltipTrigger>
-                                <TooltipContent><p>{isAllExpanded ? 'Collapse All' : 'Expand All'}</p></TooltipContent>
-                            </Tooltip>
-                        )}
-                    </div>
+                    {/* Keep bulk expansion visible beside the view switcher, including on phones. */}
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={onToggleExpandAll}
+                                className="h-9 min-w-[5.35rem] shrink-0 gap-1.5 rounded-xl px-2 text-xs font-semibold text-zinc-300 hover:bg-white/10 hover:text-white sm:min-w-[6.75rem] sm:px-2.5"
+                            >
+                                {isAllExpanded
+                                    ? <Minimize2 className="hidden h-4 w-4 sm:block" aria-hidden="true" />
+                                    : <Maximize2 className="hidden h-4 w-4 sm:block" aria-hidden="true" />}
+                                {isAllExpanded ? 'Collapse All' : 'Expand All'}
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent><p>{isAllExpanded ? 'Collapse All' : 'Expand All'}</p></TooltipContent>
+                    </Tooltip>
                 </div>
 
                 {/* Keep tour controls in one wrapping flow rather than wrapping whole sections. */}
                 {/* 2. CENTER SECTION: AI Creation Studio (Highlighted) */}
-                <div className={isTour ? "contents" : "flex items-center gap-1 sm:gap-2 px-1 sm:px-2"}>
+                <div className={isTour ? "contents" : "flex shrink-0 items-center gap-1 px-1 sm:gap-2 sm:px-2"}>
 
                     {(!isCompare && onStartGlobalQuiz) && (
                         <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={CanvasActionLabel.Quiz}
                             onClick={onStartGlobalQuiz}
-                            className={cn(isTour ? "flex" : "hidden sm:flex", "h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-sky-500/12 text-sky-300 border border-sky-500/25 hover:bg-sky-500/20 transition-all active:scale-95")}
+                            className={cn(isTour ? "px-3" : "px-2 sm:px-3", "inline-flex h-9 gap-1.5 text-xs font-semibold rounded-xl bg-sky-500/12 text-sky-300 border border-sky-500/25 hover:bg-sky-500/20 transition-all active:scale-95")}
                         >
                             <CanvasActionIcon.Quiz className="h-4 w-4" />
                             <span className={isTour ? "inline" : "hidden sm:inline"}>{CanvasActionLabel.Quiz}</span>
                         </Button>
                     )}
 
-                    {/* Summarize - Hidden on small mobile */}
+                    {/* The compact button stays available on phones. */}
                     {onOpenSummary && (
                         <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={CanvasActionLabel.MapSummary}
                             onClick={onOpenSummary}
                             disabled={isSummarizing || isBusy}
-                            className={cn(isTour ? "flex" : "hidden sm:flex", "h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-all active:scale-95")}
+                            className={cn(isTour ? "px-3" : "px-2 sm:px-3", "inline-flex h-9 gap-1.5 text-xs font-semibold rounded-xl bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-all active:scale-95")}
                         >
                             {isSummarizing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CanvasActionIcon.MapSummary className="h-4 w-4" />}
                             <span className={isTour ? "inline" : "hidden sm:inline"}>{CanvasActionLabel.MapSummary}</span>

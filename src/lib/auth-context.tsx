@@ -19,9 +19,10 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   isUserLoading: boolean;
+  recoveryUserId: string | null;
   signIn: (email: string, password: string, saveGuestMaps?: boolean) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, username?: string) => Promise<{ error: Error | null; needsEmailConfirmation?: boolean }>;
-  signOut: () => Promise<void>;
+  signOut: (scope?: 'local' | 'global') => Promise<void>;
   signInWithGoogle: (saveGuestMaps?: boolean) => Promise<{ error: Error | null }>;
   resetPassword: (email: string) => Promise<{ error: Error | null }>;
   isAdmin: boolean;
@@ -32,6 +33,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   session: null,
   isUserLoading: true,
+  recoveryUserId: null,
   signIn: async () => ({ error: null }),
   signUp: async () => ({ error: null }),
   signOut: async () => {},
@@ -59,6 +61,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [isUserLoading, setIsUserLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [recoveryUserId, setRecoveryUserId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,7 +100,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }, 0);
     };
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, nextSession: Session | null) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, nextSession: Session | null) => {
+      if (event === 'PASSWORD_RECOVERY') setRecoveryUserId(nextSession?.user.id ?? null);
+      else if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') setRecoveryUserId(null);
       hasAuthEvent = true;
       applySession(nextSession);
     });
@@ -137,8 +142,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return { error: error as Error | null, needsEmailConfirmation: !error && !data.session };
   }, [supabase]);
 
-  const signOut = useCallback(async () => {
-    if (supabase) await supabase.auth.signOut();
+  const signOut = useCallback(async (scope: 'local' | 'global' = 'global') => {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut({ scope });
+    if (error) throw error;
   }, [supabase]);
 
   const signInWithGoogle = useCallback(async (saveGuestMaps = false) => {
@@ -174,13 +181,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
     user,
     session,
     isUserLoading,
+    recoveryUserId,
     signIn,
     signUp,
     signOut,
     signInWithGoogle,
     resetPassword,
     isAdmin,
-  }), [supabase, user, session, isUserLoading, signIn, signUp, signOut, signInWithGoogle, resetPassword, isAdmin]);
+  }), [supabase, user, session, isUserLoading, recoveryUserId, signIn, signUp, signOut, signInWithGoogle, resetPassword, isAdmin]);
 
   return (
     <AuthContext.Provider value={value}>

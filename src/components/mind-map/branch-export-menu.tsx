@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Download, FileText, ImageIcon, LoaderCircle, Presentation } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 import type { BranchExportFormat } from '@/lib/branch-export';
 import type { BranchExportNode } from '@/lib/branch-export-layout';
 import styles from './branch-view.module.css';
@@ -41,9 +42,10 @@ export function BranchExportMenu({ nodes }: { nodes: readonly BranchExportNode[]
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <button type="button" className={styles.control} disabled={busy} aria-busy={busy}>
+                <button type="button" className={cn(styles.control, styles.exportControl)} aria-label={busy ? 'Preparing file' : 'Download branches'} disabled={busy} aria-busy={busy}>
                     {busy ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" /> : <Download aria-hidden="true" />}
-                    {busy ? 'Preparing file' : 'Download branches'}
+                    <span className={styles.wideLabel}>{busy ? 'Preparing file' : 'Download branches'}</span>
+                    <span className={styles.shortLabel} aria-hidden="true">{busy ? 'Preparing' : 'Download'}</span>
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">

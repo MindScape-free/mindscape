@@ -4,6 +4,17 @@ import { useEffect, useState, useSyncExternalStore, type ComponentPropsWithRef }
 import { cn } from '@/lib/utils';
 import styles from './animated-composer-input.module.css';
 
+const MOBILE_QUERY = '(max-width: 639px)';
+function subscribeToMobile(onChange: () => void) {
+  const query = window.matchMedia?.(MOBILE_QUERY);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+function readMobile() {
+  return window.matchMedia?.(MOBILE_QUERY)?.matches ?? false;
+}
+const readServerMobile = () => false;
+
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const EXAMPLE_INTERVAL_MS = 4200;
 const TYPE_STEP_MS = 45;
@@ -66,8 +77,9 @@ function AnimatedExample({ examples, className }: { examples: ExampleList; class
   );
 }
 
-type AnimatedComposerInputProps = Omit<ComponentPropsWithRef<'input'>, 'placeholder' | 'value'> & {
+type AnimatedComposerInputProps = Omit<ComponentPropsWithRef<'input'>, 'placeholder' | 'value' | 'autoComplete'> & {
   examples: ExampleList;
+  mobileExamples?: ExampleList;
   value: string;
   exampleClassName?: string;
   placeholderText?: string;
@@ -76,6 +88,7 @@ type AnimatedComposerInputProps = Omit<ComponentPropsWithRef<'input'>, 'placehol
 /** Keep the animated example separate from the real value, label and native caret. */
 export function AnimatedComposerInput({
   examples,
+  mobileExamples,
   value,
   exampleClassName,
   placeholderText,
@@ -87,15 +100,18 @@ export function AnimatedComposerInput({
 }: AnimatedComposerInputProps) {
   const [hasFocus, setHasFocus] = useState(false);
   const reduceMotion = useSyncExternalStore(subscribeToMotionPreference, readMotionPreference, readServerMotionPreference);
+  const isMobile = useSyncExternalStore(subscribeToMobile, readMobile, readServerMobile);
+  const displayExamples = isMobile && mobileExamples ? mobileExamples : examples;
   const showAnimation = !value && !hasFocus && !disabled && !reduceMotion && !placeholderText;
 
   return (
     <div className="relative min-w-0">
       <input
         {...inputProps}
+        autoComplete="off"
         value={value}
         disabled={disabled}
-        placeholder={placeholderText ?? examples[0]}
+        placeholder={placeholderText ?? displayExamples[0]}
         className={cn('block', className, showAnimation && styles.animatedInput)}
         onFocus={(event) => {
           setHasFocus(true);
@@ -106,7 +122,7 @@ export function AnimatedComposerInput({
           onBlur?.(event);
         }}
       />
-      {showAnimation && <AnimatedExample key={examples[0]} examples={examples} className={exampleClassName} />}
+      {showAnimation && <AnimatedExample key={displayExamples[0]} examples={displayExamples} className={exampleClassName} />}
     </div>
   );
 }

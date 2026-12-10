@@ -23,10 +23,20 @@ Without configuration, AI generation is disabled and maps still have a local cov
 
 ## Release workflow
 
-1. Build and run the [checks](TESTING_GUIDE.md) against an isolated environment.
+1. Run `npm run build` with TypeScript checks enabled, plus the [focused checks](TESTING_GUIDE.md) against an isolated environment. Use Node.js 22 locally to match the locked dependency requirements.
 2. Compare the target database's applied migrations with [the repository history](../supabase/migrations). Test migrations and recovery in staging. Apply them to the intended project only after reviewing the target and backup plan.
 3. Deploy the reviewed revision. [vercel.json](../vercel.json) declares `/api/admin-sync` at `0 0 * * *`. Verify its actual presence, authorization, and run results in deployment logs. Database-side cron definitions are separate; check the target before relying on their schedules.
 4. Smoke-test guest creation, signed-in create/save/reopen, a provider-backed request, share vs publish visibility, and owner-only access using test data.
-5. Confirm the deployed SHA and record the migration status. A code rollback does not undo a database migration; use the approved database recovery plan.
+5. Confirm the deployed SHA and open the live changelog to verify its version, date, and detail URL. Record the migration status. A code rollback does not undo a database migration; use the approved database recovery plan.
+
+For password reset, verify that Supabase Auth allows the intended origin plus `/auth/reset-password`. Run one recovery email round trip with a disposable staging account, opening the link in the browser that requested it.
 
 No live Vercel settings, deployed revision, Supabase schema, or cron run was checked for this document.
+
+### Self-service account deletion
+
+Apply the migration 20261210000001_self_service_account_deletion.sql in staging before exposing the new Profile → Security flow. The server action must run with the server-only service role. The function commits owned account data cleanup, Auth deletion, and the aggregate survey count together. User-owned Storage objects block deletion instead of allowing a partial success; MindScape currently does not write account-owned objects through Supabase Storage.
+
+Use a disposable account in staging. Sign in, save a map, create a chat and publish or share a sample map. In Profile → Security, choose one reason (or **Prefer not to say**) and confirm deletion. Verify that the account can no longer sign in with its old password, originals and share links are gone, and the reason total advances exactly once. Repeat using Google sign-in and verify that a stale session is asked to sign in again. Do not test with a real user's data.
+
+The feedback model follows short categories used in [Stripe's cancellation survey](https://docs.stripe.com/api/customer_portal/configurations/create), tailored to MindScape. Only aggregate reason counts are retained.

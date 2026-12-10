@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Loader2, LockKeyhole, Search, Trash2, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { CanvasActionIcon } from '@/components/mind-map/canvas-action-icons';
+import { cn } from '@/lib/utils';
 import { layoutNestedMaps } from '@/lib/nested-maps-layout';
 import { NestedMapsGraph } from '@/components/mind-map/nested-maps-graph';
 import type { resolveNestedMaps } from '@/lib/nested-maps-group';
@@ -36,6 +37,12 @@ export function NestedMapsDialog({
     const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
     const [deleting, setDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState<string>();
+    const scrollBody = useRef<HTMLDivElement>(null);
+    const actionCard = useRef<HTMLDivElement>(null);
+    const pendingReveal = useRef<number | null>(null);
+    useEffect(() => () => {
+        if (pendingReveal.current !== null) cancelAnimationFrame(pendingReveal.current);
+    }, []);
     const deleteLock = useRef(false);
     const deleteButton = useRef<HTMLButtonElement>(null);
     const { main, entries, activeId, mainKnown } = group;
@@ -87,6 +94,10 @@ export function NestedMapsDialog({
     }
     function close() {
         if (deleteLock.current) return;
+        if (pendingReveal.current !== null) {
+            cancelAnimationFrame(pendingReveal.current);
+            pendingReveal.current = null;
+        }
         resetConfirmation();
         setSearch('');
         setSelectedId(undefined);
@@ -102,6 +113,20 @@ export function NestedMapsDialog({
         if (deleteLock.current) return;
         resetConfirmation();
         setSelectedId(id);
+        if (pendingReveal.current !== null) cancelAnimationFrame(pendingReveal.current);
+        pendingReveal.current = null;
+        if (window.matchMedia?.('(min-width: 64rem)')?.matches !== false) return;
+        pendingReveal.current = requestAnimationFrame(() => {
+            pendingReveal.current = null;
+            const body = scrollBody.current;
+            const card = actionCard.current;
+            if (!body || !card || window.matchMedia('(min-width: 64rem)').matches) return;
+            const top = body.scrollTop + card.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+            body.scrollTo?.({
+                top: Math.max(0, top),
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+            });
+        });
     }
     async function confirmDelete(item: NestedExpansionItem) {
         if (!onDelete || deleteLock.current || confirmDeleteId !== item.id || hierarchyLoading || onRetryHierarchy ||
@@ -145,8 +170,8 @@ export function NestedMapsDialog({
         const deleteUnavailable = hierarchyLoading || !!onRetryHierarchy;
         const actionClass = "h-auto min-h-10 w-full justify-start gap-2.5 px-3 py-2 text-left whitespace-normal";
         return (
-            <div role="region" aria-label={'Actions for ' + (item?.topic ?? main.topic)}
-                aria-busy={deleting} className="min-w-0 space-y-4 rounded-2xl border border-border bg-card/85 p-3 shadow-sm sm:p-4">
+            <div ref={actionCard} role="region" aria-label={'Actions for ' + (item?.topic ?? main.topic)}
+                aria-busy={deleting} className={cn("min-w-0 space-y-4 rounded-2xl border border-border bg-card/85 p-3 shadow-sm sm:p-4", !selection && "hidden lg:block")}>
                 <div className="min-w-0 space-y-1">
                     <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{item ? 'Level ' + item.depth : 'Main map'}</p>
                     <h3 className="break-words text-base font-semibold">{item?.topic ?? main.topic}</h3>
@@ -212,7 +237,7 @@ export function NestedMapsDialog({
                         </div>
                     </div>
                 </DialogHeader>
-                <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-5">
+                <div ref={scrollBody} className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-3 sm:p-5">
                     {entries.length > 0 && mainKnown && <div className="flex flex-wrap items-center gap-2">
                         <label className="relative min-w-[12rem] flex-1">
                             <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden />

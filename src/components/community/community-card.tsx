@@ -121,6 +121,7 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                 tabIndex={0}
                 onClick={() => onClick(map.id!)}
                 onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         onClick(map.id!);
@@ -141,7 +142,7 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                                 <button
                                     type="button"
                                     aria-label="Map options"
-                                    className="clay-btn h-8 w-8 flex items-center justify-center rounded-lg text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="clay-btn size-11 sm:size-8 flex items-center justify-center rounded-lg text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                     <MoreVertical className="h-4 w-4 text-white" />
                                 </button>
@@ -189,7 +190,7 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                                 <TextOverflowTooltip
                                     as="h3"
                                     text={map.shortTitle || map.topic}
-                                    className="font-bold text-lg text-white group-hover:text-purple-400 transition-colors font-orbitron tracking-tight pb-1 leading-snug line-clamp-2"
+                                    className="min-w-0 [overflow-wrap:anywhere] font-bold text-lg text-white group-hover:text-purple-400 transition-colors font-orbitron tracking-tight pb-1 leading-snug line-clamp-2"
                                 />
                                 <div className="shrink-0 mt-1">
                                     <DepthBadge depth={map.depth} className="backdrop-blur-md bg-black/40 border-white/10 text-[9px]" />
@@ -266,7 +267,7 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                                     <DepthBadge depth={map.depth} className="backdrop-blur-md bg-black/40 border-white/10" />
                                 </div>
                             </div>
-                            <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover/image:opacity-100 group-hover/image:bg-black/40 transition-all duration-300">
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 pointer-coarse:opacity-100 group-hover/image:opacity-100 group-focus-visible:opacity-100 group-hover/image:bg-black/40 transition-all duration-300">
                                 <div className="clay-btn rounded-full text-white text-[10px] h-9 px-6 font-black uppercase tracking-widest transition-all duration-300 hover:scale-105 active:scale-95 flex items-center gap-2">
                                     <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
@@ -279,7 +280,7 @@ export const CommunityCard = ({ map, onClick, onRemoved, variant = 'default' }: 
                         <TextOverflowTooltip
                             as="h3"
                             text={map.shortTitle || map.topic}
-                            className="font-bold text-lg text-white mb-2 line-clamp-2 group-hover:text-purple-400 transition-colors font-orbitron tracking-tight pb-1 leading-snug"
+                            className="min-w-0 [overflow-wrap:anywhere] font-bold text-lg text-white mb-2 line-clamp-2 group-hover:text-purple-400 transition-colors font-orbitron tracking-tight pb-1 leading-snug"
                         />
 
                         <div className="mt-auto pt-4 border-t border-white/5 flex items-center justify-between">

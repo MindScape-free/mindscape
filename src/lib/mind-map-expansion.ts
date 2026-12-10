@@ -48,10 +48,10 @@ export function getAllAccordionExpansionIds(
 }
 
 /**
- * Returns the initial open sub-topics for a mind map (first sub-topic expanded in single mode).
+ * Returns the initial open sub-topics for a mind map (first sub-topic expanded for structured maps).
  */
 export function getInitialOpenSubTopics(mapData: MindMapData): string[] {
-  if (mapData.mode === 'single' && mapData.subTopics && mapData.subTopics.length > 0) {
+  if (mapData.mode !== 'compare' && mapData.subTopics && mapData.subTopics.length > 0) {
     return [getAccordionSubTopicId(mapData.subTopics[0], 0)];
   }
   return [];
@@ -118,7 +118,7 @@ export function getInitialTreeCollapsed(mapData: MindMapData): Set<string> {
  * Returns every collapsible node ID (sub-topics and categories with children) in Tree View.
  */
 export function getAllTreeCollapsibleIds(mapData: MindMapData): string[] {
-  if (mapData.mode !== 'single' || !mapData.subTopics) return [];
+  if (mapData.mode === 'compare' || !mapData.subTopics) return [];
 
   const ids: string[] = [];
   mapData.subTopics.forEach((st, stIdx) => {

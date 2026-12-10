@@ -10,7 +10,7 @@
  *      — previously that function was used but never imported.
  */
 
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import HomeClient from '@/app/HomeClient';
 import { safeSetItem } from '@/lib/storage';
 
@@ -464,13 +464,87 @@ it('uses the account depth on Home and applies a one-off choice to a pasted link
   expect(mockPreferenceRead).toHaveBeenCalledTimes(1);
 });
 
-it('starts map creation with the saved AI persona', async () => {
+it('starts map creation with the saved AI persona and output language', async () => {
   mockPush.mockClear();
-  mockPreferenceRead.mockResolvedValueOnce({ data: { preferences: { default_ai_persona: 'Cognitive Sage', default_depth: 'quick' } }, error: null });
+  mockPreferenceRead.mockResolvedValueOnce({ data: { preferences: { default_ai_persona: 'Cognitive Sage', default_depth: 'quick', preferred_language: 'hi' } }, error: null });
   render(<HomeClient />);
   await screen.findByRole('button', { name: 'Cognitive Sage' });
   const input = document.getElementById('hero-topic-input') as HTMLInputElement;
   fireEvent.change(input, { target: { value: 'How stars form' } });
   fireEvent.keyDown(input, { key: 'Enter' });
-  expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('depth=quick&persona=sage'));
+  expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('lang=hi&depth=quick&persona=sage'));
+});
+
+it('supports keyboard navigation between creation modes and ties the active tab to its panel', () => {
+  render(<HomeClient />);
+  const single = screen.getByRole('tab', { name: 'Create Map' });
+  const multi = screen.getByRole('tab', { name: 'Combine Sources' });
+  expect(single).toHaveAttribute('tabindex', '0');
+  expect(multi).toHaveAttribute('tabindex', '-1');
+  single.focus();
+  fireEvent.keyDown(single, { key: 'ArrowRight' });
+  expect(multi).toHaveFocus();
+  expect(multi).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tabpanel', { name: 'Combine Sources' })).toHaveAttribute('id', multi.getAttribute('aria-controls'));
+  fireEvent.keyDown(multi, { key: 'Home' });
+  expect(single).toHaveFocus();
+  expect(single).toHaveAttribute('aria-selected', 'true');
+});
+
+it('lets signed-in learners toggle phone settings without resetting their input', async () => {
+  mockUser = { id: 'user-1' };
+  await act(async () => { render(<HomeClient />); });
+  const settings = screen.getByRole('button', { name: 'Map settings' });
+  const input = screen.getByLabelText('Enter a topic, PDF, or URL');
+  const provider = screen.getByRole('button', { name: /^Active AI provider:/ });
+  expect(provider.parentElement).toContainElement(settings);
+  expect(provider.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  fireEvent.change(input, { target: { value: 'How planets form' } });
+  expect(settings).toHaveAttribute('aria-expanded', 'false');
+  const options = document.getElementById(settings.getAttribute('aria-controls')!);
+  expect(options).toHaveClass('!hidden');
+  fireEvent.click(settings);
+  expect(settings).toHaveAttribute('aria-expanded', 'true');
+  expect(options).not.toHaveClass('!hidden');
+  expect(options?.querySelectorAll('button')).toHaveLength(3);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(settings).toHaveAttribute('aria-expanded', 'false');
+  expect(input).toHaveValue('How planets form');
+});
+
+
+describe('Create Map input and source validation', () => {
+  beforeEach(() => {
+    mockPush.mockClear();
+    mockToast.mockClear();
+    jest.mocked(safeSetItem).mockReset().mockReturnValue({ success: true });
+    mockSources.length = 0;
+  });
+  it('does not submit a whitespace-only topic in Create Map', () => {
+    mockUser = { id: 'user-1' };
+    render(<HomeClient />);
+    const input = screen.getByLabelText('Enter a topic, PDF, or URL');
+    fireEvent.change(input, { target: { value: '   ' } });
+    expect(screen.getByRole('button', { name: 'Generate Mind Map' })).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('routes a website with a long domain ending through the same source detector in both modes', () => {
+    mockUser = { id: 'user-1' };
+    render(<HomeClient />);
+    fireEvent.change(screen.getByLabelText('Enter a topic, PDF, or URL'), { target: { value: 'example.technology/notes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Mind Map' }));
+    expect(mockPush).toHaveBeenCalledWith(expect.stringContaining('/canvas?sessionId=web-'));
+  });
+
+  it('keeps a Create Map website on Home when the source cannot be stored', () => {
+    mockUser = { id: 'user-1' };
+    jest.mocked(safeSetItem).mockReturnValueOnce({ success: false });
+    render(<HomeClient />);
+    fireEvent.change(screen.getByLabelText('Enter a topic, PDF, or URL'), { target: { value: 'https://example.org/lesson' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate Mind Map' }));
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Could not prepare this map' }));
+  });
 });

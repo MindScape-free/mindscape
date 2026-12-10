@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ChevronDown,
   FileDigit,
   FileText,
   Image as ImageIcon,
@@ -18,9 +19,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { CHAT_ANSWER_LENGTHS, CHAT_ANSWER_LENGTH_OPTIONS, type ChatAnswerLength } from '@/lib/chat-answer-length';
 import type { AIProvider } from '@/ai/client-dispatcher';
 import { AI_PROVIDER_META, AI_PROVIDER_ORDER, getProviderMeta } from '@/lib/ai-provider-helpers';
 
@@ -41,6 +45,8 @@ export interface ChatComposerProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   handleFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   handleSend: () => void;
+  answerLength: ChatAnswerLength;
+  onAnswerLengthChange: (length: ChatAnswerLength) => void;
   provider: AIProvider;
   onUpdateProvider: (cfg: { provider: AIProvider }) => void;
   sourceFileType?: 'text' | 'pdf' | 'image' | null;
@@ -60,6 +66,8 @@ export function ChatComposer({
   fileInputRef,
   handleFileSelect,
   handleSend,
+  answerLength,
+  onAnswerLengthChange,
   provider,
   onUpdateProvider,
   sourceFileType,
@@ -67,8 +75,9 @@ export function ChatComposer({
   usePdfContext,
   setUsePdfContext
 }: ChatComposerProps) {
+  const currentLength = CHAT_ANSWER_LENGTH_OPTIONS[answerLength];
   return (
-    <div className="p-4 border-t border-white/5 bg-zinc-950/80 backdrop-blur-xl">
+    <div className="p-2.5 sm:p-3 border-t border-white/5 bg-zinc-950/80 backdrop-blur-xl">
       {/* File Attachments & Scraping Chips */}
       {(attachments.length > 0 || isScrapingUrl) && (
         <div className="flex flex-wrap gap-2 mb-3">
@@ -136,15 +145,15 @@ export function ChatComposer({
           e.preventDefault();
           handleSend();
         }}
-        className="flex items-end gap-2"
+        className="flex items-end gap-1.5 sm:gap-2"
       >
-        <div className="relative flex-grow group">
-          <div className="relative rounded-2xl bg-zinc-900/60 backdrop-blur-3xl shadow-2xl overflow-hidden transition-all duration-300">
+        <div className="relative min-w-0 flex-1">
+          <div className="relative rounded-2xl border border-white/10 bg-zinc-900/60 shadow-2xl focus-within:border-primary/50">
             <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
 
-            <div className="relative">
+            <div className="flex min-w-0 items-center gap-1 px-1.5">
               {/* Provider Selector on the Left */}
-              <div className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 flex items-center">
+              <div className="flex shrink-0 items-center">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     {(() => {
@@ -201,25 +210,49 @@ export function ChatComposer({
                 value={input}
                 onChange={(e) => {
                   setInput(e.target.value);
-                  e.target.style.height = '48px';
+                  e.target.style.height = '44px';
                   e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     if (!isLoading && (input.trim() !== '' || attachments.length > 0)) {
                       handleSend();
-                      e.currentTarget.style.height = '48px';
+                      e.currentTarget.style.height = '44px';
                     }
                   }
                 }}
                 placeholder="Ask a question..."
                 disabled={isLoading}
                 rows={1}
-                className="flex w-full resize-none bg-transparent border border-white/10 focus:border-primary/50 min-h-[48px] max-h-[120px] rounded-2xl pl-16 pr-[140px] py-3 text-sm transition-all placeholder:text-zinc-600 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 overflow-y-auto block disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Ask a question"
+                className="block min-w-0 flex-1 resize-none overflow-y-auto bg-transparent min-h-[44px] max-h-[120px] px-0.5 py-2.5 text-sm placeholder:text-zinc-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 style={{ lineHeight: '1.5' }}
               />
-              <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+              <div className="flex shrink-0 items-center gap-0.5">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="ghost" size="sm"
+                      aria-label={'Answer length: ' + currentLength.label}
+                      title={currentLength.description}
+                      className="h-10 gap-0.5 whitespace-nowrap rounded-lg px-1.5 text-xs font-semibold text-violet-300 hover:bg-violet-500/10 hover:text-violet-100">
+                      {currentLength.label}
+                      <ChevronDown aria-hidden="true" className="size-3 opacity-70" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="top" align="end" className="z-[110] w-52">
+                    <DropdownMenuRadioGroup aria-label="Answer length" value={answerLength}>
+                      {CHAT_ANSWER_LENGTHS.map(length => (
+                        <DropdownMenuRadioItem key={length} value={length} onSelect={() => onAnswerLengthChange(length)} className="min-h-10 cursor-pointer">
+                          <span className="flex flex-col">
+                            <span className="text-sm font-medium">{CHAT_ANSWER_LENGTH_OPTIONS[length].label}</span>
+                            <span className="text-xs text-muted-foreground">{CHAT_ANSWER_LENGTH_OPTIONS[length].description}</span>
+                          </span>
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 {/* Source File Toggle inside Input Bar */}
                 {(sourceFileType === 'pdf' || sourceFileType === 'image') && hasMindMapData && (
                   <TooltipProvider>
@@ -227,11 +260,13 @@ export function ChatComposer({
                       <TooltipTrigger asChild>
                         <Button
                           type="button"
+                          aria-label={sourceFileType === 'pdf' ? 'Use PDF context' : 'Use image context'}
+                          aria-pressed={usePdfContext}
                           onClick={() => setUsePdfContext(!usePdfContext)}
                           variant="ghost"
                           size="sm"
                           className={cn(
-                            'h-8 px-2.5 rounded-full transition-all text-xs font-bold gap-1.5 shadow-none mr-1 font-sans',
+                            'h-9 w-8 rounded-full p-0 shadow-none',
                             usePdfContext
                               ? 'bg-zinc-500/20 text-zinc-200 hover:bg-zinc-500/30'
                               : 'text-muted-foreground hover:text-foreground hover:bg-white/10'
@@ -242,9 +277,6 @@ export function ChatComposer({
                           ) : (
                             <ImageIcon className="w-4 h-4" />
                           )}
-                          <span className="hidden sm:inline">
-                            {usePdfContext ? 'Aware' : 'Standard'}
-                          </span>
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent side="top">
@@ -285,6 +317,7 @@ export function ChatComposer({
         </div>
         <Button
           type="submit"
+          aria-label="Send message"
           disabled={isLoading || (input.trim() === '' && attachments.length === 0)}
           className="h-11 w-11 rounded-2xl shadow-lg transition-all hover:scale-105 active:scale-95 bg-primary text-white flex-shrink-0"
         >

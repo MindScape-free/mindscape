@@ -3,12 +3,13 @@
 import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canvas-action-icons';
 
 import React, { useState, memo } from 'react';
-import * as LucideIcons from 'lucide-react';
+import { resolveMapIcon } from './map-icons';
 import { 
     ChevronDown, 
     Layers, 
     FolderOpen,
-    Info
+    Info,
+    Ellipsis
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -25,7 +26,6 @@ import {
 } from "@/components/ui/tooltip";
 import { LeafNodeCard } from './leaf-node-card';
 import { InsightCard } from './insight-card';
-import { toPascalCase } from '@/lib/utils';
 import { buildPracticeScope, type PracticeScope } from '@/lib/practice-scope';
 import { getAccordionCategoryId, getAccordionSubTopicId } from '@/lib/mind-map-expansion';
 
@@ -45,6 +45,7 @@ interface MindMapAccordionProps {
     status?: any;
     onGenerateImage: (node: any) => void;
     onSubCategoryClick: (node: any, mode?: import('@/types/mind-map').ExplanationMode, trigger?: HTMLElement | null) => void;
+    onExploreContent?: () => void;
     openSubTopics: string[];
     setOpenSubTopics: (topics: string[] | ((prev: string[]) => string[])) => void;
     openCategories: string[];
@@ -54,6 +55,31 @@ interface MindMapAccordionProps {
 const cleanCitations = (text: string) => {
     return text.replace(/\[\d+\]/g, '').trim();
 };
+
+const actionMenuClass = (isOpen: boolean) => cn(
+    'flex shrink-0 items-center gap-1.5 sm:flex-wrap sm:gap-3',
+    isOpen
+        ? 'max-sm:mt-2 max-sm:gap-0.5 max-sm:rounded-xl max-sm:border max-sm:border-white/[0.07] max-sm:bg-white/[0.025] max-sm:p-1 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-0 max-sm:[&_button]:flex-1 max-sm:[&_button]:rounded-lg max-sm:[&_button>svg]:size-3.5 max-sm:[&_button[aria-pressed=true]]:bg-transparent max-sm:[&_button[aria-pressed=true]]:text-violet-200 max-sm:[&_button[aria-pressed=true]]:shadow-none'
+        : 'max-sm:h-0 max-sm:[&_button]:hidden'
+);
+
+const MobileActionsButton = ({ title, menuId, open, onToggle }: {
+    title: string;
+    menuId: string;
+    open: boolean;
+    onToggle: () => void;
+}) => (
+    <button
+        type="button"
+        className="absolute right-[3.625rem] top-2.5 flex size-11 items-center justify-center group/actions rounded-xl text-zinc-400 hover:text-violet-200 aria-expanded:text-violet-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+        aria-label={`Actions for ${title}`}
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={event => { event.stopPropagation(); onToggle(); }}
+    >
+        <span className="grid size-7 place-items-center rounded-lg group-hover/actions:bg-white/5 group-aria-expanded/actions:bg-violet-500/15" aria-hidden="true"><Ellipsis className="size-4" /></span>
+    </button>
+);
 
 const MindMapAccordionComponent = ({
     mindMap,
@@ -67,12 +93,21 @@ const MindMapAccordionComponent = ({
     onGenerateImage,
     onSubCategoryClick,
     onPracticeClick,
+    onExploreContent,
     openSubTopics,
     setOpenSubTopics,
     openCategories,
     setOpenCategories
 }: MindMapAccordionProps) => {
+    const actionIdPrefix = React.useId();
+    const [openActionMenu, setOpenActionMenu] = useState<string | null>(null);
     const [showInsight, setShowInsight] = useState<string | null>(null);
+
+    const toggleActions = (menuId: string, nodeId: string, hasInsight: boolean) => {
+        const isOpening = openActionMenu !== menuId;
+        setOpenActionMenu(isOpening ? menuId : null);
+        setShowInsight(isOpening && hasInsight ? nodeId : null);
+    };
 
     const toggleInsight = (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
@@ -88,10 +123,10 @@ const MindMapAccordionComponent = ({
             type="multiple" 
             value={openSubTopics} 
             onValueChange={setOpenSubTopics} 
-            className="w-full space-y-4 px-4 pb-20"
+            className="w-full space-y-3 pb-20 sm:space-y-4 sm:px-4"
         >
             {mindMap.subTopics.map((subTopic: any, index: number) => {
-                const SubTopicIcon = (LucideIcons as any)[toPascalCase(subTopic.icon)] || Layers;
+                const SubTopicIcon = resolveMapIcon(subTopic.icon, Layers);
                 const subTopicId = getAccordionSubTopicId(subTopic, index);
                 const deepeningTags = (mindMap as any).deepeningTags || [];
 
@@ -105,14 +140,16 @@ const MindMapAccordionComponent = ({
                             role="button"
                             tabIndex={0}
                             aria-expanded={openSubTopics.includes(subTopicId)}
-                            className="group/subtopic px-4 sm:px-8 py-5 sm:py-7 flex items-center justify-between gap-3 cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset rounded-3xl"
+                            className="group/subtopic relative flex flex-col items-stretch px-3 py-3 cursor-pointer sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-8 sm:py-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset rounded-3xl"
                             onClick={() => {
+                                if (!openSubTopics.includes(subTopicId)) onExploreContent?.();
                                 setOpenSubTopics(prev => prev.includes(subTopicId) ? prev.filter(x => x !== subTopicId) : [...prev, subTopicId]);
                             }}
                             onKeyDown={(e) => {
                                 if ((e.target as HTMLElement).closest('button, a')) return;
                                 if (e.key === 'Enter' || e.key === ' ') {
                                     e.preventDefault();
+                                    if (!openSubTopics.includes(subTopicId)) onExploreContent?.();
                                     setOpenSubTopics(prev => prev.includes(subTopicId) ? prev.filter(x => x !== subTopicId) : [...prev, subTopicId]);
                                 }
                             }}
@@ -126,24 +163,32 @@ const MindMapAccordionComponent = ({
                                 </div>
                             )}
 
-                            <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
-                                <div className="w-14 h-14 flex items-center justify-center rounded-2xl bg-primary text-white shadow-[0_0_30px_rgba(139,92,246,0.3)] ring-1 ring-white/20 group-hover/subtopic:scale-110 transition-all duration-500 shrink-0">
-                                    <SubTopicIcon className="h-6 w-6" />
+                            <div className={cn("flex min-w-0 flex-1 items-center gap-2.5 pr-12 max-sm:min-h-11 sm:gap-6 sm:pr-0", openSubTopics.includes(subTopicId) && "max-sm:pr-24")}>
+                                <div className="h-10 w-10 sm:h-14 sm:w-14 flex items-center justify-center rounded-2xl bg-primary text-white shadow-[0_0_30px_rgba(139,92,246,0.3)] ring-1 ring-white/20 group-hover/subtopic:scale-110 transition-all duration-500 shrink-0">
+                                    <SubTopicIcon className="size-5 sm:size-6" />
                                 </div>
                                 <div className="min-w-0">
-                                    <h3 className="text-2xl font-semibold text-zinc-100 tracking-tight group-hover/subtopic:translate-x-1 transition-transform duration-300 truncate">
+                                    <h3 className="text-base font-semibold leading-tight text-zinc-100 tracking-tight [overflow-wrap:anywhere] sm:truncate sm:text-2xl sm:group-hover/subtopic:translate-x-1 transition-transform duration-300">
                                         {cleanCitations(subTopic.name)}
                                     </h3>
-                                    <div className="flex gap-4 mt-1">
-                                        <span className="text-xs font-medium text-zinc-400 uppercase tracking-widest flex items-center gap-1.5">
+                                    <div className="mt-1 hidden gap-4 sm:flex">
+                                        <span className="text-[11px] font-medium text-zinc-400 sm:text-xs sm:uppercase sm:tracking-widest flex items-center gap-1.5">
                                             <span className="w-1.5 h-1.5 rounded-full bg-primary/40" />
-                                            {subTopic.categories?.length || 0} Concept Categories
+                                            {subTopic.categories?.length || 0} <span className="hidden sm:inline">Concept</span> {subTopic.categories?.length === 1 ? 'Category' : 'Categories'}
                                         </span>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                            {openSubTopics.includes(subTopicId) && (
+                                <MobileActionsButton
+                                    title={cleanCitations(subTopic.name)}
+                                    menuId={`${actionIdPrefix}-topic-${subTopicId}`}
+                                    open={openActionMenu === `${actionIdPrefix}-topic-${subTopicId}`}
+                                    onToggle={() => toggleActions(`${actionIdPrefix}-topic-${subTopicId}`, subTopicId, Boolean(subTopic.insight))}
+                                />
+                            )}
+                            <div id={`${actionIdPrefix}-topic-${subTopicId}`} role="group" aria-label="Sub-topic actions" className={actionMenuClass(openSubTopics.includes(subTopicId) && openActionMenu === `${actionIdPrefix}-topic-${subTopicId}`)}>
                                 {subTopic.insight && (
                                     <Tooltip>
                                         <TooltipTrigger asChild>
@@ -153,20 +198,20 @@ const MindMapAccordionComponent = ({
                                                 aria-pressed={showInsight === subTopicId}
                                                 onClick={(e) => toggleInsight(subTopicId, e)}
                                                 className={cn(
-                                                    "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                                    "group/insight w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                                     showInsight === subTopicId 
                                                         ? "bg-primary text-white shadow-[0_0_15px_rgba(139,92,246,0.3)]" 
-                                                        : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-violet-300"
+                                                        : "sm:bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-violet-300"
                                                 )}
                                             >
-                                                <Info className="h-4 w-4" />
+                                                <span className="grid place-items-center max-sm:size-7 max-sm:rounded-lg max-sm:group-aria-pressed/insight:bg-violet-500/25"><Info className="size-3.5 sm:size-4" /></span>
                                             </button>
                                         </TooltipTrigger>
                                         <TooltipContent><p>Branch Insights</p></TooltipContent>
                                     </Tooltip>
                                 )}
 
-                                <div className="hidden sm:flex items-center gap-1.5">
+                                <div className="flex items-center gap-1.5 max-sm:contents">
                                         <Tooltip>
                                             <TooltipTrigger asChild>
                                                 <button
@@ -185,7 +230,7 @@ const MindMapAccordionComponent = ({
                                                         "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                                         nestedExpansions.some(exp => exp.topic === subTopic.name)
                                                             ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300'
-                                                            : 'bg-white/5 text-zinc-400 hover:bg-primary hover:text-white'
+                                                            : 'sm:bg-white/5 text-zinc-400 hover:bg-primary hover:text-white'
                                                     )}
                                                 >
                                                     {nestedExpansions.some(exp => exp.topic === subTopic.name && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="w-4 h-4" /> : <CanvasActionIcon.SubMap className="w-4 h-4" />}
@@ -206,7 +251,7 @@ const MindMapAccordionComponent = ({
                                                         e.stopPropagation();
                                                         onPracticeClick(buildPracticeScope('Sub-topic', subTopic, [mainTopic]));
                                                     }}
-                                                    className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 hover:bg-primary hover:text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                    className="w-8 h-8 flex items-center justify-center rounded-xl sm:bg-white/5 text-zinc-400 hover:bg-primary hover:text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                                 >
                                                     <CanvasActionIcon.Practice className="w-4 h-4" />
                                                 </button>
@@ -220,7 +265,7 @@ const MindMapAccordionComponent = ({
                                     <TooltipTrigger asChild>
                                         <Button type="button" variant="ghost" size="icon"
                                             aria-label={CanvasActionLabel.Quiz + " for " + cleanCitations(subTopic.name)}
-                                            className="h-8 w-8 shrink-0 rounded-xl bg-white/5 text-zinc-400 transition-colors hover:bg-emerald-400/10 hover:text-emerald-400"
+                                            className="h-8 w-8 shrink-0 rounded-xl sm:bg-white/5 text-zinc-400 transition-colors hover:bg-emerald-400/10 hover:text-emerald-400"
                                             onClick={event => { event.stopPropagation(); onStartQuiz(subTopic.name); }}>
                                             <CanvasActionIcon.Quiz className="h-4 w-4" aria-hidden />
                                         </Button>
@@ -228,27 +273,27 @@ const MindMapAccordionComponent = ({
                                     <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
                                 </Tooltip>
 
-                                <AskInChatMenu topic={subTopic.name} ancestors={[mainTopic]} onAsk={onExplainInChat} />
+                                <AskInChatMenu topic={subTopic.name} ancestors={[mainTopic]} onAsk={onExplainInChat} className="max-sm:data-[state=closed]:bg-transparent max-sm:data-[state=closed]:text-violet-300" />
 
                                 <div className={cn(
-                                    "w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 transition-transform duration-500",
+                                    "max-sm:absolute max-sm:right-2.5 max-sm:top-2.5 max-sm:size-11 w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 transition-transform duration-500",
                                     openSubTopics.includes(subTopicId) && "rotate-180 bg-primary/15 text-violet-300"
                                 )}>
-                                    <ChevronDown className="w-5 h-5" />
+                                    <ChevronDown className="size-4 sm:size-5" aria-hidden="true" />
                                 </div>
                             </div>
                         </div>
 
                         {showInsight === subTopicId && subTopic.insight && (
-                            <div className="px-8 pb-4">
+                            <div className="px-3 pb-3 sm:px-8 sm:pb-4">
                                 <InsightCard text={subTopic.insight} title={subTopic.name} mode="topic" />
                             </div>
                         )}
 
-                        <AccordionContent className="px-8 pb-8 pt-2">
+                        <AccordionContent className="px-2 pb-3 pt-1 sm:px-4 sm:pb-6 sm:pt-2 lg:px-8 lg:pb-8">
                             <div className="space-y-3">
                                 {subTopic.categories?.map((category: any, catIndex: number) => {
-                                    const CategoryIcon = (LucideIcons as any)[toPascalCase(category.icon)] || FolderOpen;
+                                    const CategoryIcon = resolveMapIcon(category.icon, FolderOpen);
                                     const catId = getAccordionCategoryId(category, index, catIndex);
 
                                     return (
@@ -257,26 +302,36 @@ const MindMapAccordionComponent = ({
                                                 role="button"
                                                 tabIndex={0}
                                                 aria-expanded={openCategories.includes(catId)}
-                                                className="group/cat px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-2 hover:bg-white/[0.04] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset rounded-2xl"
+                                                className="group/cat relative flex flex-col items-stretch px-2.5 py-2.5 sm:gap-2 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5 hover:bg-white/[0.04] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset rounded-2xl"
                                                 onClick={() => {
+                                                    if (!openCategories.includes(catId)) onExploreContent?.();
                                                     setOpenCategories(prev => prev.includes(catId) ? prev.filter(x => x !== catId) : [...prev, catId]);
                                                 }}
                                                 onKeyDown={(e) => {
                                                     if ((e.target as HTMLElement).closest('button, a')) return;
                                                     if (e.key === 'Enter' || e.key === ' ') {
                                                         e.preventDefault();
+                                                        if (!openCategories.includes(catId)) onExploreContent?.();
                                                         setOpenCategories(prev => prev.includes(catId) ? prev.filter(x => x !== catId) : [...prev, catId]);
                                                     }
                                                 }}
                                             >
-                                                <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-5">
-                                                    <div className="w-10 h-10 flex items-center justify-center rounded-2xl bg-zinc-800 text-zinc-300 border border-white/10 group-hover/cat:bg-primary group-hover/cat:text-white transition-all duration-500 shrink-0">
+                                                <div className={cn("flex min-w-0 flex-1 items-center gap-2 pr-12 max-sm:min-h-11 sm:gap-5 sm:pr-0", openCategories.includes(catId) && "max-sm:pr-24")}>
+                                                    <div className="size-9 sm:size-10 flex items-center justify-center rounded-xl sm:rounded-2xl bg-zinc-800 text-zinc-300 border border-white/10 group-hover/cat:bg-primary group-hover/cat:text-white transition-all duration-500 shrink-0">
                                                         <CategoryIcon className="h-5 w-5" />
                                                     </div>
-                                                    <h4 className="text-lg font-semibold text-zinc-200 group-hover/cat:translate-x-1 transition-transform duration-300 truncate">{cleanCitations(category.name)}</h4>
+                                                    <h4 className="text-sm font-semibold leading-snug text-zinc-200 [overflow-wrap:anywhere] sm:truncate sm:text-lg sm:group-hover/cat:translate-x-1 transition-transform duration-300">{cleanCitations(category.name)}</h4>
                                                 </div>
 
-                                                <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+                                                {openCategories.includes(catId) && (
+                                                    <MobileActionsButton
+                                                        title={cleanCitations(category.name)}
+                                                        menuId={`${actionIdPrefix}-category-${catId}`}
+                                                        open={openActionMenu === `${actionIdPrefix}-category-${catId}`}
+                                                        onToggle={() => toggleActions(`${actionIdPrefix}-category-${catId}`, catId, Boolean(category.insight))}
+                                                    />
+                                                )}
+                                                <div id={`${actionIdPrefix}-category-${catId}`} role="group" aria-label="Category actions" className={actionMenuClass(openCategories.includes(catId) && openActionMenu === `${actionIdPrefix}-category-${catId}`)}>
                                                     {category.insight && (
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
@@ -286,27 +341,27 @@ const MindMapAccordionComponent = ({
                                                                         aria-pressed={showInsight === catId}
                                                                         onClick={(e) => toggleInsight(catId, e)}
                                                                         className={cn(
-                                                                            "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                                                            "group/insight w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                                                             showInsight === catId 
                                                                                 ? "bg-primary text-white shadow-[0_0_15px_rgba(139,92,246,0.3)]" 
-                                                                                : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-violet-300"
+                                                                                : "sm:bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-violet-300"
                                                                         )}
                                                                     >
-                                                                        <Info className="h-4 w-4" />
+                                                                        <span className="grid place-items-center max-sm:size-7 max-sm:rounded-lg max-sm:group-aria-pressed/insight:bg-violet-500/25"><Info className="size-3.5 sm:size-4" /></span>
                                                                     </button>
                                                                 </TooltipTrigger>
                                                                 <TooltipContent><p>Conceptual Insights</p></TooltipContent>
                                                             </Tooltip>
                                                     )}
 
-                                                    <div className="hidden sm:flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                                                    <div className="flex items-center gap-1 max-sm:contents" onClick={e => e.stopPropagation()}>
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
                                                                     <Button variant="ghost" size="icon" aria-label={nestedExpansions.some(exp => exp.topic === category.name && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(category.name)}` : `Generate sub-map for ${cleanCitations(category.name)}`} className={cn(
                                                                         "h-8 w-8 transition-colors duration-300 rounded-xl relative",
                                                                         nestedExpansions.some(exp => exp.topic === category.name)
                                                                             ? 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 hover:text-emerald-300'
-                                                                            : 'bg-white/5 text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
+                                                                            : 'sm:bg-white/5 text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
                                                                     )} onClick={() => {
                                                                         const existing = nestedExpansions.find(exp => exp.topic === category.name);
                                                                         if (existing?.fullData && onOpenNestedMap) {
@@ -325,7 +380,7 @@ const MindMapAccordionComponent = ({
                                                             </Tooltip>
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300" onClick={() => onStartQuiz(category.name)}>
+                                                                    <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl sm:bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300" onClick={() => onStartQuiz(category.name)}>
                                                                         <CanvasActionIcon.Quiz className="h-4 w-4" />
                                                                     </Button>
                                                                 </TooltipTrigger>
@@ -333,7 +388,7 @@ const MindMapAccordionComponent = ({
                                                             </Tooltip>
                                                             <Tooltip>
                                                                 <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" aria-label={`Q&A for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl bg-white/5 text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-colors duration-300" onClick={(e) => { e.stopPropagation(); onPracticeClick(buildPracticeScope('Category', category, [mainTopic, subTopic.name])); }}>
+                                                                    <Button variant="ghost" size="icon" aria-label={`Q&A for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl sm:bg-white/5 text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-colors duration-300" onClick={(e) => { e.stopPropagation(); onPracticeClick(buildPracticeScope('Category', category, [mainTopic, subTopic.name])); }}>
                                                                         <CanvasActionIcon.Practice className="h-4 w-4" />
                                                                     </Button>
                                                                 </TooltipTrigger>
@@ -341,26 +396,26 @@ const MindMapAccordionComponent = ({
                                                             </Tooltip>
                                                     </div>
 
-                                                    <AskInChatMenu topic={category.name} ancestors={[mainTopic, subTopic.name]} onAsk={onExplainInChat} />
+                                                    <AskInChatMenu topic={category.name} ancestors={[mainTopic, subTopic.name]} onAsk={onExplainInChat} className="max-sm:data-[state=closed]:bg-transparent max-sm:data-[state=closed]:text-violet-300" />
 
                                                     <div className={cn(
-                                                        "w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 transition-transform duration-300",
+                                                        "max-sm:absolute max-sm:right-2.5 max-sm:top-2.5 max-sm:size-11 w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 text-zinc-400 transition-transform duration-300",
                                                         openCategories.includes(catId) && "rotate-180 bg-primary/15 text-violet-300"
                                                     )}>
-                                                        <ChevronDown className="w-4 h-4" />
+                                                        <ChevronDown className="w-4 h-4" aria-hidden="true" />
                                                     </div>
                                                 </div>
                                             </div>
 
                                             {showInsight === catId && category.insight && (
-                                                <div className="px-6 pb-2">
+                                                <div className="px-2 pb-2 sm:px-6">
                                                     <InsightCard text={category.insight} title={category.name} mode="category" />
                                                 </div>
                                             )}
 
                                             {openCategories.includes(catId) && (
-                                                <div className="px-6 pb-6 pt-2 animate-in slide-in-from-top-4 duration-500">
-                                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                                <div className="px-2 pb-2 pt-1 sm:px-3 sm:pb-3 sm:pt-2 lg:px-6 lg:pb-6 animate-in slide-in-from-top-4 duration-500">
+                                                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17.5rem),1fr))] sm:gap-4 xl:gap-6">
                                                         {category.subCategories?.map((sub: any, subIndex: number) => (
                                                             <LeafNodeCard
                                                                 key={sub.id || subIndex}

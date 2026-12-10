@@ -2,7 +2,7 @@
 
 ## Current checkout
 
-[The app layout](../../src/app/layout.tsx) composes providers; [auth and profile context](../../src/lib/auth-context.tsx), [AI config](../../src/contexts/ai-config-context.tsx), and [notifications](../../src/contexts/notification-context.tsx) own different state. [Canvas routing](../../src/hooks/use-mind-map-router.ts), [the map stack](../../src/hooks/use-mind-map-stack.ts), and [persistence](../../src/hooks/use-mind-map-persistence.ts) drive the map workspace. Guest storage is browser-local; signed-in maps are saved through Supabase. Unsaved-change protection now checks which revision was acknowledged. Treat old provider trees, storage-key inventories and cross-tab diagrams below as historical, not implementation contracts.
+[The app layout](../../src/app/layout.tsx) composes providers; [auth and profile context](../../src/lib/auth-context.tsx), [AI config](../../src/contexts/ai-config-context.tsx), and [notifications](../../src/contexts/notification-context.tsx) own different state. [Canvas routing](../../src/hooks/use-mind-map-router.ts), [the map stack](../../src/hooks/use-mind-map-stack.ts), and [persistence](../../src/hooks/use-mind-map-persistence.ts) drive the map workspace. Guest storage is browser-local; signed-in maps are saved through Supabase. Unsaved-change protection now checks which revision was acknowledged. Treat old provider trees, storage-key inventories and cross-tab diagrams below as historical, not implementation contracts. The earlier compare-session and two-topic query parameters are no longer a way to create maps.
 
 ## Original decision record
 

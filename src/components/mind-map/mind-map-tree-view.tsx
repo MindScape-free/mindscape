@@ -2,13 +2,13 @@
 
 import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canvas-action-icons';
 
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type Dispatch, type SetStateAction } from 'react';
-import * as Icons from 'lucide-react';
+import { createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type Dispatch, type SetStateAction } from 'react';
+import { resolveMapIcon } from './map-icons';
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileText, Focus, FolderOpen, Layers, Minus, Network, PanelRight, Plus, Scan, X, type LucideIcon } from 'lucide-react';
 import type { ExplanationMode, MindMapData, SubCategory } from '@/types/mind-map';
 import { buildPracticeScope, type PracticeScope } from '@/lib/practice-scope';
 import { getInitialTreeCollapsed, getTreeCategoryId, getTreeSubCategoryId, getTreeSubTopicId } from '@/lib/mind-map-expansion';
-import { cn, toPascalCase } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { BranchExportMenu } from './branch-export-menu';
 import { ViewDetailsMenu } from './view-details-menu';
@@ -35,10 +35,11 @@ const BRANCH_ACCENTS = [
 const CARD_KIND_LABEL: Record<Kind, string> = { root: 'Main topic', branch: 'Branch', group: 'Category', concept: 'Concept' };
 const CARD_ICONS: Record<Kind, LucideIcon> = { root: Network, branch: Layers, group: FolderOpen, concept: FileText };
 const GAP = 31;
-const clampZoom = (zoom: number) => Math.max(.08, Math.min(2, zoom));
+const MIN_ZOOM = .01;
+const clampZoom = (zoom: number) => Math.max(MIN_ZOOM, Math.min(2, zoom));
 
 function getCardIcon(node: Node) {
-    return (node.icon && (Icons as unknown as Record<string, LucideIcon>)[toPascalCase(node.icon)]) || CARD_ICONS[node.kind];
+    return resolveMapIcon(node.icon, CARD_ICONS[node.kind]);
 }
 
 function DetailAction({ icon: Icon, label, onClick, expanded }: {
@@ -58,6 +59,8 @@ function DetailAction({ icon: Icon, label, onClick, expanded }: {
 
 interface MindMapTreeViewProps {
     data: MindMapData;
+    onExploreContent?: () => void;
+    allowPageScroll?: boolean;
     onNodeClick?: (node: SubCategory & { type: 'subcategory' }, mode: ExplanationMode, trigger?: HTMLElement | null) => void;
     generatingNode?: string | null;
     onExplainInChat?: (message: string) => void;
@@ -89,7 +92,7 @@ function layout(data: MindMapData, collapsed: Set<string>) {
         }
         return node;
     }
-    const branches = data.mode === 'single' ? (data.subTopics ?? []).map((branch, i) => {
+    const branches = data.mode !== 'compare' ? (data.subTopics ?? []).map((branch, i) => {
         const id = getTreeSubTopicId(branch, i);
         const tone = BRANCH_ACCENTS[i % BRANCH_ACCENTS.length];
         return add({ id, kind: 'branch', parentId: root.id, label: branch.name, icon: branch.icon, description: branch.thought || branch.insight, practice: buildPracticeScope('Sub-topic', branch, [data.topic]), count: branch.categories?.length ?? 0, tone }, 1,
@@ -131,7 +134,7 @@ function zoomAround(camera: Camera, factor: number, point: Point): Camera {
 }
 
 export const MindMapTreeView = memo(function MindMapTreeView({
-    data, onNodeClick, generatingNode, onExplainInChat, onStartQuiz, onPracticeClick, onGenerateImage,
+    data, allowPageScroll = false, onExploreContent, onNodeClick, generatingNode, onExplainInChat, onStartQuiz, onPracticeClick, onGenerateImage,
     focusedNodeName, collapsedNodes: providedCollapsed, onCollapsedNodesChange,
 }: MindMapTreeViewProps) {
     const viewport = useRef<HTMLDivElement>(null);
@@ -142,6 +145,8 @@ export const MindMapTreeView = memo(function MindMapTreeView({
     const [detailsOpen, setDetailsOpen] = useState(false);
     const detailsId = useId();
     const closeButton = useRef<HTMLButtonElement>(null);
+    const detailPanel = useRef<HTMLElement>(null);
+    const revealFrame = useRef<number | null>(null);
     const detailsToggle = useRef<HTMLButtonElement>(null);
     const detailScroll = useRef<HTMLDivElement>(null);
     const detailOpener = useRef<HTMLElement | null>(null);
@@ -174,7 +179,7 @@ export const MindMapTreeView = memo(function MindMapTreeView({
         const w = el.clientWidth, h = el.clientHeight;
         const first = graph.branches[0];
         const extent = overview && first ? first.x + first.w + 14 : graph.width;
-        const zoom = Math.max(overview ? .59 : .08, Math.min(1, (w - 28) / extent, (h - 28) / graph.height));
+        const zoom = Math.max(overview ? .59 : MIN_ZOOM, Math.min(1, (w - 28) / extent, (h - 28) / graph.height));
         setCamera({
             x: Math.max(overview ? 9 : 14, (w - extent * zoom) / 2),
             y: overview && graph.height * zoom > h ? h / 2 - graph.root.y * zoom : Math.max(14, (h - graph.height * zoom) / 2),
@@ -182,7 +187,7 @@ export const MindMapTreeView = memo(function MindMapTreeView({
         });
     }, [graph]);
 
-    // Fit once at entry instead of zooming the entire map every time a branch changes.
+    // Start with a readable overview before the learner opens any branches.
     const didFit = useRef(false);
     useEffect(() => {
         if (didFit.current) return;
@@ -206,8 +211,13 @@ export const MindMapTreeView = memo(function MindMapTreeView({
         if (!focusedNodeName) { lastExternalFocus.current = null; return; }
         if (lastExternalFocus.current === focusedNodeName) return;
         const target = graph.nodes.find(node => node.label.toLowerCase() === focusedNodeName.toLowerCase());
-        if (target) { lastExternalFocus.current = focusedNodeName; focusNode(target, true); }
-    }, [focusedNodeName, graph]); // eslint-disable-line react-hooks/exhaustive-deps
+        if (!target) return;
+        const frame = requestAnimationFrame(() => {
+            lastExternalFocus.current = focusedNodeName;
+            focusNode(target, true);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [focusedNodeName, graph]);
 
     useEffect(() => {
         const el = viewport.current;
@@ -226,27 +236,17 @@ export const MindMapTreeView = memo(function MindMapTreeView({
         return () => el.removeEventListener('wheel', wheel);
     }, []);
 
-    const pendingReveal = useRef<string | null>(null);
-    useEffect(() => {
-        const id = pendingReveal.current;
-        if (!id) return;
-        pendingReveal.current = null;
-        const firstChild = graph.nodes.find(node => node.parentId === id);
-        const el = viewport.current;
-        if (!firstChild || !el) return;
-        setCamera(prev => {
-            const edge = firstChild.x + firstChild.w;
-            const targetX = Math.min(prev.x, el.clientWidth - 18 - edge * prev.zoom);
-            const centerY = prev.y + firstChild.y * prev.zoom;
-            const targetY = centerY < 38 || centerY > el.clientHeight - 38 ? el.clientHeight / 2 - firstChild.y * prev.zoom : prev.y;
-            return { ...prev, x: targetX, y: targetY };
-        });
-    }, [graph]);
+    const previousCollapsed = useRef(collapsed);
+    useLayoutEffect(() => {
+        const previous = previousCollapsed.current;
+        previousCollapsed.current = collapsed;
+        if (previous === collapsed) return;
+        // Only structural expansion changes reset manual pan and zoom.
+        if (previous.size !== collapsed.size || [...previous].some(id => !collapsed.has(id))) fitMap();
+    }, [collapsed, fitMap]);
 
     function toggle(node: Node) {
-        focusNode(node);
-        // Keep the expanded parent in view, then make the first child reachable on narrow screens.
-        if (collapsed.has(node.id)) pendingReveal.current = node.id;
+        setSelectedId(node.id);
         setCollapsed(prev => {
             const next = new Set(prev);
             if (next.has(node.id)) next.delete(node.id);
@@ -285,14 +285,33 @@ export const MindMapTreeView = memo(function MindMapTreeView({
         if (!pointers.current.size) setMoving(false);
     }
 
+    const cancelDetailReveal = useCallback(() => {
+        if (revealFrame.current === null) return;
+        cancelAnimationFrame(revealFrame.current);
+        revealFrame.current = null;
+    }, []);
+    useEffect(() => cancelDetailReveal, [cancelDetailReveal]);
+
     function openDetails(trigger: HTMLElement, moveFocus = false) {
         detailOpener.current = trigger;
         if (moveFocus && detailsOpen && closeButton.current) closeButton.current.focus({ preventScroll: true });
         else focusPanelOnOpen.current = moveFocus;
         setDetailsOpen(true);
+        if (window.matchMedia("(max-width: 560px)").matches) {
+            cancelDetailReveal();
+            revealFrame.current = requestAnimationFrame(() => {
+                revealFrame.current = null;
+                detailPanel.current?.scrollIntoView?.({
+                    block: "nearest",
+                    inline: "nearest",
+                    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+                });
+            });
+        }
     }
 
     function closeDetails(restoreFocus = true) {
+        cancelDetailReveal();
         setDetailsOpen(false);
         focusPanelOnOpen.current = false;
         if (restoreFocus) {
@@ -307,8 +326,7 @@ export const MindMapTreeView = memo(function MindMapTreeView({
             fittedForDetails.current = false;
             return;
         }
-        // Measure the map after the panel takes its space. Only refit on open so
-        // selecting more cards or expanding branches does not reset manual navigation.
+        // Also fit when opening details because the available map space changes.
         if (!fittedForDetails.current) {
             fitMap();
             fittedForDetails.current = true;
@@ -324,7 +342,6 @@ export const MindMapTreeView = memo(function MindMapTreeView({
     }, [selected.id]);
 
     const description = selected.description?.trim();
-    const SelectedIcon = getCardIcon(selected);
     const canExpandSelected = selected.kind !== 'root' && selected.count > 0;
     const selectedExpanded = !collapsed.has(selected.id);
     const hasActions = selected.kind !== 'root' || Boolean(onGenerateImage || onExplainInChat);
@@ -337,7 +354,7 @@ export const MindMapTreeView = memo(function MindMapTreeView({
             }
         }}>
             <header className={styles.bar}>
-                <p>{graph.branches.length ? 'Select a card for details. Drag the map to move.' : 'This map has no branches yet.'}</p>
+                <p>{detailsOpen ? <><span className={styles.detailsBelow}>The selected card opens below the map.</span><span className={styles.detailsBeside}>Select a card for details. Drag the map to move.</span></> : graph.branches.length ? 'Select a card for details. Drag the map to move.' : 'This map has no branches yet.'}</p>
                 <div className={styles.controls} aria-label="Map navigation">
                     {graph.branches.length > 0 && <select aria-label="Jump to a branch" className={styles.jump} value="" onChange={e => {
                         const node = graph.byId.get(e.target.value);
@@ -350,19 +367,19 @@ export const MindMapTreeView = memo(function MindMapTreeView({
                         <option value="root">Main topic</option>
                         {graph.branches.map((node, i) => <option key={node.id} value={node.id}>{i + 1}. {node.label}</option>)}
                     </select>}
-                    <button type="button" className={styles.control} aria-label="Zoom Out" disabled={camera.zoom <= .08} onClick={() => zoomBy(1 / 1.18)}><Minus aria-hidden="true" /></button>
-                    <button type="button" className={styles.control} aria-label="Zoom In" disabled={camera.zoom >= 2} onClick={() => zoomBy(1.18)}><Plus aria-hidden="true" /></button>
-                    <button type="button" className={styles.control} onClick={() => fitMap()}><Scan aria-hidden="true" /> Fit map</button>
+                    <button type="button" className={cn(styles.control, styles.zoomOut)} aria-label="Zoom Out" disabled={camera.zoom <= MIN_ZOOM} onClick={() => zoomBy(1 / 1.18)}><Minus aria-hidden="true" /></button>
+                    <button type="button" className={cn(styles.control, styles.zoomIn)} aria-label="Zoom In" disabled={camera.zoom >= 2} onClick={() => zoomBy(1.18)}><Plus aria-hidden="true" /></button>
+                    <button type="button" className={cn(styles.control, styles.fitControl)} onClick={() => fitMap()}><Scan aria-hidden="true" /> Fit map</button>
                     <BranchExportMenu nodes={graph.nodes} />
                 </div>
-                <button type="button" ref={detailsToggle} className={styles.control}
+                <button type="button" ref={detailsToggle} className={cn(styles.control, styles.detailsToggle)} aria-label={detailsOpen ? 'Hide details' : 'Show details'}
                     aria-controls={detailsId} aria-expanded={detailsOpen}
                     onClick={event => detailsOpen ? closeDetails(false) : openDetails(event.currentTarget, event.detail === 0)}>
-                    <PanelRight aria-hidden="true" /> {detailsOpen ? 'Hide details' : 'Show details'}
+                    <PanelRight aria-hidden="true" /> <span className={styles.wideLabel}>{detailsOpen ? 'Hide details' : 'Show details'}</span><span className={styles.shortLabel} aria-hidden="true">{detailsOpen ? 'Hide' : 'Details'}</span>
                 </button>
             </header>
             <div className={cn(styles.workspace, detailsOpen && styles.withDetails)}>
-                <div className={styles.viewport} ref={viewport} role="region" aria-label="Connected branches" tabIndex={0}
+                <div className={cn(styles.viewport, allowPageScroll && styles.pageScrollViewport)} ref={viewport} role="region" aria-label="Connected branches" tabIndex={0}
                     onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}
                     onKeyDown={e => {
                         if (e.target !== e.currentTarget) return;
@@ -398,6 +415,7 @@ export const MindMapTreeView = memo(function MindMapTreeView({
                                 <button type="button" className={styles.nodeButton} aria-label={node.label} aria-pressed={isSelected} title={node.label}
                                     onClick={event => {
                                         focusNode(node);
+                                        if (node.kind !== 'root') onExploreContent?.();
                                         openDetails(event.currentTarget, event.detail === 0);
                                     }} onFocus={() => {
                                         // Keyboard traversal should not leave the focused card outside the viewport.
@@ -422,11 +440,11 @@ export const MindMapTreeView = memo(function MindMapTreeView({
                         })}
                     </div>
                 </div>
-                <aside id={detailsId} hidden={!detailsOpen} className={styles.detail} aria-label="Selected card details"
+                <aside ref={detailPanel} id={detailsId} hidden={!detailsOpen} className={styles.detail} aria-label="Selected card details"
                     style={{ '--detail-tone': selected.tone } as CSSProperties}>
                     <div className={styles.detailHeader}>
                         <div className={styles.detailIdentity}>
-                            <span className={styles.detailIcon}><SelectedIcon aria-hidden="true" /></span>
+                            <span className={styles.detailIcon}>{createElement(getCardIcon(selected), { 'aria-hidden': true })}</span>
                             <div className={styles.detailHeading}>
                                 <div className={styles.detailKind}>{CARD_KIND_LABEL[selected.kind]}</div>
                                 <h2>{selected.label}</h2>

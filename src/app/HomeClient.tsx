@@ -22,6 +22,7 @@ import {
   ArrowUp,
   ArrowRight,
   UploadCloud,
+  SlidersHorizontal,
 } from 'lucide-react';
 import Link from 'next/link';
 import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
@@ -149,6 +150,7 @@ const HERO_CONTENT_OPTIONS = [
 ];
 
 // ---------- HERO ----------
+const MOBILE_CREATE_EXAMPLES = ['Try: How do stars form?', 'Why do bees dance?', 'What makes a city walkable?'] as const;
 const CREATE_EXAMPLES = ['Try: Why do stars explode?', 'How do bees find flowers?', 'What makes a city walkable?'] as const;
 
 function getSourcesPreview() {
@@ -195,6 +197,31 @@ function Hero({
   const sourcesPreview = useSyncExternalStore(subscribeNoop, getSourcesPreview, getServerMounted);
   const activeMode = selectedMode ?? (sourcesPreview ? 'multi' : 'single');
   const [isPreparingSources, setIsPreparingSources] = useState(false);
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState(false);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsPanelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!mobileSettingsOpen) return;
+    function isInOptions(target: EventTarget | null) {
+      return target instanceof Element && Boolean(target.closest('[data-home-setting-options]'));
+    }
+    function closeOnOutsidePress(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node) || isInOptions(target) || settingsButtonRef.current?.contains(target) || settingsPanelRef.current?.contains(target)) return;
+      setMobileSettingsOpen(false);
+    }
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isInOptions(event.target)) return;
+      setMobileSettingsOpen(false);
+      if (settingsButtonRef.current?.offsetWidth) settingsButtonRef.current.focus();
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePress);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePress);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileSettingsOpen]);
   const preparingSourcesRef = useRef(false);
   const [contentIndex, setContentIndex] = useState(0);
   const shouldReduceMotion = useReducedMotion();
@@ -280,6 +307,7 @@ function Hero({
   ] as const;
 
   const handleModeChange = (mode: 'single' | 'multi') => {
+    setMobileSettingsOpen(false);
     setActiveMode(mode);
   };
 
@@ -295,7 +323,7 @@ function Hero({
         true
       );
     }
-    if (!topic && !uploadedFile && !uploadedUrl) return;
+    if (isGenerating || (!topic.trim() && !uploadedFile && !uploadedUrl)) return;
     onGenerate(topic, uploadedFile, uploadedUrl);
   };
 
@@ -443,6 +471,72 @@ function Hero({
     setTimeout(() => topicInputRef.current?.focus(), 100);
   };
 
+  const mapSettingsFields = (
+    <>
+      <span className="text-left text-xs font-semibold text-muted-foreground sm:hidden">Depth</span>
+      <Select value={depth} onValueChange={setDepth}>
+        <SelectTrigger aria-label="Select map depth" className="w-auto max-w-full h-10 sm:h-8 pointer-coarse:min-h-11 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50 max-sm:h-11 max-sm:w-full max-sm:border max-sm:border-white/10 max-sm:bg-white/[0.035] max-sm:text-foreground max-sm:[&>svg:first-child]:hidden max-sm:[&>span]:min-w-0 max-sm:[&>span]:flex-1 max-sm:[&>span]:text-left">
+          <List className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
+          <span>{DEPTHS.find(d => d.id === depth)?.label || 'Depth'}</span>
+        </SelectTrigger>
+        <SelectContent data-home-setting-options>
+          {DEPTHS.map(d => (
+            <SelectItem key={d.id} value={d.id} className="text-xs font-medium py-2.5">{d.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <span className="text-left text-xs font-semibold text-muted-foreground sm:hidden">Persona</span>
+      <Select value={persona} onValueChange={setPersona}>
+        <SelectTrigger aria-label="Select AI persona" className="w-auto max-w-full h-10 sm:h-8 pointer-coarse:min-h-11 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50 max-sm:h-11 max-sm:w-full max-sm:border max-sm:border-white/10 max-sm:bg-white/[0.035] max-sm:text-foreground max-sm:[&>svg:first-child]:hidden max-sm:[&>span]:min-w-0 max-sm:[&>span]:flex-1 max-sm:[&>span]:text-left">
+          <Bot className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
+          <span>{PERSONAS.find(p => p.id === persona)?.label || 'Persona'}</span>
+        </SelectTrigger>
+        <SelectContent data-home-setting-options>
+          {PERSONAS.map(p => (
+            <SelectItem key={p.id} value={p.id} className="text-xs font-medium py-2.5">{p.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <span className="text-left text-xs font-semibold text-muted-foreground sm:hidden">Language</span>
+      <Select value={lang} onValueChange={setLang}>
+        <SelectTrigger aria-label="Select output language" className="w-auto max-w-full h-10 sm:h-8 pointer-coarse:min-h-11 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50 max-sm:h-11 max-sm:w-full max-sm:border max-sm:border-white/10 max-sm:bg-white/[0.035] max-sm:text-foreground max-sm:[&>svg:first-child]:hidden max-sm:[&>span]:min-w-0 max-sm:[&>span]:flex-1 max-sm:[&>span]:text-left">
+          <Globe className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
+          <span>{languages.find(l => l.code === lang)?.name || 'Language'}</span>
+        </SelectTrigger>
+        <SelectContent data-home-setting-options>
+          {languages.map(l => (
+            <SelectItem key={l.code} value={l.code} className="text-xs">{l.name}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </>
+  );
+  const mobileSettingsControl = user && (
+    <div className="relative ml-auto shrink-0 sm:hidden">
+      <button
+        type="button"
+        ref={settingsButtonRef}
+        aria-label="Map settings"
+        title="Map settings"
+        aria-expanded={mobileSettingsOpen}
+        aria-controls="home-map-settings"
+        onClick={() => setMobileSettingsOpen(open => !open)}
+        className="flex size-11 items-center justify-center rounded-xl border border-white/[0.08] bg-black/25 text-zinc-300 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 aria-expanded:border-primary/35 aria-expanded:bg-primary/15 aria-expanded:text-violet-200"
+      >
+        <SlidersHorizontal className="size-[18px]" aria-hidden="true" />
+      </button>
+      <div
+        id="home-map-settings"
+        ref={settingsPanelRef}
+        className={cn("absolute bottom-full right-0 z-40 mb-2 grid w-[min(18rem,calc(100vw-3.75rem))] grid-cols-[auto,minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-2xl border border-white/10 bg-popover p-3 shadow-xl", !mobileSettingsOpen && "!hidden")}
+      >
+        {mobileSettingsOpen && mapSettingsFields}
+      </div>
+    </div>
+  );
+
   return (
     <section className="relative mx-auto max-w-7xl px-4 sm:px-6 pt-10 sm:pt-[58px] pb-16 sm:pb-24">
       <motion.div
@@ -527,7 +621,7 @@ function Hero({
         )}
 
         <div
-          className="w-full max-w-3xl mx-auto relative rounded-[1.75rem] clay-card-hero-permanent p-2.5 sm:p-3.5"
+          className="w-full max-w-3xl mx-auto relative rounded-[1.75rem] clay-card-hero-permanent p-2.5 max-sm:rounded-[1.4rem] max-sm:p-3 sm:p-3.5"
           onDragEnter={handleDragEnter}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
@@ -541,18 +635,31 @@ function Hero({
             </div>
           )}
           <div className="flex flex-col">
-            <div className="flex items-center justify-between gap-3 px-1.5 pb-2.5 mb-1 border-b border-white/[0.06]">
-              <div role="tablist" aria-label="Mind map mode" className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto">
+            <div className="mb-1 flex flex-col items-stretch gap-2 border-b border-white/[0.06] px-1.5 pb-2.5 max-sm:mb-0 max-sm:gap-0 max-sm:border-0 max-sm:px-0 max-sm:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <div role="tablist" aria-label="Mind map mode" className="flex min-w-0 flex-wrap items-center gap-1 max-sm:grid max-sm:grid-cols-2 max-sm:rounded-xl max-sm:bg-black/30 max-sm:p-1"
+                onKeyDown={event => {
+                  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+                  const index = tabs.indexOf(event.target as HTMLButtonElement);
+                  if (index < 0 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  const target = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                    : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+                  handleModeChange(MODES[target].id);
+                  tabs[target].focus();
+                }}>
                 {MODES.map((m) => (
                   <Button
                     key={m.id}
                     type="button"
                     role="tab"
                     aria-selected={activeMode === m.id}
+                    id={`create-mode-${m.id}`}
+                    aria-controls={`create-panel-${m.id}`}
+                    tabIndex={activeMode === m.id ? 0 : -1}
                     variant="ghost"
                     size="sm"
                     className={cn(
-                      "shrink-0 rounded-lg px-3 sm:px-3.5 h-8 text-xs font-semibold whitespace-nowrap transition-all duration-200",
+                      "shrink-0 rounded-lg px-3 sm:px-3.5 h-10 sm:h-8 pointer-coarse:min-h-11 max-sm:h-11 max-sm:px-1 max-sm:whitespace-normal max-sm:leading-tight text-xs font-semibold whitespace-nowrap transition-all duration-200",
                       activeMode === m.id
                         ? "bg-primary/20 text-violet-100 ring-1 ring-inset ring-primary/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                         : "text-muted-foreground hover:text-foreground hover:bg-white/[0.05]"
@@ -576,47 +683,12 @@ function Hero({
 
               {/* Advanced options — hidden for ghost users to reduce cognitive load */}
               {user && (
-              <div className="flex items-center gap-1 shrink-0">
-                <Select value={depth} onValueChange={setDepth}>
-                  <SelectTrigger aria-label="Select map depth" className="w-auto h-8 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50">
-                    <List className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
-                    <span>{DEPTHS.find(d => d.id === depth)?.label || 'Depth'}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DEPTHS.map(d => (
-                      <SelectItem key={d.id} value={d.id} className="text-xs font-medium py-2.5">{d.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select value={persona} onValueChange={setPersona}>
-                  <SelectTrigger aria-label="Select AI persona" className="w-auto h-8 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50">
-                    <Bot className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
-                    <span>{PERSONAS.find(p => p.id === persona)?.label || 'Persona'}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PERSONAS.map(p => (
-                      <SelectItem key={p.id} value={p.id} className="text-xs font-medium py-2.5">{p.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select value={lang} onValueChange={setLang}>
-                  <SelectTrigger aria-label="Select output language" className="w-auto h-8 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50">
-                    <Globe className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
-                    <span>{languages.find(l => l.code === lang)?.name || 'Language'}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {languages.map(l => (
-                      <SelectItem key={l.code} value={l.code} className="text-xs">{l.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                <div className="hidden min-w-0 flex-wrap items-center gap-1 sm:flex sm:shrink-0">{mapSettingsFields}</div>
               )}
             </div>
 
-            <div className="relative pt-2.5">
+            <div hidden role="tabpanel" id={`create-panel-${activeMode === "single" ? "multi" : "single"}`} aria-labelledby={`create-mode-${activeMode === "single" ? "multi" : "single"}`} />
+            <div role="tabpanel" id={`create-panel-${activeMode}`} aria-labelledby={`create-mode-${activeMode}`} className="relative min-w-0 pt-2.5 max-sm:pt-3">
               {!user && activeMode !== 'single' ? (
                 <div className={cn(COMPOSER_WELL_CLASS, "space-y-3 text-left")}>
                   <h2 className="text-base font-semibold text-foreground">
@@ -642,6 +714,7 @@ function Hero({
                       isGenerating={isGenerating || isPreparingSources}
                       onGenerate={handleCombinedSubmit}
                       onAttachFile={handleFileIconClick}
+                      mobileSettingsControl={mobileSettingsControl}
                       readyCount={sources.filter(source => source.status === 'ready').length}
                       sourceCount={sources.length}
                       isProcessing={sources.some(source => source.status === 'loading')}
@@ -661,16 +734,18 @@ function Hero({
                       <label htmlFor="hero-topic-input" className="sr-only">
                         Enter a topic, PDF, or URL
                       </label>
+                      <p aria-hidden="true" className="mb-2 pl-0.5 text-left text-sm font-semibold text-foreground sm:hidden">Topic or link</p>
                       <AnimatedComposerInput
                         id="hero-topic-input"
                         ref={topicInputRef}
                         examples={CREATE_EXAMPLES}
+                        mobileExamples={MOBILE_CREATE_EXAMPLES}
                         value={topic}
                         onChange={(e) => setTopic(e.target.value)}
                         className={COMPOSER_FIELD_CLASS}
-                        onKeyDown={(e) => e.key === 'Enter' && handleInternalSubmit()}
+                        onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleInternalSubmit()}
                       />
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 max-sm:gap-x-2 max-sm:gap-y-1">
                         <button
                           type="button"
                           onClick={() => handleFileIconClick()}
@@ -708,7 +783,7 @@ function Hero({
                                     aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
                                     title={`Active provider: ${meta.label}. Click to switch.`}
                                   >
-                                    <span className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                                    <Bot className="size-3.5 shrink-0 text-violet-300" aria-hidden="true" />
                                     {meta.label}
                                   </button>
                                 );
@@ -735,10 +810,11 @@ function Hero({
                             </DropdownMenuContent>
                           </DropdownMenu>
                         )}
+                        {mobileSettingsControl}
                         <Button
                           type="button"
                           onClick={handleInternalSubmit}
-                          disabled={isGenerating || (!topic && !uploadedFile && !uploadedUrl)}
+                          disabled={isGenerating || (!topic.trim() && !uploadedFile && !uploadedUrl)}
                           className={cn(COMPOSER_CTA_CLASS, 'ml-auto w-full sm:w-auto')}
                           aria-label="Generate Mind Map"
                         >
@@ -779,11 +855,13 @@ export default function Home() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const router = useRouter();
   const [isGenerating, setIsGenerating] = useState(false);
-  const [lang, setLang] = useState('en');
   const [topic, setTopic] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const { user, supabase } = useAuth();
-  const { defaultDepth, defaultAIPersona } = useAccountMapPreferences(supabase, user?.id);
+  const { defaultDepth, defaultAIPersona, preferredLanguage } = useAccountMapPreferences(supabase, user?.id);
+  const [languageOverride, setLanguageOverride] = useState<{ account?: string; value: string }>();
+  const lang = languageOverride && languageOverride.account === user?.id ? languageOverride.value : preferredLanguage;
+  const setLang = (value: string) => setLanguageOverride({ account: user?.id, value });
   const [personaOverride, setPersonaOverride] = useState<{ account?: string; value: MapPersona }>();
   const persona = personaOverride && personaOverride.account === user?.id ? personaOverride.value : defaultAIPersona;
   const setPersona = (value: string) => setPersonaOverride({ account: user?.id, value: normalizeMapPersona(value) });
@@ -808,6 +886,18 @@ export default function Home() {
     return () => container.removeEventListener('scroll', handleScroll);
   }, []);
 
+  const writeSourceSession = (sessionId: string, sourceType: string, content: { file: string; text: string; originalFile?: string }) => {
+    try {
+      if (safeSetItem(`session-type-${sessionId}`, sourceType).success &&
+          safeSetItem(`session-content-${sessionId}`, content).success) return true;
+    } catch {
+      // A browser can deny access to session storage outright.
+    }
+    setIsGenerating(false);
+    toast({ variant: 'destructive', title: 'Could not prepare this map', description: 'Allow browser storage, or try a smaller file or shorter sources.' });
+    return false;
+  };
+
   const handleGenerate = async (topic: string, fileInfo?: any, urlInfo?: any) => {
     setIsGenerating(true);
     // Ghost mode: force quick depth, concise persona
@@ -816,11 +906,10 @@ export default function Home() {
     const effectivePersona = isGhost ? 'concise' : persona;
     const ghostParam = isGhost ? '&ghost=true' : '';
 
-    const websiteRegex = /^(https?:\/\/)?(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)$/;
-    const youtubeRegex = /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\/.+$/;
     const trimmed = topic.trim();
+    const detected = detectInputType(trimmed);
     const automaticSource: MapDepth | undefined = SOURCE_DEPTH_PRESETS[fileInfo?.type || urlInfo?.type]
-      || (youtubeRegex.test(trimmed) ? SOURCE_DEPTH_PRESETS.youtube : websiteRegex.test(trimmed) ? SOURCE_DEPTH_PRESETS.website : undefined);
+      || (detected === 'youtube' ? SOURCE_DEPTH_PRESETS.youtube : detected === 'website' || detected === 'image' ? SOURCE_DEPTH_PRESETS.website : undefined);
     const resolvedDepth = isGhost ? 'quick' : resolveSelectedDepth(depth, () => automaticSource
       || resolveSelectedDepth(normalizeMapDepth(resolveDepthWithConfidence(topic).depth), () => 'quick'));
 
@@ -834,8 +923,7 @@ export default function Home() {
           persona: effectivePersona,
           userId: user?.id
         });
-        safeSetItem(`session-type-${sessionId}`, 'youtube');
-        safeSetItem(`session-content-${sessionId}`, { file: urlInfo.url, text: topic });
+        if (!writeSourceSession(sessionId, 'youtube', { file: urlInfo.url, text: topic })) return;
         router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
         return;
       }
@@ -848,15 +936,14 @@ export default function Home() {
           persona: effectivePersona,
           userId: user?.id
         });
-        safeSetItem(`session-type-${sessionId}`, 'website');
-        safeSetItem(`session-content-${sessionId}`, { file: urlInfo.url, text: topic });
+        if (!writeSourceSession(sessionId, 'website', { file: urlInfo.url, text: topic })) return;
         router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
         return;
       }
     }
 
-    if (youtubeRegex.test(trimmed)) {
-      const normalizedYt = (trimmed.startsWith('http://') || trimmed.startsWith('https://')) ? trimmed : `https://${trimmed}`;
+    if (!fileInfo && detected === 'youtube') {
+      const normalizedYt = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
       const sessionId = `yt-${Date.now()}`;
       trackGenerationStart(sessionId, {
         sourceType: 'youtube',
@@ -865,14 +952,13 @@ export default function Home() {
         persona: effectivePersona,
         userId: user?.id
       });
-      safeSetItem(`session-type-${sessionId}`, 'youtube');
-      safeSetItem(`session-content-${sessionId}`, { file: normalizedYt, text: '' });
+      if (!writeSourceSession(sessionId, 'youtube', { file: normalizedYt, text: '' })) return;
       router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
       return;
     }
 
-    if (websiteRegex.test(trimmed)) {
-      const normalizedWeb = (trimmed.startsWith('http://') || trimmed.startsWith('https://')) ? trimmed : `https://${trimmed}`;
+    if (!fileInfo && (detected === 'website' || detected === 'image')) {
+      const normalizedWeb = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
       const sessionId = `web-${Date.now()}`;
       trackGenerationStart(sessionId, {
         sourceType: 'website',
@@ -881,8 +967,7 @@ export default function Home() {
         persona: effectivePersona,
         userId: user?.id
       });
-      safeSetItem(`session-type-${sessionId}`, 'website');
-      safeSetItem(`session-content-${sessionId}`, { file: normalizedWeb, text: '' });
+      if (!writeSourceSession(sessionId, 'website', { file: normalizedWeb, text: '' })) return;
       router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
       return;
     }
@@ -898,8 +983,7 @@ export default function Home() {
         userId: user?.id
       });
 
-      safeSetItem(`session-type-${sessionId}`, fileInfo.type);
-      safeSetItem(`session-content-${sessionId}`, { file: fileInfo.content, text: topic, originalFile: fileInfo.originalContent });
+      if (!writeSourceSession(sessionId, fileInfo.type, { file: fileInfo.content, text: topic, originalFile: fileInfo.originalContent })) return;
       router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
       return;
     }
@@ -913,7 +997,7 @@ export default function Home() {
       userId: user?.id
     });
 
-    router.push(`/canvas?topic=${encodeURIComponent(topic)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+    router.push(`/canvas?topic=${encodeURIComponent(trimmed)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
   };
 
   const handleMultiGenerate = (merged: string, sourceCount: number) => {
@@ -928,11 +1012,7 @@ export default function Home() {
       persona,
       userId: user?.id
     });
-    if (!safeSetItem(`session-content-${sessionId}`, { file: merged, text: '' }).success || !safeSetItem(`session-type-${sessionId}`, 'multi').success) {
-      setIsGenerating(false);
-      toast({ variant: 'destructive', title: 'Could not prepare this map', description: 'Try fewer sources or shorter excerpts.' });
-      return;
-    }
+    if (!writeSourceSession(sessionId, 'multi', { file: merged, text: '' })) return;
     router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
   };
 

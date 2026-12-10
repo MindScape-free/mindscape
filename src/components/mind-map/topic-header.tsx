@@ -183,7 +183,7 @@ export const TopicHeader = ({
 
     const titleText = mindMap.shortTitle || mindMap.topic;
     const titleSize = titleText.length > 85 ? "text-2xl sm:text-3xl" : titleText.length > 45 ? "text-3xl sm:text-4xl" : "text-3xl sm:text-5xl";
-    const isNested = Boolean(mindMap.mode === "single" && (mindMap.parentMapId || mindMap.isSubMap)) || hierarchicalPath.length > 1;
+    const isNested = Boolean(mindMap.mode !== "compare" && (mindMap.parentMapId || mindMap.isSubMap)) || hierarchicalPath.length > 1;
     const ancestors = hierarchicalPath.slice(0, -1);
     const PersonaIcon = ({ Teacher: UserRound, Concise: Zap, Creative: Palette, Sage: Brain })[persona as "Teacher" | "Concise" | "Creative" | "Sage"] ?? Bot;
     const DepthIcon = depth === "low" ? RefreshCw : depth === "deep" ? Sparkles : List;
@@ -215,7 +215,7 @@ export const TopicHeader = ({
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"><DepthIcon className="size-3.5 text-violet-300" aria-hidden /> {depth === "low" ? "Quick" : depth === "deep" ? "Detailed" : "Balanced"}</span>
                     </div>}
                 </div>
-                {mindMap.mode === "single" && <MapStructureStats subTopics={mindMap.subTopics ?? []} {...overview} />}
+                {mindMap.mode !== "compare" && <MapStructureStats subTopics={mindMap.subTopics ?? []} {...overview} />}
             </div>
         </header>
     );

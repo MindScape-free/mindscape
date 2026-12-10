@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 
+import type { ChatAnswerLength } from '@/lib/chat-answer-length';
 import { parseStreamChunk } from '@/lib/stream-parser';
 
 interface StreamingChatOptions {
@@ -23,6 +24,7 @@ interface StreamingChatResult {
 
 interface StreamInput {
   question: string;
+  answerLength?: ChatAnswerLength;
   topic: string;
   history?: { role: 'user' | 'assistant'; content: string }[];
   persona?: string;

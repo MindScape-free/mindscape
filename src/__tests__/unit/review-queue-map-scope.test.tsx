@@ -1,6 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
 import { getUnifiedReviewQueueAction } from '@/app/actions/learning-actions';
-import { useReviewQueue } from '@/hooks/learning/useReviewQueue';
 import * as requireAuthModule from '@/lib/require-auth';
 import * as serverModule from '@/lib/server';
 import * as rateLimitModule from '@/lib/rate-limit';
@@ -143,62 +141,5 @@ describe('Active-map scoped Review Due queue', () => {
     });
     expect(reviewSchedulesCountBuilder.in).toHaveBeenCalledWith('concept_id', [mockConceptId]);
     expect(mockRpc).not.toHaveBeenCalled();
-  });
-
-  it('useReviewQueue returns 0 due cards when scopeToMap is true and mapId is not saved yet', async () => {
-    const mockRpc = jest.fn();
-    jest.spyOn(serverModule, 'createClient').mockResolvedValue({ rpc: mockRpc } as any);
-
-    function Harness({ mapId }: { mapId: string | null }) {
-      const state = useReviewQueue({ autoFetch: true, scopeToMap: true, mapId });
-      return (
-        <div>
-          <span data-testid="due">{state.dueNow.length}</span>
-          <span data-testid="no-sched">{String(state.hasNoSchedules)}</span>
-        </div>
-      );
-    }
-
-    render(<Harness mapId={null} />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('due')).toHaveTextContent('0');
-      expect(screen.getByTestId('no-sched')).toHaveTextContent('true');
-    });
-    expect(mockRpc).not.toHaveBeenCalled();
-  });
-
-  it('useReviewQueue deduplicates immediate map-knowledge-indexed events after initial scoped fetch', async () => {
-    const mockFrom = jest.fn(() => createMockQueryBuilder([]));
-    const supabaseMock = {
-      from: mockFrom,
-      rpc: jest.fn(),
-    };
-    jest.spyOn(serverModule, 'createClient').mockResolvedValue(supabaseMock as any);
-
-    function Harness({ activeMapId }: { activeMapId: string }) {
-      const state = useReviewQueue({ autoFetch: true, scopeToMap: true, mapId: activeMapId });
-      return <span data-testid="loading">{String(state.isLoading)}</span>;
-    }
-
-    render(<Harness activeMapId={mockMapId} />);
-
-    // Dispatch immediate indexed event while initial fetch is in-flight
-    window.dispatchEvent(
-      new CustomEvent('mindscape:map-knowledge-indexed', { detail: { mapId: mockMapId } })
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('loading')).toHaveTextContent('false');
-    });
-
-    // Dispatch again right after completion (within cooldown)
-    window.dispatchEvent(
-      new CustomEvent('mindscape:map-knowledge-indexed', { detail: { mapId: mockMapId } })
-    );
-
-    await waitFor(() => {
-      expect(mockFrom).toHaveBeenCalledTimes(1);
-    });
   });
 });

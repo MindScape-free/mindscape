@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 import { safeFetch, isSafeOutboundUrl } from '@/lib/ssrf-guard';
+import { getVideoLink, VIDEO_UNREADABLE } from '@/lib/video-link';
+import { extractPublicVideo } from '@/lib/video-link-source';
 import { extractArticleFromHtml } from '@/lib/article-extractor';
 import { jsonSafe } from '@/lib/api-wrapper';
 import { verifyApiUser } from '@/lib/supabase-server';
@@ -121,6 +123,13 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     const dnsSafe = await isSafeOutboundUrl(url);
     if (!dnsSafe) {
       return NextResponse.json({ error: 'Access to private or internal addresses is not allowed' }, { status: 400 });
+    }
+
+    const video = getVideoLink(url);
+    if (video) {
+      const extracted = await extractPublicVideo(video);
+      if (!extracted) return NextResponse.json({ error: VIDEO_UNREADABLE }, { status: 422 });
+      return NextResponse.json({ ...extracted, sourceType: 'website' });
     }
 
     // --- YouTube Support ---

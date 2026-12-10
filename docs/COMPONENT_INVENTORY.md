@@ -6,8 +6,8 @@ Containers and route entry points are covered in the [page walkthrough](PAGE_WIS
 | --- | --- |
 | Site shell | [Navbar](../src/components/navbar.tsx), [layout](../src/app/layout.tsx), [error fallback](../src/app/error.tsx) |
 | Creation | [HomeClient](../src/app/HomeClient.tsx), [multi-source input](../src/components/mind-map/MultiSourceInput.tsx), [source list](../src/components/mind-map/SourcePillList.tsx) |
-| Map views | [MindMap](../src/components/mind-map.tsx), [toolbar](../src/components/mind-map/mind-map-toolbar.tsx), [tree view](../src/components/mind-map/mind-map-tree-view.tsx), [CompareView](../src/components/mind-map/compare-view.tsx) |
-| Canvas study and sources | [review drawer](../src/components/canvas/CanvasReviewDrawer.tsx), [explanation dialog](../src/components/mind-map/explanation-dialog.tsx), [source modal](../src/components/canvas/SourceFileModal.tsx) |
+| Map views | [MindMap](../src/components/mind-map.tsx), [toolbar](../src/components/mind-map/mind-map-toolbar.tsx), [tree view](../src/components/mind-map/mind-map-tree-view.tsx), [legacy comparison viewer](../src/components/mind-map/compare-view.tsx) |
+| Canvas study and sources | [node Q&A dialog](../src/components/practice-questions-dialog.tsx), [explanation dialog](../src/components/mind-map/explanation-dialog.tsx), [source modal](../src/components/canvas/SourceFileModal.tsx) |
 | Chat | [ChatPanel](../src/components/chat-panel.tsx), [chat components](../src/components/chat), [streaming hook](../src/hooks/use-streaming-chat.ts) |
 | Help | [shared FAQ section](../src/components/faq-section.tsx), [Home FAQ](../src/components/home/faq-section.tsx), [site FAQ data](../src/data/faq.ts) |
 | Support and content | [Feedback components](../src/components/feedback), [Community components](../src/components/community), [SEO helpers](../src/components/seo) |
@@ -38,7 +38,6 @@ Containers and route entry points are covered in the [page walkthrough](PAGE_WIS
 
 - [ai-content-dialog.tsx](../src/components/ai-content-dialog.tsx)
 - [auth-form.tsx](../src/components/auth-form.tsx)
-- [breadcrumb-navigation.tsx](../src/components/breadcrumb-navigation.tsx)
 - [changelog-dialog.tsx](../src/components/changelog-dialog.tsx)
 - [chat-panel.tsx](../src/components/chat-panel.tsx)
 - [error-boundary.tsx](../src/components/error-boundary.tsx)
@@ -60,7 +59,6 @@ Containers and route entry points are covered in the [page walkthrough](PAGE_WIS
 ### canvas
 
 - [canvas/BlobPdfViewer.tsx](../src/components/canvas/BlobPdfViewer.tsx)
-- [canvas/CanvasReviewDrawer.tsx](../src/components/canvas/CanvasReviewDrawer.tsx)
 - [canvas/SearchReferencesPanel.tsx](../src/components/canvas/SearchReferencesPanel.tsx)
 - [canvas/SourceFileModal.tsx](../src/components/canvas/SourceFileModal.tsx)
 - [canvas/SourceParser.ts](../src/components/canvas/SourceParser.ts)
@@ -101,6 +99,7 @@ Containers and route entry points are covered in the [page walkthrough](PAGE_WIS
 ### home
 
 - [home/faq-section.tsx](../src/components/home/faq-section.tsx)
+- [home/mindscape-canvas-tour.tsx](../src/components/home/mindscape-canvas-tour.tsx)
 - [home/process-step.tsx](../src/components/home/process-step.tsx)
 - [home/quick-start-grid.tsx](../src/components/home/quick-start-grid.tsx)
 - [home/recent-maps.tsx](../src/components/home/recent-maps.tsx)
@@ -116,7 +115,7 @@ Containers and route entry points are covered in the [page walkthrough](PAGE_WIS
 
 - [mind-map/MultiSourceInput.tsx](../src/components/mind-map/MultiSourceInput.tsx)
 - [mind-map/SourcePillList.tsx](../src/components/mind-map/SourcePillList.tsx)
-- [mind-map/compare-view.tsx](../src/components/mind-map/compare-view.tsx)
+- [mind-map/compare-view.tsx](../src/components/mind-map/compare-view.tsx) (saved comparisons only)
 - [mind-map/comparison-history-dialog.tsx](../src/components/mind-map/comparison-history-dialog.tsx)
 - [mind-map/composer-styles.ts](../src/components/mind-map/composer-styles.ts)
 - [mind-map/depth-badge.tsx](../src/components/mind-map/depth-badge.tsx)
@@ -127,8 +126,6 @@ Containers and route entry points are covered in the [page walkthrough](PAGE_WIS
 - [mind-map/mind-map-accordion.tsx](../src/components/mind-map/mind-map-accordion.tsx)
 - [mind-map/mind-map-toolbar.tsx](../src/components/mind-map/mind-map-toolbar.tsx)
 - [mind-map/mind-map-tree-view.tsx](../src/components/mind-map/mind-map-tree-view.tsx)
-- [mind-map/mindflow-minimap.tsx](../src/components/mind-map/mindflow-minimap.tsx)
-- [mind-map/mode-badge.tsx](../src/components/mind-map/mode-badge.tsx)
 - [mind-map/source-badge.tsx](../src/components/mind-map/source-badge.tsx)
 - [mind-map/topic-header.tsx](../src/components/mind-map/topic-header.tsx)
 

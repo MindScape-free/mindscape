@@ -56,16 +56,19 @@ export function StatsCounter() {
     { value: 0, label: 'Study Hours', suffix: '+' },
   ]);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const [visibleAt, setVisibleAt] = useState<number | null>(null);
+  const [responseAt, setResponseAt] = useState<number | null>(null);
+  const settledBeforeData = visibleAt !== null && responseAt !== null && responseAt - visibleAt >= COUNT_UP_MS;
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
     const section = sectionRef.current;
     if (!section || shouldReduceMotion) return;
     if (typeof IntersectionObserver === 'undefined') {
-      setVisibleAt(performance.now());
-      return;
+      const frame = requestAnimationFrame(setVisibleAt);
+      return () => cancelAnimationFrame(frame);
     }
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
@@ -77,12 +80,8 @@ export function StatsCounter() {
   }, [shouldReduceMotion]);
 
   useEffect(() => {
-    if (loading || shouldReduceMotion || visibleAt === null) return;
+    if (loading || shouldReduceMotion || visibleAt === null || settledBeforeData) return;
     const remaining = COUNT_UP_MS - (performance.now() - visibleAt);
-    if (remaining <= 0) {
-      setProgress(1);
-      return;
-    }
     let frame = 0;
     const animate = (time: number) => {
       const fraction = Math.max(0, Math.min(1, (time - visibleAt) / COUNT_UP_MS));
@@ -93,21 +92,26 @@ export function StatsCounter() {
     const deadline = window.setTimeout(() => {
       cancelAnimationFrame(frame);
       setProgress(1);
-    }, remaining);
+    }, Math.max(0, remaining));
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(deadline);
     };
-  }, [loading, shouldReduceMotion, visibleAt]);
+  }, [loading, shouldReduceMotion, visibleAt, settledBeforeData]);
 
 
   useEffect(() => {
     let mounted = true;
 
     fetch('/api/stats/public')
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error('Public stats unavailable');
+        return res.json();
+      })
       .then((data: { mapsCount: number; usersCount: number; nodesCount: number; studyHours: number }) => {
         if (!mounted) return;
+        if (![data.mapsCount, data.usersCount, data.nodesCount, data.studyHours].every(Number.isFinite)) throw new Error('Invalid public stats');
+        setResponseAt(performance.now());
         setStats([
           { value: data.mapsCount, label: 'Maps Generated', suffix: '+' },
           { value: data.usersCount, label: 'Users Joined', suffix: '+' },
@@ -115,7 +119,7 @@ export function StatsCounter() {
           { value: data.studyHours, label: 'Study Hours', suffix: '+' },
         ]);
       })
-      .catch((err) => console.error('[StatsCounter] Failed to fetch stats:', err))
+      .catch(() => { if (mounted) setUnavailable(true); })
       .finally(() => {
         if (mounted) setLoading(false);
       });
@@ -164,12 +168,14 @@ export function StatsCounter() {
                 </motion.div>
               ))}
             </>
+          ) : unavailable ? (
+            <p className="col-span-full text-center text-sm text-muted-foreground">Site stats are temporarily unavailable.</p>
           ) : (
             stats.map(stat => (
               <StatCard
                 key={stat.label}
                 {...stat}
-                value={shouldReduceMotion ? stat.value : Math.floor(stat.value * progress)}
+                value={shouldReduceMotion || settledBeforeData ? stat.value : Math.floor(stat.value * progress)}
               />
             ))
           )}

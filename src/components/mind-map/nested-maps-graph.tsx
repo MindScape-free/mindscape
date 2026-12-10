@@ -64,14 +64,14 @@ export function NestedMapsGraph({ graph, title, selected, active, path, collapse
 
     return (
         <section aria-label="Nested Maps diagram" className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
-            <div className={styles.bar}>
+            <div className={cn(styles.bar, styles.nestedBar)}>
                 <p>Drag or scroll to explore</p>
-                <div className={styles.controls}>
+                <div className={cn(styles.controls, styles.nestedControls)}>
                     <Button type="button" variant="ghost" size="icon" aria-label="Zoom out diagram" onClick={() => changeZoom(-0.14)} disabled={zoom <= 0.22}><Minus className="size-4" aria-hidden /></Button>
-                    <span className="min-w-10 text-center text-xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
+                    <span className="min-w-10 max-[560px]:min-w-9 text-center text-xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
                     <Button type="button" variant="ghost" size="icon" aria-label="Zoom in diagram" onClick={() => changeZoom(0.14)} disabled={zoom >= 1.25}><Plus className="size-4" aria-hidden /></Button>
                     <Button type="button" variant="ghost" size="icon" aria-label="Center on current map" title="Center on current map" disabled={!graph.byId.has(active)} onClick={centerCurrent}><LocateFixed className="size-4" aria-hidden /></Button>
-                    <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => { manualZoom.current = true; fit(true); }}><Scan className="size-4" aria-hidden /> Fit map</Button>
+                    <Button type="button" variant="outline" size="sm" className={cn("gap-2", styles.nestedFit)} onClick={() => { manualZoom.current = true; fit(true); }}><Scan className="size-4" aria-hidden /> Fit map</Button>
                 </div>
             </div>
             <div ref={pane} tabIndex={0} aria-label="Scrollable map diagram" className={cn(styles.viewport, 'h-[min(51dvh,27rem)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}

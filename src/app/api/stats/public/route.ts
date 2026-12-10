@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
+import { readDatabasePages } from '@/lib/database-pages';
 import { jsonSafe } from '@/lib/api-wrapper';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 
@@ -13,21 +14,29 @@ export const GET = jsonSafe(async (req: NextRequest) => {
 
   const supabase = getSupabaseAdmin();
 
-  const [mapsResult, usersResult, nodesResult, studyResult] = await Promise.allSettled([
+  const [maps, users, nodesCount, totalMinutes] = await Promise.all([
     supabase.from('mindmaps').select('id', { count: 'exact', head: true }),
     supabase.from('users').select('id', { count: 'exact', head: true }),
-    supabase.from('mindmaps').select('node_count'),
-    supabase.from('user_profiles').select('study_time_minutes'),
+    sumColumn((offset, size) => supabase.from('mindmaps').select('node_count').order('id').range(offset, offset + size - 1), row => row.node_count),
+    sumColumn((offset, size) => supabase.from('user_profiles').select('study_time_minutes').order('user_id').range(offset, offset + size - 1), row => row.study_time_minutes),
   ]);
 
-  const mapsCount = mapsResult.status === 'fulfilled' ? (mapsResult.value.count ?? 0) : 0;
-  const usersCount = usersResult.status === 'fulfilled' ? (usersResult.value.count ?? 0) : 0;
-  const nodesCount = nodesResult.status === 'fulfilled'
-    ? (nodesResult.value.data ?? []).reduce((sum: number, row: any) => sum + (row.node_count || 0), 0)
-    : 0;
-  const totalMinutes = studyResult.status === 'fulfilled'
-    ? (studyResult.value.data ?? []).reduce((sum: number, row: any) => sum + (row.study_time_minutes || 0), 0)
-    : 0;
+  async function sumColumn<T>(
+    read: Parameters<typeof readDatabasePages<T>>[0],
+    value: (row: T) => number | null,
+  ) {
+    let total = 0;
+    for await (const rows of readDatabasePages(read)) {
+      for (const row of rows) total += value(row) ?? 0;
+    }
+    return total;
+  }
+
+  if (maps.error || users.error || maps.count == null || users.count == null) {
+    throw new Error('Public totals could not be loaded');
+  }
+  const mapsCount = maps.count;
+  const usersCount = users.count;
   const studyHours = Math.round(totalMinutes / 60);
 
   return NextResponse.json({

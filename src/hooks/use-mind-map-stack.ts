@@ -35,12 +35,11 @@ export function useMindMapStack(options: {
     useEffect(() => { activeIndexRef.current = activeIndex; }, [activeIndex]);
     useEffect(() => { optionsRef.current = options; });
 
-    useEffect(() => {
-        if (!pendingActiveId) return;
+    if (pendingActiveId) {
         const index = stack.findIndex(map => map.id === pendingActiveId);
         if (index >= 0) setActiveIndex(index);
         setPendingActiveId(undefined);
-    }, [pendingActiveId, stack]);
+    }
 
     const navigate = useCallback((index: number) => {
         if (index >= 0 && index < stack.length) {
@@ -104,7 +103,7 @@ export function useMindMapStack(options: {
 
             if (!result.data) throw new Error('No sub-map was returned. Please try again.');
             const generated = result.data;
-            const mapWithDefaults: MindMapData = generated.mode === 'single' ? {
+            const mapWithDefaults: MindMapData = generated.mode !== 'compare' ? {
                 ...generated,
                 subTopics: generated.subTopics.map(st => ({
                     ...st,

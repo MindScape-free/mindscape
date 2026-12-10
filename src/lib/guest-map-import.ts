@@ -123,7 +123,7 @@ export async function importGuestMaps(
         search_sources: map.searchSources || null,
         search_timestamp: map.searchTimestamp || null,
         content: {
-          subTopics: map.mode === 'single' ? map.subTopics || [] : [],
+          subTopics: map.mode !== 'compare' ? map.subTopics || [] : [],
           compareData: map.compareData || null,
           nodes: 'nodes' in map ? map.nodes || [] : [],
           edges: 'edges' in map ? map.edges || [] : [],

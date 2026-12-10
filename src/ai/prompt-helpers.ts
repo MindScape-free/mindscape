@@ -21,9 +21,11 @@ export const COMPACT_SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
 - If invalid → internally self-correct before final output
 - Do NOT explain, only generate`;
 
+export const NODE_DESCRIPTION_RULE = 'Write each concept description as two short, distinct sentences in one string (about 30 words total). First state the key fact or definition; then add a relevant example, consequence, or concrete detail. If the supplied material supports only one statement, keep it accurate and do not pad or invent a second.';
+
 export function buildPersonaInstruction(persona?: string): string {
   const p = (persona || 'teacher').toLowerCase().trim();
-  if (p === 'concise') return 'PERSONA: Concise — remove all explanations, use keywords only.';
+  if (p === 'concise') return 'PERSONA: Concise — use plain wording and keep both concept sentences brief.';
   if (p === 'creative') return 'PERSONA: Creative — allow metaphors and non-obvious angles.';
   if (p === 'sage' || p === 'cognitive sage') {
     return 'PERSONA: Cognitive Sage — reveal patterns, cross-domain links, philosophical depth.';

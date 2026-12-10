@@ -24,7 +24,7 @@ These are application internals. Handlers and their schemas are authoritative; n
 | [`/api/admin/recompute`](../src/app/api/admin/recompute/route.ts) | POST | Admin recomputation of aggregate statistics based on scope. |
 | [`/api/admin/stats`](../src/app/api/admin/stats/route.ts) | GET | Admin statistics or paginated map data, depending on arguments. |
 | [`/api/admin/unified`](../src/app/api/admin/unified/route.ts) | GET | Admin queries plus a separately verified self-query path. |
-| [unmatched API handlers](../src/app/api/) | GET, POST, PUT, DELETE, PATCH | Catch-all response for unsupported API paths; no feature API. |
+| [unmatched API handlers](../src/app/api) | GET, POST, PUT, DELETE, PATCH | Catch-all response for unsupported API paths; no feature API. |
 
 ## Server actions
 
@@ -32,7 +32,7 @@ Actions are imported by the application, not called as stable HTTP routes. The [
 
 | Group | Sources |
 | --- | --- |
-| Text, image, PDF, website, YouTube, and comparison map generation | [generation actions](../src/app/actions/generation.ts), [guest generation](../src/app/ghost-actions.ts) |
+| Text, image, PDF, website, YouTube, and multi-source map generation; old comparison creation is rejected | [generation actions](../src/app/actions/generation.ts), [guest generation](../src/app/ghost-actions.ts) |
 | Chat, summaries, translation, study FAQs | [chat actions](../src/app/actions/chat.ts) |
 | Explanations, questions, quizzes, synthesis, and image prompts | [node actions](../src/app/actions/nodes.ts) |
 | Reviews and mastery | [learning actions](../src/app/actions/learning-actions.ts), [knowledge search](../src/app/actions/knowledge-search.ts) |

@@ -61,6 +61,7 @@ interface ModelSelectorProps {
     onChange: (value: string) => void;
     className?: string;
     freeOnly?: boolean;
+    disabled?: boolean;
     type?: 'text' | 'image';
 }
 
@@ -69,27 +70,29 @@ import { useAIConfig } from '@/contexts/ai-config-context';
 /**
  * Compact model selector for inline use
  */
-export function CompactModelSelector({ value, onChange, className, freeOnly = false, type = 'image' }: ModelSelectorProps) {
+export function CompactModelSelector({ value, onChange, className, freeOnly = false, type = 'image', disabled = false }: ModelSelectorProps) {
     const { config } = useAIConfig();
     const [availableModels, setAvailableModels] = useState<ModelItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
+        const controller = new AbortController();
         const loadModels = async () => {
+            setIsLoading(true);
+            setAvailableModels([]);
             try {
-                const res = await fetch(`/api/models?type=${type}&provider=${config.provider}`);
-                if (!res.ok) throw new Error('API Error');
+                const res = await fetch('/api/models?type=' + type + '&provider=' + config.provider, { signal: controller.signal });
+                if (!res.ok) throw new Error('Model catalog unavailable');
                 const data = await res.json();
-                if (data.models) {
-                    setAvailableModels(mapModelsToUI(data.models, type));
-                }
-            } catch (err) {
-                console.error("Failed to fetch models:", err);
+                if (!controller.signal.aborted && Array.isArray(data.models)) setAvailableModels(mapModelsToUI(data.models, type));
+            } catch {
+                // Keep the list empty instead of showing stale choices from another provider.
             } finally {
-                setIsLoading(false);
+                if (!controller.signal.aborted) setIsLoading(false);
             }
         };
-        loadModels();
+        void loadModels();
+        return () => controller.abort();
     }, [type, config.provider]);
 
     // freeOnly: use the isFree flag from the API
@@ -98,13 +101,13 @@ export function CompactModelSelector({ value, onChange, className, freeOnly = fa
       : availableModels;
     if (isLoading && models.length === 0) return <div className={cn("h-9 w-24 bg-white/5 animate-pulse rounded-lg", className)} />;
     
-    const selectedModel = models.find(m => m.value === value) || models[0];
-    if (!selectedModel) return null;
+    const selectedModel = models.find(m => m.value === value);
+    if (!models.length) return <span role="status" className="text-xs text-muted-foreground">No compatible models available</span>;
 
     return (
-        <Select value={selectedModel.value} onValueChange={onChange}>
+        <Select value={selectedModel?.value ?? ''} onValueChange={onChange} disabled={disabled || isLoading}>
             <SelectTrigger className={cn("w-full h-9 bg-black/40 border-white/5 rounded-lg px-3 text-xs font-bold transition-colors", className)}>
-                <SelectValue />
+                <SelectValue placeholder="Choose a model" />
             </SelectTrigger>
             <SelectContent className="z-[250] bg-zinc-900 border-zinc-800 rounded-xl">
                 {models.map(model => (

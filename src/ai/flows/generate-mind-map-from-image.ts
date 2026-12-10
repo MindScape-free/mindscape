@@ -2,8 +2,9 @@
 'use server';
 
 import { AIGeneratedMindMapSchema, AIGeneratedMindMap } from '@/ai/mind-map-schema';
+import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
-import { buildPersonaInstruction, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
+import { buildPersonaInstruction, NODE_DESCRIPTION_RULE, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 interface GenerateMindMapFromImageInput {
   imageDataUri: string;
@@ -19,7 +20,7 @@ export type GenerateMindMapFromImageOutput = AIGeneratedMindMap;
 const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
 
 GLOBAL RULES:
-- Descriptions: exactly 1 sentence, ≤20 words
+- ${NODE_DESCRIPTION_RULE}
 - Avoid vague words (important, various, many)
 - Prefer concrete, specific terms
 - Optional fields (thought, insight, tags): omit if not adding value — never fabricate`;
@@ -47,7 +48,7 @@ DENSITY: ${density}
 
 ENTITY EXTRACTION RULES (CRITICAL):
 - If image is an ID, invoice, receipt, form, or MARKSHEET → PRIMARY GOAL is exact data extraction.
-- TABLES: Transform each row into a Category. Each column value should be a SubCategory with its value as the description.
+- TABLES: Transform each row into a Category. Each column value should be a SubCategory. State the value and any visible label or unit; never infer missing context.
 - BILINGUAL CONTENT: Extract both Hindi and English text if present.
 - Combine field + value always: "Name: Megha" not just "Name".
 - Never output a field label without its value if visible.
@@ -72,7 +73,7 @@ SCHEMA (return ONLY this JSON):
           "subCategories": [
             {
               "name": "Detail Name (e.g., 'Theory Marks')",
-              "description": "Exactly 1 sentence, ≤20 words, concrete value from image (e.g., '53').",
+              "description": "State the visible value, then add its label, unit, or visible context when available.",
               "icon": "lucide-kebab-case",
               "tags": ["tag1"]
             }
@@ -98,6 +99,7 @@ RULES:
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
+      reportMapGenerationStage('drafting');
       return await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
 provider, apiKey, model, systemPrompt, userPrompt, images, schema: AIGeneratedMindMapSchema, strict: strict ?? true });
     } catch (e: any) {

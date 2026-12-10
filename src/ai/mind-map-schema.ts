@@ -219,7 +219,7 @@ export const AIGeneratedMindMapSchema = z.object({
       insight: z.string().optional(),
       subCategories: z.array(z.object({
         name: z.string().min(1).describe('The name of the leaf node.'),
-        description: z.string().min(1).describe('A one-sentence detailed explanation of this node.'),
+        description: z.string().min(1).describe('Two concise sentences: the key fact or definition and a distinct supporting detail.'),
         icon: z.string().optional(),
         tags: z.array(z.string()).optional(),
         timestamp: z.number().optional().describe('Video timestamp in seconds for this concept.'),

@@ -20,6 +20,8 @@ it('types the next example without filling the input, and stops when focused', (
   act(() => jest.advanceTimersByTime(1000));
   expect(box.getByText('Geothermal power')).toBeInTheDocument();
   expect(field).toHaveValue('');
+  expect(field).toHaveAttribute('autocomplete', 'off');
+  expect(field).not.toHaveAttribute('list');
 
   fireEvent.focus(field);
   expect(box.queryByText('Geothermal power')).not.toBeInTheDocument();
@@ -46,4 +48,13 @@ it('keeps the native hint without animating when reduced motion is enabled', () 
   expect(field).toHaveAttribute('placeholder', 'Solar power');
   expect(box.queryByText('Solar power')).not.toBeInTheDocument();
   expect(box.queryByText('Geothermal power')).not.toBeInTheDocument();
+});
+
+it('uses short examples on a phone without changing the field value', () => {
+  const media = window.matchMedia('(max-width: 639px)');
+  jest.spyOn(window, 'matchMedia').mockImplementation(query => ({ ...media, matches: query === '(max-width: 639px)' }));
+  const mobileExamples = ['Stars', 'Seasons'] as const;
+  render(<AnimatedComposerInput aria-label="Topic" examples={examples} mobileExamples={mobileExamples} value="" readOnly />);
+  expect(screen.getByLabelText('Topic')).toHaveAttribute('placeholder', 'Stars');
+  expect(screen.getByLabelText('Topic')).toHaveValue('');
 });

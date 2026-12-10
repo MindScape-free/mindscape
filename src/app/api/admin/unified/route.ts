@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getSupabaseAdmin, verifyAdminRequest, verifyBearerUser } from '@/lib/supabase-server';
 import type { PlatformStats, UserProfile, UserEvent, UnifiedAdminResponse } from '@/types/admin';
 import { DEFAULT_MAP_ANALYTICS } from '@/types/admin';
+import { collectDatabasePages, readDatabasePages } from '@/lib/database-pages';
 import { jsonSafe } from '@/lib/api-wrapper';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -393,30 +394,33 @@ export const GET = jsonSafe(async (request: Request) => {
     console.log(`📊 [UnifiedAPI] scope=${scope} targetUserId=${targetUserId || 'none'}`);
 
     // ── 1. Fetch platform_stats ─────────────────────────────
-    const { data: platformRow } = await supabase
+    const { data: platformRow, error: platformError } = await supabase
       .from('platform_stats')
       .select('*')
       .eq('id', 'global')
       .single();
 
+    if (platformError) throw platformError;
     const platform = mapPlatformRow(platformRow);
 
     // ── 2. User-specific data ──────────────────────────────
     let userData: { profile: UserProfile; recent_events: UserEvent[] } | undefined;
 
     if (targetUserId && !isFullScope) {
-      const { data: profileRow } = await supabase
+      const { data: profileRow, error: profileError } = await supabase
         .from('user_profiles')
         .select('*')
         .eq('user_id', targetUserId)
-        .single();
+        .maybeSingle();
+      if (profileError) throw profileError;
 
-      const { data: eventRows } = await supabase
+      const { data: eventRows, error: eventError } = await supabase
         .from('user_events')
         .select('*')
         .eq('user_id', targetUserId)
         .order('created_at', { ascending: false })
         .limit(limit);
+      if (eventError) throw eventError;
 
       userData = {
         profile: mapProfileRow(profileRow) || {
@@ -445,19 +449,20 @@ export const GET = jsonSafe(async (request: Request) => {
 
     if (isFullScope) {
       // Fetch all user_profiles
-      const { data: profileRows } = await supabase
+      const profileRows = await collectDatabasePages((offset, size) => supabase
         .from('user_profiles')
-        .select('*')
-        .order('total_maps', { ascending: false });
+        .select('user_id, email, display_name, photo_url, created_at, updated_at, last_active_date, current_streak, longest_streak, total_maps, total_compare_maps, total_multi_maps, total_chats, total_nodes, total_images, total_expansions, study_time_minutes, mode_breakdown, depth_breakdown, source_breakdown, persona_breakdown, daily_activity, unlocked_achievements')
+        .order('user_id').range(offset, offset + size - 1));
 
       profiles = (profileRows || []).map(mapProfileRow).filter(Boolean) as UserProfile[];
 
       // Fetch recent user_events
-      const { data: eventRows } = await supabase
+      const { data: eventRows, error: eventError } = await supabase
         .from('user_events')
         .select('*')
         .order('created_at', { ascending: false })
         .limit(100);
+      if (eventError) throw eventError;
 
       events = (eventRows || []).map(mapEventRow);
 
@@ -511,68 +516,46 @@ export const GET = jsonSafe(async (request: Request) => {
       // Compute map analytics from profiles
       mapAnalytics = computeMapAnalytics(profiles);
 
-      // Compute active and historical node counts directly (including sub-maps)
-      let activeNodesCount = 0;
-      let historicalNodesCount = 0;
-      try {
-        const { data: mmNodes } = await supabase
-          .from('mindmaps')
-          .select('node_count');
-        activeNodesCount = (mmNodes || []).reduce((acc: number, m: any) => acc + (m.node_count || 0), 0);
+      // Use the same hierarchy rule everywhere, including legacy rows with only a parent ID.
+      const distinctParents = new Set<string>();
+      let historicalNodes = 0;
+      let activeNodes = 0;
+      let totalSubs = 0;
+      let attachedSubs = 0;
+      let publicMaps = 0;
+      let privateMaps = 0;
+      await Promise.all([
+        (async () => {
+          for await (const rows of readDatabasePages((offset, size) => supabase.from('mindmaps')
+              .select('node_count, is_sub_map, parent_map_id, is_public').order('id').range(offset, offset + size - 1))) {
+            for (const row of rows) {
+              activeNodes += safeInt(row.node_count);
+              if (row.is_sub_map || row.parent_map_id) {
+                totalSubs++;
+                if (row.parent_map_id) {
+                  attachedSubs++;
+                  distinctParents.add(row.parent_map_id);
+                }
+              } else if (row.is_public) publicMaps++;
+              else privateMaps++;
+            }
+          }
+        })(),
+        (async () => {
+          for await (const rows of readDatabasePages((offset, size) => supabase.from('user_events')
+              .select('event_data').eq('event_type', 'map_created').order('id').range(offset, offset + size - 1))) {
+            for (const row of rows) historicalNodes += safeInt(row.event_data?.node_count ?? row.event_data?.nodeCount);
+          }
+        })(),
+      ]);
+      platform.total_nodes_active = activeNodes;
+      platform.total_nodes = historicalNodes;
 
-        const { data: createEvents } = await supabase
-          .from('user_events')
-          .select('event_data')
-          .eq('event_type', 'map_created');
-        historicalNodesCount = (createEvents || []).reduce((acc: number, e: any) => {
-          const count = e.event_data?.nodeCount ?? e.event_data?.node_count ?? 0;
-          return acc + Number(count);
-        }, 0);
-      } catch (err) {
-        console.error('[UnifiedAPI] Node counts calculation failed:', err);
-      }
-
-      platform.total_nodes_active = activeNodesCount || platform.total_nodes;
-      platform.total_nodes = historicalNodesCount || platform.total_nodes;
-
-      // Compute public/private counts directly from mindmaps table
-      // Note: mindmaps has no is_deleted/deleted columns — rows are physically DELETEd
-      // Exclude sub-maps as they inherit visibility from their parent
-      const { count: publicCount } = await supabase
-        .from('mindmaps')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_public', true)
-        .or('is_sub_map.is.null,is_sub_map.eq.false');
-
-      const { count: totalActive } = await supabase
-        .from('mindmaps')
-        .select('*', { count: 'exact', head: true })
-        .or('is_sub_map.is.null,is_sub_map.eq.false');
-
-      mapAnalytics.publicPrivate = {
-        public: publicCount ?? 0,
-        private: (totalActive ?? 0) - (publicCount ?? 0),
-      };
-
-      // Compute sub-map stats directly from mindmaps table
-      const { count: subMapCount } = await supabase
-        .from('mindmaps')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_sub_map', true);
-
-      const { data: parentRows } = await supabase
-        .from('mindmaps')
-        .select('parent_map_id')
-        .eq('is_sub_map', true)
-        .not('parent_map_id', 'is', null);
-
-      const distinctParents = new Set((parentRows || []).map((r: any) => r.parent_map_id)).size;
-      const totalSubs = subMapCount ?? 0;
-
+      mapAnalytics.publicPrivate = { public: publicMaps, private: privateMaps };
       mapAnalytics.subMapStats = {
         total: totalSubs,
-        parents: distinctParents,
-        avgPerParent: distinctParents > 0 ? Math.round((totalSubs / distinctParents) * 10) / 10 : 0,
+        parents: distinctParents.size,
+        avgPerParent: distinctParents.size ? Math.round(attachedSubs / distinctParents.size * 10) / 10 : 0,
       };
     }
 

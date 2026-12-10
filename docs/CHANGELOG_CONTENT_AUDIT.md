@@ -18,18 +18,18 @@ This compares the existing release archive with the current MindScape checkout. 
 | 1.2.5 | Nested-map navigation and nested-map thumbnails |
 | 1.2.0 | Canvas toolbar styling and map persistence fixes |
 
-The archive is ordered by version, not by date. The existing 1.6.7 date conflicts with the neighboring version chronology; the UI labels it unconfirmed rather than guessing a replacement. The manifest still says 1.6.7. The new entry is not assigned a version or publish date and does not trigger the released-update dialog.
+The archive is ordered by version, not by date. The existing 1.6.7 date conflicts with the neighboring version chronology; the UI labels it unconfirmed rather than guessing a replacement. The latest entry is v1.8.0, dated December 10, 2026, in the package manifest and changelog. Returning signed-in users who have seen an older version can receive the release notice; first-time and signed-out visitors can read the changelog without a popup.
 
-## Verified additions to the unreleased entry
+## Verified additions in v1.8.0
 
 | What was missing | Checked against |
 | --- | --- |
 | Sign-in-free Canvas tour about MindScape, using the shared toolbar and safe samples | `src/app/canvas/page.tsx`, `src/components/home/mindscape-canvas-tour.tsx`, and `src/components/mind-map/mind-map-toolbar.tsx` |
-| Redesigned Compare inputs and output, optional web lookup for text pairs, and no-web retry | `src/components/home/compare-composer.tsx`, `src/components/mind-map/compare-view.tsx`, and `src/hooks/use-mind-map-router.ts` |
+| One or several inputs in Combine Sources; comparison creation retired while saved comparison maps stay readable | `src/app/HomeClient.tsx`, `src/hooks/use-multi-source.ts`, `src/app/canvas/CanvasClient.tsx`, and `src/components/mind-map/compare-view.tsx` |
 | Nonblocking cover and gallery generation, visible progress and retry, and Cloudflare image routing | `src/app/library/LibraryClient.tsx`, `src/components/image-gallery-dialog.tsx`, `src/lib/image-studio-jobs.ts`, and `src/app/api/generate-image/route.ts` |
 | Same-browser import of unexpired guest maps; failed saves retain the draft until expiration | `src/lib/guest-map-import.ts`, `src/lib/ghost-storage.ts`, and `src/lib/auth-context.tsx` |
 | Rotating Home prompts, the 1.5-second stats animation cap, updated FAQ and About copy | `src/components/mind-map/animated-composer-input.tsx`, `src/components/home/stats-counter.tsx`, `src/data/faq.ts`, and `src/app/about/page.tsx` |
 
 The sign-in layout update is also recorded in the new note; its UI lives in `src/app/login/page.tsx`.
 
-Do not copy old provider prices or guarantees into new notes. The image flow requires a configured service and keeps jobs in the current tab. A shorter stats animation does not guarantee a faster stats request. Keep the new entry unreleased until a version and date are confirmed.
+Do not copy old provider prices or guarantees into new notes. The image flow requires a configured service and keeps jobs in the current tab. A shorter stats animation does not guarantee a faster stats request. Confirm the changelog entry and package version match before publishing future release notes.

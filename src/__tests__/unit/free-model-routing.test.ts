@@ -43,6 +43,18 @@ it('does not retry the same non-JSON upstream or send a paid model or a foreign 
   expect(result.content).toBe('one answer');
 });
 
+it('does not call a custom router or a trial-credit provider for video maps', async () => {
+  const fetch = jest.fn().mockResolvedValueOnce(reply('free answer'));
+  global.fetch = fetch;
+  const result = await orchestrate({ ...base, model: 'paid-example' }, {
+    freeOnly: true, providerOverride: 'freellmapi',
+    apiKeys: { freellmapi: 'freellmapi-example', nvidia: 'nvapi-example', openrouter: 'sk-or-b' },
+  });
+  expect(result.provider).toBe('openrouter');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetch.mock.calls[0][1].body).model).toBe('openrouter/free');
+});
+
 const broken = { mode: 'single', topic: 'Space', shortTitle: 'Space', icon: 'star', subTopics: [{ name: 'Evidence', icon: 'book' }] };
 const complete = { ...broken, subTopics: [{ name: 'Evidence', icon: 'book', categories: [{
   name: 'Signals', icon: 'radio', subCategories: [{ name: 'Radiation', description: 'Ancient light offers evidence of the early universe.' }],

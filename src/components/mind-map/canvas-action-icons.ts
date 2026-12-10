@@ -1,5 +1,5 @@
 import {
-    Archive, BookmarkPlus, ClipboardList, FolderOpen, GitCompareArrows, Info, Swords, Timer, BookMarked, BookOpenText, CalendarClock, CopyPlus, Database, MessageCircleQuestionMark, FileSearch,
+    Archive, BookmarkPlus, ClipboardList, FolderOpen, GitCompareArrows, Info, Swords, Timer, BookMarked, BookOpenText, CopyPlus, Database, MessageCircleQuestionMark, FileSearch,
     FolderTree, GitFork, GitPullRequestCreate, ImagePlus, Images, Link2, ListChecks, ListCollapse,
     ListMinus, MessageCircle, MessageSquarePlus, Network, NotebookText, RotateCcw, Telescope, UploadCloud, Zap,
 } from 'lucide-react';
@@ -10,7 +10,6 @@ export const CanvasActionIcon = {
     Branch: GitFork,
     Quiz: ListChecks,
     Practice: MessageCircleQuestionMark,
-    Review: CalendarClock,
     MapSummary: NotebookText,
     SourceContext: FileSearch,
     DataView: Database,

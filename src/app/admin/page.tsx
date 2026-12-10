@@ -45,6 +45,7 @@ const LogsTab = lazy(() => import('@/components/admin/LogsTab').then(m => ({ def
 const UserDetailDialog = lazy(() => import('@/components/admin/UserDetailDialog'));
 
 import { FeedbackCards } from '@/components/feedback/FeedbackCards';
+import { FirstMapFeedbackTotals } from '@/components/feedback/FirstMapFeedbackTotals';
 
 export default function AdminDashboard() {
   const { user, isAdmin, isUserLoading, supabase, session } = useAuth();
@@ -549,7 +550,10 @@ export default function AdminDashboard() {
                 />
               )}
               {activeTab === 'feedback' && (
-                <FeedbackCards data={feedbackData} adminUserId={user?.id || ''} onRefresh={refreshBundle} isLoading={isDashboardLoading && feedbackData.length === 0} />
+                <>
+                  <FirstMapFeedbackTotals />
+                  <FeedbackCards data={feedbackData} adminUserId={user?.id || ''} onRefresh={refreshBundle} isLoading={isDashboardLoading && feedbackData.length === 0} />
+                </>
               )}
           </motion.div>
         </AnimatePresence>

@@ -282,9 +282,6 @@ jest.mock('@/components/chat/markdown-renderer', () => ({
   MarkdownRenderer: ({ content }: { content: string }) => <div>{content}</div>,
 }));
 
-jest.mock('@/components/chat/ChatComposer', () => ({
-  ChatComposer: () => <div data-testid="chat-composer" />,
-}));
 
 jest.mock('@/components/chat/ChatHistoryView', () => ({
   ChatHistoryView: () => null,
@@ -369,6 +366,32 @@ describe('Explain in Chat render-loop regression', () => {
     consoleErrorSpy.mockRestore();
   });
 
+  it('defaults to Quick and sends the selected length without changing the question', () => {
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" />);
+    act(() => { jest.runAllTimers(); });
+    expect(screen.getByRole('button', { name: 'Answer length: Quick' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
+    const selectLength = (current: string, next: string) => {
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Answer length: ' + current }), { key: 'Enter' });
+      fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp('^' + next) }));
+      expect(screen.getByRole('button', { name: 'Answer length: ' + next })).toBeInTheDocument();
+    };
+    const input = screen.getByPlaceholderText('Ask a question...');
+    const send = (question: string) => {
+      fireEvent.change(input, { target: { value: question } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+      act(() => setMockStreamState({ text: 'Fixture answer.', isStreaming: false }));
+    };
+    send('What is an eclipse?');
+    expect(mockStartStream).toHaveBeenLastCalledWith(expect.objectContaining({ question: 'What is an eclipse?', answerLength: 'quick' }));
+    selectLength('Quick', 'Standard');
+    send('Describe the main kinds.');
+    expect(mockStartStream).toHaveBeenLastCalledWith(expect.objectContaining({ question: 'Describe the main kinds.', answerLength: 'standard' }));
+    selectLength('Standard', 'Deep Dive');
+    send('How do they happen?');
+    expect(mockStartStream).toHaveBeenLastCalledWith(expect.objectContaining({ question: 'How do they happen?', answerLength: 'deep' }));
+  });
+
   it('completes Explain in Chat streaming without Maximum update depth exceeded even with an inline onLatestResponse callback', () => {
     const onLatestResponseSpy = jest.fn();
 
@@ -451,7 +474,7 @@ describe('Explain in Chat render-loop regression', () => {
     act(() => { jest.runAllTimers(); });
     expect(screen.getByText(question, { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(modelPrompt, { exact: true })).not.toBeInTheDocument();
-    expect(mockStartStream).toHaveBeenCalledWith(expect.objectContaining({ question: modelPrompt }));
+    expect(mockStartStream).toHaveBeenCalledWith(expect.objectContaining({ question: modelPrompt, answerLength: undefined }));
     const userTurn = harnessSessions.find(s => s.id === 'session-1')?.messages.find(message => message.role === 'user');
     expect(userTurn).toMatchObject({ content: question, modelPrompt });
   });

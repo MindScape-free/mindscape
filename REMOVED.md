@@ -5,7 +5,14 @@
 
 All untracked artifacts moved to `.removed/` (preserving relative paths) and confirmed dead code/dependencies removed across the codebase are logged below with path, reason, and verification evidence.
 
-## Current cleanup: unreachable and unreferenced code
+## December 10, 2026: retired creation and review UI
+
+- Removed the unmounted Compare composer and its input, prompt, and generation internals. The legacy viewer, data shape, history, and disabled creation action remain. The retirement test still verifies that old requests do not reach provider resolution or web search.
+- Removed the unmounted Canvas review drawer, its client hook, and their private browser event. Map indexing, server-side review scoping, existing schedule data, and Canvas Q&A remain.
+- Removed orphaned breadcrumb, minimap, and mode-badge components and an unused review icon. Retired the uninvoked `fix-as-any-canvas.js` maintenance script.
+- Checked the resolved import graph from route and config entry points, plus scripts, tests, dynamic imports, and code references. Only tests exclusive to removed code were dropped; retained legacy and server paths still have coverage.
+
+## Earlier cleanup: unreachable and unreferenced code
 
 - **Knowledge Alchemy:** Both Canvas controls had unconditional false guards. Removed the unreachable generation and node-selection flow, and corrected About page copy. Existing saved maps, historical XP events, Compare Mode, and multi-source synthesis are not changed.
 - **Unreferenced modules:** Removed the unused provider and mind-map re-export files, the standalone API cache (actions use their own TTL cache), the detached pinned-message dialog and performance monitor, and the unused table and loading components. The renderable pinned-message views stay.

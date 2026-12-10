@@ -11,9 +11,10 @@ import {
     GenerateMindMapFromTextOutput,
     GenerateMindMapFromTextOutputSchema,
 } from '@/ai/schemas/generate-mind-map-from-text-schema';
+import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 import { analyzeDocument } from '@/knowledge-engine';
-import { buildPersonaInstruction, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
+import { buildPersonaInstruction, NODE_DESCRIPTION_RULE, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 const DIRECT_GENERATION_THRESHOLD = 8000;
 const MAX_GENERATION_RETRIES = 2;
@@ -21,7 +22,7 @@ const MAX_GENERATION_RETRIES = 2;
 const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
 
 GLOBAL RULES:
-- Descriptions: exactly 1 sentence, ≤20 words
+- ${NODE_DESCRIPTION_RULE}
 - Avoid vague words (important, various, many)
 - Prefer concrete, specific terms
 - "thought": 1–2 sentence structural reasoning only
@@ -41,6 +42,7 @@ export async function generateMindMapFromPdf(
     let extractedConceptsContext = '';
     let rawConceptsArray: ExtractedConcept[] = [];
 
+    reportMapGenerationStage('document');
     if (cleaned.length <= DIRECT_GENERATION_THRESHOLD) {
         const rawConcepts = await extractConceptsParallel([cleaned], 1, apiKey);
         const concepts = deduplicateConcepts(rawConcepts);
@@ -126,7 +128,7 @@ SCHEMA (return ONLY this JSON):
           "subCategories": [
             {
               "name": "Detail Name",
-              "description": "Exactly 1 sentence, ≤20 words, concrete value.",
+              "description": "Two short sentences grounded in the document.",
               "icon": "lucide-kebab-case"
             }
           ]
@@ -148,6 +150,7 @@ RULES:
         try {
             console.log(`📄 PMG Pipeline: Generation attempt ${attempt + 1}/${MAX_GENERATION_RETRIES}...`);
             const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
+            reportMapGenerationStage('drafting');
             const result = await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
 provider, apiKey, model, systemPrompt, userPrompt,
                 schema: GenerateMindMapFromTextOutputSchema,

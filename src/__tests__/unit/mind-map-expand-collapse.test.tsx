@@ -422,7 +422,7 @@ describe('MindMap Expand All / Collapse All — Accordion Mode', () => {
 
     const conceptActionGroups = screen.getAllByRole('group', { name: 'Concept actions' });
     expect(conceptActionGroups.length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Generate sub-map for Supervised Learning' })).toHaveClass('bg-white/5', 'rounded-xl');
+    expect(screen.getByRole('button', { name: 'Generate sub-map for Supervised Learning' })).toHaveClass('sm:bg-white/5', 'rounded-xl');
     for (const group of conceptActionGroups) {
       for (const button of within(group).getAllByRole('button')) expect(button).toHaveClass('bg-white/5', 'rounded-xl');
     }

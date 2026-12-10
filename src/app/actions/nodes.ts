@@ -1,5 +1,7 @@
 'use server';
 
+import { NODE_DESCRIPTION_RULE } from '@/ai/prompt-helpers';
+
 import crypto from 'crypto';
 import { AIProvider } from '@/ai/client-dispatcher';
 import {
@@ -186,10 +188,10 @@ Generate 3-5 NEW sub-categories that:
 - Do NOT duplicate any existing node name
 - Focus on concepts a user scoring ${input.quizScore}% likely misunderstood or needs reinforcement on
 - Are concrete, specific, and actionable
-- Each description is exactly 1 sentence, ≤20 words
+- ${NODE_DESCRIPTION_RULE}
 
 Return ONLY a JSON array:
-[{"name":"Specific Concept","description":"One sentence ≤20 words.","icon":"lucide-kebab-case"}]`;
+[{"name":"Specific Concept","description":"Two short sentences: the key idea and a concrete detail.","icon":"lucide-kebab-case"}]`;
 
     const result = await generateContent({
       provider: options.provider as any,

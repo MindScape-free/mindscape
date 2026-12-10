@@ -12,7 +12,7 @@
 
 ## Boundaries and verification
 
-Explore View remains the reading outline; Branch View is the spatial view of the same content. Both use neutral cards, primary-violet topic icons and subdued child icons. The colored branch accents, inherited by descendants, trace each family without changing the card surfaces. Compare retains its own layout. The redesign does not change map data, permissions, or AI providers. Live Branch View locks page scrolling while the fixed workspace is open; the notes panel can still scroll independently. The signed-out Canvas tour uses the same Branch View component inline, so its page continues to scroll.
+Explore View remains the reading outline; Branch View is the spatial view of the same content. Both use neutral cards, primary-violet topic icons and subdued child icons. The colored branch accents, inherited by descendants, trace each family without changing the card surfaces. Previously saved comparison maps retain their own layout; new comparison maps are no longer generated. The redesign does not change map data, permissions, or AI providers. Live Branch View locks page scrolling while the fixed workspace is open; the notes panel can still scroll independently. The signed-out Canvas tour uses the same Branch View component inline, so its page continues to scroll.
 
 Check the tour, a guest or owned map, and a Community map where available. Try entering Branch View, selecting and expanding a branch, opening a concept, jumping to a different branch, fitting the map, returning to Explore, and repeating at a narrow viewport. Confirm the view remains readable with zero branches, long names, and many expanded branches. Confirm concept actions use the selected concept's data and never run merely from selecting a card.
 

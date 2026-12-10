@@ -1859,7 +1859,7 @@ interface VerificationReceipt {
 | **Y-B22** | Challenge consumed before crypto verification | Normative 8-step sequence with consumption as step 6 (after all crypto) | [7](#7-challenge-consumption-ordering-y-b22-resolution) |
 | **Y-B23** | Challenge `verifier_id` not bound during consumption | `consume_presentation_challenge()` requires `p_nonce`, `p_verifier_id`, `p_org_id`, `p_audience` — all four must match | [8](#8-challenge-verifier-binding-y-b23-resolution) |
 | **Y-B24** | No sequence allocation mechanism | `credential_webhook_sequences` table + `allocate_webhook_sequence()` with UPSERT + row lock | [9](#9-webhook-outbox-sequence-allocation-y-b24-resolution) |
-| **Y-B25** | 6 vs 7 table count | Corrected: Migration 41 creates **7 tables** (plus 3 supporting tables) | [2](#2-migration-41-schema--7-tables) |
+| **Y-B25** | 6 vs 7 table count | Corrected: Migration 41 creates **7 tables** (plus 3 supporting tables) | [2](#2-migration-41-schema--9-tables) |
 | **Y-B26** | Encryption envelope undefined | `v1:<keyId>:<iv>:<authTag>:<ciphertext>` format, key rotation protocol, fail-closed behavior | [10](#10-webhook-encryption-envelope-y-b26-resolution) |
 | **Y-B27** | API-key verification procedure incomplete | Full procedure with prefix routing, constant-time comparison, edge case matrix | [11](#11-api-key-verification-procedure-y-b27-resolution) |
 | **Y-B28** | Receipt privacy undefined | Receipts classified as **verifier-private**, `verifierOrgId` excluded, identifiers analyzed for opacity | [12](#12-verification-receipt-disclosure-boundary-y-b28-resolution) |

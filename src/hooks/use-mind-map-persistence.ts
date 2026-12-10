@@ -202,6 +202,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       }
 
       const contentToSave = {
+        ...(mapToSave.videoSourceCoverage?.length ? { videoSourceCoverage: mapToSave.videoSourceCoverage } : {}),
         subTopics: subTopics || [],
         compareData: compareData || null,
         nodes: nodes || [],
@@ -306,13 +307,6 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
           try {
             const { indexMapKnowledge } = await import('@/lib/concept-engine');
             await indexMapKnowledge(supabase, user.id, mapIdForIndex, mapDataForIndex);
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(
-                new CustomEvent('mindscape:map-knowledge-indexed', {
-                  detail: { mapId: mapIdForIndex },
-                })
-              );
-            }
           } catch (indexErr) {
             console.warn('Non-fatal: failed knowledge indexing pass:', indexErr);
           }

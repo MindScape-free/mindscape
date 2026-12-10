@@ -2,7 +2,7 @@
 
 ## Current checkout
 
-[The active API cache](../../src/app/actions/core.ts) remains process-local. The unreferenced standalone implementation in the original decision below has since been removed. [Generation](../../src/app/actions/generation.ts) can also use a persistent map cache; [rate limiting](../../src/lib/rate-limit.ts) attempts a [shared SQL check](../../supabase/migrations/20261002000003_stateless_rate_limiter.sql) with a local fallback. API key resolution has a separate [cache](../../src/app/actions/core-actions.ts). Treat the original timings and in-memory-only limiter description as historical. Compare now limits its shared cache to text-only requests keyed by provider, model, and generation settings. Other private-input caches and fallback accounting still need work; see [Technical Debt](../TECHNICAL_DEBT.md).
+[The active API cache](../../src/app/actions/core.ts) remains process-local. The unreferenced standalone implementation in the original decision below has since been removed. [Generation](../../src/app/actions/generation.ts) can also use a persistent map cache; [rate limiting](../../src/lib/rate-limit.ts) attempts a [shared SQL check](../../supabase/migrations/20261002000003_stateless_rate_limiter.sql) with a local fallback. API key resolution has a separate [cache](../../src/app/actions/core-actions.ts). Treat the original timings and in-memory-only limiter description as historical. New comparison generation is retired; comparison-specific caching below describes the old generation path. Other private-input caches and fallback accounting still need work; see [Technical Debt](../TECHNICAL_DEBT.md).
 
 ## Original decision record
 

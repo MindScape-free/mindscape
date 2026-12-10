@@ -3,19 +3,13 @@
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { getEnv } from '@/lib/env';
+import { hasRecentAuthentication } from '@/lib/account-deletion';
 
-/**
- * Verifies the authenticated user's session from cookies in a Server Action.
- * Returns the verified user ID — throws if no valid session exists.
- *
- * Usage:
- *   const userId = await requireAuth();
- */
-export async function requireAuth(): Promise<string> {
+async function createActionAuthClient() {
   const { supabaseUrl, supabaseAnonKey } = getEnv();
   const cookieStore = await cookies();
 
-  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+  return createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -36,7 +30,21 @@ export async function requireAuth(): Promise<string> {
       },
     },
   });
+}
 
+/** Validate the account with Auth, then read its verified authentication timestamp. */
+export async function getVerifiedAccountSession() {
+  const supabase = await createActionAuthClient();
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return null;
+  const { data, error } = await supabase.auth.getClaims();
+  if (error || !data?.claims || data.claims.sub !== user.id) return null;
+  return { userId: user.id, recent: hasRecentAuthentication(data.claims.amr) };
+}
+
+/** Return the authenticated account ID, or reject the action. */
+export async function requireAuth(): Promise<string> {
+  const supabase = await createActionAuthClient();
   try {
     const { data: { user }, error } = await supabase.auth.getUser();
 

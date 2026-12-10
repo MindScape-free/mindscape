@@ -27,11 +27,12 @@ export function useCanvasMapSwitch(activeId?: string, activeTitle?: string) {
     setNotice(prev => prev?.ticket === ticket ? null : prev);
   }, []);
 
+  // Synchronize the notice before rendering the destination, not after paint.
+  if (notice?.phase === 'opening' && notice.id === activeId) {
+    setNotice({ ...notice, topic: activeTitle || notice.topic, phase: 'opened' });
+  }
+
   useEffect(() => {
-    if (notice?.phase === 'opening' && notice.id === activeId) {
-      setNotice(prev => prev?.ticket === notice.ticket ? { ...prev, topic: activeTitle || prev.topic, phase: 'opened' } : prev);
-      return;
-    }
     if (!notice) return;
     if (notice.phase === 'opening') {
       const timer = setTimeout(() => {
@@ -45,7 +46,7 @@ export function useCanvasMapSwitch(activeId?: string, activeTitle?: string) {
       const timer = setTimeout(() => setNotice(prev => prev?.ticket === notice.ticket ? null : prev), notice.phase === 'failed' ? 4500 : 2800);
       return () => clearTimeout(timer);
     }
-  }, [activeId, activeTitle, notice]);
+  }, [notice]);
 
   // A route change from outside Nested Maps must not announce an old destination as current.
   const visible = notice?.phase === 'opened' && notice.id !== activeId ? null : notice;

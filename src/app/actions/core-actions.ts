@@ -146,9 +146,14 @@ export async function checkPollenBalanceAction(
   options: { apiKey?: string; userId?: string } = {}
 ): Promise<{ balance: number | null; error: string | null }> {
   try {
-    const effectiveApiKey = await resolveApiKey(options);
+    const personalKey = options.apiKey?.trim();
+    if (personalKey && /^(sk-or-|nvapi-|freellmapi-)/i.test(personalKey)) {
+      return { balance: null, error: 'Enter a Pollinations API key.' };
+    }
+    const lookup: AIActionOptions = { userId: options.userId, provider: 'pollinations', apiKeys: personalKey ? { pollinations: personalKey } : undefined };
+    const effectiveApiKey = await resolveApiKey(lookup);
 
-    if (!effectiveApiKey) {
+    if (!effectiveApiKey || lookup.provider !== 'pollinations') {
       return { balance: null, error: 'No API key provided. Please check your settings.' };
     }
 

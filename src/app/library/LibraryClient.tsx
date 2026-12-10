@@ -48,6 +48,7 @@ import {
   publishMindMapAction,
   removeFromCommunityAction,
 } from '@/app/actions/community';
+import { collectDatabasePages } from '@/lib/database-pages';
 import { mapMindMapRow } from '@/lib/map-mappers';
 import { enhanceImagePromptAction } from '@/app/actions';
 import { buildLibraryCoverPrompt, DEFAULT_MAP_COVER, generateStudioImage, getMapCover, type ImageRenderSettings } from '@/lib/image-studio-client';
@@ -612,55 +613,68 @@ export function LibraryClient() {
 
   const [savedMaps, setSavedMaps] = useState<any[]>([]);
   const [isMindMapsLoading, setIsMindMapsLoading] = useState(true);
+  const [mapLoadError, setMapLoadError] = useState(false);
+  const [libraryReload, setLibraryReload] = useState(0);
+  const libraryUserId = user?.id;
 
   useEffect(() => {
-    const currentUser = user;
-    const currentSupabase = supabase;
-    if (!currentUser || !currentSupabase) return;
-    const sb = currentSupabase;
-    const u = currentUser;
-    let latestRequest = 0;
+    if (!libraryUserId || !supabase) return;
+    const sb = supabase;
+    const ownerId = libraryUserId;
+    let request: AbortController | undefined;
     async function fetchMaps() {
-      const request = ++latestRequest;
-      const { data, error } = await sb
-        .from('mindmaps')
-        .select('*')
-        .eq('user_id', u.id)
-        .is('parent_map_id', null)
-        .order('updated_at', { ascending: false })
-        .limit(50);
-
-      if (request !== latestRequest) return;
-      if (error) {
+      request?.abort();
+      const currentRequest = new AbortController();
+      request = currentRequest;
+      setMapLoadError(false);
+      try {
+        const data = await collectDatabasePages((offset, size) =>
+          sb.from('mindmaps').select('*')
+            .eq('user_id', ownerId)
+            .is('parent_map_id', null)
+            .or('is_sub_map.is.null,is_sub_map.eq.false')
+            .order('id', { ascending: true })
+            .range(offset, offset + size - 1)
+            .abortSignal(currentRequest.signal),
+          100, currentRequest.signal,
+        );
+        if (currentRequest.signal.aborted) return;
+        setSavedMaps(data.map(m => ({
+          ...m,
+          ...(mapMindMapRow(m) || {}),
+          isPublic: Boolean(m.is_public),
+        })));
+      } catch (error) {
+        if (currentRequest.signal.aborted) return;
         console.error('Failed to fetch library mindmaps:', error);
-        setIsMindMapsLoading(false);
-        return;
+        setMapLoadError(true);
+      } finally {
+        if (!currentRequest.signal.aborted) setIsMindMapsLoading(false);
       }
-
-      const normalizedMaps = (data || []).map((m: any) => ({
-        ...m,
-        ...(mapMindMapRow(m) || {}),
-        isPublic: Boolean(m.is_public),
-      }));
-      setSavedMaps(normalizedMaps);
-      setIsMindMapsLoading(false);
     }
-    fetchMaps();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setSavedMaps([]);
+      setIsMindMapsLoading(true);
+      void fetchMaps();
+    });
     window.addEventListener(GUEST_MAPS_IMPORTED, fetchMaps);
     function onCoverSaved(event: Event) {
-      const { ownerId, mapId, imageUrl } = (event as CustomEvent<{ ownerId: string; mapId: string; imageUrl: string }>).detail;
-      if (ownerId !== u.id) return;
+      const { ownerId: eventOwnerId, mapId, imageUrl } = (event as CustomEvent<{ ownerId: string; mapId: string; imageUrl: string }>).detail;
+      if (eventOwnerId !== ownerId) return;
       setSavedMaps(prev => prev.map(map => map.id === mapId ? { ...map, thumbnailUrl: imageUrl } : map));
       setSelectedMapForPreview(prev => prev?.id === mapId ? { ...prev, thumbnailUrl: imageUrl } : prev);
       void fetchMaps();
     }
     window.addEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
     return () => {
-      latestRequest++;
+      active = false;
+      request?.abort();
       window.removeEventListener(GUEST_MAPS_IMPORTED, fetchMaps);
       window.removeEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
     };
-  }, [user, supabase]);
+  }, [libraryUserId, supabase, libraryReload]);
 
   const filteredAndSortedMaps = useMemo(() => {
     let maps = (savedMaps || []).filter(map => {
@@ -954,6 +968,13 @@ export function LibraryClient() {
               </Select>
             </div>
           </div>
+
+          {mapLoadError && (
+            <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+              Some or all of your Library could not be loaded.
+              <Button variant="outline" size="sm" onClick={() => setLibraryReload(value => value + 1)}>Retry</Button>
+            </div>
+          )}
 
           {isMindMapsLoading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 auto-rows-[300px]" role="status" aria-label="Loading saved mind maps">
@@ -1486,10 +1507,10 @@ export function LibraryClient() {
       </Sheet>
 
       <AlertDialog open={showChoiceDialog} onOpenChange={setShowChoiceDialog}>
-         <AlertDialogContent className="z-[400] sm:max-w-[450px] p-0 overflow-hidden shadow-[0_0_50px_rgba(139,92,246,0.15)] animate-in zoom-in-95 duration-300">
+         <AlertDialogContent className="z-[400] max-h-[calc(100dvh-2rem)] max-w-[min(450px,calc(100%-2rem))] overflow-y-auto overscroll-contain p-0 shadow-[0_0_50px_rgba(139,92,246,0.15)] animate-in zoom-in-95 duration-300">
           <div className="absolute inset-0 bg-gradient-to-br from-purple-500/10 via-transparent to-emerald-500/5 pointer-events-none" />
 
-          <div className="relative p-8 space-y-6">
+          <div className="relative space-y-4 p-4 sm:space-y-6 sm:p-8">
             <AlertDialogHeader className="space-y-4">
               <div className="mx-auto h-16 w-16 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center shadow-xl shadow-purple-500/20 rotate-3 transition-transform duration-500">
                 <Sparkles className="h-8 w-8 text-white animate-pulse" />
@@ -1498,7 +1519,7 @@ export function LibraryClient() {
                 <AlertDialogTitle className="text-2xl font-black tracking-tight font-orbitron text-foreground">
                   Create Related <span className="text-accent">Map</span>
                 </AlertDialogTitle>
-                <AlertDialogDescription className="text-muted-foreground text-sm leading-relaxed px-4">
+                <AlertDialogDescription className="text-muted-foreground text-sm leading-relaxed px-1 sm:px-4 [overflow-wrap:anywhere]">
                   How would you like to build the mind map for &ldquo;<span className="text-violet-300 font-semibold italic">{selectedIdeaForAction}</span>&rdquo;?
                 </AlertDialogDescription>
               </div>
@@ -1508,7 +1529,7 @@ export function LibraryClient() {
               <button
                 type="button"
                 onClick={() => handleRecommendationAction('background')}
-                className="group relative clay-btn flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 text-left overflow-hidden min-h-[88px]"
+                className="group relative clay-btn flex items-center gap-3 p-3 sm:gap-4 sm:p-5 rounded-2xl transition-all duration-300 text-left min-h-[72px] sm:min-h-[88px]"
               >
                 <div className="relative h-12 w-12 rounded-xl bg-primary/20 flex items-center justify-center shrink-0">
                   <Database className="h-6 w-6 text-accent" aria-hidden="true" />
@@ -1523,7 +1544,7 @@ export function LibraryClient() {
               <button
                 type="button"
                 onClick={() => handleRecommendationAction('immediate')}
-                className="group relative clay-btn flex items-center gap-4 p-5 rounded-2xl transition-all duration-300 text-left overflow-hidden min-h-[88px]"
+                className="group relative clay-btn flex items-center gap-3 p-3 sm:gap-4 sm:p-5 rounded-2xl transition-all duration-300 text-left min-h-[72px] sm:min-h-[88px]"
               >
                 <div className="relative h-12 w-12 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0">
                   <ExternalLink className="h-6 w-6 text-emerald-400" aria-hidden="true" />

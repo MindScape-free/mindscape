@@ -6,7 +6,7 @@ jest.mock('@/components/ui/use-reduced-motion', () => ({ usePrefersReducedMotion
 jest.mock('framer-motion', () => ({ motion: { div: ({ children }: { children: React.ReactNode }) => <div>{children}</div> } }));
 
 const payload = { mapsCount: 192, usersCount: 87, nodesCount: 500, studyHours: 12 };
-const response = { json: async () => payload } as Response;
+const response = { ok: true, json: async () => payload } as Response;
 let makeVisible: () => void;
 let respond: (value: Response) => void;
 const priorFetch = globalThis.fetch;
@@ -55,4 +55,11 @@ it('shows the final values immediately with reduced motion', async () => {
   await act(async () => respond(response));
   expect(screen.getByText('192')).toBeInTheDocument();
   expect(globalThis.IntersectionObserver).not.toHaveBeenCalled();
+});
+
+it('does not show made-up zero totals on a failed stats request', async () => {
+  render(<StatsCounter />);
+  await act(async () => respond({ ok: false } as Response));
+  expect(screen.getByText('Site stats are temporarily unavailable.')).toBeInTheDocument();
+  expect(screen.queryByText('Maps Generated')).not.toBeInTheDocument();
 });

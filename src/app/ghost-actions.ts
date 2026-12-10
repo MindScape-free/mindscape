@@ -1,10 +1,13 @@
 'use server';
 
+import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import { hasVideoEvidence, videoSourceCoverage } from '@/lib/video-link';
+
 /**
  * Ghost Mode Server Actions
  * 
  * Anonymous generation path for unauthenticated users.
- * Uses server-side Pollinations keyless endpoint (no API key required).
+ * Uses configured server-side providers; guests do not need a personal key.
  * Rate limited to 2 maps/day per IP. Forces 'quick' depth + 'concise' persona
  * to minimize token cost. Maps are NOT saved to Supabase — they exist only
  * in the client's localStorage until the user signs up.
@@ -18,6 +21,7 @@
 
 import { headers } from 'next/headers';
 import { rateLimit } from '@/lib/rate-limit';
+import { GUEST_DAILY_LIMIT } from '@/lib/canvas-load-error';
 import {
   generateMindMap,
   GenerateMindMapInput,
@@ -28,12 +32,12 @@ import { generateYouTubeMindMap } from '@/ai/flows/youtube-mindmap';
 import { generateMindMapFromImage } from '@/ai/flows/generate-mind-map-from-image';
 import { generateMindMapFromWebsite } from '@/ai/flows/generate-mind-map-from-website';
 import { mapToMindMapData } from './actions';
+import { extractWebsiteContent } from './actions/website';
 import { assertSafeOutboundUrl } from '@/lib/ssrf-guard';
 import type { MindMapData } from '@/types/mind-map';
 import type { GenerateMindMapFromTextInput } from '@/ai/schemas/generate-mind-map-from-text-schema';
 
 // ── Ghost Mode Constants ────────────────────────────────────────────
-const GHOST_PROVIDER = 'pollinations' as const;
 const GHOST_DEPTH: 'low' | 'medium' | 'deep' = 'low';
 const GHOST_DEPTH_LABEL = 'quick' as const;
 const GHOST_PERSONA = 'concise';
@@ -63,7 +67,7 @@ async function checkGhostRateLimit(): Promise<{ allowed: boolean; remaining: num
     return {
       allowed: false,
       remaining: 0,
-      error: 'You\'ve reached the daily limit for free map generation. Sign in to continue with an account, or explore the sample map.',
+      error: GUEST_DAILY_LIMIT,
     };
   }
 
@@ -113,13 +117,11 @@ export async function ghostGenerateMindMap(
       return { data: null, error: limit.error!, remaining: 0, isGhost: true };
     }
 
-    // Generate using Pollinations keyless endpoint
+    // Let the shared AI router choose an available server provider
     const generationResult = await generateMindMap({
       topic,
       depth: GHOST_DEPTH_LABEL,
       persona: GHOST_PERSONA,
-      provider: GHOST_PROVIDER,
-      apiKey: '', // Empty = Pollinations keyless
       capability: 'fast',
     } as GenerateMindMapInput & Record<string, any>);
 
@@ -127,6 +129,7 @@ export async function ghostGenerateMindMap(
       return { data: null, error: 'AI failed to generate content. Please try again.', remaining: limit.remaining, isGhost: true };
     }
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(generationResult, GHOST_DEPTH);
     sanitized.aiPersona = GHOST_PERSONA;
 
@@ -159,8 +162,6 @@ export async function ghostGenerateFromText(
       topic: input.topic ? sanitizeTopic(input.topic) : undefined,
       depth: GHOST_DEPTH,
       persona: GHOST_PERSONA,
-      provider: GHOST_PROVIDER,
-      apiKey: '',
       capability: 'fast',
     } as GenerateMindMapFromTextInput & Record<string, any>);
 
@@ -168,6 +169,7 @@ export async function ghostGenerateFromText(
       return { data: null, error: 'AI failed to process text.', remaining: limit.remaining, isGhost: true };
     }
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result, GHOST_DEPTH);
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
@@ -199,8 +201,6 @@ export async function ghostGenerateFromPdf(
       topic: input.topic ? sanitizeTopic(input.topic) : undefined,
       depth: GHOST_DEPTH,
       persona: GHOST_PERSONA,
-      provider: GHOST_PROVIDER,
-      apiKey: '',
       capability: 'fast',
     } as GenerateMindMapFromTextInput & Record<string, any>);
 
@@ -208,6 +208,7 @@ export async function ghostGenerateFromPdf(
       return { data: null, error: 'AI failed to process PDF.', remaining: limit.remaining, isGhost: true };
     }
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result, GHOST_DEPTH);
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
@@ -244,8 +245,6 @@ export async function ghostGenerateFromImage(
       topic: input.topic ? sanitizeTopic(input.topic) : undefined,
       depth: GHOST_DEPTH,
       persona: GHOST_PERSONA,
-      provider: GHOST_PROVIDER,
-      apiKey: '',
       capability: 'fast',
     } as any);
 
@@ -253,6 +252,7 @@ export async function ghostGenerateFromImage(
       return { data: null, error: 'AI failed to process image.', remaining: limit.remaining, isGhost: true };
     }
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result, GHOST_DEPTH);
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
@@ -284,10 +284,7 @@ export async function ghostGenerateFromYouTube(
         depth: GHOST_DEPTH,
         persona: GHOST_PERSONA,
       },
-      {
-        provider: GHOST_PROVIDER,
-        apiKey: '',
-      }
+      {}
     );
 
     // YouTube flow returns { data, error } directly
@@ -295,6 +292,7 @@ export async function ghostGenerateFromYouTube(
       return { data: null, error: result.error || 'AI failed to process YouTube video.', remaining: limit.remaining, isGhost: true };
     }
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result.data, GHOST_DEPTH);
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
@@ -330,20 +328,28 @@ export async function ghostGenerateFromWebsite(
       return { data: null, error: limit.error!, remaining: 0, isGhost: true };
     }
 
+    reportMapGenerationStage('link');
+    const extracted = await extractWebsiteContent(targetUrl);
+    if (!extracted.success || !extracted.textContent || extracted.isFallback) {
+      return { data: null, error: extracted.error || 'Could not read this page. Try pasting the relevant text.', remaining: limit.remaining, isGhost: true };
+    }
     const result = await generateMindMapFromWebsite({
-      url: input.url,
-      topic: input.topic ? sanitizeTopic(input.topic) : undefined,
+      url: extracted.url || targetUrl,
+      freeOnly: hasVideoEvidence(extracted.textContent),
+      content: { title: extracted.title || targetUrl, textContent: extracted.textContent, textBlocks: extracted.textBlocks || [] },
+      context: input.topic ? sanitizeTopic(input.topic) : undefined,
       depth: GHOST_DEPTH,
       persona: GHOST_PERSONA,
-      provider: GHOST_PROVIDER,
-      apiKey: '',
-    } as any);
+    });
 
     if (!result) {
       return { data: null, error: 'AI failed to process website.', remaining: limit.remaining, isGhost: true };
     }
 
+    reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result, GHOST_DEPTH);
+    const coverage = videoSourceCoverage(extracted.textContent);
+    if (coverage.length) sanitized.videoSourceCoverage = coverage;
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {

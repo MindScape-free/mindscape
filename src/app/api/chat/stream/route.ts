@@ -7,6 +7,7 @@ import { orchestrateStream } from '@/ai/providers/orchestrator';
 import { rateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { getEnv } from '@/lib/env';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { CHAT_ANSWER_LENGTHS, chatAnswerLengthInstruction } from '@/lib/chat-answer-length';
 import { assertSafeFreeLlmBaseUrl } from '@/lib/ssrf-guard';
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024; // 12 MB cap
@@ -19,6 +20,7 @@ const ChatAttachmentSchema = z.object({
 
 const ChatStreamInputSchema = z.object({
   question: z.string().trim().min(1, 'Question is required').max(10_000, 'Question is too long'),
+  answerLength: z.enum(CHAT_ANSWER_LENGTHS).optional(),
   topic: z.string().max(300).optional().default('General Conversation'),
   history: z.array(z.object({ 
     role: z.enum(['user', 'assistant', 'ai', 'system']), 
@@ -293,25 +295,21 @@ ${historyText ? `## CONVERSATION HISTORY (Read carefully for context)
 ${historyText}
 ---` : ''}
 
-## CURRENT QUESTION
-"${question}"
-
----
-
 ## RESPONSE REQUIREMENTS
 - Use Markdown formatting (bullets, bold, tables for comparisons).
 - Use standard LaTeX for mathematical formulas (wrap in $...$ for inline or $$...$$ for display).
 - **Use [[Topic Name]] syntax for key entities, concepts, or terms that the user might want to explore further in a mind map.**
-- When helpful, end with one or two plain Markdown links under Further reading. Use a relevant YouTube watch link only if it is provided by the user or present in retrieved sources. Otherwise, link to a YouTube search for the specific topic or to a reputable public learning page, such as a university, museum, public agency, or Wikimedia Commons source page. Do not invent video IDs, source URLs, or license claims. Do not output embedded players, Markdown images, HTML media, or direct image file URLs.
-- Start with a brief intro.
+- If the requested answer length allows it, end with one or two plain Markdown links under Further reading when useful. Use a relevant YouTube watch link only if it is provided by the user or present in retrieved sources. Otherwise, link to a YouTube search for the specific topic or to a reputable public learning page, such as a university, museum, public agency, or Wikimedia Commons source page. Do not invent video IDs, source URLs, or license claims. Do not output embedded players, Markdown images, HTML media, or direct image file URLs.
 - Maintain conversation continuity - refer to previous exchanges when relevant.
 - NO HALLUCINATION: If unsure → say "Not in current context" rather than guessing.
 - Answer directly without asking clarifying questions unless absolutely necessary.
 ${!isUserGuideMode ? `- Adjust style for persona: ${persona}` : ''}
 
-Provide your response as plain text (no JSON wrapper). Stream the response word by word.`;
+Provide your response as plain text (no JSON wrapper). Stream the response word by word.
 
-    const userPrompt = `Provide your response.`;
+${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
+
+    const userPrompt = question;
 
     // Extract image attachments for the orchestrator
     const images = attachments?.filter(a => a.type === 'image').map(a => {

@@ -3,15 +3,26 @@ import { useState } from 'react';
 import { MindMapTreeView } from '@/components/mind-map/mind-map-tree-view';
 import { getInitialTreeCollapsed } from '@/lib/mind-map-expansion';
 import { createMockMindMapData } from '../helpers/test-data';
+import type { MindMapData } from '@/types/mind-map';
 
 const map = createMockMindMapData();
 const panel = () => within(screen.getByRole('complementary', { name: 'Selected card details' }));
 const graph = () => within(screen.getByRole('region', { name: 'Connected branches' }));
 
-function CanvasFixture() {
-  const [collapsed, setCollapsed] = useState(() => getInitialTreeCollapsed(map));
-  return <MindMapTreeView data={map} collapsedNodes={collapsed} onCollapsedNodesChange={setCollapsed} />;
+function CanvasFixture({ data = map }: { data?: MindMapData }) {
+  const [collapsed, setCollapsed] = useState(() => getInitialTreeCollapsed(data));
+  return <MindMapTreeView data={data} collapsedNodes={collapsed} onCollapsedNodesChange={setCollapsed} />;
 }
+
+it('shows Multi mode branches and expands categories to reveal connected concepts', () => {
+  render(<CanvasFixture data={createMockMindMapData({ mode: 'multi' })} />);
+  expect(screen.queryByText('This map has no branches yet.')).not.toBeInTheDocument();
+  expect(graph().queryByRole('button', { name: 'Linear Regression' })).not.toBeInTheDocument();
+  fireEvent.click(graph().getByRole('button', { name: 'Expand Machine Learning' }));
+  fireEvent.click(graph().getByRole('button', { name: 'Expand Supervised Learning' }));
+  fireEvent.click(graph().getByRole('button', { name: 'Linear Regression' }));
+  expect(panel().getByRole('heading', { name: 'Linear Regression' })).toBeVisible();
+});
 
 it('keeps the connected cards visible while following a concept and its ancestors', () => {
   render(<CanvasFixture />);

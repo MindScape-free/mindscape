@@ -4,7 +4,7 @@
 import { z } from 'zod';
 import { AIGeneratedMindMapSchema } from '@/ai/mind-map-schema';
 import { SearchContext } from '@/ai/search/search-schema';
-import { SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
+import { NODE_DESCRIPTION_RULE, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 export interface GenerateMindMapInput {
   topic: string;
@@ -17,13 +17,14 @@ export interface GenerateMindMapInput {
 }
 export type GenerateMindMapOutput = z.infer<typeof AIGeneratedMindMapSchema>;
 
+import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 
 // ── Shared header injected into every prompt ──────────────────────────
 const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
 
 GLOBAL RULES:
-- Descriptions: exactly 1 sentence, ≤20 words
+- ${NODE_DESCRIPTION_RULE}
 - Avoid vague words (important, various, many)
 - Prefer concrete, specific terms
 - "thought": 1–2 sentence structural reasoning only
@@ -137,12 +138,12 @@ SCHEMA (return ONLY this JSON - show multiple items to indicate density):
           "subCategories": [
             {
               "name": "Concept A1.1",
-              "description": "Concrete sentence.",
+              "description": "Two short sentences: a clear definition, then a practical detail.",
               "icon": "lucide-kebab-case"
             },
             {
               "name": "Concept A1.2",
-              "description": "Another specific point.",
+              "description": "Two short sentences: a key fact, then why it matters.",
               "icon": "lucide-kebab-case"
             }
           ]
@@ -168,6 +169,7 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
   let lastError: any = null;
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    reportMapGenerationStage('drafting');
     const result = await generateContent({
       provider,
       apiKey,

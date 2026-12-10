@@ -11,9 +11,9 @@ function mockProfile(existing: unknown, result: { data: unknown; error: unknown 
 }
 
 it('normalizes old stored names and uses safe defaults for unknown preferences', () => {
-    expect(readMapPreferences({ defaultMapView: 'map', defaultDepth: 'deep' })).toEqual({ defaultMapView: 'branch', defaultDepth: 'detailed', defaultAIPersona: 'teacher' });
-    expect(readMapPreferences({ default_map_view: 'collapsed', defaultMapView: 'branch', defaultDepth: 'unknown' })).toEqual({ defaultMapView: 'explore', defaultDepth: 'auto', defaultAIPersona: 'teacher' });
-    expect(readMapPreferences(null)).toEqual({ defaultMapView: 'explore', defaultDepth: 'auto', defaultAIPersona: 'teacher' });
+    expect(readMapPreferences({ defaultMapView: 'map', defaultDepth: 'deep' })).toEqual({ defaultMapView: 'branch', defaultDepth: 'detailed', defaultAIPersona: 'teacher', preferredLanguage: 'en' });
+    expect(readMapPreferences({ default_map_view: 'collapsed', defaultMapView: 'branch', defaultDepth: 'unknown' })).toEqual({ defaultMapView: 'explore', defaultDepth: 'auto', defaultAIPersona: 'teacher', preferredLanguage: 'en' });
+    expect(readMapPreferences(null)).toEqual({ defaultMapView: 'explore', defaultDepth: 'auto', defaultAIPersona: 'teacher', preferredLanguage: 'en' });
 });
 
 it('only uses automatic depth rules on Auto', () => {
@@ -26,7 +26,7 @@ it('only uses automatic depth rules on Auto', () => {
 it('updates only the signed-in account row and preserves other preference fields', async () => {
     const saved = { default_depth: 'balanced', defaultDepth: 'balanced', default_map_view: 'branch', custom: { example: true } };
     const { client, query } = mockProfile({ preferences: { ...saved, default_depth: 'quick' } }, { data: { preferences: saved }, error: null });
-    await expect(saveAccountProfilePreference(client, 'account', 'defaultDepth', 'balanced')).resolves.toEqual({ defaultDepth: 'balanced', defaultMapView: 'branch', defaultAIPersona: 'teacher' });
+    await expect(saveAccountProfilePreference(client, 'account', 'defaultDepth', 'balanced')).resolves.toEqual({ defaultDepth: 'balanced', defaultMapView: 'branch', defaultAIPersona: 'teacher', preferredLanguage: 'en' });
     expect(query.update).toHaveBeenCalledWith({ preferences: saved });
     expect(query.eq).toHaveBeenCalledWith('user_id', 'account');
     expect(query.insert).not.toHaveBeenCalled();
@@ -39,8 +39,8 @@ it('inserts the minimal profile when needed and does not report success on a rej
 });
 
 it('reads the account-scoped preference even on an independent client', async () => {
-    const { client, query } = mockProfile({ preferences: { default_map_view: 'branch', default_depth: 'low' } });
-    await expect(loadAccountMapPreferences(client, 'account')).resolves.toEqual({ defaultMapView: 'branch', defaultDepth: 'quick', defaultAIPersona: 'teacher' });
+    const { client, query } = mockProfile({ preferences: { default_map_view: 'branch', default_depth: 'low', preferred_language: 'hi' } });
+    await expect(loadAccountMapPreferences(client, 'account')).resolves.toEqual({ defaultMapView: 'branch', defaultDepth: 'quick', defaultAIPersona: 'teacher', preferredLanguage: 'hi' });
     expect(query.select).toHaveBeenCalledWith('preferences');
     expect(query.eq).toHaveBeenCalledWith('user_id', 'account');
 });

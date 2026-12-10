@@ -2,10 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CircleCheck, Compass } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { PracticeQuestionsDialog } from '@/components/practice-questions-dialog';
 import type { PracticeScope } from '@/lib/practice-scope';
-import { MapStructureStats } from '@/components/mind-map/topic-header';
 import { MindMapAccordion } from '@/components/mind-map/mind-map-accordion';
 import { MindMapTreeView } from '@/components/mind-map/mind-map-tree-view';
 import { ExplanationDialog } from '@/components/mind-map/explanation-dialog';
@@ -43,7 +42,7 @@ export function MindScapeCanvasTour({ initialGalleryOpen = false }: { initialGal
   const [explanation, setExplanation] = useState<{ node: SubCategory; mode: ExplanationMode; trigger?: HTMLElement | null } | null>(null);
   const [answer, setAnswer] = useState<number | null>(null);
   const [sourceAware, setSourceAware] = useState(false);
-  const [toolbarNote, setToolbarNote] = useState('Try View details on a concept card and pick an explanation level, or switch to Branch View.');
+  const [toolbarNote, setToolbarNote] = useState('');
   const [treeCollapsed, setTreeCollapsed] = useState(() => getInitialTreeCollapsed(MAP));
   const [nestedOpen, setNestedOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(initialGalleryOpen);
@@ -70,9 +69,7 @@ export function MindScapeCanvasTour({ initialGalleryOpen = false }: { initialGal
   const previewPractice = (scope: PracticeScope) => setQAPreview(scope);
   const switchView = (next: 'explore' | 'map') => {
     setView(next);
-    setToolbarNote(next === 'map'
-      ? 'Branch View: select a card to fit the map beside its notes. Pan the map, use Fit map to reset, or download the visible branches.'
-      : 'Explore View: open a branch and category, then use the concept card’s action row.');
+    setToolbarNote('');
   };
   const openNode = (node: SubCategory, mode?: ExplanationMode, trigger?: HTMLElement | null) => {
     if (mode) setExplanation({ node, mode, trigger });
@@ -97,31 +94,25 @@ export function MindScapeCanvasTour({ initialGalleryOpen = false }: { initialGal
       <Link href="/" className="mb-2 inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to Home
       </Link>
-      <header className="relative mb-6 overflow-hidden rounded-3xl border border-violet-500/25 bg-card px-5 py-6 sm:px-9 sm:py-8 lg:px-11">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(139,92,246,0.19),transparent_65%)]" />
-        <div className="relative grid items-center gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,0.65fr)]">
-          <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-xs font-semibold tracking-wide text-violet-700 dark:text-violet-200">
-              <Compass className="h-3.5 w-3.5" aria-hidden="true" /> Interactive Canvas tour
-            </p>
-            <h1 className="mt-3 text-4xl font-bold tracking-tight text-foreground sm:text-6xl">MindScape</h1>
-            <p className="mt-3 max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
-              See how MindScape turns topics, files, and links into maps you can explore, study, and share.
-            </p>
-            <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-              <CircleCheck className="h-4 w-4 shrink-0 text-violet-600 dark:text-violet-300" aria-hidden="true" />
-              Open a topic below to explore this sample map. No sign-in needed for the tour.
-            </p>
-          </div>
-          <MapStructureStats subTopics={MAP.subTopics}
-            subMaps={{ count: TOUR_FAMILY.entries.filter(map => map.parentMapId === TOUR_MAIN.id).length, open: () => setNestedOpen(true) }}
-            images={{ count: galleryImages.filter(image => image.status === "completed").length, open: () => setGalleryOpen(true) }} />
+      <header className="relative mb-5 overflow-hidden rounded-2xl border border-violet-500/20 bg-card px-5 py-5 sm:px-8 sm:py-6">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(139,92,246,0.13),transparent_65%)]" />
+        <div className="relative">
+          <p className="text-sm font-semibold text-violet-700 dark:text-violet-300">Canvas tour</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-foreground sm:text-5xl">MindScape</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">
+            Explore a sample map and try its tools. No sign-in needed.
+          </p>
         </div>
       </header>
 
-      <section ref={toolbarSection} aria-labelledby="sample-toolbar-title" className="mb-5 scroll-mt-24">
-        <h2 id="sample-toolbar-title" className="text-lg font-semibold tracking-tight">Try the Canvas toolbar</h2>
-        <p className="mb-3 mt-1 text-sm text-muted-foreground">These are the same controls you’ll see on your own maps. Try them here without calling AI or changing your account. Downloads use this sample map.</p>
+      <section ref={toolbarSection} aria-labelledby="tour-toolbar-title" aria-describedby="tour-toolbar-guide" className="mb-5 scroll-mt-24">
+        <div className="mb-3 px-1">
+          <h2 id="tour-toolbar-title" className="text-base font-semibold text-foreground">Try the Canvas toolbar</h2>
+          <div id="tour-toolbar-guide" className="mt-1 grid gap-1.5 text-sm leading-relaxed text-muted-foreground lg:grid-cols-2 lg:gap-5">
+            <p>Start in <strong className="font-medium text-foreground">Explore View</strong> to open topics in a list. Switch to <strong className="font-medium text-foreground">Branch View</strong> to see how they connect.</p>
+            <p>Try <strong className="font-medium text-foreground">Quiz</strong> to check what you learned, or <strong className="font-medium text-foreground">Map Summary</strong> for a quick recap. Nothing is saved to your account.</p>
+          </div>
+        </div>
         <MindMapToolbar
           presentation="tour"
           isAllExpanded={allExpanded}
@@ -158,7 +149,7 @@ export function MindScapeCanvasTour({ initialGalleryOpen = false }: { initialGal
           pinnedMessagesCount={1}
           onOpenPinnedMessages={() => showTool('Pinned Messages', 'Pin a useful message in Canvas chat to keep it within reach on that map.', 'Sample pinned note: Combine Sources can start with one topic or bring several materials into one map.')}
         />
-        <p role="status" className="mt-2 min-h-5 text-sm text-muted-foreground">{toolbarNote}</p>
+        <p role="status" className="sr-only">{toolbarNote}</p>
       </section>
 
       {view === 'explore' ? (
@@ -181,6 +172,7 @@ export function MindScapeCanvasTour({ initialGalleryOpen = false }: { initialGal
         <section aria-label="MindScape Branch View">
           <div className="relative h-[64dvh] min-h-[420px]">
             <MindMapTreeView
+              allowPageScroll
               data={MAP}
               collapsedNodes={treeCollapsed}
               onCollapsedNodesChange={setTreeCollapsed}

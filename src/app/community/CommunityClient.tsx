@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Search, Filter, Users, Sparkles, AlertCircle, RefreshCw } from 'lucide-react';
@@ -19,6 +19,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { getSupabaseClient } from '@/lib/supabase-db';
+import { collectDatabasePages } from '@/lib/database-pages';
 import { mapPublicMindMapRows } from '@/lib/map-mappers';
 import { CommunityCard } from '@/components/community/community-card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -41,58 +42,40 @@ export default function CommunityPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [fetchError, setFetchError] = useState<string | null>(null);
 
-    const loadPublicMaps = useCallback(async () => {
+    const [reload, setReload] = useState(0);
+    const loadPublicMaps = () => {
         setIsLoading(true);
         setFetchError(null);
-        try {
-            let query = supabase.from('public_mindmaps').select('*').eq('is_public', true);
-
-            if (sortOption === 'recent') {
-                query = query.order('updated_at', { ascending: false });
-            } else {
-                query = query.order('public_views', { ascending: false, nullsFirst: false });
-            }
-
-            const { data, error } = await query.limit(50);
-            if (error) {
-                console.error('Failed to fetch public maps:', error);
-                setPublicMaps([]);
-                setFetchError("We couldn't load community mind maps right now.");
-            } else {
-                setPublicMaps(mapPublicMindMapRows(data));
-            }
-        } catch {
-            setPublicMaps([]);
-            setFetchError("We couldn't load community mind maps right now.");
-        } finally {
-            setIsLoading(false);
-        }
-    }, [sortOption, supabase]);
+        setReload(value => value + 1);
+    };
 
     useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        // Cleanup aborts the previous sort or retry before it can change the visible result.
         let active = true;
-        async function fetchInitial() {
-            let query = supabase.from('public_mindmaps').select('*').eq('is_public', true);
-            if (sortOption === 'recent') {
-                query = query.order('updated_at', { ascending: false });
-            } else {
-                query = query.order('public_views', { ascending: false, nullsFirst: false });
+        async function fetchMaps() {
+            try {
+                const rows = await collectDatabasePages((offset, size) => {
+                    let query = supabase.from('public_mindmaps').select('*').eq('is_public', true);
+                    query = sortOption === 'recent'
+                        ? query.order('updated_at', { ascending: false, nullsFirst: false })
+                        : query.order('public_views', { ascending: false, nullsFirst: false });
+                    return query.order('id').range(offset, offset + size - 1).abortSignal(signal);
+                }, 100, signal);
+                if (active) setPublicMaps(mapPublicMindMapRows(rows));
+            } catch {
+                if (active) {
+                    setPublicMaps([]);
+                    setFetchError("We couldn't load community mind maps right now.");
+                }
+            } finally {
+                if (active) setIsLoading(false);
             }
-            const { data, error } = await query.limit(50);
-            if (!active) return;
-            if (error) {
-                console.error('Failed to fetch public maps:', error);
-                setPublicMaps([]);
-                setFetchError("We couldn't load community mind maps right now.");
-            } else {
-                setFetchError(null);
-                setPublicMaps(mapPublicMindMapRows(data));
-            }
-            setIsLoading(false);
         }
-        fetchInitial();
-        return () => { active = false; };
-    }, [sortOption, supabase]);
+        void fetchMaps();
+        return () => { active = false; controller.abort(); };
+    }, [sortOption, supabase, reload]);
 
     const categories = useMemo(() => {
         const cats = new Set<string>(['All']);
@@ -192,7 +175,9 @@ export default function CommunityPage() {
                         <Select
                             value={sortOption}
                             onValueChange={(v) => {
+                                if (v === sortOption) return;
                                 setIsLoading(true);
+                                setFetchError(null);
                                 setSortOption(v as SortOption);
                             }}
                         >

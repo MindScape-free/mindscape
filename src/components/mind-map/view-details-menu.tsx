@@ -15,9 +15,10 @@ const levels = [
   { label: 'Expert', hint: 'Technical detail and nuance.', icon: Brain, color: 'text-violet-400' },
 ] as const;
 
-export function ViewDetailsMenu({ onSelect, showLabel = false, className }: {
+export function ViewDetailsMenu({ onSelect, showLabel = false, showMobileLabel = false, className }: {
   onSelect: (mode: ExplanationMode, trigger: HTMLElement | null) => void;
   showLabel?: boolean;
+  showMobileLabel?: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -36,7 +37,7 @@ export function ViewDetailsMenu({ onSelect, showLabel = false, className }: {
               className={cn('inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-primary data-[state=open]:text-white', showLabel ? 'px-3 text-xs font-semibold' : 'w-8', className)}
             >
               <CanvasActionIcon.ViewDetails className="size-4" aria-hidden="true" />
-              {showLabel && CanvasActionLabel.ViewDetails}
+              {showLabel ? CanvasActionLabel.ViewDetails : showMobileLabel && <span aria-hidden="true" className="text-xs font-semibold sm:hidden">Details</span>}
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

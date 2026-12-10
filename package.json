@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "cross-env NODE_OPTIONS=--max-old-space-size=4096 next dev --turbopack",
+    "dev:low-memory": "cross-env MINDSCAPE_LOW_MEMORY_DEV=1 RAYON_NUM_THREADS=1 NODE_OPTIONS=--max-old-space-size=1024 next dev",
     "build": "next build",
     "start": "next start",
     "lint": "node scripts/check-docs-consistency.mjs && eslint .",

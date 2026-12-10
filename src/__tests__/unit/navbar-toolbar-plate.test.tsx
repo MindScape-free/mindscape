@@ -281,6 +281,9 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
 
     const mapBtn = screen.getByRole('button', { name: 'Branch View' });
     expect(mapBtn).toHaveClass('text-zinc-400', 'hover:text-zinc-100');
+    const bulkControl = within(toolbar).getByRole('button', { name: 'Expand All' });
+    expect(bulkControl).toHaveTextContent('Expand All');
+    expect(bulkControl.closest('.hidden')).toBeNull();
   });
 
   it('keeps Branch View available when resizing the live Canvas to a phone', () => {

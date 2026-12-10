@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from './ui/button';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { 
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarImage, AvatarFallback } from './ui/avatar';
-import { User, LogOut, Menu, MessageSquare } from 'lucide-react';
+import { User, LogOut, Menu, MessageSquare, Monitor, Smartphone } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
@@ -29,6 +29,7 @@ import { Icons } from './icons';
 import { cn } from '@/lib/utils';
 import { NotificationCenter } from './notification-center';
 import { useAIConfig } from '@/contexts/ai-config-context';
+import { useDesktopView } from '@/hooks/use-desktop-view';
 
 export function Navbar() {
   const { user, isUserLoading, isAdmin, signOut } = useAuth();
@@ -37,6 +38,10 @@ export function Navbar() {
   const isCanvasPage = pathname === '/canvas';
   const { config, resetConfig, pollenBalance, isBalanceLoading } = useAIConfig();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { desktopView, setDesktopView } = useDesktopView(pathname);
+  const mobileMenuButton = useRef<HTMLButtonElement>(null);
+  const mobileViewButton = useRef<HTMLButtonElement>(null);
+  const switchingToDesktop = useRef(false);
   const shouldReduceMotion = usePrefersReducedMotion();
 
   const displayName = user?.displayName || 'User';
@@ -213,6 +218,23 @@ export function Navbar() {
               <NotificationCenter />
               {renderUserAuth()}
 
+              {desktopView && (
+                <Button
+                  ref={mobileViewButton}
+                  type="button"
+                  variant="ghost"
+                  aria-label="Switch to Mobile view"
+                  className="h-10 w-10 shrink-0 gap-1.5 rounded-xl clay-btn text-xs sm:w-auto sm:px-3"
+                  onClick={() => {
+                    setDesktopView(false);
+                    requestAnimationFrame(() => mobileMenuButton.current?.focus({ preventScroll: true }));
+                  }}
+                >
+                  <Smartphone aria-hidden="true" className="size-4" />
+                  <span className="hidden sm:inline">Mobile view</span>
+                </Button>
+              )}
+
               {/* Mobile Hamburger Menu */}
               <div className="lg:hidden">
                 <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
@@ -220,13 +242,24 @@ export function Navbar() {
                     <Button
                       variant="ghost"
                       size="icon"
+                      ref={mobileMenuButton}
                       aria-label="Open navigation menu"
                       className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl clay-btn text-white"
                     >
                       <Menu className="h-5 w-5" />
                     </Button>
                   </SheetTrigger>
-                  <SheetContent side="right" className="w-[min(300px,85vw)] p-0">
+                  <SheetContent
+                    side="right"
+                    aria-describedby={undefined}
+                    className="flex w-[min(300px,85vw)] flex-col gap-0 overflow-y-auto p-0"
+                    onCloseAutoFocus={(event) => {
+                      if (!switchingToDesktop.current) return;
+                      switchingToDesktop.current = false;
+                      event.preventDefault();
+                      mobileViewButton.current?.focus({ preventScroll: true });
+                    }}
+                  >
                     <SheetHeader className="p-6 border-b border-white/5">
                       <SheetTitle className="text-left">
                         <div className="flex items-center gap-3">
@@ -239,6 +272,27 @@ export function Navbar() {
                         </div>
                       </SheetTitle>
                     </SheetHeader>
+                    {!desktopView && (
+                      <div className="px-4 pt-4">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          aria-describedby="desktop-view-description"
+                          className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-xl px-3"
+                          onClick={() => {
+                            switchingToDesktop.current = true;
+                            setIsMobileMenuOpen(false);
+                            setDesktopView(true);
+                          }}
+                        >
+                          <Monitor aria-hidden="true" className="size-4 text-violet-300" />
+                          Desktop view
+                        </Button>
+                        <p id="desktop-view-description" className="mt-2 px-1 text-xs leading-relaxed text-zinc-400">
+                          Use the wider layout. Pinch to zoom if needed.
+                        </p>
+                      </div>
+                    )}
                       <div className="flex flex-col py-4">
                         {navItems.map((item) => (
                           <Link
@@ -260,7 +314,7 @@ export function Navbar() {
 
                       </div>
 
-                    <div className="absolute bottom-0 left-0 right-0 p-6 border-t border-white/5">
+                    <div className="mt-auto p-6 border-t border-white/5">
                       <p className="text-[10px] font-medium text-zinc-400 uppercase tracking-[0.2em]">
                         &copy; 2026 MindScape AI
                       </p>

@@ -28,17 +28,15 @@ export interface UserImageSettings {
   apiKeyLastUsed?: number;
 }
 
-export async function getUserImageSettings(supabase: SupabaseClient, userId: string): Promise<UserImageSettings | null> {
+export async function getUserImageSettings(supabase: SupabaseClient, userId: string, strict = false): Promise<UserImageSettings | null> {
   // `select('*')` instead of an explicit column list: a single unapplied migration
   // (e.g. the freellmapi_* columns) would otherwise make PostgREST reject the whole
   // request with a 400 and silently drop every stored provider key.
-  const { data, error } = await supabase
-    .from('user_settings')
-    .select('*')
-    .eq('user_id', userId)
-    .single();
+  const query = supabase.from('user_settings').select('*').eq('user_id', userId);
+  const { data, error } = await (strict ? query.maybeSingle() : query.single());
 
   if (error) {
+    if (strict) throw error;
     console.warn('[getUserImageSettings] Failed to load user settings:', error.message);
     return null;
   }
@@ -64,21 +62,23 @@ export async function saveUserApiKey(
   imageModel?: string,
   textModel?: string
 ): Promise<void> {
-  await supabase.from('user_settings').upsert({
+  const { error } = await supabase.from('user_settings').upsert({
     user_id: userId,
     pollinations_api_key: apiKey,
-    image_model: imageModel || 'flux',
-    text_model: textModel || 'openai',
+    ...(imageModel ? { image_model: imageModel } : {}),
+    ...(textModel ? { text_model: textModel } : {}),
     api_key_created_at: Date.now(),
     api_key_last_used: Date.now(),
   }, { onConflict: 'user_id' });
+  if (error) throw error;
 }
 
 export async function deleteUserApiKey(supabase: SupabaseClient, userId: string): Promise<void> {
-  await supabase.from('user_settings').update({
+  const { error } = await supabase.from('user_settings').update({
     pollinations_api_key: null,
     api_key_last_used: null,
   }).eq('user_id', userId);
+  if (error) throw error;
 }
 
 export async function saveUserOpenRouterKey(
@@ -86,18 +86,20 @@ export async function saveUserOpenRouterKey(
   userId: string,
   apiKey: string
 ): Promise<void> {
-  await supabase.from('user_settings').upsert({
+  const { error } = await supabase.from('user_settings').upsert({
     user_id: userId,
     openrouter_api_key: apiKey,
     api_key_created_at: Date.now(),
     api_key_last_used: Date.now(),
   }, { onConflict: 'user_id' });
+  if (error) throw error;
 }
 
 export async function deleteUserOpenRouterKey(supabase: SupabaseClient, userId: string): Promise<void> {
-  await supabase.from('user_settings').update({
+  const { error } = await supabase.from('user_settings').update({
     openrouter_api_key: null,
   }).eq('user_id', userId);
+  if (error) throw error;
 }
 
 export async function saveUserNvidiaKey(
@@ -105,18 +107,20 @@ export async function saveUserNvidiaKey(
   userId: string,
   apiKey: string
 ): Promise<void> {
-  await supabase.from('user_settings').upsert({
+  const { error } = await supabase.from('user_settings').upsert({
     user_id: userId,
     nvidia_api_key: apiKey,
     api_key_created_at: Date.now(),
     api_key_last_used: Date.now(),
   }, { onConflict: 'user_id' });
+  if (error) throw error;
 }
 
 export async function deleteUserNvidiaKey(supabase: SupabaseClient, userId: string): Promise<void> {
-  await supabase.from('user_settings').update({
+  const { error } = await supabase.from('user_settings').update({
     nvidia_api_key: null,
   }).eq('user_id', userId);
+  if (error) throw error;
 }
 
 export async function saveUserFreeLlmApiConfig(
@@ -133,10 +137,7 @@ export async function saveUserFreeLlmApiConfig(
     api_key_last_used: Date.now(),
   }, { onConflict: 'user_id' });
 
-  // Ignore missing-column error when migration hasn't been pushed yet (client still persists to localStorage)
-  if (error && !error.message?.includes('freellmapi_')) {
-    throw error;
-  }
+  if (error) throw error;
 }
 
 export async function deleteUserFreeLlmApiConfig(supabase: SupabaseClient, userId: string): Promise<void> {
@@ -145,9 +146,7 @@ export async function deleteUserFreeLlmApiConfig(supabase: SupabaseClient, userI
     freellmapi_base_url: null,
   }).eq('user_id', userId);
 
-  if (error && !error.message?.includes('freellmapi_')) {
-    throw error;
-  }
+  if (error) throw error;
 }
 
 export async function saveUserProvider(
@@ -155,11 +154,20 @@ export async function saveUserProvider(
   userId: string,
   provider: string
 ): Promise<void> {
-  await supabase.from('user_settings').upsert({
+  const { error } = await supabase.from('user_settings').upsert({
     user_id: userId,
     provider: provider,
     api_key_last_used: Date.now(),
   }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+
+export async function saveUserTextModel(supabase: SupabaseClient, userId: string, textModel: string): Promise<void> {
+  const { error } = await supabase.from('user_settings').upsert({
+    user_id: userId,
+    text_model: textModel,
+  }, { onConflict: 'user_id' });
+  if (error) throw error;
 }
 
 // ── User Profile ───────────────────────────────────────────────────────────

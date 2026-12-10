@@ -31,6 +31,7 @@ export interface GenerateContentOptions {
   model?: string;
   capability?: ModelCapability;
   strict?: boolean;
+  freeOnly?: boolean;
   maxTokens?: number;
   options?: {
     model?: string;
@@ -88,6 +89,7 @@ export async function generateContent(options: GenerateContentOptions): Promise<
     },
     {
       providerOverride: options.provider || undefined,
+      freeOnly: options.freeOnly,
       taskType: options.taskType || options.options?.taskType || undefined,
       apiKeys: options.apiKeys,
       baseUrls: options.baseUrls,

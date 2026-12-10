@@ -114,6 +114,7 @@ interface MindMapProps {
   onViewSource?: () => void;
   onOpenNestedMap?: (mapData: any, expansionId: string) => void;
   onStartQuiz: (topic?: string) => void;
+  onFirstMapExplore?: (view: 'explore' | 'branch') => void;
   generatingNode: string | null;
   selectedLanguage: string;
   onAIPersonaChange: (persona: string) => void;
@@ -165,6 +166,7 @@ export const MindMap = React.memo(({
   onGenerateNewMap,
   onOpenNestedMap,
   onStartQuiz,
+  onFirstMapExplore,
   generatingNode,
   selectedLanguage,
   aiPersona,
@@ -218,7 +220,7 @@ export const MindMap = React.memo(({
       };
     }
   }, [zoomToNodeRef]);
-  const { defaultMapView } = useAccountMapPreferences(supabase, user?.id, data.mode === 'single');
+  const { defaultMapView } = useAccountMapPreferences(supabase, user?.id, data.mode !== 'compare');
   const [viewOverride, setViewOverride] = useState<{ account?: string; value: 'accordion' | 'map' | 'roadmap' }>();
   const viewMode = data.mode === 'compare' ? 'accordion' : viewOverride && viewOverride.account === user?.id
     ? viewOverride.value : defaultMapView === 'branch' ? 'map' : 'accordion';
@@ -228,8 +230,6 @@ export const MindMap = React.memo(({
   useEffect(() => {
     setMountNode(document.body);
   }, []);
-
-  const useSearch = true; // Always ON in background
 
   const providerOptions = useMemo(() => ({
     provider: config.provider,
@@ -243,7 +243,7 @@ export const MindMap = React.memo(({
     }),
     model: resolveActiveProviderTextModel(config),
     userId: user?.id,
-  }), [config.provider, config.apiKey, config.pollinationsApiKey, config.openrouterApiKey, config.nvidiaApiKey, config.freellmapiApiKey, config.textModel, config.pollinationsModel, user?.id, useSearch]);
+  }), [config, user?.id]);
 
 
 
@@ -301,8 +301,8 @@ export const MindMap = React.memo(({
     useLocalStorage<ExplanationMode>('explanationMode', 'Intermediate');
 
   const explanationNodeKey = activeSubCategory?.id ?? (activeSubCategory ? JSON.stringify([activeSubCategory.name, activeSubCategory.description]) : '');
-  const getExplanation = (node: SubCategoryInfo, mode: ExplanationMode) =>
-    explanations[(node.id || node.name) + '-' + mode] ?? explanations[node.name + '-' + mode];
+  const getExplanation = useCallback((node: SubCategoryInfo, mode: ExplanationMode) =>
+    explanations[(node.id || node.name) + '-' + mode] ?? explanations[node.name + '-' + mode], [explanations]);
   const availableModes = activeSubCategory
     ? (['Beginner', 'Intermediate', 'Expert'] as const).filter(mode => getExplanation(activeSubCategory, mode)?.length)
     : [];
@@ -315,7 +315,7 @@ export const MindMap = React.memo(({
 
   const mapStructureKey = useMemo(() => {
     const firstNodeKey =
-      data.mode === 'single'
+      data.mode !== 'compare'
         ? data.subTopics?.[0]?.id || data.subTopics?.[0]?.name || ''
         : data.compareData?.dimensions?.[0]?.name || '';
     return `${data.id || ''}|${data.createdAt || ''}|${data.mode}|${firstNodeKey}`;
@@ -340,7 +340,7 @@ export const MindMap = React.memo(({
       return isTreeAllExpanded(data, treeCollapsedNodes);
     }
     return isAccordionAllExpanded(
-      data.mode === 'single' ? data.subTopics : [],
+      data.subTopics ?? [],
       openSubTopics,
       openCategories
     );
@@ -627,6 +627,7 @@ export const MindMap = React.memo(({
 
   const fetchExplanationRef = useRef<() => Promise<void>>(async () => {});
   const explanationRequest = useRef(0);
+  const invalidateExplanationRequest = useCallback(() => { explanationRequest.current++; }, []);
   const fetchExplanation = async () => {
     if (!activeSubCategory) return;
     const request = ++explanationRequest.current;
@@ -684,8 +685,8 @@ export const MindMap = React.memo(({
 
   useEffect(() => {
     if (activeSubCategory && isExplanationDialogOpen) void fetchExplanationRef.current();
-    return () => { explanationRequest.current++; };
-  }, [activeSubCategory, explanationMode, isExplanationDialogOpen]);
+    return invalidateExplanationRequest;
+  }, [activeSubCategory, explanationMode, isExplanationDialogOpen, invalidateExplanationRequest]);
 
   const closeExplanation = () => {
     explanationRequest.current++;
@@ -893,7 +894,7 @@ export const MindMap = React.memo(({
       .finally(() => enrichmentInFlightRef.current.delete(key));
   }, [enrichments, data.topic, providerOptions]);
 
-  const handleSubCategoryClick = (subCategory: SubCategoryInfo, selectedMode?: ExplanationMode, trigger?: HTMLElement | null) => {
+  const handleSubCategoryClick = useCallback((subCategory: SubCategoryInfo, selectedMode?: ExplanationMode, trigger?: HTMLElement | null) => {
     explanationOpener.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const mode = selectedMode ?? explanationMode;
     const cached = getExplanation(subCategory, mode);
@@ -906,7 +907,7 @@ export const MindMap = React.memo(({
     setIsExplanationDialogOpen(true);
     void awardXP('EXPLANATION_OPENED', { node: subCategory.name }).catch(err => console.error('[XP] Failed:', err));
     requestEnrichment(subCategory);
-  };
+  }, [awardXP, explanationMode, getExplanation, requestEnrichment, setExplanationMode]);
 
   const handleExplainWithExample = useCallback((node: ExplainableNode) => {
     setExampleContent('');
@@ -1188,7 +1189,7 @@ export const MindMap = React.memo(({
       return;
     }
     const { subTopicIds, categoryIds } = getAllAccordionExpansionIds(
-      data.mode === 'single' ? data.subTopics : []
+      data.subTopics ?? []
     );
     setOpenSubTopics(subTopicIds);
     setOpenCategories(categoryIds);
@@ -1491,7 +1492,7 @@ export const MindMap = React.memo(({
       />
 
       <div className={cn(
-        "w-full mx-auto px-4 space-y-12 pt-12",
+        "w-full mx-auto px-0 space-y-8 pt-6 sm:px-4 sm:space-y-12 sm:pt-12",
         "max-w-6xl"
       )}>
         {data.mode === 'compare' ? (
@@ -1551,6 +1552,7 @@ export const MindMap = React.memo(({
                   setOpenSubTopics={setOpenSubTopics}
                   openCategories={openCategories}
                   setOpenCategories={setOpenCategories}
+                  onExploreContent={onFirstMapExplore ? () => onFirstMapExplore('explore') : undefined}
                   onGenerateNewMap={onGenerateNewMap}
                   onSubCategoryClick={handleSubCategoryClick}
                   onGenerateImage={handleGenerateImageClick}
@@ -1576,6 +1578,7 @@ export const MindMap = React.memo(({
                 key={data.id || data.topic}
                 data={data}
                 onNodeClick={handleRadialNodeClick}
+                onExploreContent={onFirstMapExplore ? () => onFirstMapExplore('branch') : undefined}
                 onGenerateNewMap={handleRadialGenerateNewMap}
                 generatingNode={generatingNode}
                 onExplainInChat={onExplainInChat}

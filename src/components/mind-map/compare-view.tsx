@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import * as LucideIcons from 'lucide-react';
+import { resolveMapIcon } from './map-icons';
 import { CheckCircle2, ExternalLink, Copy, Loader2, CheckIcon, Scale, Compass, Plus, Pencil, Trash2, X, Save, Eye, Layers3, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -21,7 +22,7 @@ import {
     NestedExpansionItem,
     SubCategory
 } from '@/types/mind-map';
-import { toPascalCase, cn } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import {
     getCompareDimensionKey,
     getComparePanelKeys,
@@ -235,7 +236,7 @@ export const CompareView = ({
                     variant="outline"
                     className="rounded-full border-white/10 hover:bg-white/5 text-[10px] font-black uppercase tracking-widest px-8"
                 >
-                    <a href="/">Create a new map</a>
+                    <Link href="/">Create a new map</Link>
                         </Button>
                     </div>
         );
@@ -372,7 +373,7 @@ export const CompareView = ({
                 {/* Leaf node card grid — mirrors single mode exactly */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {shared.map((node, i) => {
-                        const Icon = (LucideIcons as any)[toPascalCase(node.icon || 'FileText')] || CheckCircle2;
+                        const Icon = resolveMapIcon(node.icon || 'FileText', CheckCircle2);
                         const nodeId = `nexus-${i}`;
                         const isCopied = copiedNodeId === nodeId;
                         const existingExpansion = nestedExpansions?.find(e => e.topic === node.title);

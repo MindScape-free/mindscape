@@ -4,14 +4,14 @@ import { useEffect, useRef } from 'react';
 import { useAIConfig } from '@/contexts/ai-config-context';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/lib/auth-context';
-import { getSupabaseClient, saveUserApiKey } from '@/lib/supabase-db';
+import { getSupabaseClient, saveUserApiKey, saveUserProvider } from '@/lib/supabase-db';
 
 /**
  * PollinationsAuthHandler component
  * Listen for Pollinations BYOP redirect with api_key in the hash
  */
 export function PollinationsAuthHandler() {
-    const { updateConfig, config } = useAIConfig();
+    const { updateConfig } = useAIConfig();
     const { toast } = useToast();
     const { user } = useUser();
     const supabase = getSupabaseClient();
@@ -34,20 +34,15 @@ export function PollinationsAuthHandler() {
                 console.log('🌸 Pollinations API Key detected in hash');
 
                 try {
-                    updateConfig({
-                        pollinationsApiKey: apiKey,
-                        provider: 'pollinations'
-                    });
-
-                    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-
-                    await saveUserApiKey(
-                        supabase, 
-                        user.id, 
-                        apiKey, 
-                        config.imageModel || config.pollinationsModel || 'flux',
-                        config.textModel || config.pollinationsModel || 'openai'
-                    );
+                    await saveUserApiKey(supabase, user.id, apiKey);
+                    await saveUserProvider(supabase, user.id, 'pollinations');
+                    updateConfig({ pollinationsApiKey: apiKey, provider: 'pollinations' }, false);
+                    const cleanUrl = new URL(window.location.href);
+                    const cleanHash = new URLSearchParams(cleanUrl.hash.slice(1));
+                    cleanHash.delete('api_key');
+                    cleanUrl.hash = cleanHash.toString();
+                    window.history.replaceState(window.history.state, '', cleanUrl);
+                    window.dispatchEvent(new Event('mindscape:pollinations-connected'));
 
                     // Show success toast
                     toast({
@@ -73,7 +68,7 @@ export function PollinationsAuthHandler() {
         // Also listen for hash changes
         window.addEventListener('hashchange', handleHash);
         return () => window.removeEventListener('hashchange', handleHash);
-    }, [updateConfig, toast, user, supabase, config.imageModel, config.pollinationsModel, config.textModel]);
+    }, [updateConfig, toast, user, supabase]);
 
     return null;
 }
