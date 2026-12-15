@@ -22,7 +22,7 @@ export default function AgentsPage() {
   const [search,setSearch] = useState('');
   const [revision,setRevision] = useState(0);
   const [result,setResult] = useState<{key:string;data?:AgentDiscovery;error?:string} | null>(null);
-  const key = surface.id + ':' + revision;
+  const key = (session?.user.id || '') + ':' + surface.id + ':' + revision;
   useEffect(()=>{
     if (!token || !agentBackendUrl) return;
     const controller = new AbortController();

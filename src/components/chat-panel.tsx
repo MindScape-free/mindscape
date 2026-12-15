@@ -2980,7 +2980,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
             <Button type="button" variant="outline" size="sm" onClick={retryLoad}>Retry loading</Button>
           </div>
         )}
-        {isOpen && view === 'chat' && activeSessionId && messages.length === 0 && <ChatAgentPicker token={session?.access_token} pathname={pathname} value={selectedAgentId} disabled={isStreaming||isSessionLoading||isProcessingFiles} onChange={id=>{if(user?.id)setAgentChoice({sessionId:activeSessionId,userId:user.id,target:chatAgentTarget(pathname),id});}}/>}
+        {isOpen && view === 'chat' && activeSessionId && (messages.length === 0 || selectedAgentId) && <ChatAgentPicker key={(user?.id||'')+':'+activeSessionId+':'+chatAgentTarget(pathname)} token={session?.access_token} pathname={pathname} value={selectedAgentId} disabled={messages.length>0||isStreaming||isSessionLoading||isProcessingFiles} onChange={id=>{if(user?.id)setAgentChoice({sessionId:activeSessionId,userId:user.id,target:chatAgentTarget(pathname),id});}}/>}
         {view === 'chat' ? renderChatView() : view === 'history' ? renderHistoryView() : view === 'pins' ? renderPinsView() : view === 'canvas-pins' ? renderCanvasPinsView() : renderPinChatView()}
 
         <QuickExplainDrawer
