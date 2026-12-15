@@ -19,9 +19,16 @@ export const GET = withRateLimit(async (req: NextRequest) => {
   }
 
   const [transcript, metadata] = await Promise.all([
-    fetchTranscript(videoId).catch(() => 'Transcript unavailable.'),
+    fetchTranscript(videoId).catch(() => null),
     getVideoMetadata(videoId).catch(() => null)
   ]);
+
+  if (!transcript?.trim()) {
+    return NextResponse.json(
+      { error: 'No usable transcript. Try pasting the transcript or a note.' },
+      { status: 422 }
+    );
+  }
 
   return NextResponse.json({
     title: metadata?.title || 'YouTube Video',

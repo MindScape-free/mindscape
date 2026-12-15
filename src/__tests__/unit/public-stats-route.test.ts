@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { GET } from '@/app/api/stats/public/route';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 
-jest.mock('@/lib/supabase-server', () => ({ getSupabaseAdmin: jest.fn() }));
+jest.mock('@/lib/supabase-server', () => ({ getSupabaseAdmin: jest.fn(), getConfiguredAdminUserIds: () => [] }));
 jest.mock('@/lib/rate-limit', () => ({
     rateLimit: jest.fn(), createRateLimitResponse: () => null, getClientIdentifier: () => 'test',
 }));
@@ -11,16 +11,26 @@ jest.mock('@/lib/rate-limit', () => ({
 function setup(failed = false) {
     const mindMaps = [{ node_count: 10 }, { node_count: 30 }, { node_count: null }];
     const profiles = [{ study_time_minutes: 55 }, { study_time_minutes: 65 }];
+    const testAccounts = [
+        { id: 'test-user', email: 'phase19-a@example.com', display_name: 'Phase test', is_admin: false },
+        { id: 'admin', email: 'phase19-admin@example.com', display_name: 'Phase admin', is_admin: true },
+    ];
     const mockRange = jest.fn(async (table: string, offset: number) => {
         if (failed && table === 'mindmaps' && offset > 0) return { data: null, error: new Error('page failed') };
-        const rows = table === 'mindmaps' ? mindMaps : profiles;
+        const rows = table === 'mindmaps' ? mindMaps : table === 'users' ? testAccounts : profiles;
         return { data: rows.slice(offset, offset + 1), error: null };
     });
     jest.mocked(getSupabaseAdmin).mockReturnValue({
         from: (table: string) => ({
             select: (_columns: string, options?: { head?: boolean }) => options?.head
-                ? Promise.resolve({ count: table === 'mindmaps' ? 3 : 2, error: null })
-                : { order: () => ({ range: (offset: number) => mockRange(table, offset) }) },
+                ? Promise.resolve({ count: 3, error: null })
+                : (() => {
+                    const query = {
+                        ilike: jest.fn().mockReturnThis(),
+                        order: () => ({ range: (offset: number) => mockRange(table, offset) }),
+                    };
+                    return query;
+                })(),
         }),
     } as never);
     return mockRange;

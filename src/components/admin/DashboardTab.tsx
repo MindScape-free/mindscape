@@ -105,7 +105,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
   };
   
   return (
-    <div className="space-y-10 pb-20">
+    <div className="min-w-0 space-y-7">
       {/* Loading State */}
       {isMonthLoading ? (
         <>
@@ -145,7 +145,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
             <motion.div 
               whileHover={{ y: -3, scale: 1.01 }}
-              className="relative overflow-hidden rounded-[1.5rem] bg-white/5 border border-white/10 p-4 flex flex-col items-center justify-center backdrop-blur-3xl shadow-xl group transition-all duration-500"
+              className="relative overflow-hidden rounded-2xl bg-card border border-border p-4 flex flex-col items-center justify-center shadow-sm group transition-all duration-500"
             >
               <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
               <div className="relative mb-2">
@@ -178,12 +178,12 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                     ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' 
                     : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
               }`}>
-                {healthScore >= 70 ? 'Premium' : healthScore >= 40 ? 'Stable' : 'Critical'}
+                {healthScore >= 70 ? 'Healthy' : healthScore >= 40 ? 'Stable' : 'Critical'}
               </Badge>
             </motion.div>
 
             {[
-              { label: 'Users', value: stats?.totalUsers || 0, icon: Users, color: 'violet' },
+              { label: 'Registered accounts', value: stats?.totalUsers ?? null, icon: Users, color: 'violet' },
               { label: 'Active Maps', value: stats?.totalMaps || 0, icon: MapIcon, color: 'blue' },
               { label: 'Current Nodes', value: stats?.totalNodesActive || 0, icon: Layers, color: 'indigo' },
               { label: 'Total Nodes (inc. deleted)', value: stats?.totalNodes || 0, icon: Signal, color: 'violet' },
@@ -192,7 +192,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
               <motion.div 
                 key={stat.label}
                 whileHover={{ y: -2, scale: 1.01 }}
-                className="relative overflow-hidden rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col backdrop-blur-3xl shadow-xl group transition-all duration-500"
+                className="relative overflow-hidden rounded-2xl bg-card border border-border p-3 flex flex-col shadow-sm group transition-all duration-500"
               >
                 <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                 
@@ -201,12 +201,12 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                     <div className="p-1.5 bg-white/5 rounded-lg border border-white/10 group-hover:bg-white/10 transition-colors">
                       <stat.icon className={`h-3.5 w-3.5 text-${stat.color}-400`} />
                     </div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">{stat.label}</span>
+                    <span className="text-xs font-medium text-muted-foreground">{stat.label}</span>
                   </div>
                 </div>
                 
                 <div className="relative z-10">
-                  <p className="text-2xl font-black text-white tracking-tighter">{(stat.value || 0).toLocaleString()}</p>
+                  <p className="text-2xl font-semibold tabular-nums text-foreground">{stat.value == null ? 'Unavailable' : stat.value.toLocaleString()}</p>
                 </div>
               </motion.div>
             ))}
@@ -224,17 +224,17 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
               <motion.div 
                 key={stat.label}
                 whileHover={{ y: -2 }}
-                className="relative overflow-hidden rounded-xl bg-white/5 border border-white/10 p-3 backdrop-blur-3xl shadow-lg group transition-all duration-500"
+                className="relative overflow-hidden rounded-2xl bg-card border border-border p-3 shadow-sm group transition-all duration-500"
               >
                 <div className="flex items-center gap-2 mb-2 relative z-10">
                   <div className="p-1 bg-white/5 rounded-md group-hover:bg-white/10 transition-colors">
                     <stat.icon className="h-3 w-3 text-white/50" />
                   </div>
-                  <span className="text-[9px] font-black uppercase tracking-wider text-zinc-500">{stat.label}</span>
+                  <span className="text-xs font-medium text-muted-foreground">{stat.label}</span>
                 </div>
                 
                 <div className="flex items-end justify-between relative z-10">
-                  <p className="text-xl font-black text-white tracking-tighter">{stat.value}</p>
+                  <p className="text-xl font-semibold tabular-nums text-foreground">{stat.value}</p>
                   {'sub' in stat && (
                     <div className="flex items-center gap-1 mb-0.5">
                       {stat.trend ? <ArrowUpRight className="h-2.5 w-2.5 text-emerald-400" /> : <ArrowDownRight className="h-2.5 w-2.5 text-rose-400" />}
@@ -249,7 +249,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
           <motion.div 
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
-            className="rounded-2xl bg-white/5 border border-white/10 p-5 backdrop-blur-3xl shadow-xl relative overflow-hidden group"
+            className="rounded-2xl bg-card border border-border p-5 shadow-sm relative overflow-hidden group"
           >
             <div className="absolute top-0 right-0 w-64 h-64 bg-violet-500/5 rounded-full blur-[80px] pointer-events-none" />
             
@@ -259,7 +259,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                   <ActivityIcon className="h-4 w-4 text-violet-400" />
                 </div>
                 <div>
-                  <p className="text-base font-black text-white tracking-tight">Daily Activity</p>
+                  <p className="text-base font-black text-white tracking-tight">Daily activity</p>
                   <p className="text-[9px] text-zinc-500 font-black uppercase tracking-[0.2em] mt-0.5">User interactions per day</p>
                 </div>
               </div>
@@ -311,7 +311,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                 >
                   <ShieldAlert className="h-4 w-4 text-amber-400 shrink-0" />
                   <p className="text-[10px] font-bold text-amber-400/80 uppercase tracking-wide">
-                    Historical telemetry for <span className="text-amber-400 font-black">{format(selectedMonth, 'MMMM yyyy')}</span> is currently locked. 
+                    Historical activity for <span className="text-amber-400 font-black">{format(selectedMonth, 'MMMM yyyy')}</span> is currently locked.
                     The current sync window is limited to the last 30 orbital cycles.
                   </p>
                 </motion.div>
@@ -390,8 +390,8 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                   <BarChart3 className="h-6 w-6 text-violet-400" />
                 </div>
                 <div>
-                  <h2 className="text-2xl font-black text-white tracking-tight">Mindmap Analytics</h2>
-                  <p className="text-[10px] text-zinc-500 font-black uppercase tracking-[0.2em] mt-1">Deep structure & distribution metrics</p>
+                  <h2 className="text-2xl font-black text-white tracking-tight">Map analytics</h2>
+                  <p className="text-[10px] text-zinc-500 font-black uppercase tracking-[0.2em] mt-1">How users create and organize their maps</p>
                 </div>
               </div>
               {safeMapAnalytics && (
@@ -413,7 +413,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
               {/* Maps by Mode */}
               <motion.div 
                 whileHover={{ y: -3 }}
-                className="relative overflow-hidden rounded-[1.5rem] bg-white/5 border border-white/10 p-6 backdrop-blur-3xl shadow-xl group"
+                className="relative overflow-hidden rounded-2xl bg-card border border-border p-6 shadow-sm group"
               >
                 <div className="flex items-center gap-2.5 mb-6">
                   <div className="p-2 bg-white/5 rounded-xl border border-white/10">
@@ -438,7 +438,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                           <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
                         </div>
                         <div className="flex items-end justify-between">
-                          <p className="text-2xl font-black text-white tracking-tighter">{(value || 0).toLocaleString()}</p>
+                          <p className="text-2xl font-semibold tabular-nums text-foreground">{(value || 0).toLocaleString()}</p>
                           <span className={`text-[10px] font-black text-${color}-400`}>{percentage}%</span>
                         </div>
                       </div>
@@ -450,7 +450,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
               {/* Maps by Depth */}
               <motion.div 
                 whileHover={{ y: -3 }}
-                className="relative overflow-hidden rounded-[1.5rem] bg-white/5 border border-white/10 p-6 backdrop-blur-3xl shadow-xl group"
+                className="relative overflow-hidden rounded-2xl bg-card border border-border p-6 shadow-sm group"
               >
                 <div className="flex items-center gap-2.5 mb-6">
                   <div className="p-2 bg-white/5 rounded-xl border border-white/10">
@@ -475,7 +475,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                           <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
                         </div>
                         <div className="flex items-end justify-between">
-                          <p className="text-2xl font-black text-white tracking-tighter">{value.toLocaleString()}</p>
+                          <p className="text-2xl font-semibold tabular-nums text-foreground">{value.toLocaleString()}</p>
                           <span className={`text-[10px] font-black text-${color}-400`}>{percentage}%</span>
                         </div>
                       </div>
@@ -488,7 +488,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
             {/* Source Types */}
             <motion.div 
               whileHover={{ y: -2 }}
-              className="relative overflow-hidden rounded-xl bg-white/5 border border-white/10 p-4 backdrop-blur-3xl shadow-xl group"
+              className="relative overflow-hidden rounded-2xl bg-card border border-border p-4 shadow-sm group"
             >
               <div className="absolute top-0 left-0 w-32 h-32 bg-blue-500/5 rounded-full blur-[60px] pointer-events-none" />
               <div className="relative">
@@ -516,13 +516,13 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                       return (
                         <div 
                           key={type} 
-                          className="rounded-2xl bg-white/5 border border-white/10 p-4 group-hover:bg-white/10 transition-all"
+                          className="rounded-2xl bg-card border border-border p-4 group-hover:bg-white/10 transition-all"
                         >
                           <div className="flex items-center gap-2 mb-3">
                             <Icon className={`h-3.5 w-3.5 text-${color}-400`} />
                             <span className={`text-[8px] font-black uppercase tracking-wider text-${color}-400/60`}>{label}</span>
                           </div>
-                          <p className="text-xl font-black text-white tracking-tighter">{(count || 0).toLocaleString()}</p>
+                          <p className="text-xl font-semibold tabular-nums text-foreground">{(count || 0).toLocaleString()}</p>
                           <div className="mt-2 h-1 w-full bg-white/5 rounded-full overflow-hidden">
                             <motion.div 
                               initial={{ width: 0 }}
@@ -547,7 +547,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
               {/* Sub-Maps Stats */}
               <motion.div 
                 whileHover={{ y: -3 }}
-                className="relative overflow-hidden rounded-[1.5rem] bg-white/5 border border-white/10 p-6 backdrop-blur-3xl shadow-xl group"
+                className="relative overflow-hidden rounded-2xl bg-card border border-border p-6 shadow-sm group"
               >
                 <div className="flex items-center gap-2.5 mb-6">
                   <div className="p-2 bg-white/5 rounded-xl border border-white/10">
@@ -568,10 +568,10 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                       <div key={label} className="clay-inset rounded-xl p-3.5 transition-all">
                         <div className="flex items-center gap-2 mb-2">
                           <Icon className={`h-3.5 w-3.5 text-${color}-400`} />
-                          <span className="text-[9px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
+                          <span className="text-xs font-medium text-muted-foreground">{label}</span>
                         </div>
                         <div className="flex items-end justify-between">
-                          <p className="text-xl font-black text-white tracking-tighter">{typeof value === 'number' ? value.toLocaleString() : value}</p>
+                          <p className="text-xl font-semibold tabular-nums text-foreground">{typeof value === 'number' ? value.toLocaleString() : value}</p>
                           <span className="text-[8px] text-zinc-600 uppercase font-black tracking-widest">{desc}</span>
                         </div>
                       </div>
@@ -587,7 +587,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
               {/* Public vs Private */}
               <motion.div 
                 whileHover={{ y: -3 }}
-                className="relative overflow-hidden rounded-[1.5rem] bg-white/5 border border-white/10 p-6 backdrop-blur-3xl shadow-xl group"
+                className="relative overflow-hidden rounded-2xl bg-card border border-border p-6 shadow-sm group"
               >
                 <div className="flex items-center gap-2.5 mb-6">
                   <div className="p-2 bg-white/5 rounded-xl border border-white/10">
@@ -608,9 +608,9 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                       <div key={label} className="clay-inset rounded-xl p-3.5 transition-all">
                         <div className="flex items-center gap-2 mb-2">
                           <Icon className={`h-3.5 w-3.5 text-${color}-400`} />
-                          <span className="text-[9px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
+                          <span className="text-xs font-medium text-muted-foreground">{label}</span>
                         </div>
-                        <p className="text-xl font-black text-white tracking-tighter">{isPercent ? `${value}%` : (value || 0).toLocaleString()}</p>
+                        <p className="text-xl font-semibold tabular-nums text-foreground">{isPercent ? `${value}%` : (value || 0).toLocaleString()}</p>
                       </div>
                     ))}
                   </div>
@@ -626,7 +626,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
               {/* Persona Distribution */}
               <motion.div 
                 whileHover={{ y: -3 }}
-                className="relative overflow-hidden rounded-[1.5rem] bg-white/5 border border-white/10 p-6 backdrop-blur-3xl shadow-xl group"
+                className="relative overflow-hidden rounded-2xl bg-card border border-border p-6 shadow-sm group"
               >
                 <div className="flex items-center gap-2.5 mb-6">
                   <div className="p-2 bg-white/5 rounded-xl border border-white/10">
@@ -655,7 +655,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                             <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
                           </div>
                           <div className="flex items-end justify-between">
-                            <p className="text-2xl font-black text-white tracking-tighter">{(count || 0).toLocaleString()}</p>
+                            <p className="text-2xl font-semibold tabular-nums text-foreground">{(count || 0).toLocaleString()}</p>
                             <span className={`px-2 py-0.5 rounded-lg bg-white/5 text-[9px] font-black text-${color}-400`}>{percentage}%</span>
                           </div>
                         </div>
@@ -672,7 +672,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
               {/* Top Contributors */}
               <motion.div 
                 whileHover={{ y: -3 }}
-                className="relative overflow-hidden rounded-[1.5rem] bg-white/5 border border-white/10 p-6 backdrop-blur-3xl shadow-xl group"
+                className="relative overflow-hidden rounded-2xl bg-card border border-border p-6 shadow-sm group"
               >
                 <div className="flex items-center justify-between mb-6">
                   <div className="flex items-center gap-2.5">
@@ -762,7 +762,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
           <div className="grid grid-cols-1 gap-6">
             <motion.div 
                whileHover={{ y: -3 }}
-               className="rounded-[1.5rem] bg-white/5 border border-white/10 overflow-hidden backdrop-blur-3xl shadow-xl group"
+               className="rounded-2xl bg-card border border-border overflow-hidden shadow-sm group"
             >
               <div className="px-5 py-4 border-b border-white/5 flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -774,7 +774,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                     <p className="text-[9px] text-zinc-500 font-black uppercase tracking-[0.2em] mt-0.5">Latest people to join</p>
                   </div>
                 </div>
-                <button onClick={() => setActiveTab('users')} className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-[10px] font-black text-white hover:bg-white/10 uppercase tracking-[0.2em] transition-all">
+                <button onClick={() => setActiveTab('users')} className="px-4 py-2 rounded-2xl bg-card border border-border text-[10px] font-black text-white hover:bg-white/10 uppercase tracking-[0.2em] transition-all">
                   Directory
                 </button>
               </div>

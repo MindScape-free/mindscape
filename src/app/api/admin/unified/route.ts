@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSupabaseAdmin, verifyAdminRequest, verifyBearerUser } from '@/lib/supabase-server';
+import { getConfiguredAdminUserIds, getSupabaseAdmin, verifyAdminRequest, verifyBearerUser } from '@/lib/supabase-server';
 import type { PlatformStats, UserProfile, UserEvent, UnifiedAdminResponse } from '@/types/admin';
 import { DEFAULT_MAP_ANALYTICS } from '@/types/admin';
 import { collectDatabasePages, readDatabasePages } from '@/lib/database-pages';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { isPhaseTestAccount } from '@/lib/phase-test-accounts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UnifiedQuerySchema = z.object({
@@ -375,7 +376,7 @@ export const GET = jsonSafe(async (request: Request) => {
     const isFullScope = scope === 'full';
 
     // ── Auth ────────────────────────────────────────────────
-    if (isSelfRequest && targetUserId) {
+    if (isSelfRequest && targetUserId && !isFullScope) {
       const authCheck = await verifyBearerUser(request);
       if (!authCheck.authorized) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
@@ -561,8 +562,32 @@ export const GET = jsonSafe(async (request: Request) => {
 
     // ── 4. Build response ───────────────────────────────────
     if (isFullScope) {
-      const legacyUsers = profiles.map(profileToLegacyUser);
-      const sortedByMaps = [...legacyUsers].sort((a, b) => (b.statistics?.totalMapsCreated || 0) - (a.statistics?.totalMapsCreated || 0));
+      // The account directory must not depend on the analytics aggregation having run.
+      const accounts = await collectDatabasePages<{
+        id: string; email: string | null; display_name: string | null; photo_url: string | null;
+        created_at: string | null; is_admin: boolean | null;
+      }>((offset, size) => supabase.from('users')
+        .select('id, email, display_name, photo_url, created_at, is_admin')
+        .order('id').range(offset, offset + size - 1));
+      const configuredAdmins = new Set(getConfiguredAdminUserIds());
+      const profilesById = new Map(profiles.map(profile => [profile.user_id, profile]));
+      const allDirectoryUsers = accounts.map(account => {
+        const profile = profilesById.get(account.id);
+        const analytics = profileToLegacyUser(profile ?? mapProfileRow({ user_id: account.id })!);
+        return {
+          ...analytics,
+          displayName: account.display_name || profile?.display_name || account.email?.split('@')[0] || 'Unknown',
+          email: account.email ?? profile?.email ?? '',
+          photoURL: account.photo_url ?? profile?.photo_url,
+          createdAt: account.created_at ?? profile?.created_at,
+          isAdmin: account.is_admin === true || configuredAdmins.has(account.id),
+          isTestAccount: isPhaseTestAccount(account, configuredAdmins),
+        };
+      });
+      const legacyUsers = allDirectoryUsers.filter(user => !user.isTestAccount);
+      const testProfiles = allDirectoryUsers.filter(user => user.isTestAccount);
+      const sortedByMaps = legacyUsers.filter(user => profilesById.has(user.id))
+        .sort((a, b) => (b.statistics?.totalMapsCreated || 0) - (a.statistics?.totalMapsCreated || 0));
       const sortedByCreated = [...legacyUsers].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
       // Build user lookup for enriching event logs with emails/names
@@ -577,8 +602,9 @@ export const GET = jsonSafe(async (request: Request) => {
       });
 
       const response = {
-        platform,
+        platform: { ...platform, total_users: legacyUsers.length },
         profiles: legacyUsers,
+        testProfiles,
         events: events.map(e => eventToLegacyLog(e, userLookup)),
         metrics: {
           mapAnalytics,
@@ -592,7 +618,8 @@ export const GET = jsonSafe(async (request: Request) => {
         meta: {
           cached: false,
           source: 'unified',
-          totalProfiles: profiles.length,
+          totalProfiles: legacyUsers.length,
+          excludedTestAccounts: testProfiles.length,
           totalEvents: events.length,
         },
       };

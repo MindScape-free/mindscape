@@ -1,5 +1,5 @@
 
-export type AdminTab = 'dashboard' | 'users' | 'logs' | 'feedback';
+export type AdminTab = 'dashboard' | 'users' | 'logs' | 'feedback' | 'agents';
 export type StatsRange = 'all';
 
 // Default safe schemas - always return these to avoid undefined errors

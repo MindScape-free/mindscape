@@ -64,7 +64,7 @@ const FAQ = {
   },
   generationError: {
     question: 'What should I do if generation fails?',
-    answer: 'Check your provider connection in Profile → AI Lab. For Pollinations, check your Pollen balance. If a file or link failed to load, try another source or paste its text. Use Feedback if the problem persists.',
+    answer: 'As a guest, try again later or open the Canvas tour without an account or AI key. If you are signed in, check your provider connection in Profile → AI Lab. For Pollinations, check your Pollen balance. If a file or link failed to load, try another source or paste its text. Use Feedback if the problem persists.',
   },
   views: {
     question: 'What is the difference between Explore View and Branch View?',

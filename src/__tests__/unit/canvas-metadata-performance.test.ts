@@ -38,3 +38,10 @@ test('falls back to generic metadata when a public lookup fails', async () => {
   query.maybeSingle.mockRejectedValue(new Error('network unavailable'));
   expect((await metadata({ publicMapId: id })).title).toMatch(/Mind Map Canvas/);
 });
+
+test.each([
+  [{ topic: 'The water cycle' }, 'The water cycle - Mind Map'],
+  [{}, 'Mind Map Canvas'],
+] as const)('lets the root layout add the brand exactly once: %o', async (params, title) => {
+  expect((await metadata(params)).title).toBe(title);
+});

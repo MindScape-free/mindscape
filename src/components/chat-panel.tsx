@@ -68,6 +68,7 @@ import { QuizResultCard } from './chat/quiz-result';
 
 // mindscape-native data types
 import { ChatMessage, PinnedMessage, toDate, type ChatLaunchMessage } from '@/types/chat';
+import { buildChatHistory } from '@/lib/chat-request-history';
 
 const QuickExplainDrawer = dynamic(
   () => import('./chat/quick-explain-dialog').then((m) => m.QuickExplainDrawer),
@@ -729,12 +730,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     // Track this message as streaming
     setStreamingIds(prev => new Set([...prev, streamingMessageId]));
 
-    // Prepare history (last 10 messages) for standard chat
-    const history = updatedMessages.slice(-10).map(msg => ({
-      role: msg.role === 'ai' ? 'assistant' : msg.role, // Action expects 'assistant'
-      content: msg.content
-    }));
-
     // If context toggle is on, and we have a source file, include it as an attachment
     const combinedAttachments = [...currentAttachments];
     if (usePdfContext && sourceFileContent && sourceFileType) {
@@ -750,10 +745,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       question: modelPrompt ?? content,
       answerLength: modelPrompt ? undefined : answerLength,
       topic: activeSession?.title || topic,
-      history: history.map(m => ({
-        role: m.role === 'ai' ? 'assistant' : 'user',
-        content: m.content
-      })),
+      history: buildChatHistory(currentMessages),
       persona,
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
@@ -1651,11 +1643,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
     setRelatedQuestions([]); // Clear when regenerating
 
-    const history = updatedMessages.slice(-10).map(msg => ({
-      role: msg.role === 'ai' ? 'assistant' : 'user',
-      content: msg.content
-    }));
-
     const combinedAttachments = [...originalAttachments];
     if (usePdfContext && sourceFileContent && sourceFileType) {
       combinedAttachments.push({
@@ -1686,10 +1673,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       question: userMessage,
       answerLength: messages[userMessageIndex].modelPrompt ? undefined : answerLength,
       topic: activeSession.title,
-      history: history.map(m => ({
-        role: m.role === 'ai' ? 'assistant' : 'user',
-        content: m.content
-      })),
+      history: buildChatHistory(messages.slice(0, userMessageIndex)),
       persona,
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,

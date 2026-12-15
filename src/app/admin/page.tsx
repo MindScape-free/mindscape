@@ -1,22 +1,17 @@
 'use client';
 
-import { useEffect, useState, useMemo, lazy, useRef } from 'react';
+import { useEffect, useState, useMemo, lazy, useRef, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '@/lib/auth-context';import {
-  Users,
+import { useAuth } from '@/lib/auth-context';
+import {
   ShieldAlert,
   Loader2,
-  Brain,
   BrainCircuit,
   RefreshCw,
-  MessageSquare,
-  Activity,
-  LogOut,
   ChevronDown,
   Clock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -24,14 +19,13 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { motion, AnimatePresence } from 'framer-motion';
-import { cn } from '@/lib/utils';
 import { FAQSection } from '@/components/faq-section';
 import { ADMIN_FAQS } from '@/data/faq';
 import { useToast } from '@/hooks/use-toast';
 
 import { formatDistanceToNow, format } from 'date-fns';
 import { AdminStats } from '@/types/chat';
-import { AdminActivityLogEntry } from '@/lib/admin-utils';
+import type { ActivityCategory, AdminActivityLogEntry } from '@/lib/admin-utils';
 import { logAdminActivity, subscribeToAdminActivityLogs } from '@/lib/tracker';
 import { AdminTab, DashboardMetrics, DEFAULT_MAP_ANALYTICS } from '@/types/admin';
 import { useAdminDashboard } from '@/hooks/use-admin-dashboard';
@@ -42,10 +36,12 @@ import { sortByTimestamp } from '@/lib/timestamp-utils';
 const DashboardTab = lazy(() => import('@/components/admin/DashboardTab').then(m => ({ default: m.DashboardTab })));
 const UsersTab = lazy(() => import('@/components/admin/UsersTab').then(m => ({ default: m.UsersTab })));
 const LogsTab = lazy(() => import('@/components/admin/LogsTab').then(m => ({ default: m.LogsTab })));
+const AgentManagement = lazy(() => import('@/components/admin/AgentManagement'));
 const UserDetailDialog = lazy(() => import('@/components/admin/UserDetailDialog'));
 
 import { FeedbackCards } from '@/components/feedback/FeedbackCards';
 import { FirstMapFeedbackTotals } from '@/components/feedback/FirstMapFeedbackTotals';
+import { AdminDock, AdminSectionHeading } from '@/components/admin/AdminWorkspace';
 
 export default function AdminDashboard() {
   const { user, isAdmin, isUserLoading, supabase, session } = useAuth();
@@ -61,7 +57,7 @@ export default function AdminDashboard() {
   const [userSortBy, setUserSortBy] = useState<'latest' | 'oldest' | 'a-z' | 'z-a' | 'all' | 'new'>('latest');
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [isUserDetailOpen, setIsUserDetailOpen] = useState(false);
-  const [logFilter, setLogFilter] = useState<AdminActivityLogEntry['type'] | 'all'>('all');
+  const [logFilter, setLogFilter] = useState<ActivityCategory | 'all'>('all');
 
   const [topContributorsStatFilter, setTopContributorsStatFilter] = useState<string>('totalMapsCreated');
   const [liveLogs, setLiveLogs] = useState<any[]>([]);
@@ -73,6 +69,7 @@ export default function AdminDashboard() {
   const { 
     data: dashboardData, 
     isLoading: isDashboardLoading,
+    error: dashboardError,
     bundle,
     refreshBundle
   } = useAdminDashboard();
@@ -82,7 +79,7 @@ export default function AdminDashboard() {
   const listenerIdsRef = useRef<string[]>([]);
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase || !isAdmin) return;
 
     const ids: string[] = [];
 
@@ -119,7 +116,7 @@ export default function AdminDashboard() {
       ids.forEach(id => globalListenerManager.unregister(id));
       listenerIdsRef.current = [];
     };
-  }, [supabase, refreshBundle]);
+  }, [supabase, isAdmin, refreshBundle]);
 
   const activityLogs = useMemo(() => {
     const logMap = new Map();
@@ -154,7 +151,7 @@ export default function AdminDashboard() {
 
     const derivedStats: AdminStats = {
       date: format(new Date(), 'yyyy-MM-dd'),
-      totalUsers: platformP.total_users || 0,
+      totalUsers: users.length,
       totalMaps: platformP.total_maps || 0,
       totalMindmaps: platformP.total_maps || 0,
       totalMindmapsEver: platformP.total_maps_ever || 0,
@@ -216,13 +213,11 @@ export default function AdminDashboard() {
       calculatedHealthScore: platformP.health_score || 100,
       platformUpdatedAt: platformP.updated_at || null,
     };
-  }, [dashboardData, bundle]);
+  }, [dashboardData, bundle, users.length]);
 
   const lastSyncedAt = manualSyncedAt || platformUpdatedAt;
 
-  useEffect(() => {
-    if (!isUserLoading && !isAdmin) router.push('/');
-  }, [isUserLoading, isAdmin, router]);
+
 
   const handleForceRefresh = async () => {
     if (!session) return;
@@ -344,12 +339,10 @@ export default function AdminDashboard() {
   };
 
 
-  const navItems = [
-    { id: 'dashboard' as AdminTab, label: 'Overview', icon: Brain, desc: 'System overview and metrics' },
-    { id: 'users' as AdminTab, label: 'Users', icon: Users, desc: 'Manage user accounts' },
-    { id: 'logs' as AdminTab, label: 'Activity', icon: Activity, desc: 'Live event stream' },
-    { id: 'feedback' as AdminTab, label: 'Feedback', icon: MessageSquare, desc: 'User reports' },
-  ];
+  const selectSection = (section: AdminTab) => {
+    setActiveTab(section);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
 
   // 1. Auth & Admin Guard
   if (isUserLoading) {
@@ -395,111 +388,62 @@ export default function AdminDashboard() {
 
   // 3. Main Render
   return (
-    <div className="min-h-screen bg-background flex flex-col relative overflow-hidden selection:bg-primary/30">
-      <div className="flex-1 relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 lg:px-10 pb-32">
-        <header className="mb-10 sm:mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6 sm:gap-8">
-          <div>
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex items-center gap-4 mb-2"
-            >
-              <div className="clay-icon-bubble h-12 w-12 rounded-2xl flex items-center justify-center">
-                <ShieldAlert className="h-6 w-6 text-accent" aria-hidden="true" />
+    <div className="min-h-screen bg-background text-foreground selection:bg-primary/30">
+      <div className="mx-auto w-full max-w-7xl px-4 pt-6 pb-24 sm:px-6 sm:pt-9 lg:px-8">
+        <AdminSectionHeading active={activeTab} actions={
+          <>
+            <span role="status" className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              {isDashboardLoading || isSyncing || isRecomputing ? (
+                <>
+                  <Loader2 className="size-3.5 shrink-0 text-accent motion-safe:animate-spin" aria-hidden="true" />
+                  Updating stats
+                </>
+              ) : lastSyncedAt ? (
+                <>
+                  <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                  Updated {formatDistanceToNow(new Date(lastSyncedAt), { addSuffix: true })}
+                </>
+              ) : null}
+            </span>
+
+            <DropdownMenu>
+              <div className="inline-flex shrink-0">
+                <Button type="button" variant="outline" size="sm"
+                  onClick={handleForceRefresh}
+                  disabled={isSyncing || isRecomputing || isDashboardLoading}
+                  aria-label="Refresh dashboard data"
+                  className="h-10 rounded-r-none border-r-0">
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                  Refresh
+                </Button>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="outline" size="icon"
+                    disabled={isSyncing || isRecomputing || isDashboardLoading}
+                    aria-label="More dashboard data actions"
+                    className="size-10 rounded-l-none">
+                    <ChevronDown className="size-4" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
               </div>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Admin</p>
-                <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground leading-none mt-1">Dashboard</h1>
-                <a href="/admin/agents" className="text-sm underline">Agent Management</a>
-              </div>
-            </motion.div>
+              <DropdownMenuContent align="end" sideOffset={6} className="min-w-48">
+                <DropdownMenuItem onClick={handleRecompute} disabled={isRecomputing || isSyncing}
+                  className="gap-3 py-2.5">
+                  <RefreshCw className="size-4 text-accent" aria-hidden="true" />
+                  <div>
+                    <span className="block font-medium">Rebuild stats</span>
+                    <span className="block text-xs text-muted-foreground">Recalculate from recorded events</span>
+                  </div>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        } />
+        {dashboardError && (
+          <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
+            <span>{dashboardData ? 'Could not refresh the dashboard. Showing the last loaded data.' : 'Could not load the dashboard data.'}</span>
+            <Button type="button" variant="outline" onClick={() => void refreshBundle()}>Retry</Button>
           </div>
-
-          <div className="flex items-center gap-4">
-            <div className="clay-card flex items-center gap-4 px-4 sm:px-5 py-2.5 rounded-2xl">
-              <div className="flex flex-col items-end">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">Sync Status</span>
-                <div className="flex items-center gap-2">
-                  {isDashboardLoading || isSyncing ? (
-                    <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 border border-primary/30 text-accent">
-                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                      <span className="text-[10px] font-bold uppercase tracking-wider">Syncing...</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1.5 text-muted-foreground">
-                      <Clock className="h-3 w-3" aria-hidden="true" />
-                      <span className="text-[11px] font-semibold">
-                        {lastSyncedAt
-                          ? `Updated ${formatDistanceToNow(new Date(lastSyncedAt), { addSuffix: true })}`
-                          : 'Synced'}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Split action: Refresh (primary) + Recompute only (dropdown) */}
-              <DropdownMenu>
-                <div className="flex items-center gap-px">
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={handleForceRefresh}
-                          disabled={isSyncing || isDashboardLoading}
-                          aria-label="Refresh and sync dashboard data"
-                          className={cn(
-                            "clay-btn p-2.5 rounded-l-xl text-muted-foreground hover:text-foreground transition-all group",
-                            (isSyncing || isDashboardLoading) && "opacity-50 cursor-not-allowed"
-                          )}
-                        >
-                          <RefreshCw className={cn("h-4 w-4 group-hover:rotate-180 transition-transform duration-700", (isSyncing || isDashboardLoading) && "animate-spin")} />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent className="bg-popover border-border text-xs">
-                        Full refresh: recompute + sync source tables
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      disabled={isSyncing || isDashboardLoading}
-                      aria-label="More sync actions"
-                      className={cn(
-                        "clay-btn p-2.5 rounded-r-xl text-muted-foreground hover:text-foreground transition-all",
-                        (isSyncing || isDashboardLoading) && "opacity-50 cursor-not-allowed"
-                      )}
-                    >
-                      <ChevronDown className="h-3 w-3" />
-                    </button>
-                  </DropdownMenuTrigger>
-                </div>
-
-                <DropdownMenuContent
-                  align="end"
-                  sideOffset={6}
-                  className="bg-popover border-border text-foreground min-w-[180px]"
-                >
-                  <DropdownMenuItem
-                    onClick={handleRecompute}
-                    disabled={isRecomputing || isSyncing}
-                    className="cursor-pointer gap-3 py-2.5"
-                  >
-                    <RefreshCw className={cn("h-4 w-4 text-accent", isRecomputing && "animate-spin")} />
-                    <div className="flex flex-col">
-                      <span className="text-sm font-semibold">Recompute Only</span>
-                      <span className="text-xs text-muted-foreground">Rebuild stats from raw events</span>
-                    </div>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        </header>
-
+        )}
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -521,97 +465,51 @@ export default function AdminDashboard() {
                   setTopContributorsStatFilter={setTopContributorsStatFilter}
                   setSelectedUser={setSelectedUser}
                   setIsUserDetailOpen={setIsUserDetailOpen}
-                  setActiveTab={setActiveTab}
+                  setActiveTab={selectSection}
                 />
               )}
-              {activeTab === 'users' && (
-                <UsersTab 
-                  searchTerm={userSearchTerm}
-                  setSearchTerm={setUserSearchTerm}
-                  sortBy={userSortBy}
-                  setSortBy={setUserSortBy as any}
-                  filteredUsers={users.filter(u => 
-                    u.displayName?.toLowerCase().includes(userSearchTerm.toLowerCase()) || 
-                    u.email?.toLowerCase().includes(userSearchTerm.toLowerCase())
-                  )}
-                  isLoading={isDashboardLoading}
-                  isDeepLoading={false}
-                  loadMoreFromSupabase={async () => {}}
-                  setSelectedUser={setSelectedUser}
-                  setIsUserDetailOpen={setIsUserDetailOpen}
-                />
+              {activeTab === 'users' && (!dashboardError || dashboardData) && (
+                <>
+                  <UsersTab
+                    searchTerm={userSearchTerm}
+                    setSearchTerm={setUserSearchTerm}
+                    sortBy={userSortBy}
+                    setSortBy={value => {
+                      if (value === 'latest' || value === 'oldest' || value === 'a-z') setUserSortBy(value);
+                    }}
+                    filteredUsers={users}
+                    testUsers={dashboardData?.testProfiles}
+                    isLoading={isDashboardLoading}
+                    setSelectedUser={setSelectedUser}
+                    setIsUserDetailOpen={setIsUserDetailOpen}
+                  />
+                </>
               )}
               {activeTab === 'logs' && (
                 <LogsTab 
                   activityLogs={activityLogs}
                   isLogsLoading={isDashboardLoading}
                   loadActivityLogs={refreshBundle}
-                  logFilter={logFilter as any}
-                  setLogFilter={setLogFilter as any}
+                  logFilter={logFilter}
+                  setLogFilter={setLogFilter}
                 />
+              )}
+              {activeTab === 'agents' && (
+                <Suspense fallback={<p role="status" className="py-8 text-sm text-muted-foreground">Loading agent management…</p>}>
+                  <AgentManagement />
+                </Suspense>
               )}
               {activeTab === 'feedback' && (
                 <>
                   <FirstMapFeedbackTotals />
-                  <FeedbackCards data={feedbackData} adminUserId={user?.id || ''} onRefresh={refreshBundle} isLoading={isDashboardLoading && feedbackData.length === 0} />
+                  <FeedbackCards adminLayout data={feedbackData} adminUserId={user?.id || ''} onRefresh={refreshBundle} isLoading={isDashboardLoading && feedbackData.length === 0} />
                 </>
               )}
           </motion.div>
         </AnimatePresence>
       </div>
 
-      {/* Floating Bottom Dock */}
-      <nav aria-label="Admin sections" className="fixed bottom-4 sm:bottom-8 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-1.5rem)]">
-        <motion.div 
-          initial={{ y: 60, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.35 }}
-          className="clay-navbar flex items-center gap-1 sm:gap-2 p-1.5 sm:p-2 rounded-full overflow-x-auto no-scrollbar"
-        >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                aria-label={item.label}
-                className={`group relative flex items-center gap-2 sm:gap-3 px-3.5 sm:px-5 py-2.5 sm:py-3.5 rounded-full transition-colors duration-200 shrink-0 ${isActive ? 'bg-white/10 text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-white/5'}`}
-              >
-                <Icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
-                <span className={`text-xs font-bold tracking-wider uppercase overflow-hidden ${isActive ? 'inline-block' : 'hidden md:inline-block'}`}>
-                  {item.label}
-                </span>
-                {isActive && (
-                  <motion.div 
-                    layoutId="dock-active"
-                    className="absolute inset-0 rounded-full border border-white/20 select-none pointer-events-none"
-                    transition={{ type: "spring", bounce: 0.2, duration: 0.5 }}
-                  />
-                )}
-              </button>
-            );
-          })}
-          <div className="w-px h-7 bg-border mx-1 shrink-0" />
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button 
-                  type="button"
-                  onClick={() => router.push('/')}
-                  aria-label="Exit Admin"
-                  className="p-2.5 sm:p-3.5 rounded-full text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
-                >
-                  <LogOut className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent className="bg-popover border-border text-xs">Exit Admin</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </motion.div>
-      </nav>
+      <AdminDock active={activeTab} onChange={selectSection} onExit={() => router.push('/')} />
 
       <AnimatePresence>
         {isUserDetailOpen && selectedUser && (

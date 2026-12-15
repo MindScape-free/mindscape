@@ -14,7 +14,7 @@ export function FirstMapFeedbackTotals() {
   }, []);
 
   return (
-    <section className="mb-5 rounded-xl border border-border bg-card p-4 sm:p-5">
+    <section className="mb-5 rounded-2xl border border-border bg-card p-4 sm:p-5">
       <h2 className="text-base font-semibold">Quick feedback</h2>
       {totals === undefined ? <p className="mt-2 text-sm text-muted-foreground">Loading responses…</p>
         : totals === null ? <p className="mt-2 text-sm text-muted-foreground">Quick feedback totals are unavailable.</p>
@@ -23,7 +23,7 @@ export function FirstMapFeedbackTotals() {
               <h3 className="mb-2 text-sm font-semibold">{first ? 'First map' : 'Returning learners'}</h3>
               <div className="grid gap-3 md:grid-cols-3">
               {(Object.entries(first ? FIRST_MAP_QUESTIONS : RETURNING_MAP_QUESTIONS) as [FirstMapContext, (typeof FIRST_MAP_QUESTIONS)[FirstMapContext]][]).map(([context, item]) => (
-                <div key={context} className="rounded-lg border border-border p-3">
+                <div key={context} className="rounded-xl border border-border bg-background/50 p-3">
                   <h4 className="text-sm font-medium">{item.question}</h4>
                   <dl className="mt-2 space-y-1 text-sm">
                     {(Object.entries(item.choices) as [FirstMapAnswer, string][]).map(([answer, label]) => (

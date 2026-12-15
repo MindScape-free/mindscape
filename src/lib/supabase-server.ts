@@ -183,13 +183,14 @@ export async function getMindMapAdmin(mapId: string): Promise<any | null> {
   }
 }
 
+export function getConfiguredAdminUserIds(): string[] {
+  const rawAdminIds = process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '';
+  return rawAdminIds.split(',').map(id => id.trim()).filter(Boolean);
+}
+
 export async function isUserAdminServer(userId: string): Promise<boolean> {
   if (!userId) return false;
-  
-  // 1. Check Env Variable (Master override - prefers server-only ADMIN_USER_IDS)
-  const rawAdminIds = process.env.ADMIN_USER_IDS || process.env.NEXT_PUBLIC_ADMIN_USER_IDS || '';
-  const adminIds = rawAdminIds.split(',').map(s => s.trim()).filter(Boolean);
-  if (adminIds.includes(userId)) return true;
+  if (getConfiguredAdminUserIds().includes(userId)) return true;
 
   // 2. Check Database column
   try {

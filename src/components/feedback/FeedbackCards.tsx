@@ -49,13 +49,14 @@ const safeFormat = (date: any, fmt: string) => {
 };
 
 interface FeedbackCardsProps {
+  adminLayout?: boolean;
   data: Feedback[];
   onRefresh: () => void;
   adminUserId: string;
   isLoading: boolean;
 }
 
-export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, adminUserId, isLoading }) => {
+export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, adminUserId, isLoading, adminLayout = false }) => {
   const { toast } = useToast();
   const { supabase } = useAuth();
   
@@ -352,21 +353,23 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
 
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div className="relative flex-1 max-w-md">
+      <div className={adminLayout ? 'mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4' : 'mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center'}>
+        <div className="relative min-w-[12rem] max-w-md flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
           <input 
             type="text" 
-            placeholder="Search feedback..." 
+            placeholder="Search feedback..."
+            aria-label="Search feedback"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full bg-zinc-900/40 border border-white/5 rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-primary/50 transition-all shadow-xl"
           />
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900/40 border border-white/5 shadow-xl">
             <Filter className="h-3.5 w-3.5 text-zinc-500" />
             <select 
+              aria-label="Filter feedback by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="bg-transparent text-xs font-bold uppercase tracking-wider text-zinc-300 focus:outline-none cursor-pointer"
@@ -381,6 +384,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900/40 border border-white/5 shadow-xl">
             <Layers className="h-3.5 w-3.5 text-zinc-500" />
             <select 
+              aria-label="Filter feedback by type"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               className="bg-transparent text-xs font-bold uppercase tracking-wider text-zinc-300 focus:outline-none cursor-pointer"
@@ -412,17 +416,22 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
           {filteredData.map((item) => (
           <div 
             key={item.id}
-            className={`group relative rounded-2xl p-5 bg-gradient-to-br ${getStatusColor(item.status)} border backdrop-blur-sm hover:scale-[1.02] transition-all duration-300 cursor-pointer`}
-            onClick={() => openDetails(item)}
+            className={adminLayout
+              ? 'group relative min-w-0 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40'
+              : `group relative rounded-2xl p-5 bg-gradient-to-br ${getStatusColor(item.status)} border backdrop-blur-sm hover:scale-[1.02] transition-all duration-300 cursor-pointer`}
+            onClick={adminLayout ? undefined : () => openDetails(item)}
           >
-            <div className="absolute top-4 right-4">
+            {adminLayout && <button type="button" onClick={() => openDetails(item)}
+              aria-label={`View feedback: ${item.title}`}
+              className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />}
+            {!adminLayout && <div className="absolute top-4 right-4" aria-hidden="true">
               {item.status === 'OPEN' && <div className="h-2 w-2 rounded-full bg-blue-500 animate-pulse" />}
               {item.status === 'IN_REVIEW' && <div className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />}
               {item.status === 'RESOLVED' && <CheckCircle2 className="h-4 w-4 text-emerald-400" />}
               {item.status === 'REJECTED' && <XCircle className="h-4 w-4 text-red-400" />}
-            </div>
+            </div>}
 
-            <div className="flex items-start gap-3 mb-4 pr-6">
+            <div className={adminLayout ? "mb-4 flex items-start gap-3" : "mb-4 flex items-start gap-3 pr-6"}>
               <div className="h-10 w-10 rounded-xl bg-white/5 flex items-center justify-center shrink-0 text-lg">
                 {getTypeIcon(item.type)}
               </div>
@@ -440,6 +449,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
                 <div className="flex items-center gap-2 flex-wrap">
                   <FeedbackBadge type="type" value={item.type} />
                   <FeedbackBadge type="priority" value={item.priority} />
+                  {adminLayout && <FeedbackBadge type="status" value={item.status} />}
                 </div>
               </div>
             </div>
@@ -461,7 +471,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
                   {safeFormat(item.createdAt, 'MMM d, HH:mm')}
                 </span>
               </div>
-              <ChevronRight className="h-4 w-4 text-zinc-600 group-hover:text-violet-400 transition-colors" />
+              {adminLayout ? <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent">View details <ChevronRight className="size-4" aria-hidden="true" /></span> : <ChevronRight className="h-4 w-4 text-zinc-600 group-hover:text-violet-400 transition-colors" />}
             </div>
           </div>
           ))}

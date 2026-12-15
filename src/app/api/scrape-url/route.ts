@@ -8,6 +8,8 @@ import { extractArticleFromHtml } from '@/lib/article-extractor';
 import { jsonSafe } from '@/lib/api-wrapper';
 import { verifyApiUser } from '@/lib/supabase-server';
 
+const PAGE_UNREADABLE = 'Could not read this page. Try pasting the relevant text.';
+
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024; // 5 MB cap
 
 const ScrapeUrlSchema = z.object({
@@ -185,7 +187,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
         // Direct article extraction — no self-fetch to an internal endpoint
         // (removes the self-fetch SSRF/fragility vector).
         const article = await extractArticleFromHtml(html, url);
-        if (article && article.textContent) {
+        if (article?.textContent?.trim()) {
           return NextResponse.json({
             title: article.title || url,
             content: article.textContent.trim(),
@@ -193,28 +195,18 @@ export const POST = jsonSafe(async (req: NextRequest) => {
           });
         }
 
-        // Final fallback if internal extraction also fails
-        const titleMatch = html.match(/<title>(.*?)<\/title>/i);
-        const title = titleMatch ? titleMatch[1] : url;
-        return NextResponse.json({ 
-          title, 
-          content: "Detailed extraction failed. Using page title as context.",
-          isFallback: true
-        });
+        return NextResponse.json({ error: PAGE_UNREADABLE }, { status: 422 });
       } catch (err: any) {
         console.warn('⚠️ Scrape fallback failed:', err?.message || err);
-        return NextResponse.json({ 
-          title: url, 
-          content: 'Unable to extract content from this URL. Please try a different URL.',
-          isFallback: true
-        });
+        return NextResponse.json({ error: PAGE_UNREADABLE }, { status: 422 });
       }
     }
 
     const data = await res.json();
-    return NextResponse.json({ 
-      title: data.data?.title || url, 
-      content: data.data?.content || "No content extracted." 
-    });
+    const content = data?.data?.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      return NextResponse.json({ error: PAGE_UNREADABLE }, { status: 422 });
+    }
+    return NextResponse.json({ title: data.data?.title || url, content });
 
 });

@@ -41,3 +41,10 @@ it('reuses canonical Help Center answers on the Home page and other surfaces', (
   fireEvent.click(screen.getByRole('button', { name: first.question }));
   expect(screen.getByText(first.answer)).toBeVisible();
 });
+
+it('offers guest recovery before signed-in provider troubleshooting', () => {
+  const answer = helpItems.find(item => item.question === 'What should I do if generation fails?')?.answer;
+  expect(answer).toMatch(/^As a guest, try again later or open the Canvas tour without an account or AI key\./);
+  expect(answer).toContain('If you are signed in, check your provider connection in Profile');
+  expect(answer).toContain('check your Pollen balance');
+});

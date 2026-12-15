@@ -25,6 +25,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import Link from 'next/link';
+import { classifySingleMapFile, MULTI_MAP_FILE_ACCEPT, SINGLE_MAP_FILE_ACCEPT } from '@/lib/home-map-files';
 import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
 import { useRouter } from 'next/navigation';
 import { ghostGetMapCount } from '@/lib/ghost-storage';
@@ -368,16 +369,23 @@ function Hero({
       onScrollToInput?.();
       return;
     }
+    if (fileList.length > 1) {
+      toast({ title: "Choose one file", description: "Create Map accepts one file. Use Combine Sources to add several.", variant: "destructive" });
+      return;
+    }
     const file = fileList[0];
+    const type = classifySingleMapFile(file);
+    if (!type) {
+      toast({ title: "Unsupported file", description: "Choose a PDF, image, or plain-text file.", variant: "destructive" });
+      return;
+    }
     try {
       let content = '';
-      let type: 'text' | 'pdf' | 'image' = 'text';
-      if (file.type.startsWith('image/')) {
+      if (type === 'image') {
         if (file.size > 20 * 1024 * 1024) {
           toast({ title: "Image Too Large", description: "Max 20MB", variant: "destructive" });
           return;
         }
-        type = 'image';
         const rawBase64 = await new Promise<string>((resolve) => {
           const reader = new FileReader();
           reader.onloadend = () => resolve(reader.result as string);
@@ -392,8 +400,7 @@ function Hero({
           console.warn('Image resize failed, using original:', resizeErr);
           content = rawBase64;
         }
-      } else if (file.type === 'application/pdf') {
-        type = 'pdf';
+      } else if (type === 'pdf') {
         const arrayBuffer = await file.arrayBuffer();
         const { parsePdfContent } = await import('@/lib/pdf-processor');
         const { content: text } = await parsePdfContent(arrayBuffer, (p) => setPdfProgress(p));
@@ -840,7 +847,7 @@ function Hero({
             Explore MindScape in Canvas <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
-        <input type="file" ref={fileInputRef} aria-label="Upload file for mind map" className="hidden" multiple onChange={handleFileUpload} />
+        <input type="file" ref={fileInputRef} aria-label="Upload file for mind map" className="hidden" multiple={activeMode === 'multi'} accept={activeMode === 'multi' ? MULTI_MAP_FILE_ACCEPT : SINGLE_MAP_FILE_ACCEPT} onChange={handleFileUpload} />
       </motion.div>
     </section>
   );

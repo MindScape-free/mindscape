@@ -6,6 +6,7 @@ import { FeedbackCards } from '@/components/feedback/FeedbackCards';
 import { useAuth } from '@/lib/auth-context';
 import { MessageSquare } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Feedback } from '@/types/feedback';
 import { FAQSection } from '@/components/faq-section';
 import { FEEDBACK_FAQS } from '@/data/faq';
@@ -14,19 +15,18 @@ export function FeedbackClient() {
   const { user, supabase } = useAuth();
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const loadFeedback = useCallback(async () => {
-    if (!supabase) return [];
+    if (!supabase) throw new Error('Feedback connection unavailable');
     const { data, error } = await supabase
       .from('feedback')
       .select('*')
       .order('created_at', { ascending: false })
       .limit(50);
 
-    if (error) {
-      console.error('Failed to load feedback:', error);
-      return [];
-    }
+    if (error) throw error;
 
     return (data || []).map((f) => ({
       ...f,
@@ -35,24 +35,28 @@ export function FeedbackClient() {
     })) as Feedback[];
   }, [supabase]);
 
-  const refreshFeedback = useCallback(async () => {
-    setIsLoading(true);
-    const mapped = await loadFeedback();
-    setFeedbacks(mapped);
-    setIsLoading(false);
-  }, [loadFeedback]);
+  const refreshFeedback = useCallback(() => {
+    setLoadAttempt((attempt) => attempt + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    loadFeedback().then((mapped) => {
-      if (!active) return;
-      setFeedbacks(mapped);
-      setIsLoading(false);
-    });
+    setIsLoading(true);
+    setLoadFailed(false);
+    loadFeedback()
+      .then((mapped) => {
+        if (active) setFeedbacks(mapped);
+      })
+      .catch(() => {
+        if (active) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, [loadFeedback]);
+  }, [loadFeedback, loadAttempt]);
 
   return (
     <div className="min-h-screen bg-background text-foreground font-sans selection:bg-primary/30 overflow-x-hidden">
@@ -87,12 +91,23 @@ export function FeedbackClient() {
                   See what other learners are suggesting and follow our progress.
                 </p>
               </div>
-              <FeedbackCards
-                data={feedbacks}
-                onRefresh={refreshFeedback}
-                adminUserId={user?.id || ''}
-                isLoading={isLoading}
-              />
+              {loadFailed ? (
+                <div className="rounded-lg border border-border p-4">
+                  <p role="alert" className="mb-3 text-sm text-muted-foreground">
+                    Could not load community feedback. Please try again.
+                  </p>
+                  <Button type="button" variant="outline" onClick={refreshFeedback}>
+                    Retry
+                  </Button>
+                </div>
+              ) : (
+                <FeedbackCards
+                  data={feedbacks}
+                  onRefresh={refreshFeedback}
+                  adminUserId={user?.id || ''}
+                  isLoading={isLoading}
+                />
+              )}
             </section>
           </div>
         </div>

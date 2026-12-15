@@ -71,13 +71,13 @@ export async function generateMetadata(
   }
 
   if (topic) {
-    const title = `${topic} - Mind Map | MindScape`;
+    const title = `${topic} - Mind Map`;
     const description = `Explore connections and learn about ${topic} with this interactive AI-powered mind map.`;
     return {
       title,
       description,
       openGraph: {
-        title,
+        title: `${title} | MindScape`,
         description,
         images: ['/MindScape-Logo.png'],
       },
@@ -88,7 +88,7 @@ export async function generateMetadata(
   }
 
   return {
-    title: 'Mind Map Canvas | MindScape',
+    title: 'Mind Map Canvas',
     description: 'Transform your thoughts into structured knowledge with MindScape\'s interactive AI canvas.',
     alternates: {
       canonical: `${baseUrl}/canvas`,
