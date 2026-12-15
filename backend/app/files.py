@@ -1,11 +1,12 @@
 import logging
+import os
 from uuid import UUID,uuid4
 from fastapi import APIRouter,Depends,HTTPException,Request,Query
 from .auth import Principal,authenticate
 
 router=APIRouter(prefix="/v1/files")
 BUCKET="mindscape-agent-files"
-MAX_BYTES=10*1024*1024
+MAX_BYTES=(4 if os.getenv('VERCEL') == '1' or os.getenv('AGENT_SERVERLESS') == 'true' else 10)*1024*1024
 MIME={"application/pdf","text/plain","image/png","image/jpeg","image/webp"}
 log=logging.getLogger(__name__)
 
