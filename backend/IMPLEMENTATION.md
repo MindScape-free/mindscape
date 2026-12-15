@@ -1,12 +1,15 @@
 # Implementation checklist
-- [x] Inspect route inventory and auth/profile/chat/admin contracts; existing auth is Supabase.
-- [x] Replace previous SQLite persistence with Supabase SQL and async Python SDK.
-- [x] Remove MCP/tools/skills/delegation from initial runtime.
-- [x] Implement agent registry/mappings, normalized thread/message data, execution reservations and usage, free-plan limits.
-- [x] Retain existing opt-in chat/map/quiz adapter.
-- [ ] Validate migration on disposable Supabase and run API integration/concurrency tests against real database.
-- [ ] Move existing chat UI to canonical thread/message APIs without losing legacy data.
-- [ ] Inspect and migrate large attachment persistence to private Supabase Storage.
-- [ ] Implement actual payment provider, verified webhooks, subscriptions/invoices and plan UI.
-- [ ] Audit remaining frontend routes, migrate only where necessary; preserve existing auth/guest behavior.
-- [ ] Add live provider tests, operational controls, deploy and verify end-to-end.
+- [x] Inspect route inventory and auth/profile/chat/admin contracts.
+- [x] Supabase SQL migrations, async SDK, no SQLite/SQLAlchemy/Alembic/Redis persistence.
+- [x] Remove custom MCP/tools/skills/delegation.
+- [x] Existing Supabase Auth/roles retained; optional user-scoped FastAPI profile and legacy chat persistence.
+- [x] Agent registry/mappings, normalized threads/messages, atomic idempotency/quota/usage and admin UI.
+- [x] Existing chat/map/quiz agent adapter, legacy history clear/delete synchronization.
+- [x] Optional Stripe verified checkout, subscription/invoice sync, portal, admin price management and billing UI.
+- [x] Private Storage APIs with file limits, ownership, signed downloads and account deletion guard.
+- [ ] Verify latest migrations on disposable Supabase, including billing/Storage.
+- [ ] Verify live auth and provider requests, Stripe sandbox lifecycle, actual Storage upload/download.
+- [ ] Complete normalized thread UI migration (rich quiz and pin metadata compatibility) and migrate existing Canvas/chat binary attachments to Storage.
+- [ ] Audit remaining Next.js routes; port only workflows requiring FastAPI, keep existing Supabase Auth browser behavior.
+- [ ] Enforce entitlements on all legacy AI paths (current reservation applies to ADK executions only).
+- [ ] Deploy after target Supabase project and secret configuration are verified; connected project currently inactive.

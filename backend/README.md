@@ -18,3 +18,6 @@ Set STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and FRONTEND_URL in the backend. Co
 
 ## Files
 Private Supabase Storage bucket mindscape-agent-files. POST /v1/files?name=notes.txt (raw file bytes and MIME Content-Type, optional thread_id). GET /v1/files, GET /v1/files/{id}/download (60-second signed URL), DELETE /v1/files/{id}. Enforced per-file and per-user storage limits; account deletion purges these objects first and rejects still-active billing subscriptions. Existing Canvas source text/attachment UI has not yet been migrated to these APIs. No file upload is sent to an LLM automatically.
+
+## Compatibility APIs
+NEXT_PUBLIC_AGENT_DATA_ENABLED=true plus SUPABASE_ANON_KEY enables the existing chat persistence and display-name update path through FastAPI using the user's token and existing Supabase RLS. Existing chat_sessions JSON remains for quiz/pins/attachments; the normalized ADK execution history is independently persisted. Clearing/deleting a legacy chat clears its normalized history while retaining the usage ledger. Existing Supabase Auth browser login/refresh and existing map/guest workflows are preserved. The profile billing page displays monthly quota usage and admin manages verified prices. Run migration verification before enabling these flags.

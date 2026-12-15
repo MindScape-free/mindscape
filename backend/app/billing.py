@@ -105,6 +105,7 @@ async def checkout(body:Checkout,request:Request,user:Principal=Depends(authenti
 
 @router.post("/billing/portal")
 async def portal(request:Request,user:Principal=Depends(authenticate),r=Depends(db)):
+    enabled()
     rows=await r.run(r.table("adk_billing_customers").select("customer_id").eq("user_id",user.id).limit(1))
     if not rows: raise HTTPException(404,"Billing account not found")
     result=await stripe(request,"POST","/billing_portal/sessions",data={"customer":rows[0]["customer_id"],"return_url":os.environ["FRONTEND_URL"].rstrip("/")+"/profile/billing"})

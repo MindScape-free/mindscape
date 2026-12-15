@@ -2,6 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { createClient as createBrowserClient } from './client';
 import type { ChatSession } from '@/types/chat';
 import type { Database } from './database.types';
+import { agentRequest, agentBackendUrl } from './agent-backend';
 
 let clientInstance: SupabaseClient | null = null;
 
@@ -294,6 +295,13 @@ export async function deleteMapSourcesForMap(
 
 // ── Chat Sessions ──────────────────────────────────────────────────────────
 
+async function dataToken(client: SupabaseClient, userId: string) {
+  if (process.env.NEXT_PUBLIC_AGENT_DATA_ENABLED !== 'true' || !agentBackendUrl) return null;
+  const {data:{session},error}=await client.auth.getSession();
+  if(error || !session || session.user.id!==userId) throw new Error('Authentication required.');
+  return session.access_token;
+}
+
 export async function saveChatSession(supabase: SupabaseClient, userId: string, session: ChatSession, create: boolean) {
   const updates = {
     map_id: session.mapId,
@@ -304,6 +312,11 @@ export async function saveChatSession(supabase: SupabaseClient, userId: string, 
     quiz_history: session.quizHistory,
     updated_at: new Date(session.updatedAt).toISOString(),
   };
+  const token=await dataToken(supabase,userId);
+  if(token){
+    await agentRequest('/v1/chat-sessions/'+encodeURIComponent(session.id),token,{method:'PUT',body:JSON.stringify({...updates,id:session.id,create,created_at:new Date(session.createdAt).toISOString()})});
+    return;
+  }
   if (create) {
     const { error } = await supabase.from('chat_sessions').insert({
       ...updates,
@@ -322,12 +335,23 @@ export async function saveChatSession(supabase: SupabaseClient, userId: string, 
 }
 
 export async function getChatSessions(supabase: SupabaseClient, userId: string) {
+  const token=await dataToken(supabase,userId);
+  if(token){
+    const rows: Database['public']['Tables']['chat_sessions']['Row'][]=[];
+    for(let offset=0;;offset+=100){
+      const page=await (await agentRequest('/v1/chat-sessions?limit=100&offset='+offset,token)).json();
+      rows.push(...page);
+      if(page.length<100)return rows;
+    }
+  }
   const { data, error } = await supabase.from('chat_sessions').select('*').eq('user_id', userId).order('updated_at', { ascending: false });
   if (error) throw error;
   return (data ?? []) as Database['public']['Tables']['chat_sessions']['Row'][];
 }
 
 export async function deleteChatSession(supabase: SupabaseClient, userId: string, sessionId: string) {
+  const token=await dataToken(supabase,userId);
+  if(token){await agentRequest('/v1/chat-sessions/'+encodeURIComponent(sessionId),token,{method:'DELETE'});return;}
   const { error } = await supabase.from('chat_sessions').delete().eq('id', sessionId).eq('user_id', userId);
   if (error) throw error;
 }

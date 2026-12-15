@@ -14,13 +14,14 @@ export default function BillingPage(){
   const {session,isUserLoading}=useAuth();
   const token=session?.access_token;
   const [prices,setPrices]=useState<Price[]>([]);
+  const [usage,setUsage]=useState<{plan_name:string|null;monthly_executions:number|null;used_executions:number;monthly_tokens:number|null;accounted_tokens:number}|null>(null);
   const [billing,setBilling]=useState<Billing|null>(null);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   useEffect(()=>{
     if(!token)return;
     let current=true;
-    Promise.all([agentRequest('/v1/billing',token).then(r=>r.json()),agentRequest('/v1/billing/prices',token).then(r=>r.json())]).then(([b,p])=>{if(current){setBilling(b);setPrices(p);}}).catch(e=>{if(current)setError(e.message);});
+    Promise.all([agentRequest('/v1/billing',token).then(r=>r.json()),agentRequest('/v1/billing/prices',token).then(r=>r.json()),agentRequest('/v1/usage/summary',token).then(r=>r.json())]).then(([b,p,u])=>{if(current){setBilling(b);setPrices(p);setUsage(u);}}).catch(e=>{if(current)setError(e.message);});
     return()=>{current=false;};
   },[token]);
   async function open(path:string,body?:object){
@@ -41,6 +42,7 @@ export default function BillingPage(){
     <a href="/profile" className="underline text-sm">Back to profile</a>
     <h1 className="text-2xl font-bold">Billing and subscriptions</h1>
     {error&&<p role="alert" className="text-destructive">{error}</p>}
+    {usage&&<section className="rounded-lg border p-4"><h2 className="font-semibold">{usage.plan_name||"No active usage plan"}</h2><p>Executions this month: {usage.used_executions} / {usage.monthly_executions??"—"}</p><p>Accounted tokens: {usage.accounted_tokens} / {usage.monthly_tokens??"—"}</p></section>}
     {!billing?<p>Loading billing details…</p>:<>
       {!billing.configured?<p>Paid billing is not configured. No payment can be taken.</p>:<>
         <p className="text-sm text-muted-foreground">Final pricing is displayed by Stripe before confirmation. Access updates only after payment verification.</p>

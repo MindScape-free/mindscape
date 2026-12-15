@@ -34,6 +34,11 @@ export default function AgentManagement() {
   const [planTokens, setPlanTokens] = useState('');
   const [planEnabled, setPlanEnabled] = useState(false);
   const [planDefault, setPlanDefault] = useState(false);
+  const [stripePrice, setStripePrice] = useState('');
+  const [priceInterval, setPriceInterval] = useState('month');
+  const [priceEnabled, setPriceEnabled] = useState(false);
+  const [prices, setPrices] = useState<{id:string;plan_id:string;stripe_price_id:string;interval:string;enabled:boolean}[]>([]);
+  const [subscriptions, setSubscriptions] = useState<unknown>(null);
   const [executions, setExecutions] = useState<unknown>(null);
   const [context, setContext] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -42,9 +47,9 @@ export default function AgentManagement() {
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     if (!token || !isAdmin) return;
-    const paths = ['agents', 'mappings', 'catalog', 'logs', 'plans', 'executions'];
-    const [a, m, c, l, p, x] = await Promise.all(paths.map(async path => (await agentRequest('/v1/admin/' + path, token)).json()));
-    setAgents(a); setMappings(m); setCatalog(c); setLogs(l); setPlans(p); setExecutions(x);
+    const paths = ['agents', 'mappings', 'catalog', 'logs', 'plans', 'executions', 'billing/prices', 'billing/subscriptions'];
+    const [a, m, c, l, p, x, pr, su] = await Promise.all(paths.map(async path => (await agentRequest('/v1/admin/' + path, token)).json()));
+    setAgents(a); setMappings(m); setCatalog(c); setLogs(l); setPlans(p); setExecutions(x); setPrices(pr); setSubscriptions(su);
   }, [token, isAdmin]);
   useEffect(() => {
     void refresh().catch(e => setError(String(e.message)));
@@ -133,6 +138,16 @@ export default function AgentManagement() {
         const res=await agentRequest('/v1/admin/plans'+(planId?'/'+planId:''),t,{method:planId?'PUT':'POST',body:JSON.stringify({name:planName,enabled:planEnabled,is_default:planDefault,monthly_executions:Number(planExecutions),monthly_tokens:Number(planTokens)})});
         setPlanId((await res.json()).id);
       })}>Save plan</Button>
+    </section>
+    <section className="space-y-3 rounded-xl border p-4">
+      <h2 className="font-semibold">Paid prices and subscriptions</h2>
+      <p className="text-sm text-muted-foreground">Select a usage plan above, then attach a recurring Stripe price created in Stripe. The backend validates the actual price and billing interval.</p>
+      {prices.map(p=><Button variant="outline" key={p.id} disabled={busy} onClick={()=>{setPlanId(p.plan_id);setStripePrice(p.stripe_price_id);setPriceInterval(p.interval);setPriceEnabled(p.enabled);}}>{p.stripe_price_id} · {p.interval} · {p.enabled?'Enabled':'Disabled'}</Button>)}
+      <label className="block text-sm">Stripe price ID<input className={field} value={stripePrice} onChange={e=>setStripePrice(e.target.value)}/></label>
+      <label className="block text-sm">Interval<select className={field} value={priceInterval} onChange={e=>setPriceInterval(e.target.value)}><option value="month">Monthly</option><option value="year">Annual</option></select></label>
+      <label className="block"><input type="checkbox" checked={priceEnabled} onChange={e=>setPriceEnabled(e.target.checked)}/> Enabled</label>
+      <Button disabled={busy||!planId||!stripePrice} onClick={()=>void act(async t=>{await agentRequest('/v1/admin/billing/prices',t,{method:'POST',body:JSON.stringify({plan_id:planId,stripe_price_id:stripePrice,interval:priceInterval,enabled:priceEnabled})});})}>Save verified price</Button>
+      <details><summary>Recent subscription records</summary><pre className="max-h-64 overflow-auto text-xs">{JSON.stringify(subscriptions,null,2)}</pre></details>
     </section>
     <section className="space-y-2 rounded-xl border p-4"><h2 className="font-semibold">Recent executions</h2><pre className="max-h-96 overflow-auto text-xs">{JSON.stringify(executions,null,2)}</pre></section>
     <section className="space-y-2 rounded-xl border p-4"><h2 className="font-semibold">Recent audit events</h2><Button disabled={busy} variant="outline" onClick={() => void act(async () => {})}>Refresh</Button><pre className="max-h-96 overflow-auto text-xs">{JSON.stringify(logs, null, 2)}</pre></section>

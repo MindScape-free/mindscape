@@ -13,6 +13,7 @@ from supabase.lib.client_options import AsyncClientOptions
 from .auth import Principal,authenticate,admin
 from .billing import router as billing_router
 from .files import router as files_router,purge_files
+from .compatibility import router as compatibility_router
 from .config import Settings
 from .models import AgentConfig,Mapping,RunInput,Target,Key,TestInput,Plan,ThreadPatch,ThreadCreate
 from .registry import Registry
@@ -41,6 +42,7 @@ def create_app(settings=None):
     app=FastAPI(title="MindScape backend",version="0.2.0",lifespan=lifespan)
     app.include_router(billing_router)
     app.include_router(files_router)
+    app.include_router(compatibility_router)
     app.add_middleware(CORSMiddleware,allow_origins=s.origins,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
     @app.exception_handler(RequestValidationError)
     async def invalid(request,exc):
@@ -128,6 +130,10 @@ def create_app(settings=None):
         await r.audit(user.id,"plan.update",str(pid))
         return rows[0]
 
+    @app.get("/v1/usage/summary")
+    async def usage_summary(user:Principal=Depends(authenticate),r=Depends(db)):
+        return await r.rpc("adk_usage_summary",{"p_user":user.id})
+
     @app.get("/v1/usage")
     async def usage(offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),user:Principal=Depends(authenticate),r=Depends(db)):
         return await r.run(r.table("adk_executions").select("id,model,status,input_tokens,output_tokens,duration_ms,created_at").eq("user_id",user.id).order("created_at",desc=True).range(offset,offset+limit-1))
@@ -193,6 +199,12 @@ def create_app(settings=None):
             outcome=await r.rpc("adk_delete_thread",dict(p_user=user.id,p_thread=row["id"]))
             if outcome=="busy": raise HTTPException(409,"Stop active executions")
         # Auth deletion cascades all remaining execution and entitlement records.
+
+    @app.get("/v1/executions/{eid}")
+    async def execution_status(eid:UUID,user:Principal=Depends(authenticate),r=Depends(db)):
+        rows=await r.run(r.table("adk_executions").select("id,status,thread_id,request_id,input_tokens,output_tokens,duration_ms").eq("id",str(eid)).eq("user_id",user.id).limit(1))
+        if not rows: raise HTTPException(404,"Execution not found")
+        return rows[0]
 
     @app.post("/v1/executions/{eid}/cancel")
     async def cancel(eid:UUID,user:Principal=Depends(authenticate)):
