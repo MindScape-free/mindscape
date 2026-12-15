@@ -1,3 +1,4 @@
+import { withLegacyQuota, LegacyQuotaError } from '@/lib/legacy-agent-quota';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
       });
     }
     const { requestId, ...settings } = parsed.data;
-    const imageUrl = await renderCleanImage(config, settings);
+    const imageUrl = await withLegacyQuota(userId,'image',8192,()=>renderCleanImage(config, settings),undefined,requestId);
     return NextResponse.json({
       imageUrl,
       requestId,
@@ -86,6 +87,7 @@ export async function POST(req: NextRequest) {
       modelId: CLEAN_IMAGE_MODEL.id,
     }, { headers: NO_STORE });
   } catch (error) {
+    if (error instanceof LegacyQuotaError) return failure(error.status, 'USAGE_LIMIT', error.message);
     if (error instanceof ImageRenderError) return failure(error.status, error.code, error.message);
     return failure(503, 'UNAVAILABLE', 'The image renderer is unavailable. Your prompt is unchanged.');
   } finally {

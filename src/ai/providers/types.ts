@@ -99,6 +99,8 @@ export interface ProviderCostConfig {
 // ── Orchestrator Options ───────────────────────────────────────────────
 
 export interface OrchestratorOptions {
+  /** Set only by a server caller after verifying Supabase Auth. */
+  verifiedUserId?: string;
   freeOnly?: boolean;
   taskType?: string;
   latencyBudget?: number;                // Max ms before trying next provider

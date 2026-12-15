@@ -8,6 +8,7 @@ import { getSupabaseAdmin } from '@/lib/supabase-server';
 import { assertSafeFreeLlmBaseUrl } from '@/lib/ssrf-guard';
 import { mapModel } from './model-mapper';
 import { StructuredOutputError } from './post-processor';
+import { withLegacyQuota, estimateLegacyTokens, LegacyQuotaError } from '@/lib/legacy-agent-quota';
 
 const providers = {
   freellmapi: new FreeLlmApiAdapter(),
@@ -90,13 +91,14 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
       const timeout = index < routes.length - 1 ? Math.ceil(providerTime * .62) : providerTime;
       const input = { ...request, apiKey: route.apiKey, baseUrl, model, timeout, taskType: task, attempt: 0 };
       console.log('[Orchestrator] Attempting ' + route.name + ': Task=' + task + ', Model=' + (model || 'auto'));
-      const result = onChunk
+      const call = async () => onChunk
         ? await route.adapter.generateStream!(input, chunk => {
             if (chunk.done) return;
             if (chunk.text || chunk.reasoning) emitted = true;
             onChunk(chunk);
           })
         : await route.adapter.generate(input);
+      const result = await withLegacyQuota(options.verifiedUserId, task, estimateLegacyTokens(input.systemPrompt+input.userPrompt,input.maxTokens,input.images?.length),call,r=>r.usage);
       if (!onChunk && request.schema && request.strict && (!result.content || !request.schema.safeParse(result.content).success)) {
         throw new StructuredOutputError('AI response did not match the required schema structure.', result.raw);
       }
@@ -107,6 +109,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
       void recordTelemetry(request, task, route.name, model || 'auto', result);
       return result;
     } catch (error) {
+      if(error instanceof LegacyQuotaError) throw error;
       const reason = classify(error);
       if (error instanceof StructuredOutputError) invalidOutput = error;
       failures.push(reason);

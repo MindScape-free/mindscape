@@ -5,6 +5,7 @@ export interface ChatAttachment {
   name: string;
   type: 'text' | 'pdf' | 'image';
   content?: string;
+  storageFileId?: string;
 }
 
 export type ChatLaunchMessage = string | { content: string; modelPrompt: string };

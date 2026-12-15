@@ -6,9 +6,9 @@
 # Unused code: BLOCKING gate — tsc with noUnusedLocals + noUnusedParameters
 #              (dead code can't regress; only documented mock fields exempt).
 # Build:       BLOCKING gate — full production build (next build) so broken
-#              builds can't reach main. Requires two GitHub secrets
+#              builds can't reach main. Uses two build-time variables
 #              (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
-#              skipped on fork PRs where secrets are unavailable.
+#              uses isolated placeholder settings; never production credentials.
 # Docs lint:   BLOCKING gate — docs-consistency lint + unit tests (same
 #              check as the pre-commit hook).
 # Hero test:   BLOCKING gate — home page hero smoke test locking in the
@@ -55,6 +55,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/cron-assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/canvas-source-assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/guest-import-assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/adk-assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/adk-billing-assertions.sql
       - name: Upgrade a database with existing records
         env:
           PGHOST: 127.0.0.1
@@ -70,6 +72,25 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/cron-assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/canvas-source-assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/guest-import-assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/adk-assertions.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/adk-billing-assertions.sql
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Native ADK and Supabase integration
+        run: |
+          pip install -r backend/requirements.txt
+          supabase status -o env > /tmp/adk-test.env
+          set -a
+          . /tmp/adk-test.env
+          set +a
+          export SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export ADK_TEST_DISPOSABLE_SUPABASE=1
+          cd backend
+          python -m pytest -q tests/test_supabase_integration.py
 
   quality:
     name: Quality Checks
@@ -118,16 +139,13 @@ jobs:
       # type errors while still guaranteeing the app compiles.
       #
       # The build statically prerenders pages that read the two NEXT_PUBLIC_
-      # Supabase vars, so they're injected from GitHub secrets (repo
-      # Settings → Secrets and variables → Actions). Fork PRs never receive
-      # secrets, so the step is skipped there instead of failing on a value
-      # a contributor can't provide.
+      # Supabase vars. Use loopback and a non-secret placeholder for the
+      # compile gate; real Supabase integration runs in the database job.
       - name: Production build
-        if: ${{ env.NEXT_PUBLIC_SUPABASE_URL != '' && env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY != '' }}
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-build-placeholder
         run: npm run build
 
       # ── 4. Docs Consistency Check (BLOCKING) ─────────────────────────
@@ -145,7 +163,7 @@ jobs:
       # rendering, auto-depth resolution via resolveDepthWithConfidence,
       # and compare-mode navigation. A regression here fails CI on push/PR.
       - name: Home and Canvas tour smoke tests
-        run: npx jest --ci src/__tests__/unit/home-client-hero.test.tsx src/__tests__/unit/mindscape-tour.test.tsx src/__tests__/unit/stats-counter.test.tsx src/__tests__/unit/image-studio-jobs.test.ts src/__tests__/unit/navbar-toolbar-plate.test.tsx src/__tests__/unit/guest-map-import.test.tsx
+        run: npx jest --ci src/__tests__/unit/legacy-agent-quota.test.ts src/__tests__/unit/agent-backend.test.ts src/__tests__/unit/home-client-hero.test.tsx src/__tests__/unit/mindscape-tour.test.tsx src/__tests__/unit/stats-counter.test.tsx src/__tests__/unit/image-studio-jobs.test.ts src/__tests__/unit/navbar-toolbar-plate.test.tsx src/__tests__/unit/guest-map-import.test.tsx
 
       # ── 6. ESLint (NON-BLOCKING) ─────────────────────────────────────
       # Pre-existing issues (471 errors) don't block CI.

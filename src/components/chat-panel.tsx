@@ -58,6 +58,7 @@ import { ThoughtTrace } from './chat/thought-trace';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
+import { agentFilesEnabled, uploadAgentFile, agentFileUrl } from '@/lib/agent-backend';
 import { getSupabaseClient } from '@/lib/supabase-db';
 
 import { MindMapData } from '@/types/mind-map';
@@ -108,6 +109,8 @@ export interface Attachment {
   type: 'text' | 'pdf' | 'image';
   name: string;
   content: string; // Text content for txt/pdf, base64 for image
+  file?: File;
+  storageFileId?: string;
 }
 
 type Persona = 'Teacher' | 'Concise' | 'Creative' | 'Sage';
@@ -236,6 +239,7 @@ export function ChatPanel({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const attachmentSendLock = useRef(false);
 
   // RESIZE STATE
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -656,14 +660,38 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     const modelPrompt = typeof messageToSend === 'object' ? messageToSend.modelPrompt : undefined;
     if (!content || !activeSessionId || isSourceContextLoading) return;
 
-    const currentAttachments = [...attachments];
+    if (attachmentSendLock.current) return;
+    let currentAttachments = [...attachments];
+    if (agentFilesEnabled && currentAttachments.length) {
+      if (!session?.access_token) return;
+      attachmentSendLock.current = true;
+      setIsProcessingFiles(true);
+      const uploaded: Attachment[] = [];
+      try {
+        for (const attachment of currentAttachments) {
+          if (attachment.storageFileId) {uploaded.push(attachment);continue;}
+          const file = attachment.file ?? new Blob([attachment.content],{type:'text/plain'});
+          const storageFileId=await uploadAgentFile(session.access_token,file,attachment.name);
+          uploaded.push({...attachment,storageFileId});
+        }
+        currentAttachments=uploaded;
+      } catch (error) {
+        // Keep successful uploads attached to the draft so retry won't duplicate them.
+        setAttachments([...uploaded,...currentAttachments.slice(uploaded.length)]);
+        toast({title:'Attachment could not be saved',description:error instanceof Error?error.message:'Try again.',variant:'destructive'});
+        return;
+      } finally {
+        attachmentSendLock.current=false;
+        setIsProcessingFiles(false);
+      }
+    }
     const newMessage: ChatMessage = { 
       id: `msg-${Date.now()}-user`,
       role: 'user', 
       content,
       ...(modelPrompt ? { modelPrompt } : {}),
       type: 'text',
-      attachments: currentAttachments.map(a => ({ name: a.name, type: a.type, content: a.content })),
+      attachments: currentAttachments.map(a => ({ name: a.name, type: a.type, ...(a.storageFileId ? {storageFileId:a.storageFileId} : {content:a.content}) })),
       timestamp: Date.now()
     };
     setAttachments([]); // Clear UI immediately
@@ -730,7 +758,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
       sessionId: sessionId || activeSessionId,
-      attachments: combinedAttachments as any,
+      agentSessionId: activeSessionId,
+      attachments: combinedAttachments.map(a=>({type:a.type,name:a.name,content:a.content})),
       apiKey: providerOptions.apiKey,
       baseUrl: providerOptions.baseUrl,
       provider: providerOptionsConfig.provider,
@@ -762,6 +791,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     mindMapData,
     updateSession,
     startStream,
+    toast,
   ]);
 
   /**
@@ -790,14 +820,14 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
             console.warn('Resize failed, using original:', err);
           }
           
-          newAttachments.push({ type: 'image', name: file.name, content });
+          newAttachments.push({ type: 'image', name: file.name, content, file });
         } else if (file.type === 'application/pdf') {
           const arrayBuffer = await file.arrayBuffer();
           const { content: text } = await parsePdfContent(arrayBuffer);
-          newAttachments.push({ type: 'pdf', name: file.name, content: text });
+          newAttachments.push({ type: 'pdf', name: file.name, content: text, file });
         } else if (file.type === 'text/plain') {
           const text = await file.text();
-          newAttachments.push({ type: 'text', name: file.name, content: text });
+          newAttachments.push({ type: 'text', name: file.name, content: text, file });
         } else {
           toast({ title: "Unsupported file type", description: `${file.name} cannot be attached.`, variant: "destructive" });
         }
@@ -1596,6 +1626,24 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     if (userMessageIndex < 0 || messages[userMessageIndex].role !== 'user') return;
 
     const userMessage = messages[userMessageIndex].modelPrompt ?? messages[userMessageIndex].content;
+    const originalAttachments: Attachment[] = [];
+    try {
+      for (const file of messages[userMessageIndex].attachments || []) {
+        if (file.content) {originalAttachments.push({type:file.type,name:file.name,content:file.content});continue;}
+        if (!file.storageFileId || !session?.access_token) continue;
+        const url=await agentFileUrl(session.access_token,file.storageFileId);
+        const response=await fetch(url,{credentials:'omit'});
+        if(!response.ok)throw new Error('Attachment is no longer available.');
+        const blob=await response.blob();
+        let content:string;
+        if(file.type==='pdf')content=(await parsePdfContent(await blob.arrayBuffer())).content;
+        else if(file.type==='image'){
+          const raw=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
+          content=await resizeImage(raw,2048,0.8).catch(()=>raw);
+        }else content=await blob.text();
+        originalAttachments.push({type:file.type,name:file.name,content});
+      }
+    }catch(e){toast({title:'Could not restore attachments',description:e instanceof Error?e.message:'Try again.',variant:'destructive'});return;}
 
     // Remove the assistant message we're regenerating
     const updatedMessages = messages.slice(0, index);
@@ -1608,7 +1656,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       content: msg.content
     }));
 
-    const combinedAttachments = [...attachments];
+    const combinedAttachments = [...originalAttachments];
     if (usePdfContext && sourceFileContent && sourceFileType) {
       combinedAttachments.push({
         type: sourceFileType,
@@ -1646,7 +1694,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
       sessionId: sessionId || activeSessionId,
-      attachments: combinedAttachments as any,
+      agentSessionId: activeSessionId,
+      attachments: combinedAttachments.map(a=>({type:a.type,name:a.name,content:a.content})),
       apiKey: providerOptions.apiKey,
       baseUrl: providerOptions.baseUrl,
       provider: providerOptionsConfig.provider,
@@ -1996,7 +2045,9 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                               <div className="flex flex-wrap gap-2 mb-3">
                                 {message.attachments.map((file, fIdx) => (
                                   <div key={fIdx} className="flex flex-col gap-2 max-w-[200px]">
-                                    {file.type === 'image' && file.content ? (
+                                    {file.storageFileId && session?.access_token ? (
+                                      <Button variant="outline" size="sm" className="max-w-full truncate" onClick={async()=>{try{const url=await agentFileUrl(session.access_token,file.storageFileId!);const link=document.createElement("a");link.href=url;link.rel="noreferrer";link.target="_blank";link.click();}catch(e){toast({title:"File unavailable",description:e instanceof Error?e.message:"Try again.",variant:"destructive"});}}}>{file.name}</Button>
+                                    ) : file.type === 'image' && file.content ? (
                                       <div className="relative rounded-lg overflow-hidden border border-white/10 shadow-sm group/img">
                                         <Image src={file.content} alt={file.name} width={200} height={150} unoptimized className="w-full h-auto object-cover max-h-[150px]" />
                                       </div>

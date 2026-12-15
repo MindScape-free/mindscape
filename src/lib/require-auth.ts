@@ -118,3 +118,12 @@ export async function requireAdmin(): Promise<string> {
 
   throw new Error('Admin privileges required.');
 }
+
+/** Get a verified Supabase access token for the independently hosted agent service. */
+export async function getAgentAccessToken(): Promise<string | null> {
+  const supabase = await createActionAuthClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error || !user) return null;
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.user.id === user.id ? session.access_token : null;
+}

@@ -102,3 +102,7 @@ PDF source review. Reopened PDF maps show the original in View Source File. File
 Guest import review. Saving guest maps to Library also saves their stored attachments and video source coverage. A failed import keeps the draft in the browser for retry. The tour still uses a bundled map.
 
 Chat streaming review. Live Chat and Quick Explain decode framed responses and show provider failures separately from answer text. The sample tour still previews the existing Chat actions.
+
+Agent backend review: the optional authenticated chat adapter does not change the local sample tour. The tour still uses prewritten content and never invokes an agent or provider.
+
+Supabase-only agent review: the sample Canvas tour remains local, free of provider calls, and unchanged by optional signed-in agent and billing routes.

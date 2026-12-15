@@ -1,7 +1,7 @@
 'use server';
 
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import { getVerifiedAccountSession } from '@/lib/require-auth';
+import { getVerifiedAccountSession, getAgentAccessToken } from '@/lib/require-auth';
 import { isAccountExitReason } from '@/lib/account-deletion';
 
 type AccountDeletionResult = { success: true } | {
@@ -22,6 +22,17 @@ export async function deleteOwnAccountAction(input: {
         const session = await getVerifiedAccountSession();
         if (!session?.recent) {
             return { success: false, reauthenticate: true, error: 'Sign in again to confirm this is your account, then retry.' };
+        }
+
+        // Purge agent transcripts while the account still has a valid token.
+        const agentBase = process.env.AGENT_BACKEND_URL?.replace(/\/$/, '');
+        if (agentBase) {
+            const token = await getAgentAccessToken();
+            if (!token) return { success: false, error: 'Could not verify the agent session.' };
+            const purge = await fetch(agentBase + '/v1/sessions', {
+                method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000),
+            });
+            if (!purge.ok) return { success: false, error: 'Stop active agent conversations, cancel any paid subscription, and retry account deletion.' };
         }
 
         // The target is always the verified session user, never a client-supplied ID.

@@ -1,3 +1,4 @@
+import { withLegacyQuota, estimateLegacyTokens, LegacyQuotaError } from '@/lib/legacy-agent-quota';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { shuffleQuiz } from '@/lib/quiz-shuffler';
@@ -82,7 +83,10 @@ Generate a quiz with this EXACT JSON structure:
 
 Generate 5–10 questions. Return ONLY valid JSON.`;
 
-        const response = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
+        // Each provider call (including repair) reserves from the same monthly quota.
+        const quotaFetch = async (url:string, init:RequestInit) => withLegacyQuota(auth.uid,'quiz-direct',estimateLegacyTokens(String(init.body||''),16384),()=>fetch(url,init));
+        try {
+        const response = await quotaFetch('https://gen.pollinations.ai/v1/chat/completions', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -119,7 +123,7 @@ Generate 5–10 questions. Return ONLY valid JSON.`;
             quiz = JSON.parse(content);
         } catch {
             console.warn('⚠️ Quiz JSON parse failed, attempting self-correction...');
-            const fixResponse = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
+            const fixResponse = await quotaFetch('https://gen.pollinations.ai/v1/chat/completions', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
                 body: JSON.stringify({
@@ -142,4 +146,8 @@ Generate 5–10 questions. Return ONLY valid JSON.`;
         }
 
         return NextResponse.json({ success: true, data: shuffleQuiz(quiz) });
+        }catch(error){
+          if(error instanceof LegacyQuotaError)return NextResponse.json({success:false,error:error.message},{status:error.status});
+          throw error;
+        }
 });
