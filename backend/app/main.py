@@ -173,13 +173,17 @@ def create_app(settings=None):
 
     @app.delete("/v1/threads/{tid}",status_code=204)
     async def delete_thread(tid:UUID,user:Principal=Depends(authenticate),r=Depends(db)):
-        await r.owner_thread(user.id,str(tid))
-        await r.run(r.table("adk_threads").delete().eq("id",str(tid)).eq("user_id",user.id))
+        outcome=await r.rpc("adk_delete_thread",dict(p_user=user.id,p_thread=str(tid)))
+        if outcome=="missing": raise HTTPException(404,"Thread not found")
+        if outcome=="busy": raise HTTPException(409,"Thread executing")
 
     @app.delete("/v1/sessions",status_code=204)
     async def purge(user:Principal=Depends(authenticate),r=Depends(db)):
         if any(v[0]==user.id for v in active.values()): raise HTTPException(409,"Stop active executions")
-        await r.run(r.table("adk_threads").delete().eq("user_id",user.id))
+        rows=await r.run(r.table("adk_threads").select("id").eq("user_id",user.id))
+        for row in rows:
+            outcome=await r.rpc("adk_delete_thread",dict(p_user=user.id,p_thread=row["id"]))
+            if outcome=="busy": raise HTTPException(409,"Stop active executions")
         # Auth deletion cascades all remaining execution and entitlement records.
 
     @app.post("/v1/executions/{eid}/cancel")
@@ -192,12 +196,12 @@ def create_app(settings=None):
     async def stream(request,r,user,aid,c,sid,prompt,context,request_id,target_type,target_id,testing=False,legacy_history=""):
         if len(active)>=s.max_concurrent: raise HTTPException(429,"Service busy")
         # Reserve conservatively for bounded prompt/history and model output; provider counts replace reservation on completion.
-        reserve=len(prompt.encode())+len(context.encode())+len(c.instruction.encode())+16000+c.max_output_tokens*c.max_model_calls
+        reserve=(len(prompt.encode())+len(context.encode())+len(c.instruction.encode())+len(legacy_history.encode())+64000+c.max_output_tokens)*c.max_model_calls
         start=await r.rpc("adk_begin",dict(p_user=user.id,p_agent=aid,p_request=str(request_id),p_session=sid,p_target_type=target_type,
             p_target_id=target_id,p_model=s.models[c.model],p_prompt=prompt,p_reserve=reserve,p_rpm=s.rpm,p_test=testing))
         if start.get("error"):
             error=start["error"]
-            raise HTTPException(409 if error in ("busy","thread_conflict") else 402 if error=="no_plan" else 429,error)
+            raise HTTPException(409 if error in ("busy","thread_conflict") else 401 if error=="no_user" else 402 if error=="no_plan" else 429,error)
         if start.get("duplicate"):
             raise HTTPException(409,"Execution already exists")
         eid=start["id"]; tid=start.get("thread_id")

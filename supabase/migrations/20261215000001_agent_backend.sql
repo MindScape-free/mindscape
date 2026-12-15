@@ -34,7 +34,7 @@ create table public.adk_threads (
 create index adk_threads_owner on public.adk_threads(user_id,updated_at desc,id);
 create table public.adk_executions (
  id uuid primary key, user_id uuid not null references auth.users on delete cascade,
- thread_id uuid references public.adk_threads on delete cascade, agent_id uuid references public.adk_agents on delete set null,
+ thread_id uuid references public.adk_threads on delete set null, agent_id uuid references public.adk_agents on delete set null,
  request_id uuid not null, status text not null check(status in ('running','complete','failed','cancelled')),
  model text not null, reserved_tokens integer not null check(reserved_tokens>=0),
  input_tokens integer check(input_tokens>=0), output_tokens integer check(output_tokens>=0),
@@ -59,7 +59,7 @@ create table public.adk_audit (
 do $$ declare t text; begin
  foreach t in array array['adk_agents','adk_mappings','adk_plans','adk_entitlements','adk_threads','adk_executions','adk_messages','adk_audit'] loop
  execute format('alter table public.%I enable row level security',t);
- execute format('revoke all on public.%I from anon, authenticated',t);
+ execute format('revoke all on public.%I from public, anon, authenticated',t);
  execute format('grant all on public.%I to service_role',t);
  end loop;
 end $$;
@@ -75,6 +75,8 @@ create function public.adk_begin(p_user uuid,p_agent uuid,p_request uuid,p_sessi
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare e public.adk_executions; t public.adk_threads; plan public.adk_plans; n bigint; tokens bigint; eid uuid:=gen_random_uuid(); begin
  perform pg_advisory_xact_lock(hashtextextended(p_user::text,0));
+ perform 1 from auth.users where id=p_user for key share;
+ if not found then return jsonb_build_object('error','no_user'); end if;
  select * into e from public.adk_executions where user_id=p_user and request_id=p_request;
  if found then return jsonb_build_object('duplicate',true,'id',e.id,'status',e.status); end if;
  update public.adk_executions set status='failed',finished_at=now() where user_id=p_user and status='running' and created_at<now()-interval '10 minutes';
@@ -115,3 +117,15 @@ revoke all on function public.adk_begin(uuid,uuid,uuid,text,text,text,text,text,
 revoke all on function public.adk_finish(uuid,uuid,text,text,integer,integer,integer) from public,anon,authenticated;
 grant execute on function public.adk_begin(uuid,uuid,uuid,text,text,text,text,text,integer,integer,boolean) to service_role;
 grant execute on function public.adk_finish(uuid,uuid,text,text,integer,integer,integer) to service_role;
+
+create function public.adk_delete_thread(p_user uuid,p_thread uuid)
+returns text language plpgsql security invoker set search_path='' as $$
+begin
+ perform pg_advisory_xact_lock(hashtextextended(p_user::text,0));
+ if not exists(select 1 from public.adk_threads where user_id=p_user and id=p_thread) then return 'missing'; end if;
+ if exists(select 1 from public.adk_executions where thread_id=p_thread and status='running' and created_at>=now()-interval '10 minutes') then return 'busy'; end if;
+ delete from public.adk_threads where id=p_thread and user_id=p_user;
+ return 'deleted';
+end $$;
+revoke all on function public.adk_delete_thread(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.adk_delete_thread(uuid,uuid) to service_role;
