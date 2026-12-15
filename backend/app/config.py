@@ -14,3 +14,4 @@ class Settings:
     mcp: dict = field(default_factory=lambda: json.loads(os.getenv("AGENT_MCP", "{}")))
     max_concurrent: int = field(default_factory=lambda: int(os.getenv("AGENT_MAX_CONCURRENT", "8")))
     rpm: int = field(default_factory=lambda: int(os.getenv("AGENT_REQUESTS_PER_MINUTE", "10")))
+    session_retention_days: int = field(default_factory=lambda: max(1, min(365, int(os.getenv("AGENT_SESSION_RETENTION_DAYS", "30")))))

@@ -21,6 +21,12 @@ class Registry:
         try:
             await db.execute("PRAGMA journal_mode=WAL")
             await db.executescript((Path(__file__).resolve().parents[1]/"migrations/001_registry.sql").read_text())
+            async with db.execute("PRAGMA table_info(sessions)") as cursor:
+                columns = {row["name"] for row in await cursor.fetchall()}
+            if "last_active" not in columns:
+                await db.execute("ALTER TABLE sessions ADD COLUMN last_active TEXT")
+                await db.execute("UPDATE sessions SET last_active=created_at")
+            await db.execute("CREATE INDEX IF NOT EXISTS sessions_last_active ON sessions(last_active)")
             await db.commit()
         finally:
             await db.close()
@@ -86,7 +92,7 @@ class Registry:
     async def session(self, uid, aid, sid):
         db = await self.connect()
         try:
-            await db.execute("INSERT OR IGNORE INTO sessions(user_id,agent_id,session_id) VALUES(?,?,?)",(uid,aid,sid))
+            await db.execute("INSERT INTO sessions(user_id,agent_id,session_id,last_active) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id,agent_id,session_id) DO UPDATE SET last_active=CURRENT_TIMESTAMP",(uid,aid,sid))
             await db.commit()
         finally:
             await db.close()
@@ -96,6 +102,17 @@ class Registry:
         try:
             await db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
             await db.execute("DELETE FROM audit WHERE actor=?", (uid,))
+            await db.commit()
+        finally:
+            await db.close()
+
+    async def expired(self, days):
+        return await self.query("SELECT user_id,agent_id,session_id FROM sessions WHERE last_active < datetime('now', ?) ORDER BY last_active LIMIT 100", (f"-{days} days",))
+
+    async def expire_session(self, uid, aid, sid):
+        db = await self.connect()
+        try:
+            await db.execute("DELETE FROM sessions WHERE user_id=? AND agent_id=? AND session_id=?", (uid,aid,sid))
             await db.commit()
         finally:
             await db.close()

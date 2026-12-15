@@ -27,6 +27,23 @@ def create_app(settings=None):
     quota = {}
     config_lock = asyncio.Lock()
 
+    async def retention(runtime):
+        while True:
+            try:
+                for row in await registry.expired(s.session_retention_days):
+                    key=(row["user_id"],row["agent_id"],row["session_id"])
+                    if key in busy or key[0] in purging:
+                        continue
+                    busy.add(key)
+                    try:
+                        await runtime.sessions.delete_session(app_name="agent_"+key[1],user_id=key[0],session_id=key[2])
+                        await registry.expire_session(*key)
+                    finally:
+                        busy.discard(key)
+            except Exception as exc:
+                log.warning("session retention failed=%s", type(exc).__name__)
+            await asyncio.sleep(3600)
+
     @asynccontextmanager
     async def lifespan(app):
         s.data_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -35,7 +52,12 @@ def create_app(settings=None):
         app.state.runtime = Runtime(s)
         async with httpx.AsyncClient(base_url=s.supabase_url,timeout=10) as client:
             app.state.http = client
-            yield
+            cleanup = asyncio.create_task(retention(app.state.runtime))
+            try:
+                yield
+            finally:
+                cleanup.cancel()
+                await asyncio.gather(cleanup,return_exceptions=True)
         for _, task in list(active.values()):
             task.cancel()
         await asyncio.gather(*(task for _,task in active.values()),return_exceptions=True)
