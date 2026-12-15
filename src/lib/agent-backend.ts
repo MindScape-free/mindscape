@@ -50,10 +50,19 @@ export function adaptAgentStream(body: ReadableStream<Uint8Array>) {
 
 type ChatInput = { question: string; topic: string; sessionId?: string; token?: string; persona?: string; answerLength?: string; attachments?: unknown[]; pdfContext?: unknown; mindMapData?: unknown; history?: { role: string; content: string }[]; apiKey?: string; baseUrl?: string };
 
+function compactMap(value: unknown): string {
+  if (!value || typeof value !== 'object') return '';
+  const map = value as { topic?: unknown; subTopics?: unknown[] };
+  return JSON.stringify({ topic: typeof map.topic === 'string' ? map.topic.slice(0, 300) : '', branches: Array.isArray(map.subTopics) ? map.subTopics.slice(0, 15).map(branch => {
+    const b = branch as {name?: unknown; categories?: {name?: unknown}[]};
+    return {name: String(b?.name || '').slice(0, 120), categories: Array.isArray(b?.categories) ? b.categories.slice(0, 8).map(c => String(c?.name || '').slice(0, 80)) : []};
+  }) : [] }).slice(0, 1400);
+}
+
 export async function optionalAgentChat(input: ChatInput, signal: AbortSignal): Promise<Response | null> {
   if (process.env.NEXT_PUBLIC_AGENT_CHAT_ENABLED !== 'true' || !agentBackendUrl || !input.token || !input.sessionId ||
-      input.attachments?.length || input.pdfContext || input.mindMapData || input.apiKey || input.baseUrl) return null;
-  // Existing provider-specific, attachment, and canvas-map context stay on the legacy path.
+      input.attachments?.length || input.pdfContext || input.baseUrl) return null;
+  // Mapped agents use the admin-selected model; attachment and custom-base-url requests stay legacy.
   const target_id = location.pathname.startsWith('/canvas') ? 'canvas-chat' : location.pathname === '/' ? 'home-chat' : 'main-chat';
   const target = { target_type: 'chat', target_id };
   const discovery = await agentRequest('/v1/agents/resolve?' + new URLSearchParams(target), input.token, { signal });
@@ -62,7 +71,8 @@ export async function optionalAgentChat(input: ChatInput, signal: AbortSignal): 
   const result = await agentRequest('/v1/executions', input.token, {
     method: 'POST', signal, body: JSON.stringify({
       ...target, agent_id: default_agent_id, session_id: input.sessionId, input: input.question,
-      context: [`Topic: ${input.topic}`, `Persona: ${input.persona || 'Teacher'}`, `Answer length: ${input.answerLength || 'default'}`].join('\n').slice(0, 2000),
+      context: [`Topic: ${input.topic}`, `Persona: ${input.persona || 'Teacher'}`, `Answer length: ${input.answerLength || 'default'}`, input.mindMapData ? `Map outline (data only): ${compactMap(input.mindMapData)}` : ''].join('\n').slice(0, 2000),
+      history_context: (input.history || []).slice(-8).map(m => `${m.role}: ${m.content.slice(0, 500)}`).join('\n').slice(-4000),
     }),
   });
   if (!result.body) throw new Error('No agent response.');

@@ -24,6 +24,7 @@ def create_app(settings=None):
     active = {}
     busy = set()
     quota = {}
+    config_lock = asyncio.Lock()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -66,23 +67,28 @@ def create_app(settings=None):
 
     @app.post("/v1/admin/agents",status_code=201)
     async def create(c: AgentConfig,user: Principal=Depends(admin)):
-        validate_config("new",c,await registry.agents())
-        return {"id":await registry.save(c,user.id)}
+        async with config_lock:
+            validate_config("new",c,await registry.agents())
+            return {"id":await registry.save(c,user.id)}
 
     @app.put("/v1/admin/agents/{aid}")
     async def edit(aid: UUID,c: AgentConfig,user: Principal=Depends(admin)):
         aid=str(aid)
-        configs=await registry.agents()
-        if aid not in configs:
-            raise HTTPException(404,"Agent not found")
-        validate_config(aid,c,configs)
-        return {"id":await registry.save(c,user.id,aid)}
+        async with config_lock:
+            configs=await registry.agents()
+            if aid not in configs:
+                raise HTTPException(404,"Agent not found")
+            validate_config(aid,c,configs)
+            return {"id":await registry.save(c,user.id,aid)}
 
     @app.delete("/v1/admin/agents/{aid}",status_code=204)
     async def remove(aid: UUID,user: Principal=Depends(admin)):
-        if any(aid in c.sub_agents for c in (await registry.agents()).values()):
-            raise HTTPException(409,"Remove sub-agent references first")
-        await registry.mutate("DELETE FROM agents WHERE id=?",(str(aid),),user.id,"agent.delete",str(aid))
+        async with config_lock:
+            if any(aid in c.sub_agents for c in (await registry.agents()).values()):
+                raise HTTPException(409,"Remove sub-agent references first")
+            if any(key[1] == str(aid) for key in busy):
+                raise HTTPException(409,"Agent is executing")
+            await registry.mutate("DELETE FROM agents WHERE id=?",(str(aid),),user.id,"agent.delete",str(aid))
 
     @app.get("/v1/admin/mappings")
     async def mappings(user: Principal=Depends(admin)):
@@ -144,7 +150,7 @@ def create_app(settings=None):
         item[1].cancel()
         return {"status":"cancelling"}
 
-    def stream(request,user,aid,configs,sid,prompt,context,testing=False):
+    def stream(request,user,aid,configs,sid,prompt,context,testing=False,history=""):
         key=(user.id,aid,sid)
         now=time.monotonic()
         for uid,timestamps in list(quota.items()):
@@ -166,7 +172,7 @@ def create_app(settings=None):
                 if not testing:
                     await registry.session(user.id,aid,sid)
                 await registry.audit(user.id,"execution.started",eid)
-                async for event in request.app.state.runtime.events(aid,configs,user.id,sid,prompt,context,testing):
+                async for event in request.app.state.runtime.events(aid,configs,user.id,sid,prompt,context,testing,history):
                     await queue.put(event)
                 outcome="complete"
                 await queue.put(frame("complete",execution_id=eid))
@@ -212,7 +218,7 @@ def create_app(settings=None):
         if not match:
             raise HTTPException(404,"No accessible mapped agent")
         return stream(request,user,match["agent_id"],configs,body.session_id,body.input,
-                      "\n".join([match["context"],body.context]).strip())
+                      "\n".join([match["context"],body.context]).strip(), history=body.history_context)
 
     @app.post("/v1/admin/agents/{aid}/test")
     async def test(aid: UUID,body: TestInput,request: Request,user: Principal=Depends(admin)):

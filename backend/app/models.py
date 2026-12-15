@@ -39,6 +39,7 @@ class RunInput(Strict):
     session_id: str = Field(min_length=1, max_length=200, pattern=r"^[a-zA-Z0-9_.:-]+$")
     input: str = Field(min_length=1, max_length=10000)
     context: str = Field(default="", max_length=2000)
+    history_context: str = Field(default="", max_length=4000)
 
 class TestInput(Strict):
     input: str = Field(min_length=1, max_length=10000)

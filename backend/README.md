@@ -17,3 +17,5 @@ This is an unverified first implementation. Only deploy after CI, live provider,
 
 ## Frontend pilot
 Set NEXT_PUBLIC_AGENT_BACKEND_URL to the HTTPS deployment URL in the Next.js environment; add the exact frontend origin to AGENT_ALLOWED_ORIGINS. Open /admin/agents for management (backend independently enforces admin privileges). Set NEXT_PUBLIC_AGENT_CHAT_ENABLED=true only after configuring and testing a chat mapping for home-chat, canvas-chat or main-chat. The existing streaming hook discovers the default mapped agent and converts SSE to its NDJSON contract. Unsupported attachment/map/BYOK requests use the legacy path. Existing conversation history is not imported into ADK; use a new session when enabling the pilot. Keep the feature flag off until frontend and provider tests pass.
+
+Chat pilot now passes a compact map outline and at most eight recent transcript entries (only used on new ADK sessions). The selected agent mapping takes precedence over the browser's selected provider; no personal API key is forwarded. Attachment and custom endpoint requests remain legacy.

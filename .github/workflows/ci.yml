@@ -145,7 +145,7 @@ jobs:
       # rendering, auto-depth resolution via resolveDepthWithConfidence,
       # and compare-mode navigation. A regression here fails CI on push/PR.
       - name: Home and Canvas tour smoke tests
-        run: npx jest --ci src/__tests__/unit/home-client-hero.test.tsx src/__tests__/unit/mindscape-tour.test.tsx src/__tests__/unit/stats-counter.test.tsx src/__tests__/unit/image-studio-jobs.test.ts src/__tests__/unit/navbar-toolbar-plate.test.tsx src/__tests__/unit/guest-map-import.test.tsx
+        run: npx jest --ci src/__tests__/unit/agent-backend.test.ts src/__tests__/unit/home-client-hero.test.tsx src/__tests__/unit/mindscape-tour.test.tsx src/__tests__/unit/stats-counter.test.tsx src/__tests__/unit/image-studio-jobs.test.ts src/__tests__/unit/navbar-toolbar-plate.test.tsx src/__tests__/unit/guest-map-import.test.tsx
 
       # ── 6. ESLint (NON-BLOCKING) ─────────────────────────────────────
       # Pre-existing issues (471 errors) don't block CI.

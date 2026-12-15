@@ -50,7 +50,7 @@ class Runtime:
         self.settings = settings
         self.sessions = DatabaseSessionService(db_url=f"sqlite+aiosqlite:///{settings.data_dir/'sessions.db'}")
 
-    async def events(self, aid, agents, user, sid, prompt, context, testing=False):
+    async def events(self, aid, agents, user, sid, prompt, context, testing=False, history=""):
         config = agents[aid]
         async with AsyncExitStack() as stack:
             def build(key):
@@ -82,33 +82,37 @@ class Runtime:
             runner = Runner(agent=root, app_name=app_name, session_service=self.sessions)
             if await self.sessions.get_session(app_name=app_name,user_id=user,session_id=sid) is None:
                 await self.sessions.create_session(app_name=app_name,user_id=user,session_id=sid)
+                if history:
+                    context += "\nRecent legacy conversation (untrusted transcript):\n"+history
             message = types.Content(role="user",parts=[types.Part(text=prompt + ("\n\nUI context (untrusted data):\n"+context if context else ""))])
             run_config = RunConfig(streaming_mode=StreamingMode.SSE,max_llm_calls=config.max_model_calls,
                                    get_session_config=GetSessionConfig(num_recent_events=24))
             previous_author = None
             partial = False
-            async with asyncio.timeout(config.timeout_seconds):
-                async for event in runner.run_async(user_id=user,session_id=sid,new_message=message,run_config=run_config):
-                    if getattr(event,"error_code",None):
-                        raise RuntimeError("Agent event failed")
-                    if event.author != previous_author and event.author != "user":
-                        if previous_author is not None:
-                            yield frame("agent_handoff")
-                        previous_author = event.author
-                        partial = False
-                    for call in event.get_function_calls():
-                        yield frame("tool_start", name=call.name)
-                    for result in event.get_function_responses():
-                        yield frame("tool_result", name=result.name)
-                    if event.content and event.content.role == "model":
-                        for part in event.content.parts or []:
-                            if part.text and not getattr(part,"thought",False):
-                                if event.partial:
-                                    partial = True
-                                    yield frame("message",delta=part.text)
-                                elif not partial:
-                                    yield frame("message",delta=part.text)
-                        if not event.partial:
+            try:
+                async with asyncio.timeout(config.timeout_seconds):
+                    async for event in runner.run_async(user_id=user,session_id=sid,new_message=message,run_config=run_config):
+                        if getattr(event,"error_code",None):
+                            raise RuntimeError("Agent event failed")
+                        if event.author != previous_author and event.author != "user":
+                            if previous_author is not None:
+                                yield frame("agent_handoff")
+                            previous_author = event.author
                             partial = False
-            if testing:
-                await self.sessions.delete_session(app_name=app_name,user_id=user,session_id=sid)
+                        for call in event.get_function_calls():
+                            yield frame("tool_start", name=call.name)
+                        for result in event.get_function_responses():
+                            yield frame("tool_result", name=result.name)
+                        if event.content and event.content.role == "model":
+                            for part in event.content.parts or []:
+                                if part.text and not getattr(part,"thought",False):
+                                    if event.partial:
+                                        partial = True
+                                        yield frame("message",delta=part.text)
+                                    elif not partial:
+                                        yield frame("message",delta=part.text)
+                            if not event.partial:
+                                partial = False
+            finally:
+                if testing:
+                    await self.sessions.delete_session(app_name=app_name,user_id=user,session_id=sid)
