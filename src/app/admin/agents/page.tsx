@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 
 type Agent = { id: string; name: string; enabled: boolean; [key: string]: unknown };
 type Mapping = { id: string; agent_id: string; target_type: string; target_id: string; priority: number; enabled: boolean; context: string };
-const initial = { name: '', description: '', instruction: '', model: '', credential_source: 'server', tools: [], skills: [], mcp: [], sub_agents: [], enabled: false, access: 'admin', timeout_seconds: 90, max_model_calls: 4, max_output_tokens: 2048, temperature: 0.3, output_format: 'text' };
+const initial = { name: '', description: '', instruction: '', model: '', credential_source: 'server', enabled: false, access: 'admin', timeout_seconds: 90, max_model_calls: 4, max_output_tokens: 2048, temperature: 0.3, output_format: 'text' };
 const field = 'w-full rounded-md border bg-background p-2 text-sm';
 
 export default function AgentManagement() {
@@ -63,7 +63,7 @@ export default function AgentManagement() {
           }}>{a.name} · {a.enabled ? 'Active' : 'Disabled'}</Button>)}
       </div>
       <label className="block text-sm">Configuration (JSON)<textarea aria-label="Agent configuration" className={field + ' font-mono'} rows={20} value={config} onChange={e => setConfig(e.target.value)} /></label>
-      <details><summary>Available model, tool, skill and MCP aliases</summary><pre className="overflow-auto text-xs">{JSON.stringify(catalog, null, 2)}</pre></details>
+      <details><summary>Available model aliases</summary><pre className="overflow-auto text-xs">{JSON.stringify(catalog, null, 2)}</pre></details>
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy} onClick={() => void act(async t => {
           const result = await agentRequest('/v1/admin/agents' + (selected ? '/' + selected : ''), t, { method: selected ? 'PUT' : 'POST', body: JSON.stringify(JSON.parse(config)) });

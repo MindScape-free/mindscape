@@ -1,38 +1,23 @@
 from types import SimpleNamespace
-from uuid import uuid4
 import pytest
 from fastapi import HTTPException
-from app.auth import Principal, admin
+from app.auth import Principal,admin
 from app.models import AgentConfig
-from app.runtime import frame, validate_graph
-
-def config(**kwargs):
-    return AgentConfig(name="Guide",instruction="Teach.",model="test",enabled=True,access="authenticated",**kwargs)
-
-def settings():
-    return SimpleNamespace(models={"test":"gemini-2.5-flash"},mcp={})
+from app.runtime import validate_config,frame
 
 @pytest.mark.asyncio
-async def test_admin_denies_regular_user():
+async def test_admin_denies_user():
     with pytest.raises(HTTPException) as exc:
         await admin(Principal("user",False))
     assert exc.value.status_code==403
 
-def test_cycle_rejected():
-    aid=uuid4()
+def test_unknown_model():
     with pytest.raises(HTTPException):
-        validate_graph(str(aid),{str(aid):config(sub_agents=[aid])},settings())
+        validate_config(AgentConfig(name="Guide",instruction="Teach",model="unknown"),SimpleNamespace(models={}))
 
-def test_sse_frame():
+def test_frame():
     assert frame("message",delta="a\nb")=='event: message\ndata: {"delta":"a\\nb"}\n\n'
 
-def test_unknown_tool():
-    with pytest.raises(HTTPException):
-        validate_graph("a",{"a":config(tools=["unknown"])},settings())
-
-def test_child_permissions():
-    aid=uuid4()
-    child=config().model_copy(update={"access":"admin"})
-    with pytest.raises(HTTPException) as exc:
-        validate_graph("a",{"a":config(sub_agents=[aid]),str(aid):child},settings())
-    assert exc.value.status_code==403
+def test_excluded_tool_config_rejected():
+    with pytest.raises(ValueError):
+        AgentConfig(name="Guide",instruction="Teach",model="test",tools=["test"])

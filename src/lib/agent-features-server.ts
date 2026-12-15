@@ -19,7 +19,7 @@ export async function mappedFeature(task: string, systemPrompt: string, userProm
   if (!default_agent_id) return null;
   const response = await fetch(base + '/v1/executions', {
     method: 'POST', headers, signal, cache: 'no-store',
-    body: JSON.stringify({...target,agent_id:default_agent_id,session_id:randomUUID(),
+    body: JSON.stringify({...target,agent_id:default_agent_id,session_id:randomUUID(),request_id:randomUUID(),
       input: systemPrompt + '\n\n' + userPrompt}),
   });
   if (!response.ok || !response.body) throw new Error('Mapped feature execution failed');

@@ -1,0 +1,12 @@
+# Implementation checklist
+- [x] Inspect route inventory and auth/profile/chat/admin contracts; existing auth is Supabase.
+- [x] Replace previous SQLite persistence with Supabase SQL and async Python SDK.
+- [x] Remove MCP/tools/skills/delegation from initial runtime.
+- [x] Implement agent registry/mappings, normalized thread/message data, execution reservations and usage, free-plan limits.
+- [x] Retain existing opt-in chat/map/quiz adapter.
+- [ ] Validate migration on disposable Supabase and run API integration/concurrency tests against real database.
+- [ ] Move existing chat UI to canonical thread/message APIs without losing legacy data.
+- [ ] Inspect and migrate large attachment persistence to private Supabase Storage.
+- [ ] Implement actual payment provider, verified webhooks, subscriptions/invoices and plan UI.
+- [ ] Audit remaining frontend routes, migrate only where necessary; preserve existing auth/guest behavior.
+- [ ] Add live provider tests, operational controls, deploy and verify end-to-end.

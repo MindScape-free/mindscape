@@ -70,7 +70,7 @@ export async function optionalAgentChat(input: ChatInput, signal: AbortSignal): 
   if (!default_agent_id) return null;
   const result = await agentRequest('/v1/executions', input.token, {
     method: 'POST', signal, body: JSON.stringify({
-      ...target, agent_id: default_agent_id, session_id: input.sessionId, input: input.question,
+      ...target, agent_id: default_agent_id, session_id: input.sessionId, request_id: crypto.randomUUID(), input: input.question,
       context: [`Topic: ${input.topic}`, `Persona: ${input.persona || 'Teacher'}`, `Answer length: ${input.answerLength || 'default'}`, input.mindMapData ? `Map outline (data only): ${compactMap(input.mindMapData)}` : ''].join('\n').slice(0, 2000),
       history_context: (input.history || []).slice(-8).map(m => `${m.role}: ${m.content.slice(0, 500)}`).join('\n').slice(-4000),
     }),

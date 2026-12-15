@@ -3,7 +3,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
-Target = Literal["screen", "chat", "feature"]
+Target = Literal["screen", "chat", "feature", "workflow"]
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -13,10 +13,6 @@ class AgentConfig(Strict):
     instruction: str = Field(min_length=1, max_length=6000)
     model: Key
     credential_source: Literal["server", "user"] = "server"
-    tools: list[Key] = Field(default_factory=list, max_length=8)
-    skills: list[Key] = Field(default_factory=list, max_length=8)
-    mcp: list[Key] = Field(default_factory=list, max_length=4)
-    sub_agents: list[UUID] = Field(default_factory=list, max_length=4)
     enabled: bool = False
     access: Literal["authenticated", "admin"] = "admin"
     timeout_seconds: int = Field(default=90, ge=5, le=300)
@@ -32,9 +28,13 @@ class Mapping(Strict):
     priority: int = Field(default=0, ge=0, le=1000)
     enabled: bool = True
     context: str = Field(default="", max_length=1000)
+    is_default: bool = False
+    access: Literal["authenticated","admin"] = "authenticated"
 
 class RunInput(Strict):
     agent_id: UUID | None = None
+    request_id: UUID
+    thread_id: UUID | None = None
     target_type: Target
     target_id: Key
     session_id: str = Field(min_length=1, max_length=200, pattern=r"^[a-zA-Z0-9_.:-]+$")
@@ -44,3 +44,20 @@ class RunInput(Strict):
 
 class TestInput(Strict):
     input: str = Field(min_length=1, max_length=10000)
+
+class Plan(Strict):
+    name: str = Field(min_length=1,max_length=100)
+    enabled: bool = False
+    is_default: bool = False
+    monthly_executions: int = Field(ge=0,le=1000000)
+    monthly_tokens: int = Field(ge=0,le=10000000000)
+
+class ThreadPatch(Strict):
+    title: str | None = Field(default=None,min_length=1,max_length=100)
+    archived: bool | None = None
+
+class ThreadCreate(Strict):
+    session_id: str = Field(min_length=1,max_length=200,pattern=r"^[a-zA-Z0-9_.:-]+$")
+    target_type: Target
+    target_id: Key
+    title: str = Field(default="Untitled",min_length=1,max_length=100)
