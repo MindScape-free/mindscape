@@ -49,6 +49,7 @@ export function Navbar() {
   const navItems = [
     { href: '/', label: 'Home' },
     { href: '/library', label: 'Library' },
+    { href: '/agents', label: 'Agents' },
     { href: '/community', label: 'Community' },
     { href: '/faq', label: 'FAQ' },
     ...(isAdmin ? [{ href: '/admin', label: 'Admin' }] : []),

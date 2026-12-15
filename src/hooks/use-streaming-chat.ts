@@ -34,6 +34,7 @@ interface StreamInput {
   usePdfContext?: boolean;
   sessionId?: string;
   agentSessionId?: string;
+  agentId?: string;
   model?: string;
   apiKey?: string;
   baseUrl?: string;
@@ -95,7 +96,7 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
     }
 
     // Remove token from body so it's not sent twice; keep apiKey in body
-    const { token: _token, agentSessionId: _agentSessionId, ...bodyPayload } = input;
+    const { token: _token, agentSessionId: _agentSessionId, agentId: _agentId, ...bodyPayload } = input;
 
     optionalAgentChat(input, controller.signal).then(agentResponse => agentResponse ?? fetch('/api/chat/stream', {
       method: 'POST',

@@ -4,6 +4,9 @@ import { CanvasActionIcon, CanvasActionLabel, buildDeepDivePrompt } from '@/comp
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import Image from 'next/image';
+import { usePathname } from 'next/navigation';
+import { ChatAgentPicker } from '@/components/agents/chat-agent-picker';
+import { chatAgentTarget } from '@/lib/agent-backend';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -651,6 +654,9 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   }, [sessions, activeSessionId]);
 
   const messages = activeSession?.messages ?? [];
+  const pathname = usePathname();
+  const [agentChoice, setAgentChoice] = useState<{sessionId:string;userId:string;target:string;id:string} | null>(null);
+  const selectedAgentId = agentChoice && agentChoice.sessionId===activeSessionId && agentChoice.userId===user?.id && agentChoice.target===chatAgentTarget(pathname) ? agentChoice.id : '';
 
   /**
    * Sends a message to the AI assistant and updates the current session.
@@ -660,6 +666,10 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     const modelPrompt = typeof messageToSend === 'object' ? messageToSend.modelPrompt : undefined;
     if (!content || !activeSessionId || isSourceContextLoading) return;
 
+    if (selectedAgentId && (attachments.length || (usePdfContext && (sourceFileContent || mindMapData?.pdfContext)) || providerOptions.baseUrl)) {
+      toast({title:'Text-only agent',description:'Start a new chat with Automatic selected to use attachments, document context or a custom provider.',variant:'destructive'});
+      return;
+    }
     if (attachmentSendLock.current) return;
     let currentAttachments = [...attachments];
     if (agentFilesEnabled && currentAttachments.length) {
@@ -759,6 +769,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
       sessionId: sessionId || activeSessionId,
       agentSessionId: activeSessionId,
+      agentId: selectedAgentId || undefined,
       attachments: combinedAttachments.map(a=>({type:a.type,name:a.name,content:a.content})),
       apiKey: providerOptions.apiKey,
       baseUrl: providerOptions.baseUrl,
@@ -775,6 +786,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     activeSessionId,
     activeSession?.messages,
     activeSession?.title,
+    selectedAgentId,
     awardXP,
     topic,
     persona,
@@ -1695,6 +1707,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
       sessionId: sessionId || activeSessionId,
       agentSessionId: activeSessionId,
+      agentId: selectedAgentId || undefined,
       attachments: combinedAttachments.map(a=>({type:a.type,name:a.name,content:a.content})),
       apiKey: providerOptions.apiKey,
       baseUrl: providerOptions.baseUrl,
@@ -2967,6 +2980,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
             <Button type="button" variant="outline" size="sm" onClick={retryLoad}>Retry loading</Button>
           </div>
         )}
+        {isOpen && view === 'chat' && activeSessionId && messages.length === 0 && <ChatAgentPicker token={session?.access_token} pathname={pathname} value={selectedAgentId} disabled={isStreaming||isSessionLoading||isProcessingFiles} onChange={id=>{if(user?.id)setAgentChoice({sessionId:activeSessionId,userId:user.id,target:chatAgentTarget(pathname),id});}}/>}
         {view === 'chat' ? renderChatView() : view === 'history' ? renderHistoryView() : view === 'pins' ? renderPinsView() : view === 'canvas-pins' ? renderCanvasPinsView() : renderPinChatView()}
 
         <QuickExplainDrawer

@@ -2,6 +2,21 @@ import type { ChatStreamEvent } from '@/lib/stream-parser';
 
 export const agentBackendUrl = (process.env.NEXT_PUBLIC_AGENT_BACKEND_URL || '').replace(/\/$/, '');
 
+export const agentChatEnabled = process.env.NEXT_PUBLIC_AGENT_CHAT_ENABLED === 'true' && Boolean(agentBackendUrl);
+export type PublicAgent = { id: string; name: string; description: string };
+export type AgentDiscovery = { agents: PublicAgent[]; default_agent_id: string | null };
+export function chatAgentTarget(pathname: string) {
+  return pathname.startsWith('/canvas') ? 'canvas-chat' : pathname === '/' ? 'home-chat' : 'main-chat';
+}
+export async function discoverAgents(target_type: 'chat' | 'feature', target_id: string, token: string, signal?: AbortSignal): Promise<AgentDiscovery> {
+  const r = await agentRequest('/v1/agents/resolve?' + new URLSearchParams({target_type, target_id}), token, {signal});
+  return r.json();
+}
+export function validateAgentSelection(discovery: AgentDiscovery, selected?: string) {
+  if (selected && !discovery.agents.some(a => a.id === selected)) throw new Error('This agent is no longer available. Start a new chat and select another agent.');
+  return selected || undefined;
+}
+
 export async function agentRequest(path: string, token: string, init: RequestInit = {}) {
   if (!agentBackendUrl) throw new Error('Agent backend is not configured.');
   const response = await fetch(agentBackendUrl + path, {
@@ -48,7 +63,7 @@ export function adaptAgentStream(body: ReadableStream<Uint8Array>) {
   }));
 }
 
-type ChatInput = { question: string; topic: string; sessionId?: string; agentSessionId?: string; token?: string; persona?: string; answerLength?: string; attachments?: unknown[]; pdfContext?: unknown; mindMapData?: unknown; history?: { role: string; content: string }[]; apiKey?: string; baseUrl?: string };
+type ChatInput = { question: string; topic: string; sessionId?: string; agentSessionId?: string; agentId?: string; token?: string; persona?: string; answerLength?: string; attachments?: unknown[]; pdfContext?: unknown; mindMapData?: unknown; history?: { role: string; content: string }[]; apiKey?: string; baseUrl?: string };
 
 function compactMap(value: unknown): string {
   if (!value || typeof value !== 'object') return '';
@@ -60,17 +75,21 @@ function compactMap(value: unknown): string {
 }
 
 export async function optionalAgentChat(input: ChatInput, signal: AbortSignal): Promise<Response | null> {
-  if (process.env.NEXT_PUBLIC_AGENT_CHAT_ENABLED !== 'true' || !agentBackendUrl || !input.token || !(input.agentSessionId || input.sessionId) ||
-      input.attachments?.length || input.pdfContext || input.baseUrl) return null;
+  if (!agentChatEnabled || !input.token || !(input.agentSessionId || input.sessionId) ||
+      input.attachments?.length || input.pdfContext || input.baseUrl) {
+    if (input.agentId) throw new Error('The selected agent supports text-only mapped chat. Start a new chat for attachments or custom providers.');
+    return null;
+  }
   // Mapped agents use the admin-selected model; attachment and custom-base-url requests stay legacy.
-  const target_id = location.pathname.startsWith('/canvas') ? 'canvas-chat' : location.pathname === '/' ? 'home-chat' : 'main-chat';
+  const target_id = chatAgentTarget(location.pathname);
   const target = { target_type: 'chat', target_id };
-  const discovery = await agentRequest('/v1/agents/resolve?' + new URLSearchParams(target), input.token, { signal });
-  const { default_agent_id } = await discovery.json();
+  const discovery = await discoverAgents('chat', target_id, input.token, signal);
+  const selected = validateAgentSelection(discovery, input.agentId);
+  const { default_agent_id } = discovery;
   if (!default_agent_id) return null;
   const result = await agentRequest('/v1/executions', input.token, {
     method: 'POST', signal, body: JSON.stringify({
-      ...target, session_id: input.agentSessionId || input.sessionId, request_id: crypto.randomUUID(), input: input.question,
+      ...target, ...(selected ? {agent_id: selected} : {}), session_id: input.agentSessionId || input.sessionId, request_id: crypto.randomUUID(), input: input.question,
       context: [`Topic: ${input.topic}`, `Persona: ${input.persona || 'Teacher'}`, `Answer length: ${input.answerLength || 'default'}`, input.mindMapData ? `Map outline (data only): ${compactMap(input.mindMapData)}` : ''].join('\n').slice(0, 2000),
       history_context: (input.history || []).slice(-8).map(m => `${m.role}: ${m.content.slice(0, 500)}`).join('\n').slice(-4000),
     }),

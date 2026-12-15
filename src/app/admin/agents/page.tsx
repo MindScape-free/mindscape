@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth-context';
 import { agentRequest, adaptAgentStream } from '@/lib/agent-backend';
 import { readChatStream } from '@/lib/stream-parser';
 import { Button } from '@/components/ui/button';
+import { AgentCard } from '@/components/agents/agent-card';
 
 type Agent = { id: string; name: string; enabled: boolean; [key: string]: unknown };
 type Mapping = { id: string; agent_id: string; target_type: string; target_id: string; priority: number; enabled: boolean; context: string; is_default: boolean; access: 'authenticated' | 'admin' };
@@ -70,12 +71,12 @@ export default function AgentManagement() {
     <section className="space-y-3 rounded-xl border p-4">
       <h2 className="font-semibold">Agents</h2>
       <input className={field} aria-label="Search agents" placeholder="Search agents" value={search} onChange={e => setSearch(e.target.value)} />
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={busy} variant="outline" onClick={() => { setSelected(''); setConfig(JSON.stringify(initial, null, 2)); }}>New agent</Button>
+      <Button disabled={busy} variant="outline" onClick={() => { setSelected(''); setConfig(JSON.stringify(initial, null, 2)); }}>New agent</Button>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {agents.filter(a => a.name.toLowerCase().includes(search.toLowerCase())).map(a =>
-          <Button key={a.id} disabled={busy} variant={selected === a.id ? 'default' : 'outline'} onClick={() => {
+          <AgentCard key={a.id} agent={{id:a.id,name:a.name,description:typeof a.description==='string'?a.description:''}} status={a.enabled?'Active':'Disabled'} selected={selected===a.id} disabled={busy} onSelect={() => {
             setSelected(a.id); const { id: _id, ...rest } = a; setConfig(JSON.stringify(rest, null, 2));
-          }}>{a.name} · {a.enabled ? 'Active' : 'Disabled'}</Button>)}
+          }}/>)}
       </div>
       <label className="block text-sm">Configuration (JSON)<textarea aria-label="Agent configuration" className={field + ' font-mono'} rows={20} value={config} onChange={e => setConfig(e.target.value)} /></label>
       <details><summary>Available model aliases</summary><pre className="overflow-auto text-xs">{JSON.stringify(catalog, null, 2)}</pre></details>
