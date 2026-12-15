@@ -24,6 +24,7 @@ do $$ begin
 end $$;
 select set_config('request.jwt.claim.sub','2a10f8b8-11b1-44ca-bca3-000000000001',true);
 do $$ begin
+ if has_column_privilege('authenticated','public.users','is_admin','UPDATE') or has_column_privilege('authenticated','public.users','is_admin','INSERT') then raise exception 'Server-managed role permissions are too broad'; end if;
  if public.adk_update_profile('CI Profile Owner') <> 'CI Profile Owner' then raise exception 'Own profile edit failed'; end if;
  if not exists(select 1 from public.user_profiles where user_id=auth.uid() and display_name='CI Profile Owner') then raise exception 'Profile mirror was not saved'; end if;
 end $$;

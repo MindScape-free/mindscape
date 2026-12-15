@@ -38,7 +38,14 @@ create trigger adk_account_delete_guard before delete on auth.users for each row
 -- Grant only the two columns needed by this invoker RPC.
 grant select(user_id,display_name), insert(user_id,display_name), update(display_name)
  on public.user_profiles to authenticated;
-grant select(id), update(display_name) on public.users to authenticated;
+-- The administrator role is server-managed. Preserve existing profile writes
+-- while preventing client roles from modifying server-managed role information.
+revoke insert, update on public.users from public, anon, authenticated;
+revoke insert(is_admin), update(is_admin) on public.users from public, anon, authenticated;
+grant select(id) on public.users to authenticated;
+grant insert(id,email,display_name,photo_url,preferences,statistics,activity,unlocked_achievements,created_at,updated_at,last_active),
+ update(id,email,display_name,photo_url,preferences,statistics,activity,unlocked_achievements,created_at,updated_at,last_active)
+ on public.users to authenticated;
 create function public.adk_update_profile(p_name text)
 returns text language plpgsql security invoker set search_path='' as $$
 declare uid uuid:=auth.uid(); begin
