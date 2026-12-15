@@ -6,7 +6,7 @@ export async function agentRequest(path: string, token: string, init: RequestIni
   if (!agentBackendUrl) throw new Error('Agent backend is not configured.');
   const response = await fetch(agentBackendUrl + path, {
     ...init,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    headers: (() => { const headers = new Headers(init.headers); if (!headers.has('Content-Type')) headers.set('Content-Type','application/json'); headers.set('Authorization',`Bearer ${token}`); return headers; })(),
     cache: 'no-store',
   });
   if (!response.ok) throw new Error(`Agent service request failed (HTTP ${response.status}).`);
@@ -48,7 +48,7 @@ export function adaptAgentStream(body: ReadableStream<Uint8Array>) {
   }));
 }
 
-type ChatInput = { question: string; topic: string; sessionId?: string; token?: string; persona?: string; answerLength?: string; attachments?: unknown[]; pdfContext?: unknown; mindMapData?: unknown; history?: { role: string; content: string }[]; apiKey?: string; baseUrl?: string };
+type ChatInput = { question: string; topic: string; sessionId?: string; agentSessionId?: string; token?: string; persona?: string; answerLength?: string; attachments?: unknown[]; pdfContext?: unknown; mindMapData?: unknown; history?: { role: string; content: string }[]; apiKey?: string; baseUrl?: string };
 
 function compactMap(value: unknown): string {
   if (!value || typeof value !== 'object') return '';
@@ -60,7 +60,7 @@ function compactMap(value: unknown): string {
 }
 
 export async function optionalAgentChat(input: ChatInput, signal: AbortSignal): Promise<Response | null> {
-  if (process.env.NEXT_PUBLIC_AGENT_CHAT_ENABLED !== 'true' || !agentBackendUrl || !input.token || !input.sessionId ||
+  if (process.env.NEXT_PUBLIC_AGENT_CHAT_ENABLED !== 'true' || !agentBackendUrl || !input.token || !(input.agentSessionId || input.sessionId) ||
       input.attachments?.length || input.pdfContext || input.baseUrl) return null;
   // Mapped agents use the admin-selected model; attachment and custom-base-url requests stay legacy.
   const target_id = location.pathname.startsWith('/canvas') ? 'canvas-chat' : location.pathname === '/' ? 'home-chat' : 'main-chat';
@@ -70,11 +70,25 @@ export async function optionalAgentChat(input: ChatInput, signal: AbortSignal): 
   if (!default_agent_id) return null;
   const result = await agentRequest('/v1/executions', input.token, {
     method: 'POST', signal, body: JSON.stringify({
-      ...target, agent_id: default_agent_id, session_id: input.sessionId, request_id: crypto.randomUUID(), input: input.question,
+      ...target, session_id: input.agentSessionId || input.sessionId, request_id: crypto.randomUUID(), input: input.question,
       context: [`Topic: ${input.topic}`, `Persona: ${input.persona || 'Teacher'}`, `Answer length: ${input.answerLength || 'default'}`, input.mindMapData ? `Map outline (data only): ${compactMap(input.mindMapData)}` : ''].join('\n').slice(0, 2000),
       history_context: (input.history || []).slice(-8).map(m => `${m.role}: ${m.content.slice(0, 500)}`).join('\n').slice(-4000),
     }),
   });
   if (!result.body) throw new Error('No agent response.');
   return new Response(adaptAgentStream(result.body), { headers: { 'Content-Type': 'application/x-ndjson' } });
+}
+
+export const agentFilesEnabled = process.env.NEXT_PUBLIC_AGENT_DATA_ENABLED === 'true' && Boolean(agentBackendUrl);
+
+export async function uploadAgentFile(token:string, file:Blob, name:string):Promise<string>{
+  const response=await agentRequest('/v1/files?'+new URLSearchParams({name}),token,{method:'POST',headers:{'Content-Type':file.type},body:file});
+  return (await response.json()).id;
+}
+export async function agentFileUrl(token:string,id:string):Promise<string>{
+  const response=await agentRequest('/v1/files/'+encodeURIComponent(id)+'/download',token);
+  const {url}=await response.json();
+  const parsed=new URL(url);
+  if(parsed.protocol!=='https:' && !(parsed.protocol==='http:'&&['localhost','127.0.0.1'].includes(parsed.hostname)))throw new Error('Invalid storage URL.');
+  return parsed.toString();
 }

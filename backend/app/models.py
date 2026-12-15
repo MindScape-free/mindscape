@@ -55,6 +55,7 @@ class Plan(Strict):
 class ThreadPatch(Strict):
     title: str | None = Field(default=None,min_length=1,max_length=100)
     archived: bool | None = None
+    metadata: dict | None = None
 
 class ThreadCreate(Strict):
     session_id: str = Field(min_length=1,max_length=200,pattern=r"^[a-zA-Z0-9_.:-]+$")

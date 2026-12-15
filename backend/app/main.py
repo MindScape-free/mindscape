@@ -156,8 +156,10 @@ def create_app(settings=None):
 
     @app.get("/v1/threads")
     @app.get("/v1/sessions")
-    async def threads(offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),user:Principal=Depends(authenticate),r=Depends(db)):
-        return await r.run(r.table("adk_threads").select("*").eq("user_id",user.id).order("updated_at",desc=True).range(offset,offset+limit-1))
+    async def threads(offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),search:str=Query("",max_length=100),user:Principal=Depends(authenticate),r=Depends(db)):
+        q=r.table("adk_threads").select("*").eq("user_id",user.id)
+        if search: q=q.ilike("title","%"+search.replace("%","").replace("_","")+"%")
+        return await r.run(q.order("updated_at",desc=True).order("id").range(offset,offset+limit-1))
 
     @app.post("/v1/threads",status_code=201)
     async def new_thread(body:ThreadCreate,user:Principal=Depends(authenticate),r=Depends(db)):
@@ -279,6 +281,12 @@ def create_app(settings=None):
             if t["target_type"]!=body.target_type or t["target_id"]!=body.target_id or t["session_id"]!=body.session_id or (aid and str(aid)!=t["agent_id"]):
                 raise HTTPException(409,"Thread context mismatch")
             aid=t["agent_id"]
+        if not body.thread_id and body.target_type!="feature":
+            existing=await r.run(r.table("adk_threads").select("agent_id,archived").eq("user_id",user.id).eq("session_id",body.session_id).eq("target_type",body.target_type).eq("target_id",body.target_id).limit(1))
+            if existing:
+                if existing[0]["archived"] or not existing[0]["agent_id"] or (aid and str(aid)!=existing[0]["agent_id"]):
+                    raise HTTPException(409,"Start a new thread for this agent")
+                aid=existing[0]["agent_id"]
         rows=await candidates(r,body.target_type,body.target_id,user)
         selected=next(((row,c) for row,c in rows if aid is None or row["agent_id"]==str(aid)),None)
         if not selected: raise HTTPException(404,"No accessible mapped agent")
