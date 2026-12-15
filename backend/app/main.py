@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from supabase import create_async_client
 from supabase.lib.client_options import AsyncClientOptions
 from .auth import Principal,authenticate,admin
+from .billing import router as billing_router
 from .config import Settings
 from .models import AgentConfig,Mapping,RunInput,Target,Key,TestInput,Plan,ThreadPatch,ThreadCreate
 from .registry import Registry
@@ -27,8 +28,9 @@ def create_app(settings=None):
         app.state.registry=Registry(client)
         app.state.settings=s
         app.state.runtime=Runtime(s)
-        async with httpx.AsyncClient(base_url=s.supabase_url,timeout=10) as http:
+        async with httpx.AsyncClient(base_url=s.supabase_url,timeout=10) as http, httpx.AsyncClient(base_url="https://api.stripe.com/v1",timeout=15) as stripe:
             app.state.http=http
+            app.state.stripe=stripe
             try:
                 yield
             finally:
@@ -36,6 +38,7 @@ def create_app(settings=None):
                 for task in tasks: task.cancel()
                 await asyncio.gather(*tasks,return_exceptions=True)
     app=FastAPI(title="MindScape backend",version="0.2.0",lifespan=lifespan)
+    app.include_router(billing_router)
     app.add_middleware(CORSMiddleware,allow_origins=s.origins,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
     @app.exception_handler(RequestValidationError)
     async def invalid(request,exc):
