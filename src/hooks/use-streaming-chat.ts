@@ -4,6 +4,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 
 import type { ChatAnswerLength } from '@/lib/chat-answer-length';
 import { readChatStream } from '@/lib/stream-parser';
+import { optionalAgentChat } from '@/lib/agent-backend';
 
 interface StreamingChatOptions {
   onChunk?: (chunk: string) => void;
@@ -95,12 +96,12 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
     // Remove token from body so it's not sent twice; keep apiKey in body
     const { token: _token, ...bodyPayload } = input;
 
-    fetch('/api/chat/stream', {
+    optionalAgentChat(input, controller.signal).then(agentResponse => agentResponse ?? fetch('/api/chat/stream', {
       method: 'POST',
       headers,
       body: JSON.stringify(bodyPayload),
       signal: controller.signal,
-    })
+    }))
     .then(async (response) => {
       if (!isCurrentStream()) return;
       if (!response.ok) {

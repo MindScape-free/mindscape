@@ -410,6 +410,7 @@ export default function AdminDashboard() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-accent">Admin</p>
                 <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground leading-none mt-1">Dashboard</h1>
+                <a href="/admin/agents" className="text-sm underline">Agent Management</a>
               </div>
             </motion.div>
           </div>

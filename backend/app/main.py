@@ -7,7 +7,8 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
 from .auth import Principal, authenticate, admin
 from .config import Settings
 from .models import AgentConfig, Mapping, RunInput, Target, Key, TestInput
@@ -39,6 +40,10 @@ def create_app(settings=None):
 
     app = FastAPI(title="MindScape Agents", version="0.1.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware,allow_origins=s.origins,allow_methods=["GET","POST","PUT","DELETE"],allow_headers=["Authorization","Content-Type"])
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        return JSONResponse(status_code=422, content={"detail":"Invalid request payload"})
 
     @app.get("/health")
     async def health():
@@ -124,6 +129,8 @@ def create_app(settings=None):
             raise HTTPException(409,"Session busy")
         busy.add(key)
         try:
+            if not await registry.query("SELECT 1 FROM sessions WHERE user_id=? AND agent_id=? AND session_id=?",key):
+                raise HTTPException(404,"Session not found")
             await request.app.state.runtime.sessions.delete_session(app_name="agent_"+str(aid),user_id=user.id,session_id=sid)
             await registry.mutate("DELETE FROM sessions WHERE user_id=? AND agent_id=? AND session_id=?",key,user.id,"session.delete",str(aid))
         finally:
@@ -151,7 +158,6 @@ def create_app(settings=None):
         if key in busy:
             raise HTTPException(409,"Session already executing")
         hits.append(now)
-        busy.add(key)
         eid=str(uuid4())
         queue=asyncio.Queue(maxsize=32)
         async def produce():
@@ -173,6 +179,10 @@ def create_app(settings=None):
             finally:
                 await registry.audit(user.id,"execution."+outcome,eid)
         async def generate():
+            if key in busy or len(busy)>=s.max_concurrent:
+                yield frame("error",code="busy",message="Execution limit reached",execution_id=eid)
+                return
+            busy.add(key)
             task=asyncio.create_task(produce())
             active[eid]=(user.id,task)
             try:

@@ -76,8 +76,12 @@ class Registry:
             ORDER BY m.priority DESC,m.id ASC""", (target_type,target_id))
 
     async def audit(self, actor, action, object_id):
-        await self.mutate("INSERT INTO audit(actor,action,object_id) VALUES(?,?,?)",
-                          (actor,action,object_id),actor,"event.record",object_id)
+        db = await self.connect()
+        try:
+            await db.execute("INSERT INTO audit(actor,action,object_id) VALUES(?,?,?)", (actor,action,object_id))
+            await db.commit()
+        finally:
+            await db.close()
 
     async def session(self, uid, aid, sid):
         db = await self.connect()

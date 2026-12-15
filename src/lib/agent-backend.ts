@@ -1,0 +1,70 @@
+import type { ChatStreamEvent } from '@/lib/stream-parser';
+
+export const agentBackendUrl = (process.env.NEXT_PUBLIC_AGENT_BACKEND_URL || '').replace(/\/$/, '');
+
+export async function agentRequest(path: string, token: string, init: RequestInit = {}) {
+  if (!agentBackendUrl) throw new Error('Agent backend is not configured.');
+  const response = await fetch(agentBackendUrl + path, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error(`Agent service request failed (HTTP ${response.status}).`);
+  return response;
+}
+
+// ADK SSE -> MindScape's existing NDJSON contract. No buffering of the full answer.
+export function adaptAgentStream(body: ReadableStream<Uint8Array>) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const encoder = new TextEncoder();
+  let pending = '';
+  let terminal = false;
+  const emit = (event: ChatStreamEvent, controller: TransformStreamDefaultController<Uint8Array>) =>
+    controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
+  function parse(controller: TransformStreamDefaultController<Uint8Array>) {
+    for (;;) {
+      const boundary = pending.match(/\r?\n\r?\n/);
+      if (!boundary || boundary.index === undefined) break;
+      const block = pending.slice(0, boundary.index);
+      pending = pending.slice(boundary.index + boundary[0].length);
+      if (terminal || !block || block.startsWith(':')) continue;
+      const lines = block.split(/\r?\n/);
+      const name = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+      const data = JSON.parse(lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n') || '{}');
+      if (name === 'message' && typeof data.delta === 'string') emit({ type: 'text', delta: data.delta }, controller);
+      else if (name === 'tool_start') emit({ type: 'tool-call', name: String(data.name), args: {} }, controller);
+      else if (name === 'tool_result') emit({ type: 'tool-result', result: { name: data.name, status: 'completed' } }, controller);
+      else if (name === 'complete') { terminal = true; emit({ type: 'done' }, controller); }
+      else if (name === 'error') { terminal = true; emit({ type: 'error', message: String(data.message || 'Agent execution failed') }, controller); }
+    }
+    if (pending.length > 256_000) throw new Error('Agent event too large');
+  }
+  return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) { pending += decoder.decode(chunk, { stream: true }); parse(controller); },
+    flush(controller) {
+      pending += decoder.decode(); parse(controller);
+      if (!terminal) emit({ type: 'error', message: 'Agent stream ended early.' }, controller);
+    },
+  }));
+}
+
+type ChatInput = { question: string; topic: string; sessionId?: string; token?: string; persona?: string; answerLength?: string; attachments?: unknown[]; pdfContext?: unknown; mindMapData?: unknown; history?: { role: string; content: string }[]; apiKey?: string; baseUrl?: string };
+
+export async function optionalAgentChat(input: ChatInput, signal: AbortSignal): Promise<Response | null> {
+  if (process.env.NEXT_PUBLIC_AGENT_CHAT_ENABLED !== 'true' || !agentBackendUrl || !input.token || !input.sessionId ||
+      input.attachments?.length || input.pdfContext || input.mindMapData || input.apiKey || input.baseUrl) return null;
+  // Existing provider-specific, attachment, and canvas-map context stay on the legacy path.
+  const target_id = location.pathname.startsWith('/canvas') ? 'canvas-chat' : location.pathname === '/' ? 'home-chat' : 'main-chat';
+  const target = { target_type: 'chat', target_id };
+  const discovery = await agentRequest('/v1/agents/resolve?' + new URLSearchParams(target), input.token, { signal });
+  const { default_agent_id } = await discovery.json();
+  if (!default_agent_id) return null;
+  const result = await agentRequest('/v1/executions', input.token, {
+    method: 'POST', signal, body: JSON.stringify({
+      ...target, agent_id: default_agent_id, session_id: input.sessionId, input: input.question,
+      context: [`Topic: ${input.topic}`, `Persona: ${input.persona || 'Teacher'}`, `Answer length: ${input.answerLength || 'default'}`].join('\n').slice(0, 2000),
+    }),
+  });
+  if (!result.body) throw new Error('No agent response.');
+  return new Response(adaptAgentStream(result.body), { headers: { 'Content-Type': 'application/x-ndjson' } });
+}

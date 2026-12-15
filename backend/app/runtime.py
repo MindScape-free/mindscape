@@ -31,6 +31,8 @@ def validate_graph(aid, agents, settings, *, admin=False, testing=False):
             raise HTTPException(422, "Agent or sub-agent unavailable")
         if not admin and c.access != "authenticated":
             raise HTTPException(403, "Agent access denied")
+        if c.output_format == "json" and (c.tools or c.mcp or c.sub_agents):
+            raise HTTPException(422, "JSON mode requires a single agent without tools")
         if c.model not in settings.models or not set(c.tools) <= TOOLS.keys() or not set(c.skills) <= SKILLS.keys() or not set(c.mcp) <= settings.mcp.keys():
             raise HTTPException(422, "Unknown model, tool, skill or MCP alias")
         for child in c.sub_agents:
@@ -73,7 +75,8 @@ class Runtime:
                              instruction="\n".join([c.instruction,*[SKILLS[x] for x in c.skills]]),
                              model=model, tools=tools, sub_agents=[build(str(x)) for x in c.sub_agents],
                              generate_content_config=types.GenerateContentConfig(
-                                 temperature=c.temperature,max_output_tokens=c.max_output_tokens))
+                                 temperature=c.temperature,max_output_tokens=c.max_output_tokens,
+                                 response_mime_type="application/json" if c.output_format=="json" and not tools and not c.sub_agents else None))
             root = build(aid)
             app_name = "test_"+aid if testing else "agent_"+aid
             runner = Runner(agent=root, app_name=app_name, session_service=self.sessions)
