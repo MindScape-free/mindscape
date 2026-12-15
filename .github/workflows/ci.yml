@@ -6,9 +6,9 @@
 # Unused code: BLOCKING gate — tsc with noUnusedLocals + noUnusedParameters
 #              (dead code can't regress; only documented mock fields exempt).
 # Build:       BLOCKING gate — full production build (next build) so broken
-#              builds can't reach main. Requires two GitHub secrets
+#              builds can't reach main. Uses two build-time variables
 #              (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
-#              skipped on fork PRs where secrets are unavailable.
+#              uses isolated placeholder settings; never production credentials.
 # Docs lint:   BLOCKING gate — docs-consistency lint + unit tests (same
 #              check as the pre-commit hook).
 # Hero test:   BLOCKING gate — home page hero smoke test locking in the
@@ -139,16 +139,13 @@ jobs:
       # type errors while still guaranteeing the app compiles.
       #
       # The build statically prerenders pages that read the two NEXT_PUBLIC_
-      # Supabase vars, so they're injected from GitHub secrets (repo
-      # Settings → Secrets and variables → Actions). Fork PRs never receive
-      # secrets, so the step is skipped there instead of failing on a value
-      # a contributor can't provide.
+      # Supabase vars. Use loopback and a non-secret placeholder for the
+      # compile gate; real Supabase integration runs in the database job.
       - name: Production build
-        if: ${{ env.NEXT_PUBLIC_SUPABASE_URL != '' && env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY != '' }}
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-build-placeholder
         run: npm run build
 
       # ── 4. Docs Consistency Check (BLOCKING) ─────────────────────────

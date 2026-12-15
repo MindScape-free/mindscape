@@ -24,6 +24,7 @@ log=logging.getLogger("mindscape.agents")
 def create_app(settings=None):
     s=settings or Settings()
     active={}
+    reservations=0
     @asynccontextmanager
     async def lifespan(app):
         client=await create_async_client(s.supabase_url,s.service_key,options=AsyncClientOptions(auto_refresh_token=False,persist_session=False))
@@ -177,7 +178,9 @@ def create_app(settings=None):
         await r.owner_thread(user.id,str(tid))
         patch=body.model_dump(exclude_none=True)
         if not patch: return await r.owner_thread(user.id,str(tid))
-        return (await r.run(r.table("adk_threads").update(patch).eq("id",str(tid)).eq("user_id",user.id)))[0]
+        rows=await r.run(r.table("adk_threads").update(patch).eq("id",str(tid)).eq("user_id",user.id))
+        if not rows: raise HTTPException(404,"Thread not found")
+        return rows[0]
 
     @app.get("/v1/threads/{tid}/messages")
     async def messages(tid:UUID,before:int=Query(9223372036854775807,ge=1),limit:int=Query(50,ge=1,le=100),user:Principal=Depends(authenticate),r=Depends(db)):
@@ -216,17 +219,23 @@ def create_app(settings=None):
         return {"status":"cancelling"}
 
     async def stream(request,r,user,aid,c,sid,prompt,context,request_id,target_type,target_id,testing=False,legacy_history=""):
-        if len(active)>=s.max_concurrent: raise HTTPException(429,"Service busy")
+        nonlocal reservations
+        if reservations>=s.max_concurrent: raise HTTPException(429,"Service busy")
+        reservations+=1
         # Reserve conservatively for bounded prompt/history and model output; provider counts replace reservation on completion.
         reserve=(len(prompt.encode())+len(context.encode())+len(c.instruction.encode())+len(legacy_history.encode())+64000+c.max_output_tokens)*c.max_model_calls
-        start=await r.rpc("adk_begin",dict(p_user=user.id,p_agent=aid,p_request=str(request_id),p_session=sid,p_target_type=target_type,
-            p_target_id=target_id,p_model=s.models[c.model],p_prompt=prompt,p_reserve=reserve,p_rpm=s.rpm,p_test=testing))
-        if start.get("error"):
-            error=start["error"]
-            raise HTTPException(409 if error in ("busy","thread_conflict") else 401 if error=="no_user" else 402 if error=="no_plan" else 429,error)
-        if start.get("duplicate"):
-            raise HTTPException(409,"Execution already exists")
-        eid=start["id"]; tid=start.get("thread_id")
+        try:
+            start=await r.rpc("adk_begin",dict(p_user=user.id,p_agent=aid,p_request=str(request_id),p_session=sid,p_target_type=target_type,
+                p_target_id=target_id,p_model=s.models[c.model],p_prompt=prompt,p_reserve=reserve,p_rpm=s.rpm,p_test=testing))
+            if start.get("error"):
+                error=start["error"]
+                raise HTTPException(409 if error in ("busy","thread_conflict") else 401 if error=="no_user" else 402 if error=="no_plan" else 429,error)
+            if start.get("duplicate"):
+                raise HTTPException(409,"Execution already exists")
+            eid=start["id"]; tid=start.get("thread_id")
+        except BaseException:
+            reservations-=1
+            raise
         queue=asyncio.Queue(maxsize=32)
         async def produce():
             begun=time.monotonic(); output=""; stats={}; outcome="failed"
@@ -260,6 +269,7 @@ def create_app(settings=None):
             if outcome=="complete": await queue.put(frame("complete",execution_id=eid,thread_id=tid))
             else: await queue.put(frame("error",code="execution_failed",message="Agent execution failed"))
         async def generate():
+            nonlocal reservations
             task=asyncio.create_task(produce());active[eid]=(user.id,task)
             try:
                 yield frame("status",status="running",execution_id=eid,thread_id=tid)
@@ -270,12 +280,19 @@ def create_app(settings=None):
                 if task.cancelled(): yield frame("error",code="cancelled",message="Execution cancelled")
                 elif task.exception(): yield frame("error",code="persistence_failed",message="Execution could not be saved")
             finally:
-                task.cancel();await asyncio.gather(task,return_exceptions=True);active.pop(eid,None)
+                try:
+                    if not task.done(): task.cancel()
+                    await asyncio.gather(task,return_exceptions=True)
+                finally:
+                    active.pop(eid,None)
+                    reservations-=1
         return StreamingResponse(generate(),media_type="text/event-stream",headers={"Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"})
 
     @app.post("/v1/executions")
     async def execute(body:RunInput,request:Request,user:Principal=Depends(authenticate),r=Depends(db)):
         aid=body.agent_id
+        if body.thread_id and body.target_type=="feature":
+            raise HTTPException(422,"Feature execution does not accept a thread")
         if body.thread_id:
             t=await r.owner_thread(user.id,str(body.thread_id))
             if t["target_type"]!=body.target_type or t["target_id"]!=body.target_id or t["session_id"]!=body.session_id or (aid and str(aid)!=t["agent_id"]):

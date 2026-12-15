@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from postgrest.exceptions import APIError
+import httpx
 from .models import AgentConfig
 
 class Registry:
@@ -14,6 +15,8 @@ class Registry:
             if e.code in ("23505","23503","23514"):
                 raise HTTPException(409,"Conflicting configuration") from None
             raise HTTPException(503,"Database operation failed") from None
+        except (httpx.HTTPError, TimeoutError):
+            raise HTTPException(503,"Database unavailable") from None
 
     def table(self,name):
         return self.client.table(name)

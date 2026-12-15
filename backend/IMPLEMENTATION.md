@@ -13,4 +13,4 @@
 - [ ] Audit remaining Next.js routes; port only workflows requiring FastAPI, keep existing Supabase Auth browser behavior.
 - [x] Add opt-in shared quota enforcement for primary legacy text/chat/quiz/image/audio provider paths.
 - [ ] Verify quota coverage for auxiliary AI/health paths and production rollout; keep guest/provider policy explicit.
-- [ ] Deploy after target Supabase project and secret configuration are verified; connected project currently inactive.
+- [ ] Deploy after target Supabase project and secret configuration are verified; correct MIND MAP Supabase project now ACTIVE_HEALTHY; no ADK migrations applied in production.
