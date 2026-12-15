@@ -13,7 +13,7 @@ from .auth import Principal, authenticate, admin
 from .config import Settings
 from .models import AgentConfig, Mapping, RunInput, Target, Key, TestInput
 from .registry import Registry
-from .runtime import Runtime, validate_graph, public_agent, frame, TOOLS, SKILLS
+from .runtime import Runtime, validate_graph, public_agent, frame, TOOLS, SKILLS, PROVIDERS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("agents")
@@ -23,6 +23,7 @@ def create_app(settings=None):
     registry = Registry(s.data_dir/"registry.db")
     active = {}
     busy = set()
+    purging = set()
     quota = {}
     config_lock = asyncio.Lock()
 
@@ -142,6 +143,19 @@ def create_app(settings=None):
         finally:
             busy.discard(key)
 
+    @app.delete("/v1/sessions",status_code=204)
+    async def purge_sessions(request: Request,user: Principal=Depends(authenticate)):
+        if user.id in purging or any(key[0] == user.id for key in busy):
+            raise HTTPException(409,"Stop active executions before deleting sessions")
+        purging.add(user.id)
+        try:
+            rows = await registry.query("SELECT agent_id,session_id FROM sessions WHERE user_id=?", (user.id,))
+            for row in rows:
+                await request.app.state.runtime.sessions.delete_session(app_name="agent_"+row["agent_id"],user_id=user.id,session_id=row["session_id"])
+            await registry.purge_user(user.id)
+        finally:
+            purging.discard(user.id)
+
     @app.post("/v1/executions/{execution_id}/cancel")
     async def cancel(execution_id: UUID,user: Principal=Depends(authenticate)):
         item=active.get(str(execution_id))
@@ -150,7 +164,7 @@ def create_app(settings=None):
         item[1].cancel()
         return {"status":"cancelling"}
 
-    def stream(request,user,aid,configs,sid,prompt,context,testing=False,history=""):
+    def stream(request,user,aid,configs,sid,prompt,context,testing=False,history="",ephemeral=False):
         key=(user.id,aid,sid)
         now=time.monotonic()
         for uid,timestamps in list(quota.items()):
@@ -161,18 +175,31 @@ def create_app(settings=None):
         hits=quota.setdefault(user.id,deque())
         if len(hits)>=s.rpm or len(busy)>=s.max_concurrent:
             raise HTTPException(429,"Execution limit reached")
-        if key in busy:
-            raise HTTPException(409,"Session already executing")
+        if key in busy or user.id in purging:
+            raise HTTPException(409,"Session unavailable")
         hits.append(now)
         eid=str(uuid4())
         queue=asyncio.Queue(maxsize=32)
         async def produce():
             outcome="failed"
             try:
-                if not testing:
+                if not testing and not ephemeral:
                     await registry.session(user.id,aid,sid)
                 await registry.audit(user.id,"execution.started",eid)
-                async for event in request.app.state.runtime.events(aid,configs,user.id,sid,prompt,context,testing,history):
+                def descendants(key):
+                    yield configs[key]
+                    for child in configs[key].sub_agents:
+                        yield from descendants(str(child))
+                user_keys = {}
+                if any(c.credential_source == "user" for c in descendants(aid)):
+                    columns = ",".join(p[0] for p in PROVIDERS.values())
+                    result = await request.app.state.http.get("/rest/v1/user_settings",
+                        params={"select": columns, "user_id": f"eq.{user.id}", "limit": 1},
+                        headers={"apikey": s.service_key, "Authorization": f"Bearer {s.service_key}"})
+                    result.raise_for_status()
+                    rows = result.json()
+                    user_keys = rows[0] if rows else {}
+                async for event in request.app.state.runtime.events(aid,configs,user.id,sid,prompt,context,testing,history,user_keys,ephemeral):
                     await queue.put(event)
                 outcome="complete"
                 await queue.put(frame("complete",execution_id=eid))
@@ -185,7 +212,7 @@ def create_app(settings=None):
             finally:
                 await registry.audit(user.id,"execution."+outcome,eid)
         async def generate():
-            if key in busy or len(busy)>=s.max_concurrent:
+            if key in busy or user.id in purging or len(busy)>=s.max_concurrent:
                 yield frame("error",code="busy",message="Execution limit reached",execution_id=eid)
                 return
             busy.add(key)
@@ -217,8 +244,8 @@ def create_app(settings=None):
         match=next((r for r in rows if body.agent_id is None or r["agent_id"]==str(body.agent_id)),None)
         if not match:
             raise HTTPException(404,"No accessible mapped agent")
-        return stream(request,user,match["agent_id"],configs,body.session_id,body.input,
-                      "\n".join([match["context"],body.context]).strip(), history=body.history_context)
+        return stream(request,user,match["agent_id"],configs,str(uuid4()) if body.target_type=="feature" else body.session_id,body.input,
+                      "\n".join([match["context"],body.context]).strip(), history=body.history_context, ephemeral=body.target_type=="feature")
 
     @app.post("/v1/admin/agents/{aid}/test")
     async def test(aid: UUID,body: TestInput,request: Request,user: Principal=Depends(admin)):

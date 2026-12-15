@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 
 type Agent = { id: string; name: string; enabled: boolean; [key: string]: unknown };
 type Mapping = { id: string; agent_id: string; target_type: string; target_id: string; priority: number; enabled: boolean; context: string };
-const initial = { name: '', description: '', instruction: '', model: '', tools: [], skills: [], mcp: [], sub_agents: [], enabled: false, access: 'admin', timeout_seconds: 90, max_model_calls: 4, max_output_tokens: 2048, temperature: 0.3, output_format: 'text' };
+const initial = { name: '', description: '', instruction: '', model: '', credential_source: 'server', tools: [], skills: [], mcp: [], sub_agents: [], enabled: false, access: 'admin', timeout_seconds: 90, max_model_calls: 4, max_output_tokens: 2048, temperature: 0.3, output_format: 'text' };
 const field = 'w-full rounded-md border bg-background p-2 text-sm';
 
 export default function AgentManagement() {

@@ -72,6 +72,12 @@ export async function generateContent(options: GenerateContentOptions): Promise<
     ? `${systemPrompt}\n\nPlease respond with a valid JSON object matching the requested schema.`
     : systemPrompt;
 
+  if (schema && !images?.length && !options.freeOnly && process.env.AGENT_FEATURES_ENABLED === "true") {
+    const { mappedFeature } = await import("@/lib/agent-features-server");
+    const mapped = await mappedFeature(options.taskType || options.options?.taskType || "", effectiveSystemPrompt, userPrompt, schema);
+    if (mapped) return mapped.data;
+  }
+
   console.log(`🔌 AI Dispatcher → Orchestrator (provider=${options.provider || 'auto'})`);
 
   const result = await orchestrate(

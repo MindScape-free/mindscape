@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 from contextlib import AsyncExitStack
 from datetime import datetime, timezone
 from google.adk.agents import Agent
@@ -16,6 +17,12 @@ logger = logging.getLogger(__name__)
 def utc_time() -> dict:
     """Return current UTC time."""
     return {"utc": datetime.now(timezone.utc).isoformat()}
+
+PROVIDERS = {
+    "pollinations": ("pollinations_api_key", "POLLINATIONS_API_KEY", "https://gen.pollinations.ai/v1", "openai"),
+    "openrouter": ("openrouter_api_key", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", "openrouter"),
+    "nvidia": ("nvidia_api_key", "NVIDIA_API_KEY", "https://integrate.api.nvidia.com/v1", "openai"),
+}
 
 TOOLS = {"utc_time": utc_time}
 SKILLS = {"concise": "Answer directly; avoid repeating the question.", "learning": "Explain concepts clearly and distinguish facts from uncertainty."}
@@ -35,6 +42,8 @@ def validate_graph(aid, agents, settings, *, admin=False, testing=False):
             raise HTTPException(422, "JSON mode requires a single agent without tools")
         if c.model not in settings.models or not set(c.tools) <= TOOLS.keys() or not set(c.skills) <= SKILLS.keys() or not set(c.mcp) <= settings.mcp.keys():
             raise HTTPException(422, "Unknown model, tool, skill or MCP alias")
+        if c.credential_source == "user" and settings.models[c.model].split("/", 1)[0] not in PROVIDERS:
+            raise HTTPException(422, "User credentials require a supported provider alias")
         for child in c.sub_agents:
             walk(str(child), depth+1)
     walk(aid, 0)
@@ -50,13 +59,21 @@ class Runtime:
         self.settings = settings
         self.sessions = DatabaseSessionService(db_url=f"sqlite+aiosqlite:///{settings.data_dir/'sessions.db'}")
 
-    async def events(self, aid, agents, user, sid, prompt, context, testing=False, history=""):
+    async def events(self, aid, agents, user, sid, prompt, context, testing=False, history="", user_keys=None, ephemeral=False):
         config = agents[aid]
         async with AsyncExitStack() as stack:
             def build(key):
                 c = agents[key]
                 model = self.settings.models[c.model]
-                if not model.startswith("gemini-"):
+                provider, _, model_id = model.partition("/")
+                if provider in PROVIDERS:
+                    from google.adk.models.lite_llm import LiteLlm
+                    column, env_key, api_base, prefix = PROVIDERS[provider]
+                    key = (user_keys or {}).get(column) if c.credential_source == "user" else os.getenv(env_key)
+                    if not key:
+                        raise ValueError("Configured provider credential unavailable")
+                    model = LiteLlm(model=f"{prefix}/{model_id}", api_base=api_base, api_key=key)
+                elif not model.startswith("gemini-"):
                     from google.adk.models.lite_llm import LiteLlm
                     model = LiteLlm(model=model)
                 tools = [TOOLS[x] for x in c.tools]
@@ -78,7 +95,7 @@ class Runtime:
                                  temperature=c.temperature,max_output_tokens=c.max_output_tokens,
                                  response_mime_type="application/json" if c.output_format=="json" and not tools and not c.sub_agents else None))
             root = build(aid)
-            app_name = "test_"+aid if testing else "agent_"+aid
+            app_name = "test_"+aid if testing or ephemeral else "agent_"+aid
             runner = Runner(agent=root, app_name=app_name, session_service=self.sessions)
             if await self.sessions.get_session(app_name=app_name,user_id=user,session_id=sid) is None:
                 await self.sessions.create_session(app_name=app_name,user_id=user,session_id=sid)
@@ -114,5 +131,5 @@ class Runtime:
                             if not event.partial:
                                 partial = False
             finally:
-                if testing:
+                if testing or ephemeral:
                     await self.sessions.delete_session(app_name=app_name,user_id=user,session_id=sid)

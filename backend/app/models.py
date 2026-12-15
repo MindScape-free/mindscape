@@ -12,6 +12,7 @@ class AgentConfig(Strict):
     description: str = Field(default="", max_length=500)
     instruction: str = Field(min_length=1, max_length=6000)
     model: Key
+    credential_source: Literal["server", "user"] = "server"
     tools: list[Key] = Field(default_factory=list, max_length=8)
     skills: list[Key] = Field(default_factory=list, max_length=8)
     mcp: list[Key] = Field(default_factory=list, max_length=4)

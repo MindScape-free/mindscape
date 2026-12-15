@@ -116,6 +116,7 @@ Return JSON with "topic", "difficulty", and "questions" at root level.`;
         systemPrompt,
         userPrompt,
         schema: QuizSchema,
+        taskType: 'generate-quiz',
     });
 
     if (!output) throw new Error('AI failed to generate a valid quiz.');

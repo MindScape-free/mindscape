@@ -90,3 +90,12 @@ class Registry:
             await db.commit()
         finally:
             await db.close()
+
+    async def purge_user(self, uid):
+        db = await self.connect()
+        try:
+            await db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+            await db.execute("DELETE FROM audit WHERE actor=?", (uid,))
+            await db.commit()
+        finally:
+            await db.close()
