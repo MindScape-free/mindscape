@@ -353,6 +353,7 @@ ${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
               }
             },
             {
+              verifiedUserId: currentUserId,
               taskType: 'chat-stream',
               apiKeys,
               baseUrls: freellmapiBaseUrl ? { freellmapi: freellmapiBaseUrl } : undefined,

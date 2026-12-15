@@ -22,8 +22,13 @@ do $$ begin
  if exists(select 1 from public.adk_threads) or exists(select 1 from public.adk_messages) or exists(select 1 from public.adk_executions) then raise exception 'Conversation leaked'; end if;
  if has_table_privilege('authenticated','public.adk_agents','SELECT') or has_function_privilege('authenticated','public.adk_begin(uuid,uuid,uuid,text,text,text,text,text,integer,integer,boolean)','EXECUTE') then raise exception 'Privileged registry exposed'; end if;
 end $$;
+select set_config('request.jwt.claim.sub','2a10f8b8-11b1-44ca-bca3-000000000001',true);
+do $ begin
+ if public.adk_update_profile('CI Profile Owner') <> 'CI Profile Owner' then raise exception 'Own profile edit failed'; end if;
+ if not exists(select 1 from public.user_profiles where user_id=auth.uid() and display_name='CI Profile Owner') then raise exception 'Profile mirror was not saved'; end if;
+end $;
 reset role;
-do $$ declare t uuid; x jsonb; begin
+do $ declare t uuid; x jsonb; begin
  select id into t from public.adk_threads where session_id='test-chat';
  if public.adk_delete_thread('2a10f8b8-11b1-44ca-bca3-000000000001',t)<>'deleted' then raise exception 'Delete failed'; end if;
  if not exists(select 1 from public.adk_executions where request_id='18000000-0000-4000-8000-000000000003') then raise exception 'Usage removed with thread'; end if;

@@ -78,6 +78,9 @@ export async function generateContent(options: GenerateContentOptions): Promise<
     if (mapped) return mapped.data;
   }
 
+  // Do not trust any caller-provided user ID. Quotas are checked per provider attempt.
+  const verifiedUserId = process.env.AGENT_LEGACY_QUOTA_ENABLED === 'true'
+    ? await (await import('@/lib/require-auth')).requireAuth() : undefined;
   console.log(`🔌 AI Dispatcher → Orchestrator (provider=${options.provider || 'auto'})`);
 
   const result = await orchestrate(
@@ -94,6 +97,7 @@ export async function generateContent(options: GenerateContentOptions): Promise<
       baseUrl: options.baseUrl,
     },
     {
+      verifiedUserId,
       providerOverride: options.provider || undefined,
       freeOnly: options.freeOnly,
       taskType: options.taskType || options.options?.taskType || undefined,

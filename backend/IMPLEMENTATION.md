@@ -9,7 +9,8 @@
 - [x] Private Storage APIs with file limits, ownership, signed downloads and account deletion guard.
 - [ ] Verify latest migrations on disposable Supabase, including billing/Storage.
 - [ ] Verify live auth and provider requests, Stripe sandbox lifecycle, actual Storage upload/download.
-- [ ] Complete normalized thread UI migration (rich quiz and pin metadata compatibility) and migrate existing Canvas/chat binary attachments to Storage.
+- [ ] Complete normalized thread UI migration (rich quiz and pin metadata compatibility) and migrate historical Canvas/chat attachments to Storage (new chat attachments use private Storage under the data flag).
 - [ ] Audit remaining Next.js routes; port only workflows requiring FastAPI, keep existing Supabase Auth browser behavior.
-- [ ] Enforce entitlements on all legacy AI paths (current reservation applies to ADK executions only).
+- [x] Add opt-in shared quota enforcement for primary legacy text/chat/quiz/image/audio provider paths.
+- [ ] Verify quota coverage for auxiliary AI/health paths and production rollout; keep guest/provider policy explicit.
 - [ ] Deploy after target Supabase project and secret configuration are verified; connected project currently inactive.

@@ -33,6 +33,12 @@ end $$;
 revoke all on function adk_private.account_delete_guard() from public,anon,authenticated;
 create trigger adk_account_delete_guard before delete on auth.users for each row execute function adk_private.account_delete_guard();
 
+-- The old migrations define owner RLS policies but do not explicitly grant
+-- user_profiles access on installations with automatic API grants disabled.
+-- Grant only the two columns needed by this invoker RPC.
+grant select(user_id,display_name), insert(user_id,display_name), update(display_name)
+ on public.user_profiles to authenticated;
+grant select(id), update(display_name) on public.users to authenticated;
 create function public.adk_update_profile(p_name text)
 returns text language plpgsql security invoker set search_path='' as $$
 declare uid uuid:=auth.uid(); begin

@@ -1,3 +1,4 @@
+import { withLegacyQuota, estimateLegacyTokens, LegacyQuotaError } from '@/lib/legacy-agent-quota';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { jsonSafe } from '@/lib/api-wrapper';
@@ -44,7 +45,10 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     console.log(`🔊 Generating TTS: Voice=${voice}, Auth=${!!apiKey}`);
 
     // Correct OpenAI-Compatible TTS Endpoint
-    const response = await fetch('https://gen.pollinations.ai/v1/audio/speech', {
+    let response: Response;
+    try {
+      response = await withLegacyQuota(auth.uid,'audio',estimateLegacyTokens(text),async()=>{
+        const result=await fetch('https://gen.pollinations.ai/v1/audio/speech', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -56,7 +60,13 @@ export const POST = jsonSafe(async (req: NextRequest) => {
             voice: voice,
         }),
         signal: AbortSignal.timeout(30000),
-    });
+        });
+        return result;
+      });
+    }catch(error){
+      if(error instanceof LegacyQuotaError)return NextResponse.json({error:error.message},{status:error.status});
+      throw error;
+    }
 
     if (!response.ok) {
         const errorText = await response.text();
