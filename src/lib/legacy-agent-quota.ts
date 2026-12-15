@@ -18,7 +18,7 @@ type Usage = {promptTokens?:number;completionTokens?:number};
 export async function withLegacyQuota<T>(
   userId:string | undefined, task:string, reserved:number, action:()=>Promise<T>,
   usage?:(result:T)=>Usage|undefined,
-  requestId=randomUUID(),
+  requestId:string=randomUUID(),
 ):Promise<T> {
   if(process.env.AGENT_LEGACY_QUOTA_ENABLED!=='true')return action();
   if(!userId)throw new LegacyQuotaError(401,'Sign in to use AI generation.');
@@ -39,7 +39,7 @@ export async function withLegacyQuota<T>(
   try {
     const result=await action();
     measured=usage?.(result);
-    outcome='complete';
+    outcome=result instanceof Response && !result.ok?'failed':'complete';
     return result;
   }finally{
     const valid=(value:number|undefined)=>typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<=2147483647?value:null;

@@ -84,7 +84,7 @@ Generate a quiz with this EXACT JSON structure:
 Generate 5–10 questions. Return ONLY valid JSON.`;
 
         // Each provider call (including repair) reserves from the same monthly quota.
-        const quotaFetch = async (url:string, init:RequestInit) => withLegacyQuota(auth.uid,'quiz-direct',estimateLegacyTokens(String(init.body||'')),()=>fetch(url,init));
+        const quotaFetch = async (url:string, init:RequestInit) => withLegacyQuota(auth.uid,'quiz-direct',estimateLegacyTokens(String(init.body||''),16384),()=>fetch(url,init));
         try {
         const response = await quotaFetch('https://gen.pollinations.ai/v1/chat/completions', {
             method: 'POST',

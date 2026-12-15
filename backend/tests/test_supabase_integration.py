@@ -1,5 +1,6 @@
 """Run only against the disposable Supabase instance provisioned by CI."""
 import os
+import asyncio
 from uuid import uuid4
 import httpx
 import pytest
@@ -86,6 +87,35 @@ async def test_full_supabase_workflow(monkeypatch):
                 assert (await c.post("/v1/executions",headers=user,json={**payload,"request_id":str(uuid4())})).status_code==429
                 usage=(await c.get("/v1/usage/summary",headers=user)).json()
                 assert usage["used_executions"]==1
+                # A cancelled execution must not leave a permanent running reservation.
+                await service.table("adk_plans").update({"monthly_executions":3}).eq("id",plan.json()["id"]).execute()
+                started=asyncio.Event()
+                async def slow(*args,**kwargs):
+                    started.set()
+                    yield "Partial"
+                    await asyncio.sleep(60)
+                monkeypatch.setattr(app.state.runtime,"events",slow)
+                pending=asyncio.create_task(c.post("/v1/executions",headers=user,json={**payload,"request_id":str(uuid4()),"session_id":"ci-cancel"}))
+                try:
+                    await asyncio.wait_for(started.wait(),timeout=10)
+                    running=(await service.table("adk_executions").select("id").eq("user_id",users[1]).eq("status","running").execute()).data
+                    assert len(running)==1
+                    eid=running[0]["id"]
+                    assert (await c.post(f"/v1/executions/{eid}/cancel",headers=admin)).status_code==404
+                    assert (await c.post(f"/v1/executions/{eid}/cancel",headers=user)).status_code==200
+                    cancelled=await asyncio.wait_for(pending,timeout=10)
+                    assert "cancelled" in cancelled.text
+                    status=(await c.get(f"/v1/executions/{eid}",headers=user)).json()
+                    assert status["status"]=="cancelled"
+                finally:
+                    if not pending.done():
+                        pending.cancel()
+                        await asyncio.gather(pending,return_exceptions=True)
+                # Legacy usage uses the same quota RPC and does not require an agent.
+                legacy=(await service.rpc("adk_begin",dict(p_user=users[1],p_agent=None,p_request=str(uuid4()),p_session="legacy",p_target_type="feature",p_target_id="legacy",p_model="legacy:quiz",p_prompt="",p_reserve=100,p_rpm=20,p_test=False)).execute()).data
+                assert legacy.get("id"),legacy
+                assert (await service.rpc("adk_finish",dict(p_user=users[1],p_execution=legacy["id"],p_status="complete",p_content="",p_input=5,p_output=5,p_duration=1)).execute()).data is True
+                assert (await c.get("/v1/usage/summary",headers=user)).json()["used_executions"]==3
                 await c.delete(f"/v1/admin/agents/{aid}",headers=admin)
                 await service.table("adk_plans").delete().eq("id",plan.json()["id"]).execute()
     finally:

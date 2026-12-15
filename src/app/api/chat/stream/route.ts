@@ -5,6 +5,7 @@ import { normalizeSearchResults, filterAuthoritativeSources } from '@/ai/search/
 import { SearchRequestSchema } from '@/ai/search/search-schema';
 import { z } from 'zod';
 import { orchestrateStream } from '@/ai/providers/orchestrator';
+import { LegacyQuotaError } from '@/lib/legacy-agent-quota';
 import { rateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { getEnv } from '@/lib/env';
 import { jsonSafe } from '@/lib/api-wrapper';
@@ -365,7 +366,7 @@ ${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
         } catch (error) {
           if (canceled) return;
           console.error('Stream error:', error);
-          const message = process.env.NODE_ENV === 'development' && error instanceof Error && error.message
+          const message = error instanceof LegacyQuotaError ? error.message : process.env.NODE_ENV === 'development' && error instanceof Error && error.message
             ? error.message
             : 'Unable to complete response. Please try again.';
           controller.enqueue(encodeChatStreamEvent(encoder, { type: 'error', message }));
