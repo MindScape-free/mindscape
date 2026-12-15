@@ -7,7 +7,7 @@ import { readChatStream } from '@/lib/stream-parser';
 import { Button } from '@/components/ui/button';
 
 type Agent = { id: string; name: string; enabled: boolean; [key: string]: unknown };
-type Mapping = { id: string; agent_id: string; target_type: string; target_id: string; priority: number; enabled: boolean; context: string };
+type Mapping = { id: string; agent_id: string; target_type: string; target_id: string; priority: number; enabled: boolean; context: string; is_default: boolean; access: 'authenticated' | 'admin' };
 const initial = { name: '', description: '', instruction: '', model: '', credential_source: 'server', enabled: false, access: 'admin', timeout_seconds: 90, max_model_calls: 4, max_output_tokens: 2048, temperature: 0.3, output_format: 'text' };
 const field = 'w-full rounded-md border bg-background p-2 text-sm';
 
@@ -25,6 +25,16 @@ export default function AgentManagement() {
   const [kind, setKind] = useState('chat');
   const [priority, setPriority] = useState('100');
   const [enabled, setEnabled] = useState(true);
+  const [isDefault, setIsDefault] = useState(false);
+  const [mappingAccess, setMappingAccess] = useState<'authenticated' | 'admin'>('authenticated');
+  const [plans, setPlans] = useState<{id: string; name: string; enabled: boolean; is_default: boolean; monthly_executions: number; monthly_tokens: number}[]>([]);
+  const [planId, setPlanId] = useState('');
+  const [planName, setPlanName] = useState('');
+  const [planExecutions, setPlanExecutions] = useState('');
+  const [planTokens, setPlanTokens] = useState('');
+  const [planEnabled, setPlanEnabled] = useState(false);
+  const [planDefault, setPlanDefault] = useState(false);
+  const [executions, setExecutions] = useState<unknown>(null);
   const [context, setContext] = useState('');
   const [prompt, setPrompt] = useState('');
   const [output, setOutput] = useState('');
@@ -32,9 +42,9 @@ export default function AgentManagement() {
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     if (!token || !isAdmin) return;
-    const paths = ['agents', 'mappings', 'catalog', 'logs'];
-    const [a, m, c, l] = await Promise.all(paths.map(async path => (await agentRequest('/v1/admin/' + path, token)).json()));
-    setAgents(a); setMappings(m); setCatalog(c); setLogs(l);
+    const paths = ['agents', 'mappings', 'catalog', 'logs', 'plans', 'executions'];
+    const [a, m, c, l, p, x] = await Promise.all(paths.map(async path => (await agentRequest('/v1/admin/' + path, token)).json()));
+    setAgents(a); setMappings(m); setCatalog(c); setLogs(l); setPlans(p); setExecutions(x);
   }, [token, isAdmin]);
   useEffect(() => {
     void refresh().catch(e => setError(String(e.message)));
@@ -93,20 +103,38 @@ export default function AgentManagement() {
     <section className="space-y-3 rounded-xl border p-4">
       <h2 className="font-semibold">UI mappings</h2>
       <p className="text-sm text-muted-foreground">Select an agent above. Highest priority accessible agent is the default.</p>
-      <label className="block text-sm">Target type<select className={field} value={kind} onChange={e => setKind(e.target.value)}>{['screen','chat','feature'].map(k => <option key={k}>{k}</option>)}</select></label>
+      <label className="block text-sm">Target type<select className={field} value={kind} onChange={e => setKind(e.target.value)}>{['screen','chat','feature','workflow'].map(k => <option key={k}>{k}</option>)}</select></label>
       <label className="block text-sm">Target identifier<input className={field} value={target} onChange={e => setTarget(e.target.value)} /></label>
       <label className="block text-sm">Priority<input type="number" className={field} value={priority} onChange={e => setPriority(e.target.value)} /></label>
       <label className="block text-sm">Mapping context<textarea className={field} value={context} onChange={e => setContext(e.target.value)} /></label>
       <label><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Enabled</label>
+      <label className="block"><input type="checkbox" checked={isDefault} onChange={e => setIsDefault(e.target.checked)} /> Explicit default</label>
+      <label className="block text-sm">Mapping access<select className={field} value={mappingAccess} onChange={e => setMappingAccess(e.target.value as 'authenticated' | 'admin')}><option value="authenticated">Authenticated</option><option value="admin">Administrators</option></select></label>
       <Button disabled={!selected || busy} onClick={() => void act(async t => {
-        await agentRequest('/v1/admin/mappings', t, { method: 'POST', body: JSON.stringify({ agent_id: selected, target_type: kind, target_id: target, priority: Number(priority), enabled, context }) });
+        await agentRequest('/v1/admin/mappings', t, { method: 'POST', body: JSON.stringify({ agent_id: selected, target_type: kind, target_id: target, priority: Number(priority), enabled, context, is_default: isDefault, access: mappingAccess }) });
       })}>Save mapping</Button>
       {mappings.map(m => <div key={m.id} className="flex flex-wrap items-center gap-2 border-t pt-2 text-sm">
         <span className="flex-1">{m.target_type}/{m.target_id} · {agents.find(a => a.id === m.agent_id)?.name} · {m.priority} · {m.enabled ? 'Enabled' : 'Disabled'}</span>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => {setSelected(m.agent_id); const a = agents.find(a => a.id === m.agent_id); if (a) { const { id: _id, ...rest } = a; setConfig(JSON.stringify(rest, null, 2)); } setTarget(m.target_id); setKind(m.target_type); setPriority(String(m.priority)); setEnabled(m.enabled); setContext(m.context);}}>Edit</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => {setSelected(m.agent_id); const a = agents.find(a => a.id === m.agent_id); if (a) { const { id: _id, ...rest } = a; setConfig(JSON.stringify(rest, null, 2)); } setTarget(m.target_id); setKind(m.target_type); setPriority(String(m.priority)); setEnabled(m.enabled); setContext(m.context); setIsDefault(m.is_default); setMappingAccess(m.access);}}>Edit</Button>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async t => {await agentRequest('/v1/admin/mappings/' + m.id, t, { method: 'DELETE' });})}>Remove</Button>
       </div>)}
     </section>
+    <section className="space-y-3 rounded-xl border p-4">
+      <h2 className="font-semibold">Usage plans</h2>
+      <p className="text-sm text-muted-foreground">Define default monthly execution and token quotas. These are access plans, not paid subscriptions.</p>
+      <Button variant="outline" disabled={busy} onClick={() => {setPlanId('');setPlanName('');setPlanExecutions('');setPlanTokens('');setPlanEnabled(false);setPlanDefault(false);}}>New plan</Button>
+      {plans.map(p => <Button key={p.id} variant="outline" disabled={busy} onClick={() => {setPlanId(p.id);setPlanName(p.name);setPlanExecutions(String(p.monthly_executions));setPlanTokens(String(p.monthly_tokens));setPlanEnabled(p.enabled);setPlanDefault(p.is_default);}}>{p.name}{p.is_default ? ' · Default' : ''}</Button>)}
+      <label className="block text-sm">Plan name<input className={field} value={planName} onChange={e => setPlanName(e.target.value)} /></label>
+      <label className="block text-sm">Monthly executions<input type="number" min="0" className={field} value={planExecutions} onChange={e => setPlanExecutions(e.target.value)} /></label>
+      <label className="block text-sm">Monthly tokens<input type="number" min="0" className={field} value={planTokens} onChange={e => setPlanTokens(e.target.value)} /></label>
+      <label className="block"><input type="checkbox" checked={planEnabled} onChange={e => setPlanEnabled(e.target.checked)} /> Enabled</label>
+      <label className="block"><input type="checkbox" checked={planDefault} onChange={e => setPlanDefault(e.target.checked)} /> Default plan</label>
+      <Button disabled={busy || !planName.trim() || !planExecutions || !planTokens} onClick={() => void act(async t => {
+        const res=await agentRequest('/v1/admin/plans'+(planId?'/'+planId:''),t,{method:planId?'PUT':'POST',body:JSON.stringify({name:planName,enabled:planEnabled,is_default:planDefault,monthly_executions:Number(planExecutions),monthly_tokens:Number(planTokens)})});
+        setPlanId((await res.json()).id);
+      })}>Save plan</Button>
+    </section>
+    <section className="space-y-2 rounded-xl border p-4"><h2 className="font-semibold">Recent executions</h2><pre className="max-h-96 overflow-auto text-xs">{JSON.stringify(executions,null,2)}</pre></section>
     <section className="space-y-2 rounded-xl border p-4"><h2 className="font-semibold">Recent audit events</h2><Button disabled={busy} variant="outline" onClick={() => void act(async () => {})}>Refresh</Button><pre className="max-h-96 overflow-auto text-xs">{JSON.stringify(logs, null, 2)}</pre></section>
   </main>;
 }

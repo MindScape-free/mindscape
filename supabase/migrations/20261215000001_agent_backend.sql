@@ -75,8 +75,7 @@ create function public.adk_begin(p_user uuid,p_agent uuid,p_request uuid,p_sessi
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare e public.adk_executions; t public.adk_threads; plan public.adk_plans; n bigint; tokens bigint; eid uuid:=gen_random_uuid(); begin
  perform pg_advisory_xact_lock(hashtextextended(p_user::text,0));
- perform 1 from auth.users where id=p_user for key share;
- if not found then return jsonb_build_object('error','no_user'); end if;
+
  select * into e from public.adk_executions where user_id=p_user and request_id=p_request;
  if found then return jsonb_build_object('duplicate',true,'id',e.id,'status',e.status); end if;
  update public.adk_executions set status='failed',finished_at=now() where user_id=p_user and status='running' and created_at<now()-interval '10 minutes';
