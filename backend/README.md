@@ -21,3 +21,5 @@ Private Supabase Storage bucket mindscape-agent-files. POST /v1/files?name=notes
 
 ## Compatibility APIs
 NEXT_PUBLIC_AGENT_DATA_ENABLED=true plus SUPABASE_ANON_KEY enables the existing chat persistence and display-name update path through FastAPI using the user's token and existing Supabase RLS. Existing chat_sessions JSON remains for quiz/pins/attachments; the normalized ADK execution history is independently persisted. Clearing/deleting a legacy chat clears its normalized history while retaining the usage ledger. Existing Supabase Auth browser login/refresh and existing map/guest workflows are preserved. The profile billing page displays monthly quota usage and admin manages verified prices. Run migration verification before enabling these flags.
+
+CI includes SQL billing/entitlement assertions and an opt-in integration test against the disposable local Supabase instance. The native ADK test uses a deterministic test model only, not a claim of live provider execution. Integration requires local Supabase signup/refresh, registry/mapping, SSE, thread persistence, RLS, usage quota and private Storage round-trip.
