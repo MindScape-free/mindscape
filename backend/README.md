@@ -15,3 +15,6 @@ Existing login, OAuth, verification, password reset, account/profile, library, c
 
 ## Optional billing
 Set STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and FRONTEND_URL in the backend. Configure Stripe's customer portal, create real monthly/annual recurring prices, and map them using POST /v1/admin/billing/prices. Register /v1/billing/webhook for subscription, checkout and invoice events using Stripe's dashboard. Use test mode first. The provider is authoritative; checkout redirects never activate access. /profile/billing exposes checkout and portal. Trial subscriptions are not entitled until a paid active subscription is verified. Verify refund, cancellation and invoice lifecycle in test mode before production. No Stripe account or pricing is provisioned by this PR.
+
+## Files
+Private Supabase Storage bucket mindscape-agent-files. POST /v1/files?name=notes.txt (raw file bytes and MIME Content-Type, optional thread_id). GET /v1/files, GET /v1/files/{id}/download (60-second signed URL), DELETE /v1/files/{id}. Enforced per-file and per-user storage limits; account deletion purges these objects first and rejects still-active billing subscriptions. Existing Canvas source text/attachment UI has not yet been migrated to these APIs. No file upload is sent to an LLM automatically.

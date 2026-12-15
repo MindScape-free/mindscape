@@ -12,6 +12,7 @@ from supabase import create_async_client
 from supabase.lib.client_options import AsyncClientOptions
 from .auth import Principal,authenticate,admin
 from .billing import router as billing_router
+from .files import router as files_router,purge_files
 from .config import Settings
 from .models import AgentConfig,Mapping,RunInput,Target,Key,TestInput,Plan,ThreadPatch,ThreadCreate
 from .registry import Registry
@@ -39,6 +40,7 @@ def create_app(settings=None):
                 await asyncio.gather(*tasks,return_exceptions=True)
     app=FastAPI(title="MindScape backend",version="0.2.0",lifespan=lifespan)
     app.include_router(billing_router)
+    app.include_router(files_router)
     app.add_middleware(CORSMiddleware,allow_origins=s.origins,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
     @app.exception_handler(RequestValidationError)
     async def invalid(request,exc):
@@ -183,6 +185,9 @@ def create_app(settings=None):
     @app.delete("/v1/sessions",status_code=204)
     async def purge(user:Principal=Depends(authenticate),r=Depends(db)):
         if any(v[0]==user.id for v in active.values()): raise HTTPException(409,"Stop active executions")
+        subscriptions=await r.run(r.table("adk_subscriptions").select("id").eq("user_id",user.id).not_.in_("status",["canceled","incomplete_expired"]).limit(1))
+        if subscriptions: raise HTTPException(409,"Cancel your subscription before account deletion")
+        await purge_files(r,user.id)
         rows=await r.run(r.table("adk_threads").select("id").eq("user_id",user.id))
         for row in rows:
             outcome=await r.rpc("adk_delete_thread",dict(p_user=user.id,p_thread=row["id"]))

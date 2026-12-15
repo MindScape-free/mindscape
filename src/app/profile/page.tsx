@@ -1050,6 +1050,7 @@ function ProfileContent() {
                         })}
                     </nav>
 
+                    {process.env.NEXT_PUBLIC_AGENT_BACKEND_URL && <a href="/profile/billing" className="block px-4 py-3 text-sm font-bold rounded-xl border border-border">Billing and subscriptions</a>}
                     {/* Footer Actions */}
                     <div className="shrink-0 pt-6 border-t border-border">
                         <button

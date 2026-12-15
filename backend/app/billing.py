@@ -58,7 +58,7 @@ async def billing(user:Principal=Depends(authenticate),r=Depends(db)):
 
 @router.get("/billing/prices")
 async def prices(user:Principal=Depends(authenticate),r=Depends(db)):
-    return await r.run(r.table("adk_prices").select("id,plan_id,interval,adk_plans!inner(name,enabled)").eq("enabled",True).eq("adk_plans.enabled",True))
+    return await r.run(r.table("adk_prices").select("id,plan_id,interval,amount_minor,currency,adk_plans!inner(name,enabled)").eq("enabled",True).eq("adk_plans.enabled",True))
 
 @router.get("/admin/billing/prices")
 async def admin_prices(user:Principal=Depends(admin),r=Depends(db)):
@@ -68,9 +68,9 @@ async def admin_prices(user:Principal=Depends(admin),r=Depends(db)):
 async def save_price(body:Price,request:Request,user:Principal=Depends(admin),r=Depends(db)):
     remote=await stripe(request,"GET","/prices/"+body.stripe_price_id)
     recurring=remote.get("recurring") or {}
-    if not remote.get("active") or recurring.get("interval")!=body.interval or recurring.get("interval_count")!=1 or recurring.get("usage_type")!="licensed":
+    if not remote.get("active") or recurring.get("interval")!=body.interval or recurring.get("interval_count")!=1 or recurring.get("usage_type")!="licensed" or not isinstance(remote.get("unit_amount"),int):
         raise HTTPException(422,"Price must be active with matching recurring interval")
-    rows=await r.run(r.table("adk_prices").upsert(body.model_dump(mode="json"),on_conflict="stripe_price_id"))
+    rows=await r.run(r.table("adk_prices").upsert({**body.model_dump(mode="json"),"amount_minor":remote["unit_amount"],"currency":remote["currency"]},on_conflict="stripe_price_id"))
     await r.audit(user.id,"billing.price.save",rows[0]["id"])
     return rows[0]
 

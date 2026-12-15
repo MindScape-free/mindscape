@@ -32,7 +32,7 @@ export async function deleteOwnAccountAction(input: {
             const purge = await fetch(agentBase + '/v1/sessions', {
                 method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000),
             });
-            if (!purge.ok) return { success: false, error: 'Stop active agent conversations and retry account deletion.' };
+            if (!purge.ok) return { success: false, error: 'Stop active agent conversations, cancel any paid subscription, and retry account deletion.' };
         }
 
         // The target is always the verified session user, never a client-supplied ID.

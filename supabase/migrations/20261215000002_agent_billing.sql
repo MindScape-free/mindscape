@@ -1,7 +1,7 @@
 -- Optional Stripe billing. Provider objects never accepted from the browser.
 create table public.adk_prices (
  id uuid primary key default gen_random_uuid(),plan_id uuid not null references public.adk_plans,
- stripe_price_id text not null unique,interval text not null check(interval in ('month','year')),enabled boolean not null default false
+ stripe_price_id text not null unique,amount_minor bigint not null check(amount_minor>=0),currency text not null,interval text not null check(interval in ('month','year')),enabled boolean not null default false
 );
 create table public.adk_billing_customers (
  user_id uuid primary key references auth.users on delete cascade, customer_id text not null unique
