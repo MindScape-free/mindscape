@@ -6,7 +6,10 @@ import { X, Globe, Video, FileText, Image as ImageIcon, ArrowRight } from 'lucid
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { BlobPdfViewer } from './BlobPdfViewer';
 import { parseSourceContent } from './SourceParser';
-import { cn, extractYoutubeId, formatText } from '@/lib/utils';
+import { cn, extractYoutubeId } from '@/lib/utils';
+import { formatText } from '@/lib/source-text-format';
+import 'katex/dist/katex.min.css';
+import 'prismjs/themes/prism-tomorrow.css';
 import { MindMapData } from '@/types/mind-map';
 
 interface SourceFileModalProps {

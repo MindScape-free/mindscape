@@ -1,10 +1,11 @@
+import { canOfferNodeEdit } from '@/lib/node-edits';
 import { getAccordionSubTopicId } from '@/lib/mind-map-expansion';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MindMapAccordion } from '@/components/mind-map/mind-map-accordion';
 import { MindMapTreeView } from '@/components/mind-map/mind-map-tree-view';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { createMockMindMapData } from '../helpers/test-data';
-import type { SingleMindMapData } from '@/types/mind-map';
+import type { MultiMindMapData, SingleMindMapData } from '@/types/mind-map';
 import type { NodeRegeneration } from '@/components/mind-map/node-regeneration';
 
 jest.mock('@/app/actions/node-edits', () => ({ previewMindMapNodeEdit: jest.fn() }));
@@ -27,9 +28,9 @@ const data: SingleMindMapData = {
     { id: ids.sibling, name: 'Other branch', icon: 'star', categories: [] },
   ],
 };
-function Explore({ job, mapData = data }: { job?: NodeRegeneration; mapData?: SingleMindMapData }) {
+function Explore({ job, mapData = data, mayEdit = true }: { job?: NodeRegeneration; mapData?: SingleMindMapData | MultiMindMapData; mayEdit?: boolean }) {
   return <TooltipProvider>
-    <MindMapAccordion mindMap={mapData} mainTopic={data.topic} nodeRegeneration={job} onEditNode={jest.fn()}
+    <MindMapAccordion mindMap={mapData} mainTopic={data.topic} nodeRegeneration={job} onEditNode={mayEdit ? jest.fn() : undefined}
       openSubTopics={mapData.subTopics.map((topic, index) => getAccordionSubTopicId(topic, index))} setOpenSubTopics={jest.fn()} openCategories={[ids.category]} setOpenCategories={jest.fn()}
       onGenerateNewMap={jest.fn()} onExplainInChat={jest.fn()} onStartQuiz={jest.fn()} generatingNode={null}
       nestedExpansions={[]} onPracticeClick={jest.fn()} onGenerateImage={jest.fn()} onSubCategoryClick={jest.fn()} />
@@ -78,4 +79,32 @@ test('an older sub-topic with no generated insight still shows a clearly labeled
   expect(screen.getByText('Branch overview')).toBeVisible();
   expect(screen.getByText('Covers First category.')).toBeVisible();
   expect(screen.queryByText('Strategic Insight')).not.toBeInTheDocument();
+});
+
+
+test.each(['single', 'multi'] as const)('the owner sees Edit node in Explore and Branch View for %s', mode => {
+  const map: SingleMindMapData | MultiMindMapData = { ...data, mode, userId: 'owner', id: ids.sibling };
+  const canEdit = canOfferNodeEdit(map, 'owner', false);
+  const { unmount } = render(<Explore mapData={map} mayEdit={canEdit} />);
+  for (const name of ['Sub-topic actions', 'Category actions', 'Concept actions']) {
+    expect(within(screen.getAllByRole('group', { name })[0]).getByRole('button', { name: 'Edit node' })).toBeEnabled();
+  }
+  unmount();
+  const onEdit = jest.fn();
+  render(<MindMapTreeView data={map} collapsedNodes={new Set<string>()} onEditNode={canEdit ? onEdit : undefined} />);
+  const branches = within(screen.getByRole('region', { name: 'Connected branches' }));
+  fireEvent.click(branches.getByRole('button', { name: 'First category' }));
+  const detail = within(screen.getByRole('complementary', { name: 'Selected card details' }));
+  fireEvent.keyDown(detail.getByRole('button', { name: 'Edit node' }), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Regenerate node' }));
+  expect(onEdit).toHaveBeenCalledWith(ids.category, 'regenerate');
+});
+
+test('the menu is available on an owner draft but not a read-only view or another user’s map', () => {
+  const draft = { ...data, id: undefined, userId: 'owner', canvasDraftId: ids.sibling };
+  expect(canOfferNodeEdit(draft, 'owner', false)).toBe(true);
+  expect(canOfferNodeEdit(draft, 'owner', true)).toBe(false);
+  expect(canOfferNodeEdit(draft, 'visitor', false)).toBe(false);
+  render(<Explore mapData={draft} mayEdit={canOfferNodeEdit(draft, undefined, false)} />);
+  expect(screen.queryByRole('button', { name: 'Edit node' })).not.toBeInTheDocument();
 });

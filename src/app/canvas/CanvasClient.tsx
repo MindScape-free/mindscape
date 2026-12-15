@@ -2,9 +2,8 @@
 'use client';
 
 import { collectDatabasePages } from '@/lib/database-pages';
+import { canvasHierarchyKey } from '@/lib/canvas-hierarchy-key';
 
-import 'katex/dist/katex.min.css';
-import 'prismjs/themes/prism-tomorrow.css';
 import Link from 'next/link';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useToast } from '@/hooks/use-toast';
@@ -24,12 +23,11 @@ import { useXP } from '@/contexts/xp-context';
 import { resolveActiveProviderApiKey, resolveActiveProviderTextModel } from '@/lib/ai-provider-helpers';
 import dynamic from 'next/dynamic';
 
-const ChatPanel = dynamic(() => import('@/components/chat-panel').then(mod => mod.ChatPanel), {
-  ssr: false,
-  loading: () => null
-});
+import { DeferredChatPanel } from '@/components/chat/deferred-chat-panel';
 
-import { SearchReferencesPanel, SourceFileModal } from '@/components/canvas';
+import { SearchReferencesPanel } from '@/components/canvas/SearchReferencesPanel';
+
+const SourceFileModal = dynamic(() => import('@/components/canvas/SourceFileModal').then(module => module.SourceFileModal), { ssr: false });
 
 import { Button } from '@/components/ui/button';
 import {
@@ -71,7 +69,7 @@ import type { MapGenerationStage } from '@/lib/map-generation-progress';
 import { isUUIDv4, normalizeMindMapNodeIds } from '@/lib/node-identity';
 import { commitMindMapNodeEdit, previewMindMapNodeEdit } from '@/app/actions/node-edits';
 import { NodeEditDialog, type OpenNodeEdit, type PendingNodeEdit } from '@/components/mind-map/node-edit-controls';
-import type { NodeEditPreview } from '@/lib/node-edits';
+import { canOfferNodeEdit, getLegacyNodeSelection, type NodeEditPreview } from '@/lib/node-edits';
 import type { NodeRegeneration } from '@/components/mind-map/node-regeneration';
 import { mapMindMapRow, mapPublicMindMapRow } from '@/lib/map-mappers';
 // shareMindMapAction removed - using client-side sharing
@@ -189,7 +187,11 @@ function MindMapPageContent() {
   const [hierarchyLoading, setHierarchyLoading] = useState(false);
   const [failedHierarchyMapId, setFailedHierarchyMapId] = useState<string>();
   const hierarchyRequest = useRef(0);
-  const invalidateHierarchyRequest = useCallback(() => { hierarchyRequest.current++; }, []);
+  const hierarchyAbort = useRef<AbortController | undefined>(undefined);
+  const invalidateHierarchyRequest = useCallback(() => {
+    hierarchyRequest.current++;
+    hierarchyAbort.current?.abort();
+  }, []);
   const nestedDeleteLock = useRef(false);
   const [deletedNestedMapId, setDeletedNestedMapId] = useState<string>();
 
@@ -974,6 +976,10 @@ function MindMapPageContent() {
               isSubMap: Boolean(parentMapId),
             });
           }
+          if (isNewlyGenerated && user && !params.isGhost) {
+            // Keep the IDs used by the visible draft identical to the ones autosave writes.
+            result.data = normalizeMindMapNodeIds(result.data).data;
+          }
           if (!canvasMapKey(result.data)) result.data.canvasDraftId = crypto.randomUUID();
           const pdfSession = sessionContent?.pdfDraft && params.sessionId;
           const clearStagedPdf = () => {
@@ -1126,21 +1132,22 @@ function MindMapPageContent() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [dirtyMapKeys]);
 
-  // Fetch complete map hierarchy (root + all sub-maps) — single query
-  const canEditNodes = Boolean(user && mindMap?.userId === user.id && isUUIDv4(mindMap.id)
-    && mindMap.mode !== 'compare' && !isReadOnlyPublicView && !isPublicUrl && !params.isSelfReference && !params.guestMapId);
+  const canEditNodes = canOfferNodeEdit(mindMap, user?.id, Boolean(
+    isReadOnlyPublicView || isPublicUrl || params.isSelfReference || params.isGhost || params.guestMapId,
+  ));
 
   const openNodeEdit: OpenNodeEdit = (nodeId, operation) => {
-    if (!canEditNodes || !mindMap?.id) return;
+    if (!canEditNodes || !mindMap || mindMap.mode === 'compare') return;
     if (nodeEditBusy.current) {
       toast({ title: 'A node edit is already running', description: 'You can keep exploring while it finishes.' });
       return;
     }
-    if (hasUnsavedChanges || hookStatus !== 'idle') {
+    if (!mindMap.id || !isUUIDv4(mindMap.id) || hasUnsavedChanges || hookStatus !== 'idle') {
       toast({ title: 'Save the map first', description: 'Finish or save your current changes before editing a node.' });
       return;
     }
-    setNodeEdit({ mapId: mindMap.id, nodeId, operation });
+    const legacy = getLegacyNodeSelection(mindMap.subTopics ?? [], nodeId, mindMap.updatedAt);
+    setNodeEdit({ mapId: mindMap.id, nodeId, operation, ...(legacy ? { legacy } : {}) });
   };
 
   const confirmNodeEdit = async (request: PendingNodeEdit, preview: NodeEditPreview, deleteLinked: boolean) => {
@@ -1195,9 +1202,14 @@ function MindMapPageContent() {
     return undefined;
   };
 
+  const hierarchyOwnerId = user?.id;
   const fetchMapHierarchy = useCallback(async (currentMapData: MindMapData) => {
-    if (!user || !currentMapData.id) return;
+    if (!hierarchyOwnerId || !currentMapData.id) return;
     const currentMapId = currentMapData.id;
+    hierarchyAbort.current?.abort();
+    const controller = new AbortController();
+    hierarchyAbort.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     const request = ++hierarchyRequest.current;
     await Promise.resolve();
     if (request !== hierarchyRequest.current) return;
@@ -1209,8 +1221,8 @@ function MindMapPageContent() {
       const allMaps = await collectDatabasePages((offset, size) => {
         if (request !== hierarchyRequest.current) return Promise.resolve({ data: [], error: null });
         return supabase.from('mindmaps').select(HIERARCHY_COLUMNS)
-          .eq('user_id', user.id).order('id').range(offset, offset + size - 1);
-      }, 100);
+          .eq('user_id', hierarchyOwnerId).order('id').range(offset, offset + size - 1).abortSignal(signal);
+      }, 100, signal);
       if (request !== hierarchyRequest.current) return;
 
       // Build a local lookup map for O(1) parent traversal
@@ -1251,8 +1263,9 @@ function MindMapPageContent() {
             const { data: row, error: parentError } = await supabase
               .from('mindmaps')
               .select(HIERARCHY_COLUMNS)
-              .eq('user_id', user.id)
+              .eq('user_id', hierarchyOwnerId)
               .eq('id', nextParentId)
+              .abortSignal(signal)
               .maybeSingle();
             if (parentError) throw parentError;
             if (row) {
@@ -1327,19 +1340,18 @@ function MindMapPageContent() {
     // `supabase` intentionally omitted: it is the stable getSupabaseClient() result
     // and adding it would cause unnecessary re-creation on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [hierarchyOwnerId]);
 
-  // Update hierarchy when mindMap changes
+  const hierarchyKey = !isReadOnlyPublicView && isUUIDv4(mindMap?.id) ? canvasHierarchyKey(mindMap) : '';
   useEffect(() => {
-    if (!mindMap?.id || isReadOnlyPublicView) return;
+    if (!hierarchyKey) return;
     let active = true;
     Promise.resolve().then(() => {
-      if (active) {
-        fetchMapHierarchy(mindMap);
-      }
+      const current = mindMapRef.current;
+      if (active && current?.id) void fetchMapHierarchy(current);
     });
     return () => { active = false; invalidateHierarchyRequest(); };
-  }, [mindMap, isReadOnlyPublicView, fetchMapHierarchy, invalidateHierarchyRequest]);
+  }, [hierarchyKey, fetchMapHierarchy, invalidateHierarchyRequest]);
 
   const retryMapHierarchy = useCallback(() => {
     const current = mindMapRef.current;
@@ -1641,12 +1653,13 @@ function MindMapPageContent() {
         navigateToMap(result.newId, subTopic, true);
       }
       else if (!parent.id && canvasMapKey(mindMapRef.current) === canvasMapKey(parent)) navigateToMap(result.parentId, parent.topic);
+      else if (mindMapRef.current?.id === result.parentId) retryMapHierarchy();
       toast({ title: 'Sub-map saved', description: 'Find it under its parent in Nested Maps.' });
     } catch (error) {
       refreshBalance();
       toast({ variant: 'destructive', title: 'Could not create sub-map', description: error instanceof Error ? error.message : 'Please try again.' });
     }
-  }, [user, isReadOnlyPublicView, params.isSelfReference, mapHierarchy.allSubMaps, expandNode, handleOpenNestedMap, navigateToMap, refreshBalance, awardXP, toast, beginMapSwitch]);
+  }, [user, isReadOnlyPublicView, params.isSelfReference, mapHierarchy.allSubMaps, expandNode, handleOpenNestedMap, navigateToMap, refreshBalance, awardXP, toast, beginMapSwitch, retryMapHierarchy]);
 
   const handleShare = useCallback(async () => {
     if (!mindMap || isSharing) return;
@@ -2000,7 +2013,7 @@ function MindMapPageContent() {
         </button>
       )}
 
-      <SourceFileModal
+      {isSourceFileModalOpen && <SourceFileModal
         key={activeMapKey}
         isOpen={isSourceFileModalOpen}
         onClose={() => setSourceModalKey(undefined)}
@@ -2011,12 +2024,12 @@ function MindMapPageContent() {
         sourceFile2Type={sourceFile2Type}
         originalPdf2FileContent={originalPdf2FileContent}
         mindMap={mindMap}
-      />
+      />}
 
 
 
       <ErrorBoundary sectionName="Chat Panel">
-        <ChatPanel
+        <DeferredChatPanel
           isOpen={isChatOpen}
           onClose={() => {
             setIsChatOpen(false);

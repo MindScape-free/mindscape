@@ -1,4 +1,4 @@
-import { Metadata, ResolvingMetadata } from 'next';
+import type { Metadata, ResolvingMetadata } from 'next';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import MindMapPage from './CanvasClient';
 import { MindScapeCanvasTour } from '@/components/home/mindscape-canvas-tour';
@@ -6,6 +6,18 @@ import { MindScapeCanvasTour } from '@/components/home/mindscape-canvas-tour';
 type Props = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
+
+async function loadPublicMetadata(id: string) {
+  try {
+    const { data, error } = await getSupabaseClient()
+      .from('public_mindmaps').select('topic, summary').eq('id', id)
+      .abortSignal(AbortSignal.timeout(2500)).maybeSingle();
+    return error ? null : data;
+  } catch {
+    // Keep the page usable even when share metadata cannot be loaded.
+    return null;
+  }
+}
 
 export async function generateMetadata(
   { searchParams }: Props,
@@ -18,22 +30,16 @@ export async function generateMetadata(
       description: 'A guided map of MindScape for first-time visitors. Try both Canvas views and a quiz without an account.',
     };
   }
-  const rawMapId = (params.publicMapId || params.mapId || params.sharedMapId) as string | undefined;
-  const cleanPublicId = rawMapId && !rawMapId.startsWith('share_')
-    ? rawMapId.replace(/^public_/, '')
-    : undefined;
-  const topic = params.topic as string;
+  // Private map visits do not need a network lookup for public share metadata.
+  // Accept only explicit public links (and the old public_ prefix).
+  const publicParam = typeof params.publicMapId === 'string' ? params.publicMapId :
+    typeof params.mapId === 'string' && params.mapId.startsWith('public_') ? params.mapId : '';
+  const cleanPublicId = publicParam.replace(/^public_/, '');
+  const topic = typeof params.topic === 'string' ? params.topic.trim() : '';
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
 
-  if (cleanPublicId) {
-    const supabase = getSupabaseClient();
-    
-    // Check public_mindmaps first as they are the ones we want to index
-    const { data: map } = await supabase
-      .from('public_mindmaps')
-      .select('topic, summary')
-      .eq('id', cleanPublicId)
-      .single();
+  if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cleanPublicId)) {
+    const map = await loadPublicMetadata(cleanPublicId);
 
     if (map) {
       const ogUrl = new URL(`${baseUrl}/api/og`);

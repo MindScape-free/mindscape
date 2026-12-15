@@ -4,8 +4,6 @@ import { useState, useCallback } from 'react';
 import { SourceItem, SourceType } from '@/types/multi-source';
 import { getVideoLink, VIDEO_UNREADABLE } from '@/lib/video-link';
 import { detectInputType } from '@/lib/detect-source-type';
-import { parsePdfContent } from '@/lib/pdf-processor';
-import { parseDocxContent } from '@/lib/doc-processor';
 import { mergeSourceContents, calculateContextUsage } from '@/lib/source-merger';
 import { analyzeImageContentAction } from '@/app/actions';
 import type { AIActionOptions } from '@/app/actions/core-actions';
@@ -113,13 +111,13 @@ export function useMultiSource(options?: MultiSourceOptions) {
         throw new Error('Choose a PDF, DOCX, image, or text file.');
       }
       if (type === 'pdf') {
-        const buffer = await file.arrayBuffer();
+        const [buffer, { parsePdfContent }] = await Promise.all([file.arrayBuffer(), import('@/lib/pdf-processor')]);
         const { content } = await parsePdfContent(buffer, (progress) => {
            updateSourceItem(id, { progress: (progress.current / progress.total) * 100 });
         });
         setReady(content);
       } else if (type === 'doc') {
-        const buffer = await file.arrayBuffer();
+        const [buffer, { parseDocxContent }] = await Promise.all([file.arrayBuffer(), import('@/lib/doc-processor')]);
         const { content } = await parseDocxContent(buffer);
         setReady(content);
       } else if (type === 'image') {

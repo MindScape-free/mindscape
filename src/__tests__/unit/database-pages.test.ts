@@ -22,3 +22,10 @@ it('discards outstanding results after cancellation', async () => {
     await expect(collectDatabasePages(read, 50, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
     expect(read).toHaveBeenCalledTimes(1);
 });
+
+it('uses the total from the first response without making a trailing empty request', async () => {
+    const read = jest.fn().mockResolvedValueOnce({ data: [1, 2], count: 3 })
+        .mockResolvedValueOnce({ data: [3] });
+    await expect(collectDatabasePages(read, 50)).resolves.toEqual([1, 2, 3]);
+    expect(read.mock.calls).toEqual([[0, 50], [2, 50]]);
+});

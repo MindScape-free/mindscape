@@ -51,7 +51,7 @@ export const MINDSCAPE_TOUR_MAP: SingleMindMapData = {
     ]),
     branch('keep', 'Save and share', 'library', 'Keep a personal copy or choose who should see it.', [
       group('saving-maps', 'Where maps live', 'Guest maps and account maps are stored differently.', [
-        node('guest-maps', 'Guest maps', 'Guest-generated maps stay in the browser that created them for up to 24 hours. Reopen the latest one from Home or Library. After signup in that browser, unexpired maps are saved privately when you sign in. If you already have an account, use Save guest maps to Library.', 'clock'),
+        node('guest-maps', 'Guest maps', 'Guest-generated maps stay in the browser that created them for up to 24 hours. Reopen the latest available map from Home or Library. After signup in that browser, unexpired maps are saved privately when you sign in. If you already have an account, use Save guest maps to Library.', 'clock'),
         node('library', 'Your Library', 'Sign in to save and organize maps in your Library. New maps saved from Canvas can get a Library cover in the background. This tour is only a sample and is not added to your account. You can also open it from the sign-in page without signing in.', 'library'),
       ]),
       group('sharing-maps', 'Share or discover', 'Choose intentionally before sharing your work.', [

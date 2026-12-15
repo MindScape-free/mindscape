@@ -1,19 +1,9 @@
-
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-/**
- * Safely retrieves a value from window.localStorage.
- * Returns null if localStorage is not available or if parsing fails.
- * @template T - The expected type of the stored value.
- * @param {string} key - The key of the item to retrieve from localStorage.
- * @returns {T | null} The parsed value or null.
- */
 function getValueFromLocalStorage<T>(key: string): T | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
+  if (typeof window === 'undefined') return null;
   try {
     const item = window.localStorage.getItem(key);
     return item ? (JSON.parse(item) as T) : null;
@@ -24,49 +14,34 @@ function getValueFromLocalStorage<T>(key: string): T | null {
 }
 
 /**
- * A custom React hook that syncs state with `window.localStorage`.
- * It's designed to be Next.js friendly, handling server-side rendering by
- * initially loading the value on the client-side.
- * @template T - The type of the value to be stored.
- * @param {string} key - The localStorage key.
- * @param {T} initialValue - The initial value to use if none is found in localStorage.
- * @returns {[T, (value: T | ((val: T) => T)) => void]} A stateful value and a function to update it.
+ * Uses stored preferences when available, but keeps the current value usable
+ * when the browser blocks writes or runs out of storage.
  */
 export function useLocalStorage<T>(
   key: string,
   initialValue: T
 ): [T, (value: T | ((val: T) => T)) => void] {
-  const [storedValue, setStoredValue] = useState<T>(() => {
-    if (typeof window !== 'undefined') {
-      const valueFromStorage = getValueFromLocalStorage<T>(key);
-      if (valueFromStorage !== null) return valueFromStorage;
-    }
-    return initialValue;
-  });
+  const [stored, setStored] = useState<{ value: T; writeKey?: string }>(() => ({
+    value: getValueFromLocalStorage<T>(key) ?? initialValue,
+  }));
 
-  /**
-   * Sets the new value in both the component's state and localStorage.
-   * Memoized with useCallback to prevent infinite re-renders when used in dependency arrays.
-   * @param {T | ((val: T) => T)} value - The new value or a function that returns the new value.
-   */
-  const setValue = useCallback((value: T | ((val: T) => T)) => {
+  // Only persist committed updates. Browser writes must not run during React rendering.
+  useEffect(() => {
+    const { value, writeKey } = stored;
+    if (writeKey === undefined) return;
     try {
-      setStoredValue((prevValue) => {
-        // Allow value to be a function so we have same API as useState
-        const valueToStore =
-          value instanceof Function ? value(prevValue) : value;
-        
-        // Save to local storage
-        if (typeof window !== 'undefined') {
-          window.localStorage.setItem(key, JSON.stringify(valueToStore));
-        }
-        
-        return valueToStore;
-      });
+      window.localStorage.setItem(writeKey, JSON.stringify(value));
     } catch (error) {
-      console.error(`Error writing to localStorage for key "${key}":`, error);
+      console.error(`Error writing to localStorage for key "${writeKey}":`, error);
     }
+  }, [stored]);
+
+  const setValue = useCallback((value: T | ((val: T) => T)) => {
+    setStored(previous => ({
+      value: value instanceof Function ? value(previous.value) : value,
+      writeKey: key,
+    }));
   }, [key]);
 
-  return [storedValue, setValue];
+  return [stored.value, setValue];
 }

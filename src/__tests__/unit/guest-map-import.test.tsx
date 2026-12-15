@@ -3,7 +3,7 @@ import { TextEncoder } from 'node:util';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getPendingGuestMapIds, importGuestMaps, requestGuestMapImport, requestGoogleGuestMapImport } from '@/lib/guest-map-import';
-import { ghostGetAllMeta, ghostGetMap, ghostSaveMap, ghostSaveMapWithSources } from '@/lib/ghost-storage';
+import { ghostGetAllMeta, ghostGetLatestMap, ghostGetMap, ghostSaveMap, ghostSaveMapWithSources } from '@/lib/ghost-storage';
 import { deleteSourceDraft, readSourceDraft, writeSourceDraft } from '@/lib/source-draft-storage';
 import { GuestMapImportNotice } from '@/components/guest-map-import-notice';
 
@@ -208,4 +208,24 @@ it('records the signup handoff through AuthProvider and saves only after email c
   await act(async () => { onAuthEvent?.('SIGNED_IN', { user: account }); });
   expect(await screen.findByText('Saved 1 guest map privately to your Library.')).toBeInTheDocument();
   expect(ghostGetMap(id)).toBeNull();
+});
+
+it.each(['missing', 'unreadable'])('recovers an older guest map when the newest payload is %s', async (kind) => {
+  const oldest = draft('Oldest map');
+  const available = draft('Latest available map');
+  const stale = draft('Unavailable map');
+  if (kind === 'missing') localStorage.removeItem(`ms_ghost_map_${stale}`);
+  else localStorage.setItem(`ms_ghost_map_${stale}`, '{');
+
+  expect(await ghostGetLatestMap()).toMatchObject({
+    meta: { id: available },
+    data: { topic: 'Latest available map' },
+  });
+  expect(ghostGetAllMeta().map(meta => meta.id)).toEqual([oldest, available, stale]);
+});
+
+it('returns no recent guest map when none of the indexed payloads are available', async () => {
+  const stale = draft('Unavailable map');
+  localStorage.removeItem(`ms_ghost_map_${stale}`);
+  expect(await ghostGetLatestMap()).toBeNull();
 });

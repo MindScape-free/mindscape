@@ -55,7 +55,7 @@ import { trackGenerationStart } from '@/lib/tracker';
 import { analytics } from '@/lib/tracker';
 import { ErrorBoundary } from '@/components/error-boundary';
 
-import dynamic from 'next/dynamic';
+import { DeferredChatPanel } from '@/components/chat/deferred-chat-panel';
 import { detectInputType } from '@/lib/detect-source-type';
 import { mergeSourceContents } from '@/lib/source-merger';
 import { useMultiSource } from '@/hooks/use-multi-source';
@@ -96,10 +96,7 @@ import { StatsCounter } from '@/components/home/stats-counter';
 import { SourceTypeCards } from '@/components/home/source-type-cards';
 import { FAQSection } from '@/components/home/faq-section';
 
-const ChatPanel = dynamic(() => import('@/components/chat-panel').then(mod => mod.ChatPanel), {
-  ssr: false,
-  loading: () => null
-});
+
 
 const PERSONAS = [
   { id: 'teacher', label: 'Teacher', icon: UserRound, color: 'text-blue-400', description: 'Explains concepts with detailed examples and educational step-by-step guidance.' },
@@ -1176,7 +1173,7 @@ export default function Home() {
       </button>
 
       <ErrorBoundary sectionName="Chat Panel">
-        <ChatPanel isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} topic={topic} />
+        <DeferredChatPanel isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} topic={topic} />
       </ErrorBoundary>
     </div>
   );

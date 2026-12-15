@@ -48,16 +48,15 @@ import {
   publishMindMapAction,
   removeFromCommunityAction,
 } from '@/app/actions/community';
-import { collectDatabasePages } from '@/lib/database-pages';
-import { mapMindMapRow } from '@/lib/map-mappers';
 import { enhanceImagePromptAction } from '@/app/actions';
 import { buildLibraryCoverPrompt, DEFAULT_MAP_COVER, generateStudioImage, getMapCover, type ImageRenderSettings } from '@/lib/image-studio-client';
 import { coverJobKey, finishCoverJob, LIBRARY_COVER_SAVED, startCoverJob, useCoverJobs } from '@/lib/image-studio-jobs';
 import { Zap, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { collectDatabasePages } from '@/lib/database-pages';
+import { mapMindMapRow } from '@/lib/map-mappers';
 import { FAQSection } from '@/components/faq-section';
 import { LIBRARY_FAQS } from '@/data/faq';
-import { downloadKnowledgePack, getKnowledgePackStats } from '@/lib/knowledge-pack-pdf';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DepthBadge } from '@/components/mind-map/depth-badge';
 import { SourceBadge } from '@/components/mind-map/source-badge';
@@ -187,6 +186,8 @@ export function LibraryClient() {
 
   useEffect(() => {
     let isMounted = true;
+    const previewRequest = new AbortController();
+    const signal = AbortSignal.any([previewRequest.signal, AbortSignal.timeout(15000)]);
     if (selectedMapForPreview) {
       const fetchDynamicData = async () => {
         try {
@@ -233,6 +234,7 @@ export function LibraryClient() {
           .select('content, mode')
           .eq('id', selectedMapForPreview.id)
           .eq('user_id', user.id)
+          .abortSignal(signal)
           .single()
           .then((res: any) => {
             const { data } = res;
@@ -252,7 +254,7 @@ export function LibraryClient() {
         });
       }
     }
-    return () => { isMounted = false; };
+    return () => { isMounted = false; previewRequest.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMapForPreview, user, supabase]);
 
@@ -305,6 +307,7 @@ export function LibraryClient() {
 
     setIsDownloadingFullData(true);
     try {
+      const { downloadKnowledgePack, getKnowledgePackStats } = await import('@/lib/knowledge-pack-pdf');
       const stats = getKnowledgePackStats(selectedMapFullData);
       downloadKnowledgePack(
         selectedMapFullData,
@@ -428,31 +431,13 @@ export function LibraryClient() {
 
       if (catError) throw new Error(catError);
 
-      const rawContent = ((map as any).content || {}) as Record<string, any>;
-      const {
-        sourceFileContent: _sfc,
-        originalPdfFileContent: _opfc,
-        sourceFile2Content: _sf2c,
-        originalPdf2FileContent: _opf2c,
-        ...cleanContent
-      } = rawContent;
-
       const authorName = user?.displayName || (user as any)?.user_metadata?.full_name || user?.email?.split('@')[0] || 'MindScaper';
       const authorAvatar = user?.photoURL || (user as any)?.user_metadata?.avatar_url || '';
-
-      const sanitizedContent = {
-        ...cleanContent,
-        thumbnailUrl: (map as any).thumbnailUrl || cleanContent.thumbnailUrl || null,
-        shortTitle: (map as any).shortTitle || cleanContent.shortTitle || map.topic,
-        depth: (map as any).depth || cleanContent.depth || 'medium',
-        mode: (map as any).mode || cleanContent.mode || 'single',
-        authorAvatar,
-      };
 
       const publicData = {
         topic: map.topic,
         summary: map.summary,
-        content: sanitizedContent,
+        // Publish the latest saved tree from the server, not the card snapshot.
         publicCategories: categories,
         authorName,
         authorAvatar,
@@ -627,22 +612,22 @@ export function LibraryClient() {
       const currentRequest = new AbortController();
       request = currentRequest;
       setMapLoadError(false);
+      const signal = AbortSignal.any([currentRequest.signal, AbortSignal.timeout(15000)]);
       try {
         const data = await collectDatabasePages((offset, size) =>
-          sb.from('mindmaps').select('*')
+          sb.from('mindmaps')
+            .select('id, user_id, topic, summary, mode, depth, is_public, is_sub_map, parent_map_id, source_file_type, thumbnail_url, created_at, updated_at, saved_title:content->>shortTitle, legacy_parent:content->>parentMapId, legacy_thumbnail:content->>thumbnailUrl', { count: offset === 0 ? 'exact' : undefined })
             .eq('user_id', ownerId)
             .is('parent_map_id', null)
             .or('is_sub_map.is.null,is_sub_map.eq.false')
             .order('id', { ascending: true })
             .range(offset, offset + size - 1)
-            .abortSignal(currentRequest.signal),
-          100, currentRequest.signal,
+            .abortSignal(signal),
+          100, signal,
         );
         if (currentRequest.signal.aborted) return;
-        setSavedMaps(data.map(m => ({
-          ...m,
-          ...(mapMindMapRow(m) || {}),
-          isPublic: Boolean(m.is_public),
+        setSavedMaps(data.filter(row => !row.legacy_parent).map(row => mapMindMapRow({
+          ...row, short_title: row.saved_title, thumbnail_url: row.thumbnail_url || row.legacy_thumbnail,
         })));
       } catch (error) {
         if (currentRequest.signal.aborted) return;

@@ -155,14 +155,12 @@ export function ghostGetMapCount(): number {
 // ── Get the most recent ghost map ───────────────────────────────────
 
 export async function ghostGetLatestMap(): Promise<{ meta: GhostMapMeta; data: MindMapData } | null> {
-  const allMeta = ghostGetAllMeta();
-  if (allMeta.length === 0) return null;
-
-  const latest = allMeta[allMeta.length - 1];
-  const data = await ghostReadMap(latest);
-  if (!data) return null;
-
-  return { meta: latest, data };
+  // A stale index entry must not hide earlier drafts that still exist.
+  for (const meta of ghostGetAllMeta().reverse()) {
+    const data = await ghostReadMap(meta);
+    if (data) return { meta, data };
+  }
+  return null;
 }
 
 // ── Delete a specific ghost map ─────────────────────────────────────
