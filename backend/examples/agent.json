@@ -1,0 +1,12 @@
+{
+  "name": "Learning guide",
+  "description": "Short educational answers",
+  "instruction": "Explain the user's topic with a clear example. Avoid unsupported claims.",
+  "model": "gemini-flash",
+  "skills": [
+    "concise",
+    "learning"
+  ],
+  "enabled": false,
+  "access": "authenticated"
+}

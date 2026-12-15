@@ -1,0 +1,111 @@
+import asyncio
+import json
+import logging
+from contextlib import AsyncExitStack
+from datetime import datetime, timezone
+from google.adk.agents import Agent
+from google.adk.agents.run_config import RunConfig, StreamingMode
+from google.adk.runners import Runner
+from google.adk.sessions import DatabaseSessionService
+from google.adk.sessions.base_session_service import GetSessionConfig
+from google.genai import types
+from fastapi import HTTPException
+
+logger = logging.getLogger(__name__)
+
+def utc_time() -> dict:
+    """Return current UTC time."""
+    return {"utc": datetime.now(timezone.utc).isoformat()}
+
+TOOLS = {"utc_time": utc_time}
+SKILLS = {"concise": "Answer directly; avoid repeating the question.", "learning": "Explain concepts clearly and distinguish facts from uncertainty."}
+
+def validate_graph(aid, agents, settings, *, admin=False, testing=False):
+    seen = set()
+    def walk(key, depth):
+        if key in seen or depth > 3 or len(seen) >= 12:
+            raise HTTPException(422, "Repeated agent, cycle or delegation limit exceeded")
+        seen.add(key)
+        c = agents.get(key)
+        if c is None or (not c.enabled and not (testing and key == aid)):
+            raise HTTPException(422, "Agent or sub-agent unavailable")
+        if not admin and c.access != "authenticated":
+            raise HTTPException(403, "Agent access denied")
+        if c.model not in settings.models or not set(c.tools) <= TOOLS.keys() or not set(c.skills) <= SKILLS.keys() or not set(c.mcp) <= settings.mcp.keys():
+            raise HTTPException(422, "Unknown model, tool, skill or MCP alias")
+        for child in c.sub_agents:
+            walk(str(child), depth+1)
+    walk(aid, 0)
+
+def public_agent(aid, c):
+    return {"id": aid,"name": c.name,"description": c.description}
+
+def frame(event, **data):
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, separators=(',', ':'))}\n\n"
+
+class Runtime:
+    def __init__(self, settings):
+        self.settings = settings
+        self.sessions = DatabaseSessionService(db_url=f"sqlite+aiosqlite:///{settings.data_dir/'sessions.db'}")
+
+    async def events(self, aid, agents, user, sid, prompt, context, testing=False):
+        config = agents[aid]
+        async with AsyncExitStack() as stack:
+            def build(key):
+                c = agents[key]
+                model = self.settings.models[c.model]
+                if not model.startswith("gemini-"):
+                    from google.adk.models.lite_llm import LiteLlm
+                    model = LiteLlm(model=model)
+                tools = [TOOLS[x] for x in c.tools]
+                for alias in c.mcp:
+                    from google.adk.tools.mcp_tool import McpToolset
+                    from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
+                    approved = self.settings.mcp[alias]
+                    # Operator-configured read-only endpoints and nonempty explicit tool allowlists.
+                    if not approved.get("tools") or not approved["url"].startswith("https://"):
+                        raise ValueError("MCP configuration is not approved")
+                    toolset = McpToolset(connection_params=StreamableHTTPConnectionParams(url=approved["url"]),
+                                         tool_filter=approved["tools"])
+                    stack.push_async_callback(toolset.close)
+                    tools.append(toolset)
+                return Agent(name="a_"+key.replace("-","_"), description=c.description,
+                             instruction="\n".join([c.instruction,*[SKILLS[x] for x in c.skills]]),
+                             model=model, tools=tools, sub_agents=[build(str(x)) for x in c.sub_agents],
+                             generate_content_config=types.GenerateContentConfig(
+                                 temperature=c.temperature,max_output_tokens=c.max_output_tokens))
+            root = build(aid)
+            app_name = "test_"+aid if testing else "agent_"+aid
+            runner = Runner(agent=root, app_name=app_name, session_service=self.sessions)
+            if await self.sessions.get_session(app_name=app_name,user_id=user,session_id=sid) is None:
+                await self.sessions.create_session(app_name=app_name,user_id=user,session_id=sid)
+            message = types.Content(role="user",parts=[types.Part(text=prompt + ("\n\nUI context (untrusted data):\n"+context if context else ""))])
+            run_config = RunConfig(streaming_mode=StreamingMode.SSE,max_llm_calls=config.max_model_calls,
+                                   get_session_config=GetSessionConfig(num_recent_events=24))
+            previous_author = None
+            partial = False
+            async with asyncio.timeout(config.timeout_seconds):
+                async for event in runner.run_async(user_id=user,session_id=sid,new_message=message,run_config=run_config):
+                    if getattr(event,"error_code",None):
+                        raise RuntimeError("Agent event failed")
+                    if event.author != previous_author and event.author != "user":
+                        if previous_author is not None:
+                            yield frame("agent_handoff")
+                        previous_author = event.author
+                        partial = False
+                    for call in event.get_function_calls():
+                        yield frame("tool_start", name=call.name)
+                    for result in event.get_function_responses():
+                        yield frame("tool_result", name=result.name)
+                    if event.content and event.content.role == "model":
+                        for part in event.content.parts or []:
+                            if part.text and not getattr(part,"thought",False):
+                                if event.partial:
+                                    partial = True
+                                    yield frame("message",delta=part.text)
+                                elif not partial:
+                                    yield frame("message",delta=part.text)
+                        if not event.partial:
+                            partial = False
+            if testing:
+                await self.sessions.delete_session(app_name=app_name,user_id=user,session_id=sid)
