@@ -106,3 +106,9 @@ Chat streaming review. Live Chat and Quick Explain decode framed responses and s
 Agent backend review: the optional authenticated chat adapter does not change the local sample tour. The tour still uses prewritten content and never invokes an agent or provider.
 
 Supabase-only agent review: the sample Canvas tour remains local, free of provider calls, and unchanged by optional signed-in agent and billing routes.
+
+Chat request review: the live panel now sends the active question once and retains prior speaker roles when sending or regenerating. The sample tour still previews prewritten Chat content without sending a request.
+
+Home attachment review. Create Map accepts one supported file; Combine Sources accepts multiple files and also supports Word documents. The Canvas tour still opens its bundled sample without an upload.
+
+Scoped agent picker review: the optional agent picker in live Chat for new text-only chats appears only when the signed-in account has agent mappings from the backend. The sample tour never opens that picker and its Chat examples remain accurate.
