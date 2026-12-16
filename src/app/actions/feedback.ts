@@ -1,9 +1,11 @@
 'use server';
 
 import { z } from 'zod';
+import { headers } from 'next/headers';
 import { FeedbackSchema, FeedbackInput } from '@/ai/schemas/feedback-schema';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import { requireAuth, requireAdmin } from '@/lib/require-auth';
+import { getOptionalAuthUser, requireAdmin } from '@/lib/require-auth';
+import { checkRateLimit } from '@/lib/rate-limit';
 import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { getTrackingIdPrefix, formatDateForTrackingId, formatSeriesNumber, FeedbackType } from '@/types/feedback';
@@ -20,22 +22,52 @@ async function generateTrackingId(type: FeedbackType): Promise<string> {
   const counterId = `${prefix}-${dateStr}`;
 
   const supabase = getSupabaseAdmin();
+  const { data: rpcNumber, error: rpcError } = await supabase.rpc('next_feedback_counter', {
+    p_counter_id: counterId,
+  });
+
+  if (!rpcError && typeof rpcNumber === 'number') {
+    return `${prefix}-${dateStr}-${formatSeriesNumber(rpcNumber)}`;
+  }
+
+  // Fallback if migration has not been applied yet
   const { data } = await supabase.from('feedback_counters').select('last_number').eq('id', counterId).single();
   const seriesNumber = (data?.last_number || 0) + 1;
-
   await supabase.from('feedback_counters').upsert({ id: counterId, last_number: seriesNumber, last_updated: now.toISOString() }, { onConflict: 'id' });
-
   return `${prefix}-${dateStr}-${formatSeriesNumber(seriesNumber)}`;
+}
+
+async function getFeedbackClientIdentifier(userId: string | null): Promise<string> {
+  if (userId) return `user:${userId}`;
+  try {
+    const hdrs = await headers();
+    const forwarded = hdrs.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const realIp = hdrs.get('x-real-ip')?.trim();
+    return `ip:${forwarded || realIp || 'unknown'}`;
+  } catch {
+    return 'ip:unknown';
+  }
 }
 
 export async function submitFeedbackAction(input: FeedbackInput) {
   try {
     const validated = FeedbackSchema.parse(input);
-    const verifiedUserId = await requireAuth().catch(() => null);
+    const sessionUser = await getOptionalAuthUser().catch(() => null);
+    const identifier = await getFeedbackClientIdentifier(sessionUser?.userId ?? null);
+    const limitResult = await checkRateLimit(identifier, 'feedback');
+    if (!limitResult.success) {
+      return { success: false, error: 'Too many feedback submissions. Please try again later.' };
+    }
+
     const supabase = getSupabaseAdmin();
     const feedbackId = crypto.randomUUID();
     const now = new Date().toISOString();
     const trackingId = await generateTrackingId(validated.type as FeedbackType);
+
+    // Derive identity from the verified session when signed in (never trust client-spoofed email/name)
+    const userId = sessionUser?.userId ?? null;
+    const userEmail = sessionUser ? sessionUser.email : (validated.userEmail?.trim() || null);
+    const userName = sessionUser ? sessionUser.name : (validated.userName?.trim() || null);
 
     const { error: insertErr } = await supabase.from('feedback').insert({
       id: feedbackId,
@@ -44,9 +76,9 @@ export async function submitFeedbackAction(input: FeedbackInput) {
       description: validated.description,
       affected_area: validated.affectedArea,
       priority: validated.priority,
-      user_email: validated.userEmail,
-      user_id: verifiedUserId,
-      user_name: validated.userName,
+      user_email: userEmail,
+      user_id: userId,
+      user_name: userName,
       attachments: validated.attachments?.slice(0, 5),
       tracking_id: trackingId,
       status: 'OPEN',

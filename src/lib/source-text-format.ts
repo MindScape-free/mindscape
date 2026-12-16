@@ -12,6 +12,24 @@ import 'prismjs/components/prism-markdown';
 
 import { cleanCitations } from './utils';
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function encodeBase64Utf8(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
 /**
  * Formats a block of text, converting markdown-style syntax to HTML.
  * Supports: headings, bold, italic, code blocks, lists, tables, and LaTeX math.
@@ -19,42 +37,45 @@ import { cleanCitations } from './utils';
 export const formatText = (text: string): string => {
   if (!text) return '';
 
-  // 1. Clean citations
-  let processed = cleanCitations(text);
+  // 1. Clean citations and neutralize pre-existing placeholder tokens in untrusted input
+  let processed = cleanCitations(text)
+    .replace(/__CODE_BLOCK_/g, '&#95;&#95;CODE_BLOCK_')
+    .replace(/__MATH_BLOCK_/g, '&#95;&#95;MATH_BLOCK_');
 
   // 2. Protect Code Blocks (Triple Backticks)
   const codeBlocks: string[] = [];
   processed = processed.replace(/```(\w*)\n([\s\S]+?)```/g, (_, lang, code) => {
     const placeholder = `__CODE_BLOCK_${codeBlocks.length}__`;
-    const language = lang || 'text';
+    const language = (lang || 'text').replace(/[^a-zA-Z0-9_-]/g, '') || 'text';
     
     let highlighted;
     try {
       const grammar = Prism.languages[language] || Prism.languages.text;
       highlighted = Prism.highlight(code.trim(), grammar, language);
-    } catch (e) {
-      highlighted = code.trim();
+    } catch {
+      highlighted = escapeHtml(code.trim());
     }
 
+    const encodedCode = encodeBase64Utf8(code.trim());
     const blockHtml = `
       <div class="block w-full relative my-6 group rounded-[20px] overflow-hidden border border-white/10 bg-[#121212] shadow-2xl not-prose">
         <div class="flex items-center justify-between px-5 py-3 bg-white/[0.03] border-b border-white/5">
           <div class="flex items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-500"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-            <span class="text-[11px] font-bold tracking-tight text-zinc-300 capitalize">${language}</span>
+            <span class="text-[11px] font-bold tracking-tight text-zinc-300 capitalize">${escapeHtml(language)}</span>
           </div>
           <div class="flex items-center gap-3">
             <button 
               class="code-copy-btn p-1.5 text-zinc-500 hover:text-white transition-colors"
-              data-code="${btoa(unescape(encodeURIComponent(code.trim())))}"
+              data-code="${encodedCode}"
               title="Copy code"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
             </button>
             <button 
               class="code-run-btn flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold text-zinc-300 hover:bg-white/10 hover:text-white transition-all active:scale-95"
-              data-code="${btoa(unescape(encodeURIComponent(code.trim())))}"
-              data-lang="${language}"
+              data-code="${encodedCode}"
+              data-lang="${escapeHtml(language)}"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
               Run
@@ -100,21 +121,8 @@ export const formatText = (text: string): string => {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    // Skip placeholder lines from XSS escaping
     const isPlaceholder = line.includes('__CODE_BLOCK_') || line.includes('__MATH_BLOCK_');
-    
-    let processedLine = line;
-    if (!isPlaceholder) {
-      processedLine = line
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;")
-        .trim();
-    } else {
-      processedLine = line.trim();
-    }
+    const processedLine = escapeHtml(line).trim();
 
     // Handle table rows
     if (processedLine.startsWith('|') && processedLine.endsWith('|')) {
@@ -253,7 +261,7 @@ function formatTable(rows: string[]): string {
   if (rows.length < 2) return '';
 
   const markdownSource = rows.join('\n');
-  const encodedSource = btoa(unescape(encodeURIComponent(markdownSource)));
+  const encodedSource = encodeBase64Utf8(markdownSource);
 
   let html = `
     <div class="block w-fit max-w-full relative my-8 group rounded-[20px] overflow-hidden border border-white/10 bg-[#121212] shadow-2xl not-prose">

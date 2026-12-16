@@ -9,6 +9,8 @@ import {
 } from '@/app/ghost-actions';
 import { withMapGenerationProgress } from '@/lib/map-generation-progress-server';
 import type { MapGenerationStage } from '@/lib/map-generation-progress';
+import { verifyApiUser } from '@/lib/supabase-server';
+import { runWithVerifiedUserId } from '@/lib/require-auth';
 
 export const runtime = 'nodejs';
 export const maxDuration = 180;
@@ -101,6 +103,16 @@ export async function POST(request: Request) {
   })();
   if (!job?.success) return Response.json({ error: 'This map request has invalid inputs.' }, { status: 400 });
 
+  const isGuest = job.data.kind.startsWith('guest-');
+  let verifiedUserId: string | null = null;
+  if (!isGuest) {
+    const auth = await verifyApiUser(request);
+    if (!auth.authorized || !auth.uid) {
+      return Response.json({ error: 'Authentication required. Please sign in.' }, { status: 401 });
+    }
+    verifiedUserId = auth.uid;
+  }
+
   let cancelled = false;
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -114,10 +126,13 @@ export async function POST(request: Request) {
         last = stage;
         send({ type: 'stage', stage });
       };
+      const runJob = () => (verifiedUserId
+        ? runWithVerifiedUserId(verifiedUserId, () => generate(job.data))
+        : generate(job.data));
       void withMapGenerationProgress(report, async () => {
         report('preparing');
         try {
-          const { data, error } = await generate(job.data);
+          const { data, error } = await runJob();
           send({ type: 'result', result: { data, error } });
         } catch {
           send({ type: 'result', result: { data: null, error: 'Could not generate the mind map. Try again.' } });

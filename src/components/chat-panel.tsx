@@ -271,7 +271,7 @@ export function ChatPanel({
     };
     document.addEventListener('focusin', update);
     document.addEventListener('focusout', resetOnComposerBlur);
-    return () => {
+  return () => {
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
       document.removeEventListener('focusin', update);
@@ -403,7 +403,7 @@ export function ChatPanel({
   }, [sessions, activeSessionId, topic, mindMapData, usePdfContext, providerOptions, streamText, onLatestResponse]);
 
   useEffect(() => {
-    return () => {
+  return () => {
       if (streamingClearTimerRef.current) {
         clearTimeout(streamingClearTimerRef.current);
         streamingClearTimerRef.current = null;
@@ -774,7 +774,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     providerOptionsConfig.provider,
     providerOptionsConfig.textModel,
     providerOptionsConfig.pollinationsModel,
-    session?.access_token,
+    session,
     sessionId,
     sourceFileContent,
     isSourceContextLoading,
@@ -1072,7 +1072,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     };
 
     document.addEventListener('click', handleGlobalClick);
-    return () => document.removeEventListener('click', handleGlobalClick);
+  return () => document.removeEventListener('click', handleGlobalClick);
   }, [toast]);
 
   // handleUrlScrape function
@@ -1174,7 +1174,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     };
 
     const timeoutId = setTimeout(detectUrls, 1000); // Debounce to avoid excessive calls
-    return () => clearTimeout(timeoutId);
+  return () => clearTimeout(timeoutId);
   }, [input, processedUrls, handleUrlScrape]);
 
   /**
@@ -1199,7 +1199,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       const timer = setTimeout(() => {
         scrollToLatestMessage();
       }, 100);
-      return () => clearTimeout(timer);
+  return () => clearTimeout(timer);
     }
     // scrollToLatestMessage omitted — regular function, changes on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1251,7 +1251,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     };
 
     document.addEventListener('mouseup', handleMouseUp);
-    return () => document.removeEventListener('mouseup', handleMouseUp);
+  return () => document.removeEventListener('mouseup', handleMouseUp);
   }, []);
 
   // Summarize chat to generate a topic title
@@ -1327,7 +1327,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
         
         if (!initialView && !sameContext) setView('chat');
       }, 0);
-      return () => clearTimeout(timeoutId);
+  return () => clearTimeout(timeoutId);
     } else {
       initializedSessionContext.current = null;
       hasSentInitialMessage.current = false;
@@ -1351,7 +1351,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
           loadAllUserPinsRef.current();
         }
       }, 0);
-      return () => clearTimeout(timeoutId);
+  return () => clearTimeout(timeoutId);
     }
   }, [isOpen, initialView, savedView, hasOpenedBefore]);
 
@@ -1713,7 +1713,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
    */
   // Cleanup resize event listeners on unmount to prevent memory leak
   useEffect(() => {
-    return () => {
+  return () => {
       cleanupResizeRef.current?.();
       cleanupResizeRef.current = null;
     };
@@ -1794,626 +1794,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     }
   };
 
-  const renderChatView = () => {
-    return (
-      <>
-        <ScrollArea className="min-h-0 min-w-0 flex-grow px-2.5 sm:px-4">
-          <div className="flex flex-col gap-3 py-3 sm:gap-4 sm:py-4">
-            {messages.length === 0 && (
-              <div className="text-center p-3 relative min-h-full flex flex-col items-center justify-start pt-5 sm:p-6 sm:pt-16">
-                {/* Enhanced Animated Gradient Background Layer */}
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden">
-                  <div className="w-64 h-64 rounded-full bg-gradient-to-r from-purple-500/10 via-blue-500/10 to-indigo-500/10 blur-[80px] animate-pulse-glow" />
-                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-primary/5 rounded-full blur-[100px]" />
-                </div>
-
-                {/* Central Hero Section */}
-                <div className="relative z-10 mb-4 w-full sm:mb-6">
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5 }}
-                  >
-                    <div className="relative inline-block mb-2 sm:mb-6">
-                      <div className="absolute inset-0 bg-primary/20 blur-2xl rounded-full" />
-                      <Avatar className="size-12 sm:size-20 border-2 border-primary/50 mx-auto shadow-2xl relative z-10 group-hover:scale-110 transition-transform duration-500">
-                        <AvatarFallback className="bg-zinc-950 text-primary">
-                          <Bot className="size-6 sm:size-10 animate-float" />
-                        </AvatarFallback>
-                      </Avatar>
-                    </div>
-
-                    <h2 className="text-xl md:text-2xl font-black text-white tracking-tight mb-2 line-clamp-2 px-6">
-                      {(() => {
-                        const effectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
-                          ? activeSession.title
-                          : (topic || 'General Conversation');
-                        return effectiveTopic === 'General Conversation' ? "How can I help you?" : `Explore ${effectiveTopic}`;
-                      })()}
-                    </h2>
-                    <p className="hidden sm:block text-zinc-500 text-xs font-medium uppercase tracking-[0.2em] animate-pulse">
-                      AI Knowledge Assistant Active
-                    </p>
-                  </motion.div>
-                </div>
-
-                {/* Bento Grid Suggestions */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full max-w-lg relative z-10">
-                  {(() => {
-                    const effectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
-                      ? activeSession.title
-                      : (topic || 'General Conversation');
-                    const isGeneral = effectiveTopic === 'General Conversation';
-                    
-                    return [
-                    {
-                      title: CanvasActionLabel.DeepDive,
-                      icon: CanvasActionIcon.DeepDive,
-                      prompt: buildDeepDivePrompt(isGeneral ? 'a random interesting topic' : effectiveTopic),
-                      color: "bg-purple-500/10 hover:bg-purple-500/20",
-                      border: "border-purple-500/20",
-                      iconColor: "text-purple-400"
-                    },
-                    {
-                      title: CanvasActionLabel.Quiz,
-                      icon: CanvasActionIcon.Quiz,
-                      prompt: "quiz",
-                      color: "bg-emerald-500/10 hover:bg-emerald-500/20",
-                      border: "border-emerald-500/20",
-                      iconColor: "text-emerald-400"
-                    },
-                    {
-                      title: "Key Concepts",
-                      icon: GraduationCap,
-                      prompt: `What are the most important concepts to master in ${isGeneral ? 'Learning' : effectiveTopic}?`,
-                      color: "bg-blue-500/10 hover:bg-blue-500/20",
-                      border: "border-blue-500/20",
-                      iconColor: "text-blue-400"
-                    },
-                    {
-                      title: "Interesting Facts",
-                      icon: CanvasActionIcon.InterestingFacts,
-                      prompt: `Surprise me with some incredible facts about ${isGeneral ? 'the universe' : effectiveTopic}`,
-                      color: "bg-orange-500/10 hover:bg-orange-500/20",
-                      border: "border-orange-500/20",
-                      iconColor: "text-orange-400"
-                    }
-                  ].map((item, index) => (
-                    <div key={index} className="relative group">
-                      <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.2 + index * 0.05 }}
-                        onClick={() => {
-                          console.log('[DEBUG] Suggestion Clicked:', item.title);
-                          if (item.title === 'Quick Quiz') {
-                            setQuizShowingDifficultySelector(true);
-                          } else {
-                            handleSend(item.prompt);
-                          }
-                        }}
-                        className={cn(
-                          "w-full flex items-center gap-1.5 min-h-11 p-2 sm:gap-3 sm:p-3.5 rounded-2xl border transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-lg active:scale-95 cursor-pointer",
-                          item.color,
-                          item.border
-                        )}
-                      >
-                        <div className={cn(
-                          "size-7 sm:size-10 shrink-0 rounded-xl flex items-center justify-center bg-zinc-950 border border-white/5 shadow-inner transition-transform group-hover:rotate-12",
-                          item.iconColor
-                        )}>
-                          <item.icon className="size-4 sm:size-5" />
-                        </div>
-                        <div className="flex-grow">
-                          <h4 className="text-xs font-bold text-white uppercase tracking-wider">{item.title}</h4>
-                          <p className="hidden sm:line-clamp-1 text-[10px] text-zinc-500 group-hover:text-zinc-300 transition-colors">
-                            {item.title === 'Quick Quiz' ? 'Adaptive Learning Engine' : 'Get started instantly'}
-                          </p>
-                        </div>
-                      </motion.div>
-
-                      {item.title === 'Quick Quiz' && quizShowingDifficultySelector && (
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.9, y: 10 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          className="absolute inset-0 z-20 bg-zinc-950/90 backdrop-blur-md rounded-2xl border border-emerald-500/30 p-2 flex flex-col justify-center gap-1.5"
-                        >
-                          <p className="text-[9px] font-bold text-center text-emerald-400 uppercase tracking-widest mb-1">Choose Difficulty</p>
-                          <div className="flex items-center justify-center gap-1">
-                            {['easy', 'medium', 'hard'].map((d) => (
-                              <Button
-                                key={d}
-                                variant="ghost"
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleStartQuiz(d as any);
-                                }}
-                                className="h-8 text-[10px] font-bold uppercase rounded-lg hover:bg-emerald-500/20 hover:text-emerald-400 border border-white/5 font-sans"
-                              >
-                                {d}
-                              </Button>
-                            ))}
-                          </div>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); setQuizShowingDifficultySelector(false); }}
-                            className="text-[9px] text-zinc-500 hover:text-white uppercase font-bold mt-1 font-sans"
-                          >
-                            Cancel
-                          </button>
-                        </motion.div>
-                      )}
-                    </div>
-                  ))})()}
-                </div>
-
-                {/* Quick Resume Link - Subtly placed at bottom */}
-                {sessions.filter(s => s.id !== activeSessionId && s.messages.length > 0).length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.6 }}
-                    className="mt-8 flex items-center gap-2 text-zinc-600 hover:text-zinc-400 cursor-pointer transition-colors"
-                    onClick={() => setView('history')}
-                  >
-                    <History className="w-3.5 h-3.5" />
-                    <span className="text-[10px] font-bold uppercase tracking-widest leading-none">View Recent Sessions</span>
-                  </motion.div>
-                )}
-              </div>
-            )}
-
-            {/* Messages and Suggestions List */}
-            <div className="flex flex-col gap-6">
-              <AnimatePresence initial={false} mode="popLayout">
-                {messages.map((message, index) => {
-                  // Skip quiz-selector messages that have been hidden after selection
-                  if (message.type === 'quiz-selector' && hiddenSelectorMessages.has(index)) {
-                    return null;
-                  }
-                  // Skip quick-explain messages
-                  if (message.type === 'quick-explain') {
-                    return null;
-                  }
-                  const isTextMessage = message.type === 'text';
-                  return (
-                    <motion.div
-                      key={`${activeSessionId}-${index}`}
-                      id={`message-${activeSessionId}-${index}`}
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ duration: 0.3, ease: "easeOut" }}
-                      className="flex flex-col gap-3"
-                    >
-                      <div
-                        className={cn(
-                          'flex items-start',
-                          message.role === 'user' ? 'justify-end' : 'justify-start'
-                        )}
-                      >
-                        <div
-                          className={cn(
-                            'max-w-[92%] min-w-0 transition-all duration-300 break-words overflow-wrap-anywhere group',
-                            message.role === 'user'
-                              ? 'rounded-2xl rounded-tr-sm bg-gradient-to-br from-primary/[0.08] to-primary/[0.02] border border-primary/[0.12] shadow-sm shadow-primary/[0.03]'
-                              : 'max-sm:w-full max-sm:max-w-full relative bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-950/70 backdrop-blur-xl border border-white/[0.06] rounded-2xl rounded-tl-sm shadow-lg shadow-black/10'
-                          )}
-                        >
-                          {message.role === 'ai' && (
-                            <div className="absolute top-0 left-3 right-3 h-[1px] bg-gradient-to-r from-transparent via-primary/30 to-transparent rounded-full" />
-                          )}
-                          {message.isPinned && (
-                            <div className="px-3 pt-2 flex items-center gap-1.5">
-                              <Pin className="h-3 w-3 text-amber-400 fill-amber-400" />
-                              <span className="text-[10px] font-bold text-amber-400/80 uppercase tracking-widest">Pinned</span>
-                            </div>
-                          )}
-                          {message.role === 'ai' && (
-                            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-0 flex items-center gap-1.5">
-                              <div className="p-0.5 rounded bg-zinc-500/20">
-                                <Sparkles className="h-2.5 w-2.5 text-zinc-400" />
-                              </div>
-                              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">MindSpark AI</span>
-                            </div>
-                          )}
-                          {message.role === 'user' && (
-                            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-0 flex items-center gap-1.5">
-                              <div className="p-0.5 rounded bg-zinc-500/20">
-                                <User className="h-2.5 w-2.5 text-zinc-400" />
-                              </div>
-                              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">You</span>
-                            </div>
-                          )}
-                          <div className="p-3 sm:p-4">
-                            {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
-                              <div className="flex flex-wrap gap-2 mb-3">
-                                {message.attachments.map((file, fIdx) => (
-                                  <div key={fIdx} className="flex flex-col gap-2 max-w-[200px]">
-                                    {file.storageFileId && session?.access_token ? (
-                                      <Button variant="outline" size="sm" className="max-w-full truncate" onClick={async()=>{try{const url=await agentFileUrl(session.access_token,file.storageFileId!);const link=document.createElement("a");link.href=url;link.rel="noreferrer";link.target="_blank";link.click();}catch(e){toast({title:"File unavailable",description:e instanceof Error?e.message:"Try again.",variant:"destructive"});}}}>{file.name}</Button>
-                                    ) : file.type === 'image' && file.content ? (
-                                      <div className="relative rounded-lg overflow-hidden border border-white/10 shadow-sm group/img">
-                                        <Image src={file.content} alt={file.name} width={200} height={150} unoptimized className="w-full h-auto object-cover max-h-[150px]" />
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center gap-2 px-2 py-1.5 bg-white/10 rounded-lg border border-white/10">
-                                        {file.type === 'image' ? <ImageIcon className="h-3 w-3" /> : file.type === 'pdf' ? <FileDigit className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
-                                        <span className="text-[10px] font-medium truncate">{file.name}</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {message.type === 'quiz' && message.quiz ? (
-                              <QuizCard
-                                quiz={message.quiz}
-                                onSubmit={(answers) => handleQuizSubmit(index, answers)}
-                                isSubmitting={isQuizLoading}
-                              />
-                            ) : message.type === 'quiz-result' && message.quizResult ? (
-                              <QuizResultCard
-                                result={message.quizResult}
-                                quiz={message.quiz}
-                                onRegenerate={() => handleRegenerateQuiz(message.quiz!, message.quizResult!)}
-                                isRegenerating={isQuizLoading}
-                                deepenedTags={deepenedTags}
-                                isDeepeningMap={isDeepeningMap}
-                                onDeepenMap={onQuizDeepen ? async (weakSections) => {
-                                  setIsDeepeningMap(true);
-                                  try {
-                                    // Filter out already deepened sections before deepening
-                                    const sectionsToDeepen = weakSections.filter(s => !deepenedTags.includes(s.tag));
-                                    if (sectionsToDeepen.length === 0) {
-                                      return; // All sections already deepened
-                                    }
-                                    await onQuizDeepen(sectionsToDeepen, topic);
-                                    // Track which tags were deepened
-                                    setDeepenedTags(prev => [...new Set([...prev, ...sectionsToDeepen.map(s => s.tag)])]);
-                                  } finally {
-                                    setIsDeepeningMap(false);
-                                  }
-                                } : undefined}
-                              />
-                            ) : message.type === 'quiz-selector' ? (
-                              <div className="flex flex-col gap-4">
-                                <p className="text-sm font-medium leading-relaxed">
-                                  I&apos;m ready to prepare a quiz for you on **{activeSession?.title || topic}**. Which level of challenge would you like?
-                                </p>
-                                <div className="flex flex-wrap gap-2 pt-2">
-                                  {[
-                                    { id: 'easy', label: 'Easy', color: 'bg-green-500/10 text-green-400 border-green-500/20' },
-                                    { id: 'medium', label: 'Medium', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
-                                    { id: 'hard', label: 'Hard', color: 'bg-red-500/10 text-red-400 border-red-500/20' }
-                                  ].map((d) => (
-                                    <Button
-                                      key={d.id}
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => handleStartQuiz(d.id as any, index)}
-                                      className={cn(
-                                        "h-10 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl border hover:scale-105 active:scale-95 transition-all backdrop-blur-md font-sans",
-                                        d.color
-                                      )}
-                                    >
-                                      {d.label}
-                                    </Button>
-                                  ))}
-                                </div>
-                              </div>
-                            ) : message.role === 'user' ? (
-                              <p className="text-sm text-zinc-300 leading-relaxed">{message.content}</p>
-                            ) : (
-                              <div
-                                className="text-sm prose prose-sm max-w-none leading-relaxed prose-invert break-words"
-                                style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}
-                              >
-                                {(() => {
-                                  const displayContent = activeStreamingId === message.id && streamText ? streamText : message.content;
-                                  const isCurrentlyStreaming = streamingIds.has(message.id);
-                                  if (isCurrentlyStreaming && !displayContent && !reasoning && toolCalls.length === 0) {
-                                    return (
-                                      <div className="flex items-center gap-3 py-3">
-                                        {/* Animated gradient orb */}
-                                        <div className="relative w-8 h-8 flex-shrink-0">
-                                          <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary/40 via-violet-500/30 to-cyan-400/20 animate-spin" style={{ animationDuration: '3s' }} />
-                                          <div className="absolute inset-[3px] rounded-full bg-zinc-950 flex items-center justify-center">
-                                            <BrainCircuit className="w-3.5 h-3.5 text-primary/80 animate-pulse" />
-                                          </div>
-                                        </div>
-                                        <div className="flex flex-col gap-1">
-                                          <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">Reasoning</span>
-                                          <div className="flex items-center gap-1">
-                                            <span className="w-1 h-1 bg-primary/60 rounded-full animate-pulse" />
-                                            <span className="w-1 h-1 bg-primary/40 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
-                                            <span className="w-1 h-1 bg-primary/20 rounded-full animate-pulse" style={{ animationDelay: '600ms' }} />
-                                            <span className="text-[9px] text-zinc-600 ml-1 font-medium">analyzing your question</span>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    );
-                                  }
-                                  return (
-                                      <div className="markdown-container space-y-4 min-w-0 w-full">
-                                        {/* Reasoning & Thought Chain (Persistent or Streaming) */}
-                                        <ThoughtTrace 
-                                          reasoning={isCurrentlyStreaming ? reasoning : message.reasoning}
-                                          thoughtChain={message.thoughtChain}
-                                          initiallyExpanded={isCurrentlyStreaming}
-                                        />
-
-                                        {/* Tool Calls Block */}
-                                        {isCurrentlyStreaming && toolCalls.length > 0 && (
-                                          <div className="flex flex-col gap-2 mb-4">
-                                            {toolCalls.map((tool, tIdx) => (
-                                              <motion.div 
-                                                key={tIdx}
-                                                initial={{ opacity: 0, x: -10 }}
-                                                animate={{ opacity: 1, x: 0 }}
-                                                className="flex items-center gap-2 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-[11px]"
-                                              >
-                                                {tool.status === 'calling' ? (
-                                                  <Loader2 className="w-3 h-3 animate-spin text-yellow-400" />
-                                                ) : (
-                                                  <Check className="w-3 h-3 text-emerald-400" />
-                                                )}
-                                                <span className="font-mono text-zinc-400">
-                                                  Using <span className="text-zinc-200 font-bold">{tool.name}</span>
-                                                  {tool.status === 'completed' && <span className="text-zinc-500"> (done)</span>}
-                                                </span>
-                                              </motion.div>
-                                            ))}
-                                          </div>
-                                        )}
-
-                                        <MarkdownRenderer 
-                                          content={displayContent}
-                                          compactOnMobile
-                                          onEntityClick={onTopicClick}
-                                          onEntityAction={handleEntityAction}
-                                          onQuizSubmit={handleInlineQuizSubmit}
-                                        />
-                                        {isCurrentlyStreaming && displayContent && (
-                                          <span className="inline-block w-0.5 h-4 bg-zinc-400 ml-0.5 animate-pulse align-middle" />
-                                        )}
-                                      </div>
-                                  );
-                                })()}
-                              </div>
-                            )}
-                          </div>
-                          {isTextMessage && (() => {
-                            const isCurrentlyStreaming = streamingIds.has(message.id);
-                            const actionContent = activeStreamingId === message.id && streamText ? streamText : message.content;
-                            return (
-                              <div className={cn(
-                                "flex items-center gap-0.5 px-4 pb-2 pt-0.5 transition-opacity duration-200 border-t border-white/[0.03] mt-2",
-                                isCurrentlyStreaming 
-                                  ? "opacity-100" 
-                                  : "opacity-100 sm:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-                              )}>
-                                {isCurrentlyStreaming && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" aria-label="Stop streaming" className="h-7 w-7 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 hover:text-red-300 animate-pulse" onClick={stopStream}>
-                                      <X className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">Stop streaming</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                                {!isCurrentlyStreaming && message.role === 'ai' && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
-                                      {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                                {!isCurrentlyStreaming && message.role === 'ai' && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" aria-label="Regenerate response" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
-                                      <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                                {!isCurrentlyStreaming && message.role === 'ai' && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button 
-                                      variant="ghost" 
-                                      size="icon" 
-                                      aria-label={CanvasActionLabel.CreateMap + " from message"}
-                                      className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
-                                      onClick={() => {
-                                        const userMsg = index > 0 && messages[index - 1]?.role === 'user'
-                                          ? messages[index - 1].content
-                                          : undefined;
-                                        setCreateMindmapUserMessage(userMsg || '');
-                                        setCreateMindmapContent(actionContent);
-                                        setCreateMindmapOpen(true);
-                                      }}
-                                    >
-                                      <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                                {!isCurrentlyStreaming && message.role === 'ai' && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button
-                                      variant="ghost" size="icon"
-                                      className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-500 hover:text-amber-400 hover:bg-amber-500/10")}
-                                      onClick={() => togglePinMessage(message.id)}
-                                    >
-                                      <motion.div animate={message.isPinned ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.3 }}>
-                                        <Pin className={cn("h-3.5 w-3.5", message.isPinned && "fill-current")} />
-                                      </motion.div>
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">{message.isPinned ? 'Unpin' : 'Pin'}</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      </div>
-
-                      {/* Related Questions Section - Only show when not streaming */}
-                      {message.role === 'ai' && index === messages.length - 1 && !streamingIds.has(message.id) && (
-                        <div className="ml-1 sm:ml-11 flex flex-col gap-3">
-                          {/* Toggle Header */}
-                          {(isGeneratingRelated || relatedQuestions.length > 0) && (
-                            <div className="flex items-center justify-between">
-                              <button
-                                onClick={() => setShowRelatedQuestions(!showRelatedQuestions)}
-                                className="flex items-center gap-2 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest hover:text-primary transition-colors group"
-                              >
-                                <Sparkles className={cn("h-3 w-3", isGeneratingRelated ? "animate-spin text-zinc-400" : "text-zinc-500 group-hover:text-zinc-300")} />
-                                <span>Related Questions</span>
-                                <motion.div
-                                  animate={{ rotate: showRelatedQuestions ? 0 : -90 }}
-                                  transition={{ duration: 0.2 }}
-                                >
-                                  <ChevronRight className="h-3 w-3" />
-                                </motion.div>
-                              </button>
-
-                              {relatedQuestions.length > 0 && !isGeneratingRelated && (
-                                <div className="h-[1px] flex-grow bg-border/30 ml-3" />
-                              )}
-                            </div>
-                          )}
-
-                          {/* Content Area */}
-                          <AnimatePresence mode="wait">
-                            {isGeneratingRelated ? (
-                              <motion.div
-                                key="loading"
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className="flex items-center gap-2 text-xs text-muted-foreground animate-pulse py-1"
-                              >
-                                <Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
-                                <span>Finding relevant insights...</span>
-                              </motion.div>
-                            ) : showRelatedQuestions && relatedQuestions.length > 0 && (
-                              <motion.div
-                                key="questions"
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                transition={{ duration: 0.3, ease: 'easeInOut' }}
-                                className="overflow-hidden"
-                              >
-                                <div className="flex flex-col gap-2.5 pt-1">
-                                  {relatedQuestions.map((q: string, qIndex: number) => (
-                                    <motion.button
-                                      key={qIndex}
-                                      initial={{ opacity: 0, x: -10 }}
-                                      animate={{ opacity: 1, x: 0 }}
-                                      transition={{ delay: qIndex * 0.05 }}
-                                      onClick={() => handleSend(q)}
-                                      className="group relative text-[11px] bg-zinc-900/50 hover:bg-zinc-800/80 text-zinc-300 hover:text-white border border-white/[0.06] hover:border-primary/30 py-2.5 px-4 rounded-2xl transition-all duration-200 flex items-start gap-3 text-left w-full shadow-sm hover:shadow-lg hover:shadow-primary/5 overflow-hidden font-sans"
-                                    >
-                                      <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.03] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                                      <div className="relative mt-0.5 p-1.5 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors flex-shrink-0">
-                                        <HelpCircle className="h-3 w-3 text-zinc-500 group-hover:text-zinc-300" />
-                                      </div>
-                                      <span className="relative flex-grow leading-relaxed font-medium">{q}</span>
-                                      <ChevronRight className="relative h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-200 mt-0.5 text-zinc-400" />
-                                    </motion.button>
-                                  ))}
-                                </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-                      )}
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
-
-              {/* Quiz Generation / Regeneration Loading State */}
-              {isQuizLoading && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="flex items-start justify-start"
-                >
-                  <div className="bg-secondary/40 backdrop-blur-sm border border-white/5 rounded-2xl rounded-tl-sm overflow-hidden p-6 w-full max-w-lg shadow-xl relative">
-                    {/* Animated background pulse */}
-                    <div className="absolute inset-0 bg-zinc-500/5 animate-pulse" />
-
-                    <div className="relative z-10 flex flex-col items-center justify-center space-y-4">
-                      <div className="relative">
-                        <motion.div
-                          animate={{ rotate: 360 }}
-                          transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                          className="w-16 h-16 rounded-full border-2 border-dashed border-zinc-500/30"
-                        />
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <BrainCircuit className="w-8 h-8 text-zinc-400 animate-pulse" />
-                        </div>
-                      </div>
-                      <div className="text-center space-y-1">
-                        <h4 className="text-sm font-black text-white uppercase tracking-widest">Architecting Quiz</h4>
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce [animation-delay:-0.15s]" />
-                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce" />
-                        </div>
-                        <p className="text-[10px] text-zinc-500 font-medium uppercase tracking-tighter pt-2">AI is mapping your progress nodes...</p>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-
-              {/* Loading spinner - shown only for non-streaming operations (quiz generation) */}
-              {isLoading && streamingIds.size === 0 && (
-                <div className="flex items-center justify-start">
-                  <div className="flex items-center gap-3 px-4 py-3 rounded-2xl rounded-tl-sm bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-950/70 border border-white/[0.06] shadow-lg shadow-black/10">
-                    <div className="relative w-7 h-7 flex-shrink-0">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary/40 via-violet-500/30 to-cyan-400/20 animate-spin" style={{ animationDuration: '3s' }} />
-                      <div className="absolute inset-[2px] rounded-full bg-zinc-950 flex items-center justify-center">
-                        <BrainCircuit className="w-3 h-3 text-primary/80 animate-pulse" />
-                      </div>
-                    </div>
-                    <span className="text-[11px] font-semibold text-zinc-400">Thinking</span>
-                    <div className="flex items-center gap-1">
-                      <span className="w-1 h-1 bg-primary/60 rounded-full animate-pulse" />
-                      <span className="w-1 h-1 bg-primary/40 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
-                      <span className="w-1 h-1 bg-primary/20 rounded-full animate-pulse" style={{ animationDelay: '600ms' }} />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </div>
-          </div>
-        </ScrollArea>
-        {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
-        <ChatComposer
-          input={input}
-          setInput={setInput}
-          isLoading={isLoading || isSourceContextLoading}
-          attachments={attachments}
-          removeAttachment={removeAttachment}
-          isProcessingFiles={isProcessingFiles}
-          isScrapingUrl={isScrapingUrl}
-          fileInputRef={fileInputRef}
-          handleFileSelect={handleFileSelect}
-          handleSend={handleSend}
-          answerLength={answerLength}
-          onAnswerLengthChange={setAnswerLength}
-          provider={providerOptionsConfig.provider}
-          onUpdateProvider={updateConfig}
-          sourceFileType={sourceFileType}
-          hasMindMapData={!!mindMapData}
-          usePdfContext={usePdfContext}
-          setUsePdfContext={setUsePdfContext}
-        />
-      </>
-    );
-  };
 
   const handlePinChatSend = useCallback(async (messageToSend?: string) => {
     const content = (messageToSend || pinChatInput).trim();
@@ -2453,7 +1833,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
   const renderPinChatView = () => {
     if (!activeChatPin) return null;
-    return (
+  return (
       <PinChatView
         activeChatPin={activeChatPin}
         pinChatMessages={pinChatMessages}
@@ -2533,7 +1913,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       onAllPinsUnpin?.(pinId);
     };
 
-    return (
+  return (
       <ChatPinsView
         mode="all"
         pins={allUserPins}
@@ -2555,6 +1935,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     />
   );
 
+
+  const bentoEffectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
+    ? activeSession.title
+    : (topic || 'General Conversation');
+  const isBentoGeneral = bentoEffectiveTopic === 'General Conversation';
 
   return (
     <>
@@ -2951,7 +2336,622 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
             <Button type="button" variant="outline" size="sm" onClick={retryLoad}>Retry loading</Button>
           </div>
         )}
-        {view === 'chat' ? renderChatView() : view === 'history' ? renderHistoryView() : view === 'pins' ? renderPinsView() : view === 'canvas-pins' ? renderCanvasPinsView() : renderPinChatView()}
+        {view === 'chat' ? (
+      <>
+        <ScrollArea className="min-h-0 min-w-0 flex-grow px-2.5 sm:px-4">
+          <div className="flex flex-col gap-3 py-3 sm:gap-4 sm:py-4">
+            {messages.length === 0 && (
+              <div className="text-center p-3 relative min-h-full flex flex-col items-center justify-start pt-5 sm:p-6 sm:pt-16">
+                {/* Enhanced Animated Gradient Background Layer */}
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden">
+                  <div className="w-64 h-64 rounded-full bg-gradient-to-r from-purple-500/10 via-blue-500/10 to-indigo-500/10 blur-[80px] animate-pulse-glow" />
+                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-primary/5 rounded-full blur-[100px]" />
+                </div>
+
+                {/* Central Hero Section */}
+                <div className="relative z-10 mb-4 w-full sm:mb-6">
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.5 }}
+                  >
+                    <div className="relative inline-block mb-2 sm:mb-6">
+                      <div className="absolute inset-0 bg-primary/20 blur-2xl rounded-full" />
+                      <Avatar className="size-12 sm:size-20 border-2 border-primary/50 mx-auto shadow-2xl relative z-10 group-hover:scale-110 transition-transform duration-500">
+                        <AvatarFallback className="bg-zinc-950 text-primary">
+                          <Bot className="size-6 sm:size-10 animate-float" />
+                        </AvatarFallback>
+                      </Avatar>
+                    </div>
+
+                    <h2 className="text-xl md:text-2xl font-black text-white tracking-tight mb-2 line-clamp-2 px-6">
+                      {(() => {
+                        const effectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
+                          ? activeSession.title
+                          : (topic || 'General Conversation');
+                        return effectiveTopic === 'General Conversation' ? "How can I help you?" : `Explore ${effectiveTopic}`;
+                      })()}
+                    </h2>
+                    <p className="hidden sm:block text-zinc-500 text-xs font-medium uppercase tracking-[0.2em] animate-pulse">
+                      AI Knowledge Assistant Active
+                    </p>
+                  </motion.div>
+                </div>
+
+                {/* Bento Grid Suggestions */}
+                <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full max-w-lg relative z-10">
+                  {[
+                    {
+                      title: CanvasActionLabel.DeepDive,
+                      subtitle: "Explore this topic in depth",
+                      icon: CanvasActionIcon.DeepDive,
+                      prompt: buildDeepDivePrompt(isBentoGeneral ? 'a random interesting topic' : bentoEffectiveTopic),
+                      color: "bg-purple-500/10 hover:bg-purple-500/20",
+                      border: "border-purple-500/20",
+                      iconColor: "text-purple-400"
+                    },
+                    {
+                      title: CanvasActionLabel.Quiz,
+                      subtitle: "Adaptive Learning Engine",
+                      icon: CanvasActionIcon.Quiz,
+                      prompt: "quiz",
+                      color: "bg-emerald-500/10 hover:bg-emerald-500/20",
+                      border: "border-emerald-500/20",
+                      iconColor: "text-emerald-400"
+                    },
+                    {
+                      title: "Key Concepts",
+                      subtitle: "Master the core pillars",
+                      icon: GraduationCap,
+                      prompt: `What are the most important concepts to master in ${isBentoGeneral ? 'Learning' : bentoEffectiveTopic}?`,
+                      color: "bg-blue-500/10 hover:bg-blue-500/20",
+                      border: "border-blue-500/20",
+                      iconColor: "text-blue-400"
+                    },
+                    {
+                      title: "Interesting Facts",
+                      subtitle: "Discover surprising takeaways",
+                      icon: CanvasActionIcon.InterestingFacts,
+                      prompt: `Surprise me with some incredible facts about ${isBentoGeneral ? 'the universe' : bentoEffectiveTopic}`,
+                      color: "bg-orange-500/10 hover:bg-orange-500/20",
+                      border: "border-orange-500/20",
+                      iconColor: "text-orange-400"
+                    }
+                  ].map((item, index) => (
+                    <div key={index} className="relative group">
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 0.2 + index * 0.05 }}
+                        onClick={() => {
+                          if (item.title === CanvasActionLabel.Quiz) {
+                            setQuizShowingDifficultySelector(true);
+                          } else {
+                            handleSend(item.prompt);
+                          }
+                        }}
+                        className={cn(
+                          "w-full flex items-center gap-1.5 min-h-11 p-2 sm:gap-3 sm:p-3.5 rounded-2xl border transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-lg active:scale-95 cursor-pointer",
+                          item.color,
+                          item.border
+                        )}
+                      >
+                        <div className={cn(
+                          "size-7 sm:size-10 shrink-0 rounded-xl flex items-center justify-center bg-zinc-950 border border-white/5 shadow-inner transition-transform group-hover:rotate-12",
+                          item.iconColor
+                        )}>
+                          <item.icon className="size-4 sm:size-5" />
+                        </div>
+                        <div className="flex-grow">
+                          <h4 className="text-xs font-bold text-white uppercase tracking-wider">{item.title}</h4>
+                          <p className="hidden sm:line-clamp-1 text-[10px] text-zinc-500 group-hover:text-zinc-300 transition-colors">
+                            {item.subtitle}
+                          </p>
+                        </div>
+                      </motion.div>
+
+                      {item.title === CanvasActionLabel.Quiz && (quizShowingDifficultySelector || initialMode === 'quiz') && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.9, y: 10 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          className="absolute inset-0 z-20 bg-zinc-950/90 backdrop-blur-md rounded-2xl border border-emerald-500/30 p-2 flex flex-col justify-center gap-1.5"
+                        >
+                          <p className="text-[9px] font-bold text-center text-emerald-400 uppercase tracking-widest mb-1">Choose Difficulty</p>
+                          <div className="flex items-center justify-center gap-1">
+                            {['easy', 'medium', 'hard'].map((d) => (
+                              <Button
+                                key={d}
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleStartQuiz(d as any);
+                                }}
+                                className="h-8 text-[10px] font-bold uppercase rounded-lg hover:bg-emerald-500/20 hover:text-emerald-400 border border-white/5 font-sans"
+                              >
+                                {d}
+                              </Button>
+                            ))}
+                          </div>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setQuizShowingDifficultySelector(false); }}
+                            className="text-[9px] text-zinc-500 hover:text-white uppercase font-bold mt-1 font-sans"
+                          >
+                            Cancel
+                          </button>
+                        </motion.div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Quick Resume Link - Subtly placed at bottom */}
+                {sessions.filter(s => s.id !== activeSessionId && s.messages.length > 0).length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ delay: 0.6 }}
+                    className="mt-8 flex items-center gap-2 text-zinc-600 hover:text-zinc-400 cursor-pointer transition-colors"
+                    onClick={() => setView('history')}
+                  >
+                    <History className="w-3.5 h-3.5" />
+                    <span className="text-[10px] font-bold uppercase tracking-widest leading-none">View Recent Sessions</span>
+                  </motion.div>
+                )}
+              </div>
+            )}
+
+            {/* Messages and Suggestions List */}
+            <div className="flex flex-col gap-6">
+              <AnimatePresence initial={false} mode="popLayout">
+                {messages.map((message, index) => {
+                  // Skip quiz-selector messages that have been hidden after selection
+                  if (message.type === 'quiz-selector' && hiddenSelectorMessages.has(index)) {
+                    return null;
+                  }
+                  // Skip quick-explain messages
+                  if (message.type === 'quick-explain') {
+                    return null;
+                  }
+                  const isTextMessage = message.type === 'text';
+  return (
+                    <motion.div
+                      key={`${activeSessionId}-${index}`}
+                      id={`message-${activeSessionId}-${index}`}
+                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.3, ease: "easeOut" }}
+                      className="flex flex-col gap-3"
+                    >
+                      <div
+                        className={cn(
+                          'flex items-start',
+                          message.role === 'user' ? 'justify-end' : 'justify-start'
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            'max-w-[92%] min-w-0 transition-all duration-300 break-words overflow-wrap-anywhere group',
+                            message.role === 'user'
+                              ? 'rounded-2xl rounded-tr-sm bg-gradient-to-br from-primary/[0.08] to-primary/[0.02] border border-primary/[0.12] shadow-sm shadow-primary/[0.03]'
+                              : 'max-sm:w-full max-sm:max-w-full relative bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-950/70 backdrop-blur-xl border border-white/[0.06] rounded-2xl rounded-tl-sm shadow-lg shadow-black/10'
+                          )}
+                        >
+                          {message.role === 'ai' && (
+                            <div className="absolute top-0 left-3 right-3 h-[1px] bg-gradient-to-r from-transparent via-primary/30 to-transparent rounded-full" />
+                          )}
+                          {message.isPinned && (
+                            <div className="px-3 pt-2 flex items-center gap-1.5">
+                              <Pin className="h-3 w-3 text-amber-400 fill-amber-400" />
+                              <span className="text-[10px] font-bold text-amber-400/80 uppercase tracking-widest">Pinned</span>
+                            </div>
+                          )}
+                          {message.role === 'ai' && (
+                            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-0 flex items-center gap-1.5">
+                              <div className="p-0.5 rounded bg-zinc-500/20">
+                                <Sparkles className="h-2.5 w-2.5 text-zinc-400" />
+                              </div>
+                              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">MindSpark AI</span>
+                            </div>
+                          )}
+                          {message.role === 'user' && (
+                            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-0 flex items-center gap-1.5">
+                              <div className="p-0.5 rounded bg-zinc-500/20">
+                                <User className="h-2.5 w-2.5 text-zinc-400" />
+                              </div>
+                              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">You</span>
+                            </div>
+                          )}
+                          <div className="p-3 sm:p-4">
+                            {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
+                              <div className="flex flex-wrap gap-2 mb-3">
+                                {message.attachments.map((file, fIdx) => (
+                                  <div key={fIdx} className="flex flex-col gap-2 max-w-[200px]">
+                                    {file.storageFileId && session?.access_token ? (
+                                      <Button variant="outline" size="sm" className="max-w-full truncate" onClick={async()=>{try{const url=await agentFileUrl(session.access_token,file.storageFileId!);const link=document.createElement("a");link.href=url;link.rel="noreferrer";link.target="_blank";link.click();}catch(e){toast({title:"File unavailable",description:e instanceof Error?e.message:"Try again.",variant:"destructive"});}}}>{file.name}</Button>
+                                    ) : file.type === 'image' && file.content ? (
+                                      <div className="relative rounded-lg overflow-hidden border border-white/10 shadow-sm group/img">
+                                        <Image src={file.content} alt={file.name} width={200} height={150} unoptimized className="w-full h-auto object-cover max-h-[150px]" />
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center gap-2 px-2 py-1.5 bg-white/10 rounded-lg border border-white/10">
+                                        {file.type === 'image' ? <ImageIcon className="h-3 w-3" /> : file.type === 'pdf' ? <FileDigit className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
+                                        <span className="text-[10px] font-medium truncate">{file.name}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {message.type === 'quiz' && message.quiz ? (
+                              <QuizCard
+                                quiz={message.quiz}
+                                onSubmit={(answers) => handleQuizSubmit(index, answers)}
+                                isSubmitting={isQuizLoading}
+                              />
+                            ) : message.type === 'quiz-result' && message.quizResult ? (
+                              <QuizResultCard
+                                result={message.quizResult}
+                                quiz={message.quiz}
+                                onRegenerate={() => handleRegenerateQuiz(message.quiz!, message.quizResult!)}
+                                isRegenerating={isQuizLoading}
+                                deepenedTags={deepenedTags}
+                                isDeepeningMap={isDeepeningMap}
+                                onDeepenMap={onQuizDeepen ? async (weakSections) => {
+                                  setIsDeepeningMap(true);
+                                  try {
+                                    // Filter out already deepened sections before deepening
+                                    const sectionsToDeepen = weakSections.filter(s => !deepenedTags.includes(s.tag));
+                                    if (sectionsToDeepen.length === 0) {
+                                      return; // All sections already deepened
+                                    }
+                                    await onQuizDeepen(sectionsToDeepen, topic);
+                                    // Track which tags were deepened
+                                    setDeepenedTags(prev => [...new Set([...prev, ...sectionsToDeepen.map(s => s.tag)])]);
+                                  } finally {
+                                    setIsDeepeningMap(false);
+                                  }
+                                } : undefined}
+                              />
+                            ) : message.type === 'quiz-selector' ? (
+                              <div className="flex flex-col gap-4">
+                                <p className="text-sm font-medium leading-relaxed">
+                                  I&apos;m ready to prepare a quiz for you on **{activeSession?.title || topic}**. Which level of challenge would you like?
+                                </p>
+                                <div className="flex flex-wrap gap-2 pt-2">
+                                  {[
+                                    { id: 'easy', label: 'Easy', color: 'bg-green-500/10 text-green-400 border-green-500/20' },
+                                    { id: 'medium', label: 'Medium', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
+                                    { id: 'hard', label: 'Hard', color: 'bg-red-500/10 text-red-400 border-red-500/20' }
+                                  ].map((d) => (
+                                    <Button
+                                      key={d.id}
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleStartQuiz(d.id as any, index)}
+                                      className={cn(
+                                        "h-10 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl border hover:scale-105 active:scale-95 transition-all backdrop-blur-md font-sans",
+                                        d.color
+                                      )}
+                                    >
+                                      {d.label}
+                                    </Button>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : message.role === 'user' ? (
+                              <p className="text-sm text-zinc-300 leading-relaxed">{message.content}</p>
+                            ) : (
+                              <div
+                                className="text-sm prose prose-sm max-w-none leading-relaxed prose-invert break-words"
+                                style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}
+                              >
+                                {(() => {
+                                  const displayContent = activeStreamingId === message.id && streamText ? streamText : message.content;
+                                  const isCurrentlyStreaming = streamingIds.has(message.id);
+                                  if (isCurrentlyStreaming && !displayContent && !reasoning && toolCalls.length === 0) {
+  return (
+                                      <div className="flex items-center gap-3 py-3">
+                                        {/* Animated gradient orb */}
+                                        <div className="relative w-8 h-8 flex-shrink-0">
+                                          <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary/40 via-violet-500/30 to-cyan-400/20 animate-spin" style={{ animationDuration: '3s' }} />
+                                          <div className="absolute inset-[3px] rounded-full bg-zinc-950 flex items-center justify-center">
+                                            <BrainCircuit className="w-3.5 h-3.5 text-primary/80 animate-pulse" />
+                                          </div>
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                          <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">Reasoning</span>
+                                          <div className="flex items-center gap-1">
+                                            <span className="w-1 h-1 bg-primary/60 rounded-full animate-pulse" />
+                                            <span className="w-1 h-1 bg-primary/40 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
+                                            <span className="w-1 h-1 bg-primary/20 rounded-full animate-pulse" style={{ animationDelay: '600ms' }} />
+                                            <span className="text-[9px] text-zinc-600 ml-1 font-medium">analyzing your question</span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    );
+                                  }
+  return (
+                                      <div className="markdown-container space-y-4 min-w-0 w-full">
+                                        {/* Reasoning & Thought Chain (Persistent or Streaming) */}
+                                        <ThoughtTrace 
+                                          reasoning={isCurrentlyStreaming ? reasoning : message.reasoning}
+                                          thoughtChain={message.thoughtChain}
+                                          initiallyExpanded={isCurrentlyStreaming}
+                                        />
+
+                                        {/* Tool Calls Block */}
+                                        {isCurrentlyStreaming && toolCalls.length > 0 && (
+                                          <div className="flex flex-col gap-2 mb-4">
+                                            {toolCalls.map((tool, tIdx) => (
+                                              <motion.div 
+                                                key={tIdx}
+                                                initial={{ opacity: 0, x: -10 }}
+                                                animate={{ opacity: 1, x: 0 }}
+                                                className="flex items-center gap-2 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-[11px]"
+                                              >
+                                                {tool.status === 'calling' ? (
+                                                  <Loader2 className="w-3 h-3 animate-spin text-yellow-400" />
+                                                ) : (
+                                                  <Check className="w-3 h-3 text-emerald-400" />
+                                                )}
+                                                <span className="font-mono text-zinc-400">
+                                                  Using <span className="text-zinc-200 font-bold">{tool.name}</span>
+                                                  {tool.status === 'completed' && <span className="text-zinc-500"> (done)</span>}
+                                                </span>
+                                              </motion.div>
+                                            ))}
+                                          </div>
+                                        )}
+
+                                        <MarkdownRenderer 
+                                          content={displayContent}
+                                          compactOnMobile
+                                          onEntityClick={onTopicClick}
+                                          onEntityAction={handleEntityAction}
+                                          onQuizSubmit={handleInlineQuizSubmit}
+                                        />
+                                        {isCurrentlyStreaming && displayContent && (
+                                          <span className="inline-block w-0.5 h-4 bg-zinc-400 ml-0.5 animate-pulse align-middle" />
+                                        )}
+                                      </div>
+                                  );
+                                })()}
+                              </div>
+                            )}
+                          </div>
+                          {isTextMessage && (() => {
+                            const isCurrentlyStreaming = streamingIds.has(message.id);
+                            const actionContent = activeStreamingId === message.id && streamText ? streamText : message.content;
+  return (
+                              <div className={cn(
+                                "flex items-center gap-0.5 px-4 pb-2 pt-0.5 transition-opacity duration-200 border-t border-white/[0.03] mt-2",
+                                isCurrentlyStreaming 
+                                  ? "opacity-100" 
+                                  : "opacity-100 sm:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                              )}>
+                                {isCurrentlyStreaming && (
+                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label="Stop streaming" className="h-7 w-7 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 hover:text-red-300 animate-pulse" onClick={stopStream}>
+                                      <X className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </TooltipTrigger><TooltipContent side="top">Stop streaming</TooltipContent></Tooltip></TooltipProvider>
+                                )}
+                                {!isCurrentlyStreaming && message.role === 'ai' && (
+                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
+                                      {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                                    </Button>
+                                  </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
+                                )}
+                                {!isCurrentlyStreaming && message.role === 'ai' && (
+                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label="Regenerate response" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
+                                      <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
+                                    </Button>
+                                  </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
+                                )}
+                                {!isCurrentlyStreaming && message.role === 'ai' && (
+                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                    <Button 
+                                      variant="ghost" 
+                                      size="icon" 
+                                      aria-label={CanvasActionLabel.CreateMap + " from message"}
+                                      className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
+                                      onClick={() => {
+                                        const userMsg = index > 0 && messages[index - 1]?.role === 'user'
+                                          ? messages[index - 1].content
+                                          : undefined;
+                                        setCreateMindmapUserMessage(userMsg || '');
+                                        setCreateMindmapContent(actionContent);
+                                        setCreateMindmapOpen(true);
+                                      }}
+                                    >
+                                      <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
+                                )}
+                                {!isCurrentlyStreaming && message.role === 'ai' && (
+                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                    <Button
+                                      variant="ghost" size="icon"
+                                      className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-500 hover:text-amber-400 hover:bg-amber-500/10")}
+                                      onClick={() => togglePinMessage(message.id)}
+                                    >
+                                      <motion.div animate={message.isPinned ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.3 }}>
+                                        <Pin className={cn("h-3.5 w-3.5", message.isPinned && "fill-current")} />
+                                      </motion.div>
+                                    </Button>
+                                  </TooltipTrigger><TooltipContent side="top">{message.isPinned ? 'Unpin' : 'Pin'}</TooltipContent></Tooltip></TooltipProvider>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      </div>
+
+                      {/* Related Questions Section - Only show when not streaming */}
+                      {message.role === 'ai' && index === messages.length - 1 && !streamingIds.has(message.id) && (
+                        <div className="ml-1 sm:ml-11 flex flex-col gap-3">
+                          {/* Toggle Header */}
+                          {(isGeneratingRelated || relatedQuestions.length > 0) && (
+                            <div className="flex items-center justify-between">
+                              <button
+                                onClick={() => setShowRelatedQuestions(!showRelatedQuestions)}
+                                className="flex items-center gap-2 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest hover:text-primary transition-colors group"
+                              >
+                                <Sparkles className={cn("h-3 w-3", isGeneratingRelated ? "animate-spin text-zinc-400" : "text-zinc-500 group-hover:text-zinc-300")} />
+                                <span>Related Questions</span>
+                                <motion.div
+                                  animate={{ rotate: showRelatedQuestions ? 0 : -90 }}
+                                  transition={{ duration: 0.2 }}
+                                >
+                                  <ChevronRight className="h-3 w-3" />
+                                </motion.div>
+                              </button>
+
+                              {relatedQuestions.length > 0 && !isGeneratingRelated && (
+                                <div className="h-[1px] flex-grow bg-border/30 ml-3" />
+                              )}
+                            </div>
+                          )}
+
+                          {/* Content Area */}
+                          <AnimatePresence mode="wait">
+                            {isGeneratingRelated ? (
+                              <motion.div
+                                key="loading"
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                className="flex items-center gap-2 text-xs text-muted-foreground animate-pulse py-1"
+                              >
+                                <Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
+                                <span>Finding relevant insights...</span>
+                              </motion.div>
+                            ) : showRelatedQuestions && relatedQuestions.length > 0 && (
+                              <motion.div
+                                key="questions"
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                exit={{ opacity: 0, height: 0 }}
+                                transition={{ duration: 0.3, ease: 'easeInOut' }}
+                                className="overflow-hidden"
+                              >
+                                <div className="flex flex-col gap-2.5 pt-1">
+                                  {relatedQuestions.map((q: string, qIndex: number) => (
+                                    <motion.button
+                                      key={qIndex}
+                                      initial={{ opacity: 0, x: -10 }}
+                                      animate={{ opacity: 1, x: 0 }}
+                                      transition={{ delay: qIndex * 0.05 }}
+                                      onClick={() => handleSend(q)}
+                                      className="group relative text-[11px] bg-zinc-900/50 hover:bg-zinc-800/80 text-zinc-300 hover:text-white border border-white/[0.06] hover:border-primary/30 py-2.5 px-4 rounded-2xl transition-all duration-200 flex items-start gap-3 text-left w-full shadow-sm hover:shadow-lg hover:shadow-primary/5 overflow-hidden font-sans"
+                                    >
+                                      <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.03] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                                      <div className="relative mt-0.5 p-1.5 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors flex-shrink-0">
+                                        <HelpCircle className="h-3 w-3 text-zinc-500 group-hover:text-zinc-300" />
+                                      </div>
+                                      <span className="relative flex-grow leading-relaxed font-medium">{q}</span>
+                                      <ChevronRight className="relative h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-200 mt-0.5 text-zinc-400" />
+                                    </motion.button>
+                                  ))}
+                                </div>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      )}
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+
+              {/* Quiz Generation / Regeneration Loading State */}
+              {isQuizLoading && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="flex items-start justify-start"
+                >
+                  <div className="bg-secondary/40 backdrop-blur-sm border border-white/5 rounded-2xl rounded-tl-sm overflow-hidden p-6 w-full max-w-lg shadow-xl relative">
+                    {/* Animated background pulse */}
+                    <div className="absolute inset-0 bg-zinc-500/5 animate-pulse" />
+
+                    <div className="relative z-10 flex flex-col items-center justify-center space-y-4">
+                      <div className="relative">
+                        <motion.div
+                          animate={{ rotate: 360 }}
+                          transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+                          className="w-16 h-16 rounded-full border-2 border-dashed border-zinc-500/30"
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <BrainCircuit className="w-8 h-8 text-zinc-400 animate-pulse" />
+                        </div>
+                      </div>
+                      <div className="text-center space-y-1">
+                        <h4 className="text-sm font-black text-white uppercase tracking-widest">Architecting Quiz</h4>
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
+                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce [animation-delay:-0.15s]" />
+                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce" />
+                        </div>
+                        <p className="text-[10px] text-zinc-500 font-medium uppercase tracking-tighter pt-2">AI is mapping your progress nodes...</p>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* Loading spinner - shown only for non-streaming operations (quiz generation) */}
+              {isLoading && streamingIds.size === 0 && (
+                <div className="flex items-center justify-start">
+                  <div className="flex items-center gap-3 px-4 py-3 rounded-2xl rounded-tl-sm bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-950/70 border border-white/[0.06] shadow-lg shadow-black/10">
+                    <div className="relative w-7 h-7 flex-shrink-0">
+                      <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary/40 via-violet-500/30 to-cyan-400/20 animate-spin" style={{ animationDuration: '3s' }} />
+                      <div className="absolute inset-[2px] rounded-full bg-zinc-950 flex items-center justify-center">
+                        <BrainCircuit className="w-3 h-3 text-primary/80 animate-pulse" />
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-semibold text-zinc-400">Thinking</span>
+                    <div className="flex items-center gap-1">
+                      <span className="w-1 h-1 bg-primary/60 rounded-full animate-pulse" />
+                      <span className="w-1 h-1 bg-primary/40 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
+                      <span className="w-1 h-1 bg-primary/20 rounded-full animate-pulse" style={{ animationDelay: '600ms' }} />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+          </div>
+        </ScrollArea>
+        {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
+        <ChatComposer
+          input={input}
+          setInput={setInput}
+          isLoading={isLoading || isSourceContextLoading}
+          attachments={attachments}
+          removeAttachment={removeAttachment}
+          isProcessingFiles={isProcessingFiles}
+          isScrapingUrl={isScrapingUrl}
+          fileInputRef={fileInputRef}
+          handleFileSelect={handleFileSelect}
+          handleSend={handleSend}
+          answerLength={answerLength}
+          onAnswerLengthChange={setAnswerLength}
+          provider={providerOptionsConfig.provider}
+          onUpdateProvider={updateConfig}
+          sourceFileType={sourceFileType}
+          hasMindMapData={!!mindMapData}
+          usePdfContext={usePdfContext}
+          setUsePdfContext={setUsePdfContext}
+        />
+      </>
+
+        ) : view === 'history' ? renderHistoryView() : view === 'pins' ? renderPinsView() : view === 'canvas-pins' ? renderCanvasPinsView() : renderPinChatView()}
 
         <QuickExplainDrawer
           isOpen={explainTopic !== null || isExplainHistoryOpen}

@@ -4,7 +4,7 @@ import { GENERAL_FAQS } from '@/data/faq';
 import { FAQClient } from './FAQClient';
 
 export const metadata: Metadata = {
-  title: 'Frequently Asked Questions (FAQ) - MindScape',
+  title: 'Frequently Asked Questions (FAQ)',
   description: 'Learn how to create mind maps from topics and sources, study in Canvas, save or share your work, and connect an AI provider.',
   keywords: ['MindScape FAQ', 'AI mind map help', 'how to use MindScape', 'knowledge graph questions'],
   openGraph: {

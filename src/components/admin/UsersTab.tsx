@@ -1,8 +1,8 @@
 'use client';
 
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useId, useMemo, useRef, useState } from 'react';
 import {
-  ChevronLeft, ChevronRight, Clock, Flame, Image as ImageIcon, Layers, Map as MapIcon, Search, Shield, Users,
+  ChevronLeft, ChevronRight, Flame, Image as ImageIcon, Layers, Map as MapIcon, Search, Shield, Users,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,6 @@ interface DirectoryUser {
     totalNodes?: number;
     totalImagesGenerated?: number;
     currentStreak?: number;
-    totalStudyTimeMinutes?: number;
     lastActiveDate?: string | null;
   } | null;
 }
@@ -64,7 +63,7 @@ function UserCard({ user, onSelect }: { user: DirectoryUser; onSelect: () => voi
   const stats = user.statistics;
   const activity = dateOf(stats?.lastActiveDate) ?? dateOf(user.lastActive);
   const created = dateOf(user.createdAt);
-  const minutes = stats?.totalStudyTimeMinutes ?? 0;
+  const dateSummaryId = useId();
   const metrics = [
     { Icon: MapIcon, label: 'Maps', value: countFormat.format(stats?.totalMapsCreated ?? 0) },
     { Icon: Layers, label: 'Nodes', value: countFormat.format(stats?.totalNodes ?? 0) },
@@ -76,6 +75,7 @@ function UserCard({ user, onSelect }: { user: DirectoryUser; onSelect: () => voi
     <button
       type="button"
       aria-label={`View details for ${name}`}
+      aria-describedby={dateSummaryId}
       onClick={onSelect}
       className="group flex h-full w-full min-w-0 flex-col rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/45 hover:bg-secondary/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
@@ -90,13 +90,16 @@ function UserCard({ user, onSelect }: { user: DirectoryUser; onSelect: () => voi
           <p className="break-words text-sm font-semibold text-foreground [overflow-wrap:anywhere]" title={name}>{name}</p>
           <p className="truncate text-xs text-muted-foreground" title={user.email ?? undefined}>{user.email || 'No email on file'}</p>
         </div>
-        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-xs font-medium ${admin || user.isTestAccount ? 'border-primary/20 bg-primary/10 text-accent' : 'border-border bg-muted text-muted-foreground'}`}>
-          {admin && <Shield className="size-3" aria-hidden="true" />}
-          {admin ? 'Admin' : user.isTestAccount ? 'Test account' : 'Member'}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-medium ${admin || user.isTestAccount ? 'border-primary/20 bg-primary/10 text-accent' : 'border-border bg-muted text-muted-foreground'}`}>
+            {admin && <Shield className="size-3" aria-hidden="true" />}
+            {admin ? 'Admin' : user.isTestAccount ? 'Test account' : 'Member'}
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground transition-colors group-hover:text-accent" aria-hidden="true" />
+        </div>
       </div>
 
-      <div className="mt-4 grid w-full grid-cols-2 gap-x-2 gap-y-3 rounded-xl bg-muted/55 p-3 min-[380px]:grid-cols-4" role="group" aria-label="Learning stats">
+      <div className="mb-3 mt-3 grid w-full grid-cols-2 gap-x-2 gap-y-2 rounded-xl bg-muted/55 p-2.5 min-[380px]:grid-cols-4" role="group" aria-label="Learning stats">
         {metrics.map(({ Icon, label, value }) => (
           <div key={label} className="min-w-0">
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -107,23 +110,20 @@ function UserCard({ user, onSelect }: { user: DirectoryUser; onSelect: () => voi
         ))}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <Clock className="size-3.5" aria-hidden="true" />
-          {minutes >= 60 ? `${(minutes / 60).toFixed(1)}h studied` : `${minutes}m studied`}
+      <div
+        id={dateSummaryId}
+        role="group"
+        aria-label="Account dates"
+        className="mt-auto flex w-full flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border pt-2.5 text-xs text-muted-foreground"
+      >
+        <span className="whitespace-nowrap">
+          Account created{' '}
+          {created ? <time className="font-medium text-foreground" dateTime={created.toISOString()}>{dateFormat.format(created)}</time> : 'Not available'}
         </span>
-        {created && <span>Account created <time dateTime={created.toISOString()}>{dateFormat.format(created)}</time></span>}
-      </div>
-
-      <div className="mt-auto pt-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
-          <span className="text-muted-foreground">
-            {activity ? <>Recorded activity: <time dateTime={activity.toISOString()}>{dateFormat.format(activity)}</time></> : 'No recorded activity'}
-          </span>
-          <span className="inline-flex items-center gap-1 font-semibold text-accent group-hover:text-white">
-            View details <ChevronRight className="size-4" aria-hidden="true" />
-          </span>
-        </div>
+        <span className="whitespace-nowrap">
+          Last active{' '}
+          {activity ? <time className="font-medium text-foreground" dateTime={activity.toISOString()}>{dateFormat.format(activity)}</time> : 'Not available'}
+        </span>
       </div>
     </button>
   );

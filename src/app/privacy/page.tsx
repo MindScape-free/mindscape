@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy | MindScape',
+  title: 'Privacy Policy',
   description: 'How MindScape handles Google sign-in data, learning materials, saved maps, and account information.',
   alternates: { canonical: '/privacy' },
 };
@@ -34,7 +34,7 @@ export default function PrivacyPolicyPage() {
 
         <section aria-labelledby="retention">
           <h2 id="retention" className="mb-2 text-xl font-semibold text-foreground">Retention and your choices</h2>
-          <p>Account information and saved workspace content are kept to make them available when you return. You can remove individual maps from your Library and unpublish Community maps. Limited operational or security records may remain after content is removed. For questions about accessing, correcting, or deleting your information or account, contact MindScape through <Link href="/feedback" className="underline underline-offset-4">Feedback</Link>. Use the form without including passwords, API keys, or sensitive documents.</p>
+          <p>Account information and saved workspace content are kept to make them available when you return. You can remove individual maps from your Library and unpublish Community maps, or permanently delete your account from <Link href="/profile?tab=security" className="underline underline-offset-4">Profile → Security</Link>. Limited operational or security records may remain after content is removed. For questions about accessing or correcting your information, contact MindScape through <Link href="/feedback" className="underline underline-offset-4">Feedback</Link>. Use the form without including passwords, API keys, or sensitive documents.</p>
         </section>
 
         <section aria-labelledby="safe-use">

@@ -69,32 +69,42 @@ export async function GET(request: Request) {
     } catch (error: any) {
       const latencyMs = Date.now() - startTime;
       const isTimeout = error?.name === 'AbortError';
-      return NextResponse.json({
-        status: 'down',
-        provider: 'freellmapi',
-        latencyMs,
-        error: isTimeout ? 'timeout (5s)' : 'Provider unavailable',
-        timestamp: new Date().toISOString(),
-      });
+      return NextResponse.json(
+        {
+          status: 'down',
+          provider: 'freellmapi',
+          latencyMs,
+          error: isTimeout ? 'timeout (5s)' : 'Provider unavailable',
+          timestamp: new Date().toISOString(),
+        },
+        { status: 503 }
+      );
     }
   }
 
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const pollinationsKey = process.env.POLLINATIONS_API_KEY?.trim();
 
-    const response = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'openai',
-        messages: [
-          { role: 'user', content: 'Reply with exactly: OK' }
-        ],
-        max_tokens: 5,
-      }),
-      signal: controller.signal,
-    });
+    const response = pollinationsKey
+      ? await fetch('https://gen.pollinations.ai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${pollinationsKey}`,
+          },
+          body: JSON.stringify({
+            model: 'openai',
+            messages: [{ role: 'user', content: 'Reply with exactly: OK' }],
+            max_tokens: 5,
+          }),
+          signal: controller.signal,
+        })
+      : await fetch('https://gen.pollinations.ai/text/models', {
+          method: 'GET',
+          signal: controller.signal,
+        });
 
     clearTimeout(timeoutId);
 
@@ -109,7 +119,7 @@ export async function GET(request: Request) {
           error: `HTTP ${response.status}`,
           timestamp: new Date().toISOString(),
         },
-        { status: 200 }
+        { status: 503 }
       );
     }
 
@@ -117,7 +127,7 @@ export async function GET(request: Request) {
       status: 'healthy',
       provider: 'pollinations',
       latencyMs,
-      keyless: true,
+      keyless: !pollinationsKey,
       timestamp: new Date().toISOString(),
     });
   } catch (error: any) {
@@ -132,7 +142,7 @@ export async function GET(request: Request) {
         error: isTimeout ? 'timeout (10s)' : 'Provider unavailable',
         timestamp: new Date().toISOString(),
       },
-      { status: 200 }
+      { status: 503 }
     );
   }
 }

@@ -177,6 +177,21 @@ export function SourceFileModal({
                       <h3 className="text-lg font-bold text-white mb-4 leading-tight">{source.title}</h3>
                       <div
                         className="text-zinc-300 font-sans text-base leading-relaxed break-words prose prose-invert prose-sm max-w-none prose-a:text-blue-400 prose-a:no-underline hover:prose-a:underline"
+                        onClick={(e) => {
+                          const target = e.target as HTMLElement | null;
+                          const copyBtn = target?.closest('.code-copy-btn, .table-copy-btn') as HTMLElement | null;
+                          if (!copyBtn) return;
+                          const encoded = copyBtn.getAttribute('data-code') || copyBtn.getAttribute('data-table');
+                          if (!encoded) return;
+                          try {
+                            const binary = atob(encoded);
+                            const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+                            const decoded = new TextDecoder().decode(bytes);
+                            void navigator.clipboard?.writeText(decoded);
+                          } catch {
+                            // Ignore malformed clipboard payloads
+                          }
+                        }}
                         dangerouslySetInnerHTML={{ __html: formatText(source.content || 'No content found.') }}
                       />
                     </div>

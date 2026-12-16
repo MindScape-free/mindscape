@@ -6,7 +6,7 @@ import { awardPointsAction } from '@/app/actions/award-points';
 import { PointEventType } from '@/types/points';
 import { AwardResult } from '@/lib/points-engine';
 import { getSupabaseClient } from '@/lib/supabase-db';
-import { trackLogin } from '@/lib/tracker';
+import { syncActiveProfile } from '@/lib/tracker';
 
 interface XPContextType {
   awardXP: (eventType: PointEventType, metadata?: Record<string, any>) => Promise<AwardResult | null>;
@@ -32,7 +32,7 @@ export function XPProvider({ children }: { children: React.ReactNode }) {
     return data;
   }, [user]);
 
-  // Handle daily login and activity tracking
+  // Keep daily visit rewards and profile activity separate from sign-in telemetry.
   // Uses processingRef to guard against React StrictMode double-invocation
   React.useEffect(() => {
     // Guard: prevent double-fire in StrictMode (React 18+ calls effects twice)
@@ -46,11 +46,11 @@ export function XPProvider({ children }: { children: React.ReactNode }) {
       
       // Track activity in users table (streaks, etc.)
       const supabase = getSupabaseClient();
-      trackLogin(supabase, user.id, {
+      syncActiveProfile(supabase, user.id, {
         displayName: user.displayName,
         email: user.email,
         photoURL: user.photoURL
-      }).catch(err => console.error('[XPContext] trackLogin failed:', err));
+      }).catch(err => console.error('[XPContext] syncActiveProfile failed:', err));
     }
 
     return () => { processingRef.current = false; };

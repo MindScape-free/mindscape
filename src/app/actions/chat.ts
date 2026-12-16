@@ -163,17 +163,24 @@ export async function summarizeTopicAction(
 ): Promise<{ summary: string | null; error: string | null }> {
   try {
     // P0 SECURITY: authenticate before any work (incl. cache reads).
-    const effectiveApiKey = await resolveApiKey(options);
+    const [{ requireAuth }, crypto] = await Promise.all([
+      import('@/lib/require-auth'),
+      import('crypto'),
+    ]);
+    const [userId, effectiveApiKey] = await Promise.all([
+      requireAuth(),
+      resolveApiKey(options),
+    ]);
 
-    // Determine a stable key: could hash the data, but for simplicity we'll use topic name and length as proxy
-    const topicName = input.mindMapData.topic.substring(0, 50);
-    // Rough estimate of tree size to know if we are caching the same map
-    const mapSizeHash = JSON.stringify(input.mindMapData).length;
-    const cacheKey = `summary_${topicName}_${mapSizeHash}`;
+    const mapHash = crypto
+      .createHash('sha256')
+      .update(JSON.stringify(input.mindMapData))
+      .digest('hex');
+    const lang = options.targetLanguage || 'default';
+    const cacheKey = `summary_${userId}_${lang}_${mapHash}`;
 
     const cached = apiCache.get(cacheKey) as { summary: string } | undefined;
     if (cached) {
-      console.log(`⚡ Returning cached summary for: ${topicName}`);
       return { summary: cached.summary, error: null };
     }
 
@@ -202,7 +209,7 @@ export async function generateTopicFAQsAction(
     const result = await generateTopicFAQs({ ...input, ...options, apiKey: effectiveApiKey });
     return { data: result.faqs, error: null };
   } catch (error: any) {
-    console.error('Error in generateTopicFAQsAction:', error.message);
-    return { data: null, error: error.message || 'Failed to generate topic FAQs' };
+    console.error('Error in generateTopicFAQsAction:', error?.message);
+    return { data: null, error: toSafeActionError(error, 'Failed to generate topic FAQs.') };
   }
 }

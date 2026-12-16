@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { LibraryClient } from './LibraryClient';
 
 export const metadata: Metadata = {
-  title: 'My Mind Maps & Knowledge Library | MindScape',
+  title: 'My Mind Maps & Knowledge Library',
   description: 'Manage, search, organize, export, and publish your personal collection of AI-generated mind maps and knowledge graphs.',
   keywords: ['MindScape Library', 'Saved Mind Maps', 'Knowledge Management', 'AI Mind Map Collection'],
   openGraph: {

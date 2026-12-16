@@ -28,7 +28,7 @@ import { resolveDepthFast } from '@/lib/depth-analysis';
 import { COMPARISON_RETIRED_MESSAGE } from '@/lib/retired-compare';
 import { generateSearchContext } from './generateSearchContext';
 import { resolveApiKey, AIActionOptions } from './core-actions';
-import { mapToMindMapData, normalizeDepth, apiCache, MAX_TOPIC_LENGTH, MAX_TEXT_LENGTH, MAX_IMAGE_DATA_URI_BYTES, IMAGE_DATA_URI_REGEX } from './core';
+import { mapToMindMapData, normalizeDepth, apiCache, toSafeActionError, MAX_TOPIC_LENGTH, MAX_TEXT_LENGTH, MAX_IMAGE_DATA_URI_BYTES, IMAGE_DATA_URI_REGEX } from './core';
 
 const MAP_PROMPT_VERSION = 4;
 
@@ -69,14 +69,15 @@ export async function generateMindMapAction(
 
     // ⚡ Cache check to avoid redundant expensive AI calls
     const keyTag = effectiveApiKey
-      ? crypto.createHash('sha256').update(effectiveApiKey).digest('hex').slice(0, 12)
+      ? crypto.createHash('sha256').update(effectiveApiKey).digest('hex')
       : 'default';
-    const cacheKey = `map-v${MAP_PROMPT_VERSION}-${topic}-${rawDepth}-${input.persona || 'teacher'}-${input.targetLang || 'en'}-${keyTag}`;
+    const providerTag = options.provider || 'auto';
+    const modelTag = options.model || 'auto';
+    const cacheKey = `map-v${MAP_PROMPT_VERSION}-${topic}-${rawDepth}-${input.persona || 'teacher'}-${input.targetLang || 'en'}-${providerTag}-${modelTag}-${keyTag}`;
     const cacheable = !input.context && !input.useSearch;
     if (cacheable) reportMapGenerationStage('cache');
     const cached = cacheable ? apiCache.get(cacheKey) as MindMapData | undefined : undefined;
     if (cached) {
-      console.log(`⚡ [Cache Hit] Found cached mind map for topic: "${topic}"`);
       return { data: cached, error: null };
     }
 
@@ -87,6 +88,8 @@ export async function generateMindMapAction(
       persona: input.persona || 'teacher',
       lang: input.targetLang || 'en',
       version: MAP_PROMPT_VERSION,
+      provider: providerTag,
+      model: modelTag,
       keyTag,
     })).digest('hex');
 
@@ -182,8 +185,7 @@ export async function generateMindMapAction(
     return { data: sanitized, error: null };
   } catch (error) {
     console.error('Error in generateMindMapAction:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return { data: null, error: `Failed to generate mind map: ${errorMessage}` };
+    return { data: null, error: toSafeActionError(error, 'Failed to generate mind map. Please try again.') };
   }
 }
 
@@ -213,11 +215,9 @@ export async function generateMindMapFromImageAction(
     return { data: sanitized, error: null };
   } catch (error) {
     console.error('Error in generateMindMapFromImageAction:', error);
-    const errorMessage =
-      error instanceof Error ? error.message : 'An unknown error occurred.';
     return {
       data: null,
-      error: `Failed to generate mind map from image: ${errorMessage}`,
+      error: toSafeActionError(error, 'Failed to generate mind map from image. Please try again.'),
     };
   }
 }
@@ -248,11 +248,9 @@ export async function generateMindMapFromPdfAction(
     return { data: sanitized, error: null };
   } catch (error) {
     console.error('Error in generateMindMapFromPdfAction:', error);
-    const errorMessage =
-      error instanceof Error ? error.message : 'An unknown error occurred.';
     return {
       data: null,
-      error: `Failed to generate mind map from PDF: ${errorMessage}`,
+      error: toSafeActionError(error, 'Failed to generate mind map from PDF. Please try again.'),
     };
   }
 }
@@ -288,11 +286,9 @@ export async function generateMindMapFromTextAction(
     return { data: sanitized, error: null };
   } catch (error) {
     console.error('Error in generateMindMapFromTextAction:', error);
-    const errorMessage =
-      error instanceof Error ? error.message : 'An unknown error occurred.';
     return {
       data: null,
-      error: `Failed to generate mind map from text: ${errorMessage}`,
+      error: toSafeActionError(error, 'Failed to generate mind map from text. Please try again.'),
     };
   }
 }
@@ -419,10 +415,9 @@ export async function generateMindMapFromWebsiteAction(
     return { data: sanitized, error: null };
   } catch (error) {
     console.error('Error in generateMindMapFromWebsiteAction:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
     return {
       data: null,
-      error: `Failed to generate mind map from website: ${errorMessage}`,
+      error: toSafeActionError(error, 'Failed to generate mind map from website. Please try again.'),
     };
   }
 }

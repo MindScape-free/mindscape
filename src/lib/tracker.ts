@@ -530,7 +530,7 @@ export async function callIncrementProfile(
   }
 }
 
-export async function trackLogin(supabase: SupabaseClient, userId: string, userMeta?: { displayName?: string | null; email?: string | null; photoURL?: string | null }) {
+export async function syncActiveProfile(supabase: SupabaseClient, userId: string, userMeta?: { displayName?: string | null; email?: string | null; photoURL?: string | null }) {
   try {
     const { data: user } = await supabase.from('users').select('id').eq('id', userId).single();
     if (!user) {
@@ -539,13 +539,8 @@ export async function trackLogin(supabase: SupabaseClient, userId: string, userM
     }
     await callIncrementProfile(supabase, userId, {});
   } catch (error) {
-    console.error('Error tracking login:', error);
+    console.error('Error syncing active profile:', error);
   }
-
-  await logUserEvent(userId, 'login', {
-    displayName: userMeta?.displayName,
-    email: userMeta?.email,
-  }, 'auth');
 }
 
 export async function trackMapCreated(supabase: SupabaseClient, userId: string, mapMetadata?: any): Promise<Achievement[]> {

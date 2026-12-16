@@ -163,6 +163,18 @@ export async function ghostGetLatestMap(): Promise<{ meta: GhostMapMeta; data: M
   return null;
 }
 
+export async function ghostFindMapByTopic(topic: string): Promise<{ meta: GhostMapMeta; data: MindMapData } | null> {
+  const normalized = topic.trim().toLowerCase();
+  if (!normalized) return null;
+  for (const meta of ghostGetAllMeta().reverse()) {
+    if ((meta.topic || '').trim().toLowerCase() === normalized) {
+      const data = await ghostReadMap(meta);
+      if (data) return { meta, data };
+    }
+  }
+  return null;
+}
+
 // ── Delete a specific ghost map ─────────────────────────────────────
 
 export function ghostDeleteMap(id: string): void {

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { getSupabaseClient } from '@/lib/supabase-db';
+import { clearGoogleSignInActivity, completeGoogleSignInActivity } from '@/lib/auth-login-activity';
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -19,25 +20,19 @@ export default function AuthCallbackPage() {
       const error = url.searchParams.get('error');
 
       if (error) {
+        clearGoogleSignInActivity();
         console.error('[Auth Callback] Sign-in error returned in URL');
         if (active) setStatus("We couldn't finish signing you in. Taking you back...");
         setTimeout(() => router.push('/login?error=auth_failed'), 1500);
         return;
       }
 
-      // Check for tokens in hash fragment
-      const hash = window.location.hash;
-
-      if (hash && hash.includes('access_token')) {
-        if (active) setStatus('Signed in! Taking you home...');
-        window.location.hash = '';
-        setTimeout(() => router.push('/'), 800);
-        return;
-      }
-
       const { data, error: sessionError } = await supabase.auth.getSession();
 
+      if (!active) return;
+
       if (sessionError) {
+        clearGoogleSignInActivity();
         console.error('[Auth Callback] Session error:', sessionError.message);
         if (active) setStatus("We couldn't start your session. Taking you back...");
         setTimeout(() => router.push('/login?error=session_error'), 1500);
@@ -45,9 +40,12 @@ export default function AuthCallbackPage() {
       }
 
       if (data?.session) {
+        completeGoogleSignInActivity(data.session.user);
+        if (window.location.hash.includes('access_token')) window.location.hash = '';
         if (active) setStatus('Signed in! Taking you home...');
         setTimeout(() => router.push('/'), 800);
       } else {
+        clearGoogleSignInActivity();
         if (active) setStatus('No active session found. Taking you back...');
         setTimeout(() => router.push('/login?error=no_session'), 1500);
       }

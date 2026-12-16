@@ -17,7 +17,7 @@ import { generateQuizFlow, GenerateQuizInput } from '@/ai/flows/generate-quiz';
 import { Quiz } from '@/ai/schemas/quiz-schema';
 import { SubCategory } from '@/types/mind-map';
 import { resolveApiKey, AIActionOptions } from './core-actions';
-import { apiCache } from './core';
+import { apiCache, toSafeActionError } from './core';
 import { enhanceImagePrompt, EnhanceImagePromptInput, EnhanceImagePromptOutput } from '@/ai/flows/enhance-image-prompt';
 
 export async function explainNodeAction(
@@ -120,10 +120,9 @@ export async function generateRelatedQuestionsAction(
     return { data: result, error: null };
   } catch (error) {
     console.error('Error in generateRelatedQuestionsAction:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
     return {
       data: null,
-      error: `Failed to generate related questions: ${errorMessage}`,
+      error: toSafeActionError(error, 'Failed to generate related questions.'),
     };
   }
 }
@@ -149,7 +148,7 @@ export async function generateQuizAction(
     console.error('Error in generateQuizAction:', error);
     return {
       data: null,
-      error: error instanceof Error ? error.message : 'Failed to generate quiz.',
+      error: toSafeActionError(error, 'Failed to generate quiz.'),
     };
   }
 }
@@ -216,7 +215,7 @@ Return ONLY a JSON array:
     return { data: nodes, error: null };
   } catch (error) {
     console.error('Error in generateQuizDepthNodesAction:', error);
-    return { data: null, error: error instanceof Error ? error.message : 'Failed to generate quiz depth nodes.' };
+    return { data: null, error: toSafeActionError(error, 'Failed to generate quiz depth nodes.') };
   }
 }
 

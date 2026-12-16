@@ -28,7 +28,6 @@ const protectedApiPrefixes = [
   '/api/extract',
   '/api/generate-image',
   '/api/generate-audio',
-  '/api/generate-quiz-direct',
   '/api/youtube-transcript',
   '/api/analytics',
   '/api/admin',

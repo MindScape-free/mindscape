@@ -165,7 +165,7 @@ export function SourceTypeCards({ onSourceSelect, onScrollToInput }: SourceTypeC
           >
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full clay-pill text-zinc-300 text-xs font-mono tracking-wider uppercase mb-5 backdrop-blur-md shadow-sm">
               <Sparkles className="w-3.5 h-3.5 text-violet-400 animate-pulse" />
-              <span>6 Interactive Source Formats</span>
+              <span>5 Free Formats + Multi-Source Combine</span>
             </div>
           </motion.div>
 
@@ -210,16 +210,9 @@ export function SourceTypeCards({ onSourceSelect, onScrollToInput }: SourceTypeC
                 />
 
                 {/* Tactile 3D Clay Body */}
-                <div
-                  role="button"
-                  tabIndex={0}
+                <button
+                  type="button"
                   onClick={() => handleClick(type.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handleClick(type.id);
-                    }
-                  }}
                   className={cn(
                     "clay-card relative w-full h-full flex flex-col justify-between text-left p-5 rounded-[2rem]",
                     "cursor-pointer overflow-hidden select-none",
@@ -285,7 +278,7 @@ export function SourceTypeCards({ onSourceSelect, onScrollToInput }: SourceTypeC
                       <ArrowRight className="w-3.5 h-3.5 text-zinc-400 transition-transform duration-200 group-hover:translate-x-1 group-hover:text-white" />
                     </div>
                   </div>
-                </div>
+                </button>
               </div>
             );
           })}

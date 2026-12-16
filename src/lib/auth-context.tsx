@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, R
 import { SupabaseClient, Session, AuthChangeEvent } from '@supabase/supabase-js';
 import { createClient } from '@/lib/client';
 import { requestGuestMapImport, requestGoogleGuestMapImport } from '@/lib/guest-map-import';
+import { beginGoogleSignInActivity, clearGoogleSignInActivity, recordSignInActivity } from '@/lib/auth-login-activity';
 
 export interface User {
   id: string;
@@ -73,13 +74,28 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (cancelled) return;
       const nextUser = nextSession?.user;
       setSession(nextSession);
-      setUser(nextUser ? {
-        id: nextUser.id,
-        uid: nextUser.id,
-        email: nextUser.email || null,
-        displayName: nextUser.user_metadata?.username as string | null || nextUser.email?.split('@')[0] || null,
-        photoURL: nextUser.user_metadata?.avatar_url as string | null || null,
-      } : null);
+      setUser(prev => {
+        if (!nextUser) return null;
+        const email = nextUser.email || null;
+        const displayName = (nextUser.user_metadata?.username as string | null) || nextUser.email?.split('@')[0] || null;
+        const photoURL = (nextUser.user_metadata?.avatar_url as string | null) || null;
+        if (
+          prev &&
+          prev.id === nextUser.id &&
+          prev.email === email &&
+          prev.displayName === displayName &&
+          prev.photoURL === photoURL
+        ) {
+          return prev;
+        }
+        return {
+          id: nextUser.id,
+          uid: nextUser.id,
+          email,
+          displayName,
+          photoURL,
+        };
+      });
       setIsUserLoading(false);
 
       const nextId = nextUser?.id ?? null;
@@ -125,8 +141,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const signIn = useCallback(async (email: string, password: string, saveGuestMaps = false) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
     const cancelImport = saveGuestMaps ? requestGuestMapImport(email) : undefined;
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) cancelImport?.();
+    else if (data?.session) recordSignInActivity(data.session.user.id, 'password');
     return { error: error as Error | null };
   }, [supabase]);
 
@@ -139,6 +156,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       options: { data: { username: username || email.split('@')[0] } },
     });
     if (error) cancelImport?.();
+    else if (data?.session) recordSignInActivity(data.session.user.id, 'signup');
     return { error: error as Error | null, needsEmailConfirmation: !error && !data.session };
   }, [supabase]);
 
@@ -153,6 +171,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const origin = typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
     const redirectUrl = `${origin}/auth/callback`;
     const cancelImport = saveGuestMaps ? requestGoogleGuestMapImport() : undefined;
+    beginGoogleSignInActivity(session?.user.last_sign_in_at);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { 
@@ -163,9 +182,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
         },
       },
     });
-    if (error) cancelImport?.();
+    if (error) {
+      cancelImport?.();
+      clearGoogleSignInActivity();
+    }
     return { error: error as Error | null };
-  }, [supabase]);
+  }, [supabase, session?.user.last_sign_in_at]);
 
   const resetPassword = useCallback(async (email: string) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };

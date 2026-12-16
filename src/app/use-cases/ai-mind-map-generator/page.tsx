@@ -4,7 +4,7 @@ import { ArrowRight, Network } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export const metadata: Metadata = {
-  title: 'AI Mind Map Generator - Create Knowledge Graphs Instantly | MindScape',
+  title: 'AI Mind Map Generator - Create Knowledge Graphs Instantly',
   description: 'Use MindScape\'s AI Mind Map Generator to transform text, PDFs, and videos into interactive visual maps. Boost your productivity and learning speed.',
   keywords: ['AI mind map generator', 'automatic mind mapping', 'AI brainstorming', 'visual knowledge graph', 'PDF mind map'],
   openGraph: {

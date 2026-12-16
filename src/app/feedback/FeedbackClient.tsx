@@ -20,29 +20,25 @@ export function FeedbackClient() {
 
   const loadFeedback = useCallback(async () => {
     if (!supabase) throw new Error('Feedback connection unavailable');
-    const { data, error } = await supabase
-      .from('feedback')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(50);
+    const { data, error } = await supabase.rpc('get_public_feedback', { p_limit: 50 });
 
     if (error) throw error;
 
-    return (data || []).map((f) => ({
+    return ((data as any[]) || []).map((f) => ({
       ...f,
-      adminActivityLogs: (f as any).admin_activity_logs || [],
-      adminNotes: (f as any).admin_notes || '',
+      adminActivityLogs: [],
+      adminNotes: '',
     })) as Feedback[];
   }, [supabase]);
 
   const refreshFeedback = useCallback(() => {
+    setIsLoading(true);
+    setLoadFailed(false);
     setLoadAttempt((attempt) => attempt + 1);
   }, []);
 
   useEffect(() => {
     let active = true;
-    setIsLoading(true);
-    setLoadFailed(false);
     loadFeedback()
       .then((mapped) => {
         if (active) setFeedbacks(mapped);

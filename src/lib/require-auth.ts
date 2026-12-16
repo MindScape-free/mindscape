@@ -1,9 +1,17 @@
 'use server';
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { getEnv } from '@/lib/env';
 import { hasRecentAuthentication } from '@/lib/account-deletion';
+
+const verifiedUserStorage = new AsyncLocalStorage<string>();
+
+/** Run a server-side callback with a pre-verified userId (e.g. from Bearer auth in an API route). */
+export async function runWithVerifiedUserId<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+  return verifiedUserStorage.run(userId, fn);
+}
 
 async function createActionAuthClient() {
   const { supabaseUrl, supabaseAnonKey } = getEnv();
@@ -42,8 +50,34 @@ export async function getVerifiedAccountSession() {
   return { userId: user.id, recent: hasRecentAuthentication(data.claims.amr) };
 }
 
+/** Return verified user identity when signed in, or null for guests. */
+export async function getOptionalAuthUser(): Promise<{
+  userId: string;
+  email: string | null;
+  name: string | null;
+} | null> {
+  try {
+    const supabase = await createActionAuthClient();
+    const { data: { user }, error } = await supabase.auth.getUser();
+    if (error || !user) return null;
+    const rawName = user.user_metadata?.username || user.user_metadata?.full_name || user.email?.split('@')[0] || null;
+    return {
+      userId: user.id,
+      email: user.email ?? null,
+      name: typeof rawName === 'string' ? rawName : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Return the authenticated account ID, or reject the action. */
 export async function requireAuth(): Promise<string> {
+  const scopedUserId = verifiedUserStorage.getStore();
+  if (scopedUserId) {
+    return scopedUserId;
+  }
+
   const supabase = await createActionAuthClient();
   try {
     const { data: { user }, error } = await supabase.auth.getUser();

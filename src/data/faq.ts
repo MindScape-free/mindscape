@@ -134,6 +134,10 @@ const FAQ = {
     question: 'What can I do in Profile?',
     answer: 'Dashboard shows your activity and map stats. AI Lab manages provider connections, Preferences controls your defaults, and Security contains account controls.',
   },
+  deleteAccount: {
+    question: 'How do I delete my account?',
+    answer: 'Open Profile → Security and select Delete account. Deleting your account permanently removes your profile, saved maps, chats, and settings.',
+  },
   stats: {
     question: 'Where can I see or refresh my activity stats?',
     answer: 'Open Profile → Dashboard to see your activity calendar and map totals. Select Refresh Stats to reload those figures.',
@@ -164,12 +168,12 @@ export const HOME_FAQS = [FAQ.start, FAQ.modes, FAQ.sources, FAQ.account, FAQ.de
 export const CANVAS_FAQS = [FAQ.views, FAQ.explanation, FAQ.quiz, FAQ.chat, FAQ.nested, FAQ.images, FAQ.save];
 export const LIBRARY_FAQS = [FAQ.libraryFind, FAQ.libraryActions, FAQ.share, FAQ.publish, FAQ.export, FAQ.thumbnail];
 export const COMMUNITY_FAQS = [FAQ.browse, FAQ.fork, FAQ.publish, FAQ.share, FAQ.feedback];
-export const PROFILE_FAQS = [FAQ.profile, FAQ.settings, FAQ.pollinations, FAQ.language, FAQ.persona, FAQ.stats];
+export const PROFILE_FAQS = [FAQ.profile, FAQ.deleteAccount, FAQ.settings, FAQ.pollinations, FAQ.language, FAQ.persona, FAQ.stats];
 export const FEEDBACK_FAQS = [FAQ.feedback, FAQ.tracking];
 export const ADMIN_FAQS = [FAQ.adminTabs, FAQ.adminRefresh];
 
 export const GENERAL_FAQS: FAQCategory[] = [
-  { id: 'getting-started', title: 'Getting Started', items: [FAQ.product, FAQ.start, FAQ.account] },
+  { id: 'getting-started', title: 'Getting Started', items: [FAQ.product, FAQ.start, FAQ.account, FAQ.deleteAccount] },
   { id: 'mind-maps', title: 'Creating Maps', items: [FAQ.modes, FAQ.sources, FAQ.combine, FAQ.depth, FAQ.language, FAQ.persona] },
   { id: 'canvas-features', title: 'Canvas & Study', items: [FAQ.views, FAQ.explanation, FAQ.quiz, FAQ.chat, FAQ.nested, FAQ.images] },
   { id: 'saving-sharing', title: 'Saving, Sharing & Export', items: [FAQ.save, FAQ.libraryFind, FAQ.share, FAQ.visibility, FAQ.publish, FAQ.export, FAQ.fork] },

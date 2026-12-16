@@ -7,6 +7,7 @@ import { canvasHierarchyKey } from '@/lib/canvas-hierarchy-key';
 import Link from 'next/link';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useToast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast';
 import { MindMap } from '@/components/mind-map';
 import { FirstMapFeedback } from '@/components/feedback/FirstMapFeedback';
 import type { FirstMapContext } from '@/lib/first-map-feedback';
@@ -650,15 +651,22 @@ function MindMapPageContent() {
           } else if (params.topic) {
             // ── Ghost Mode: Topic-based generation ──────────────────
             if (params.isGhost) {
-              currentMode = 'ghost';
-              const startTime = Date.now();
-              const ghostResult = await generate('guest-topic', { topic: params.topic! });
-              if (ghostResult.error || !ghostResult.data) {
-                result = { data: null, error: ghostResult.error || 'Ghost generation failed.' };
+              const { ghostFindMapByTopic } = await import('@/lib/ghost-storage');
+              const existingGhost = await ghostFindMapByTopic(params.topic!);
+              if (existingGhost) {
+                currentMode = 'ghost-cached';
+                result = { data: existingGhost.data, error: null };
               } else {
-                result = { data: ghostResult.data, error: null };
-                // Save to localStorage for persistence across page navigations
-                analytics.trackGhostMapGenerated('text', Date.now() - startTime, ghostResult.data.nodeCount || 0);
+                currentMode = 'ghost';
+                const startTime = Date.now();
+                const ghostResult = await generate('guest-topic', { topic: params.topic! });
+                if (ghostResult.error || !ghostResult.data) {
+                  result = { data: null, error: ghostResult.error || 'Ghost generation failed.' };
+                } else {
+                  result = { data: ghostResult.data, error: null };
+                  // Save to localStorage for persistence across page navigations
+                  analytics.trackGhostMapGenerated('text', Date.now() - startTime, ghostResult.data.nodeCount || 0);
+                }
               }
             } else {
             currentMode = 'standard';
@@ -958,7 +966,7 @@ function MindMapPageContent() {
 
         if (result.data) {
           const parentMapId = (params as Record<string, unknown>).parentMapId as string | undefined;
-          const isNewlyGenerated = !['saved', 'self-reference', 'studio'].includes(currentMode);
+          const isNewlyGenerated = !['saved', 'self-reference', 'studio', 'ghost-cached'].includes(currentMode);
           if (isNewlyGenerated) {
             Object.assign(result.data, {
               id: undefined,
@@ -1465,18 +1473,41 @@ function MindMapPageContent() {
     await handleSaveMapFromHook(false);
   }, [handleSaveMapFromHook, isReadOnlyPublicView, user, toast, awardXP, mapTracker, router]);
 
+  const promptGuestSignIn = useCallback((featureLabel: string) => {
+    const redirect = typeof window !== 'undefined'
+      ? `${window.location.pathname}${window.location.search}`
+      : '/canvas';
+    toast({
+      title: `Sign in to use ${featureLabel}`,
+      description: 'Guest maps are read-only. Sign in free to chat with AI, explain nodes, and take quizzes.',
+      action: (
+        <ToastAction altText="Sign in" onClick={() => router.push(`/login?redirect=${encodeURIComponent(redirect)}`)}>
+          Sign in
+        </ToastAction>
+      ),
+    });
+  }, [toast, router]);
+
   const handleExplainInChat = useCallback((message: ChatLaunchMessage) => {
+    if (!user && !params.isSelfReference) {
+      promptGuestSignIn('AI Chat');
+      return;
+    }
     setChatInitialMessage(message);
     setChatMode('chat');
     setChatInitialView(undefined);
     setIsChatOpen(true);
-  }, [setChatInitialMessage, setChatMode, setChatInitialView, setIsChatOpen]);
+  }, [user, params.isSelfReference, promptGuestSignIn, setChatInitialMessage, setChatMode, setChatInitialView, setIsChatOpen]);
 
   const handleStartQuizForTopic = useCallback((topic?: string) => {
+    if (!user && !params.isSelfReference) {
+      promptGuestSignIn('Quizzes');
+      return;
+    }
     setChatTopic(topic);
     setChatMode('quiz');
     setIsChatOpen(true);
-  }, [setChatTopic, setChatMode, setIsChatOpen]);
+  }, [user, params.isSelfReference, promptGuestSignIn, setChatTopic, setChatMode, setIsChatOpen]);
 
   const handleViewSource = useCallback(() => {
     setSourceModalKey(activeMapKey);
@@ -1984,7 +2015,13 @@ function MindMapPageContent() {
 
       <button
         type="button"
-        onClick={() => setIsChatOpen(true)}
+        onClick={() => {
+          if (!user && !params.isSelfReference) {
+            promptGuestSignIn('AI Chat');
+            return;
+          }
+          setIsChatOpen(true);
+        }}
         className="fixed bottom-6 right-6 rounded-full clay-btn-primary p-4 text-white shadow-lg transition-transform hover:scale-105 z-50"
         aria-label="Open AI Chat Assistant"
       >

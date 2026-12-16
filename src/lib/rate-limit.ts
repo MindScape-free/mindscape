@@ -19,6 +19,7 @@ const rateLimits: Record<string, RateLimitConfig> = {
   auth: { windowMs: 60 * 1000, maxRequests: 10 },
   upload: { windowMs: 60 * 1000, maxRequests: 5 },
   analytics: { windowMs: 60 * 1000, maxRequests: 120 },
+  feedback: { windowMs: 15 * 60 * 1000, maxRequests: 5 },
   ghost: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 2 },
   health: { windowMs: 60 * 1000, maxRequests: 10 },
   verify: { windowMs: 60 * 1000, maxRequests: 60 },
@@ -127,7 +128,14 @@ export async function checkRateLimit(
         };
       }
     } catch (err) {
-      console.warn('[RateLimit] Database rate check failed, falling back to local memory:', err);
+      console.warn('[RateLimit] Database rate check failed:', err);
+      if (type === 'ghost') {
+        return {
+          success: false,
+          remaining: 0,
+          reset: Date.now() + config.windowMs,
+        };
+      }
     }
   }
 

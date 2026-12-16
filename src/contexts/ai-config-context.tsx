@@ -51,6 +51,7 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
     const [storedConfig, setStoredConfig] = useLocalStorage<AIConfig>('mindscape-ai-config', DEFAULT_CONFIG);
     const [config, setConfig] = useState<AIConfig>(DEFAULT_CONFIG);
     const { user } = useUser();
+    const userId = user?.id ?? null;
 
     const [, setHydrated] = useState(false);
     const [pollenBalance, setPollenBalance] = useState<number | null>(null);
@@ -81,9 +82,9 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
                 newConfig.manualProvider = updates.provider;
                 
                 // Save default provider to Supabase user_settings
-                if (user && persistProvider) {
+                if (userId && persistProvider) {
                     const supabase = getSupabaseClient();
-                    saveUserProvider(supabase, user.id, updates.provider)
+                    saveUserProvider(supabase, userId, updates.provider)
                         .catch(err => console.error('Failed to save provider choice to Supabase:', err));
                 }
             }
@@ -116,7 +117,7 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
         if (updates.pollenBalance !== undefined) {
              setPollenBalance(updates.pollenBalance ?? null);
         }
-    }, [setStoredConfig, user]);
+    }, [setStoredConfig, userId]);
 
     const resetConfig = useCallback(() => {
         setConfig(DEFAULT_CONFIG);
@@ -138,7 +139,7 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
         }
         
         const apiKey = apiKeyOverride ?? configRef.current.pollinationsApiKey;
-        if (!user || !apiKey || (isRefreshingRef.current && !force)) {
+        if (!userId || !apiKey || (isRefreshingRef.current && !force)) {
             if (!apiKey) setPollenBalance(null);
             return;
         }
@@ -154,7 +155,7 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
         isRefreshingRef.current = true;
         setIsBalanceLoading(true);
         try {
-            const result = await checkPollenBalanceAction({ apiKey, userId: user.id });
+            const result = await checkPollenBalanceAction({ apiKey, userId });
             if (!result.error) {
                 setPollenBalance(result.balance);
                 updateConfig({ pollenBalance: result.balance });
@@ -170,28 +171,28 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
             isRefreshingRef.current = false;
             setIsBalanceLoading(false);
         }
-    }, [user, updateConfig]);
+    }, [userId, updateConfig]);
 
     // Balance updates are now event-driven (triggered after AI actions)
     // No more background SSE/Polling stream needed
 
-    // Refresh balance when API key changes in state (e.g. new key saved)
+    // Refresh balance when API key or provider changes in state (e.g. new key saved)
     useEffect(() => {
-        if (config.pollinationsApiKey && user) {
+        if (config.provider === 'pollinations' && config.pollinationsApiKey && userId) {
             refreshBalance(config.pollinationsApiKey);
-        } else if (!config.pollinationsApiKey) {
+        } else if (config.provider !== 'pollinations' || !config.pollinationsApiKey) {
             const id = setTimeout(() => setPollenBalance(null), 0);
             return () => clearTimeout(id);
         }
-    }, [config.pollinationsApiKey, user, refreshBalance]);
+    }, [config.provider, config.pollinationsApiKey, userId, refreshBalance]);
 
     // Reset config when user logs out
     useEffect(() => {
-        if (user === null) {
+        if (userId === null) {
             const id = setTimeout(() => resetConfig(), 0);
             return () => clearTimeout(id);
         }
-    }, [user, resetConfig]);
+    }, [userId, resetConfig]);
 
     // Sync state with local storage on mount and when storage changes
     useEffect(() => {
@@ -222,11 +223,11 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
 
     // Sync with Supabase on user login - REAL-TIME LISTENER
     useEffect(() => {
-        if (!user) return;
+        if (!userId) return;
 
         let cancelled = false;
         const supabase = getSupabaseClient();
-        console.log('🔄 Setting up AI config listener for user:', user.id);
+        console.log('🔄 Setting up AI config listener for user:', userId);
 
         const applyRemoteConfig = (remoteConfig: Partial<AIConfig>) => {
             if (cancelled) return;
@@ -262,12 +263,13 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
             if (newConfigStr !== lastStoredConfigRef.current) {
                 lastStoredConfigRef.current = newConfigStr;
                 isSyncingFromSupabase.current = true;
+                configRef.current = merged;
                 setConfig(merged);
                 setStoredConfigRef.current(merged);
                 console.log('✅ AI Config synced from Supabase');
             }
-            // Always fetch balance after sync if key is present
-            if (merged.pollinationsApiKey) {
+            // Fetch balance after sync if Pollinations is active and key is present
+            if (merged.provider === 'pollinations' && merged.pollinationsApiKey) {
                 refreshBalanceRef.current(merged.pollinationsApiKey);
             }
         };
@@ -276,11 +278,11 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
         const fetchSettings = async () => {
             try {
                 const [settings, providerRes] = await Promise.all([
-                    getUserImageSettings(supabase, user.id),
+                    getUserImageSettings(supabase, userId),
                     supabase
                         .from('user_settings')
                         .select('provider')
-                        .eq('user_id', user.id)
+                        .eq('user_id', userId)
                         .single(),
                 ]);
 
@@ -318,12 +320,12 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
 
         // 2. Realtime subscription
         const channel = supabase
-            .channel(`public:user_settings:user_id=eq.${user.id}`)
+            .channel(`public:user_settings:user_id=eq.${userId}`)
             .on('postgres_changes', { 
                 event: '*', 
                 schema: 'public', 
                 table: 'user_settings', 
-                filter: `user_id=eq.${user.id}` 
+                filter: `user_id=eq.${userId}` 
             }, (payload) => {
                 const data = payload.new as any;
                 if (data) {
@@ -353,7 +355,7 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
             console.log('🔄 Cleaning up AI config listener');
             supabase.removeChannel(channel);
         };
-    }, [user]);
+    }, [userId]);
 
     const value = useMemo(
         () => ({ config, updateConfig, resetConfig, pollenBalance, isBalanceLoading, refreshBalance }),

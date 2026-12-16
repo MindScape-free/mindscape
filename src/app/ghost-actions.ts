@@ -22,6 +22,7 @@ import { hasVideoEvidence, videoSourceCoverage } from '@/lib/video-link';
 import { headers } from 'next/headers';
 import { rateLimit } from '@/lib/rate-limit';
 import { GUEST_DAILY_LIMIT } from '@/lib/canvas-load-error';
+import { toSafeActionError } from '@/app/actions/core';
 import {
   generateMindMap,
   GenerateMindMapInput,
@@ -136,8 +137,7 @@ export async function ghostGenerateMindMap(
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
     console.error('[Ghost] Error in ghostGenerateMindMap:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return { data: null, error: `Failed to generate mind map: ${errorMessage}`, remaining: -1, isGhost: true };
+    return { data: null, error: toSafeActionError(error, 'Failed to generate mind map. Please try again.'), remaining: -1, isGhost: true };
   }
 }
 
@@ -175,8 +175,7 @@ export async function ghostGenerateFromText(
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
     console.error('[Ghost] Error in ghostGenerateFromText:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return { data: null, error: `Failed to generate from text: ${errorMessage}`, remaining: -1, isGhost: true };
+    return { data: null, error: toSafeActionError(error, 'Failed to generate from text. Please try again.'), remaining: -1, isGhost: true };
   }
 }
 
@@ -214,8 +213,7 @@ export async function ghostGenerateFromPdf(
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
     console.error('[Ghost] Error in ghostGenerateFromPdf:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return { data: null, error: `Failed to generate from PDF: ${errorMessage}`, remaining: -1, isGhost: true };
+    return { data: null, error: toSafeActionError(error, 'Failed to generate from PDF. Please try again.'), remaining: -1, isGhost: true };
   }
 }
 
@@ -258,8 +256,7 @@ export async function ghostGenerateFromImage(
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
     console.error('[Ghost] Error in ghostGenerateFromImage:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return { data: null, error: `Failed to generate from image: ${errorMessage}`, remaining: -1, isGhost: true };
+    return { data: null, error: toSafeActionError(error, 'Failed to generate from image. Please try again.'), remaining: -1, isGhost: true };
   }
 }
 
@@ -289,7 +286,7 @@ export async function ghostGenerateFromYouTube(
 
     // YouTube flow returns { data, error } directly
     if (result.error || !result.data) {
-      return { data: null, error: result.error || 'AI failed to process YouTube video.', remaining: limit.remaining, isGhost: true };
+      return { data: null, error: toSafeActionError(result.error, 'AI failed to process YouTube video.'), remaining: limit.remaining, isGhost: true };
     }
 
     reportMapGenerationStage('formatting');
@@ -298,8 +295,7 @@ export async function ghostGenerateFromYouTube(
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
     console.error('[Ghost] Error in ghostGenerateFromYouTube:', error);
-    const errorMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
-    return { data: null, error: `Failed to generate from YouTube: ${errorMessage}`, remaining: -1, isGhost: true };
+    return { data: null, error: toSafeActionError(error, 'Failed to generate from YouTube. Please try again.'), remaining: -1, isGhost: true };
   }
 }
 

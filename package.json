@@ -49,6 +49,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
     "framer-motion": "^11.3.19",
+    "jsdom": "^26.1.0",
     "jsonrepair": "^3.13.3",
     "jspdf": "^4.2.1",
     "katex": "^0.16.45",

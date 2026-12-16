@@ -214,7 +214,7 @@ export function Navbar() {
                   </Link>
                 </div>
               )}
-              <NotificationCenter />
+              {user && <NotificationCenter />}
               {renderUserAuth()}
 
               {desktopView && (

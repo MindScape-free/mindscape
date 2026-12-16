@@ -10,13 +10,21 @@ jest.mock('@/app/actions/generation', () => ({
   generateMindMapFromWebsiteAction: jest.fn(),
 }));
 jest.mock('@/app/ghost-actions', () => ({ ghostGenerateMindMap: jest.fn() }));
+jest.mock('@/lib/supabase-server', () => ({
+  verifyApiUser: jest.fn(),
+}));
+
+import { verifyApiUser } from '@/lib/supabase-server';
 
 const request = (kind: string, input: object, headers: Record<string, string> = {}) => new Request('http://localhost/api/map-generation', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', ...headers },
   body: JSON.stringify({ kind, input }),
 });
-beforeEach(() => jest.resetAllMocks());
+beforeEach(() => {
+  jest.resetAllMocks();
+  jest.mocked(verifyApiUser).mockResolvedValue({ authorized: true, uid: 'test-user' } as never);
+});
 
 it('streams real stages before the model finishes and does not fabricate transitions', async () => {
   let finish!: () => void;

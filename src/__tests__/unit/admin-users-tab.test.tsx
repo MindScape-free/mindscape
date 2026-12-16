@@ -67,3 +67,27 @@ test('offers a separate test directory and keeps its accounts out of the registe
   expect(card).toBeVisible();
   expect(screen.queryByRole('button', { name: 'View details for Member 1' })).not.toBeInTheDocument();
 });
+
+
+test('keeps both dates in the final card row without study or recorded activity copy', () => {
+  const entry = {
+    ...users[0],
+    createdAt: '2026-04-20T10:00:00.000Z',
+    statistics: { lastActiveDate: '2026-12-15', totalStudyTimeMinutes: 65 },
+  };
+  render(<Directory entries={[entry]} />);
+  const card = screen.getByRole('button', { name: 'View details for Member 1' });
+  const dates = within(card).getByRole('group', { name: 'Account dates' });
+  expect(dates).toBe(card.lastElementChild);
+  expect(dates).toHaveTextContent('Account created 20 Apr 2026');
+  expect(dates).toHaveTextContent('Last active 15 Dec 2026');
+  expect(card).not.toHaveTextContent(/studied|recorded activity/i);
+});
+
+test('does not invent a date when last activity is unavailable', () => {
+  const entry = { ...users[0], lastActive: 'invalid', statistics: { lastActiveDate: null } };
+  render(<Directory entries={[entry]} />);
+  const card = screen.getByRole('button', { name: 'View details for Member 1' });
+  const dates = within(card).getByRole('group', { name: 'Account dates' });
+  expect(dates).toHaveTextContent('Last active Not available');
+});

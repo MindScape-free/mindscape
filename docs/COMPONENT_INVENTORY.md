@@ -148,7 +148,6 @@ Containers and route entry points are covered in the [page walkthrough](PAGE_WIS
 - [ui/label.tsx](../src/components/ui/label.tsx)
 - [ui/scroll-area.tsx](../src/components/ui/scroll-area.tsx)
 - [ui/select.tsx](../src/components/ui/select.tsx)
-- [ui/separator.tsx](../src/components/ui/separator.tsx)
 - [ui/sheet.tsx](../src/components/ui/sheet.tsx)
 - [ui/skeleton.tsx](../src/components/ui/skeleton.tsx)
 - [ui/tabs.tsx](../src/components/ui/tabs.tsx)

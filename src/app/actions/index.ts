@@ -72,8 +72,6 @@ export {
   adminGetUserDetailAction,
   adminGetActivityLogAction,
   adminGetStatsAction,
-  adminGetFeedbackAction,
-  adminUpdateFeedbackAction,
   adminGetAITelemetryAction,
 } from './admin';
 
@@ -101,8 +99,6 @@ export {
 export {
   // Feedback
   submitFeedbackAction,
-  getFeedbackAction,
-  updateFeedbackAction,
 } from './feedback';
 
 export {

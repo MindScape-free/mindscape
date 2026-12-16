@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { FeedbackClient } from './FeedbackClient';
 
 export const metadata: Metadata = {
-  title: 'Feedback & Community Insights - MindScape',
+  title: 'Feedback & Community Insights',
   description: 'Share your feature requests, bug reports, and suggestions for MindScape. Join our community in shaping the future of AI knowledge mapping.',
   keywords: ['MindScape Feedback', 'Feature Request', 'Bug Report', 'AI Mind Map Community'],
   openGraph: {

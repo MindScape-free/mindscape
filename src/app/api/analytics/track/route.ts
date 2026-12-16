@@ -4,7 +4,9 @@ import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/r
 import { jsonSafe } from '@/lib/api-wrapper';
 
 const ALLOWED_CATEGORIES = new Set(['page', 'ai', 'map', 'chat', 'engagement', 'performance', 'error']);
+const EVENT_NAME_REGEX = /^[a-zA-Z0-9_.:-]{1,120}$/;
 const MAX_EVENTS_PER_REQUEST = 50;
+const MAX_ANON_EVENTS_PER_REQUEST = 15;
 const MAX_EVENT_NAME_LENGTH = 120;
 const MAX_SESSION_ID_LENGTH = 200;
 const MAX_USER_ID_LENGTH = 100;
@@ -79,8 +81,9 @@ export const POST = jsonSafe(async (request: Request) => {
       return NextResponse.json({ success: true, message: 'No events to process' });
     }
 
-    // Cap the number of events per request.
-    const cappedEvents = events.slice(0, MAX_EVENTS_PER_REQUEST);
+    // Cap the number of events per request (stricter cap for anonymous callers).
+    const maxEvents = verifiedUserId ? MAX_EVENTS_PER_REQUEST : MAX_ANON_EVENTS_PER_REQUEST;
+    const cappedEvents = events.slice(0, maxEvents);
 
     const supabase = getSupabaseAdmin();
 
@@ -98,8 +101,8 @@ export const POST = jsonSafe(async (request: Request) => {
     for (const event of cappedEvents) {
       if (!event || typeof event !== 'object') continue;
 
-      const eventName = typeof event.eventName === 'string' ? event.eventName.slice(0, MAX_EVENT_NAME_LENGTH) : '';
-      if (!eventName) continue;
+      const eventName = typeof event.eventName === 'string' ? event.eventName.trim().slice(0, MAX_EVENT_NAME_LENGTH) : '';
+      if (!eventName || !EVENT_NAME_REGEX.test(eventName)) continue;
 
       const category = typeof event.category === 'string' && ALLOWED_CATEGORIES.has(event.category)
         ? event.category

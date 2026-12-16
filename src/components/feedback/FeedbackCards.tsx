@@ -406,9 +406,13 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
               <MessageSquare className="h-10 w-10 text-zinc-700" />
             </div>
           </div>
-          <p className="text-lg font-bold text-zinc-400 mb-2">No matching feedback</p>
+          <p className="text-lg font-bold text-zinc-400 mb-2">
+            {data.length === 0 ? 'No feedback yet' : 'No matching feedback'}
+          </p>
           <p className="text-sm text-zinc-600 text-center max-w-md">
-            Try adjusting your filters or search terms.
+            {data.length === 0
+              ? 'Be the first to share an idea, suggestion, or bug report.'
+              : 'Try adjusting your filters or search terms.'}
           </p>
         </div>
       ) : (

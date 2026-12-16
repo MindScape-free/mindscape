@@ -25,7 +25,7 @@ import { useToast } from '@/hooks/use-toast';
 
 import { formatDistanceToNow, format } from 'date-fns';
 import { AdminStats } from '@/types/chat';
-import type { ActivityCategory, AdminActivityLogEntry } from '@/lib/admin-utils';
+import type { ActivityCategory } from '@/lib/admin-utils';
 import { logAdminActivity, subscribeToAdminActivityLogs } from '@/lib/tracker';
 import { AdminTab, DashboardMetrics, DEFAULT_MAP_ANALYTICS } from '@/types/admin';
 import { useAdminDashboard } from '@/hooks/use-admin-dashboard';

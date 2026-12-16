@@ -249,7 +249,7 @@ function Hero({
     if (!selectedSource) return;
     const { type } = selectedSource;
     
-    // Delay state change and trigger focus/file input until scroll completes (600ms)
+    // Delay state change and trigger focus/file input briefly while scroll begins
     const scrollTimer = setTimeout(() => {
       if (type === 'pdf') {
         setActiveMode('single');
@@ -841,8 +841,8 @@ function Hero({
             </div>
           </div>
         </div>
-        <div className="mt-4 flex w-full max-w-3xl flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-          {!user && <span>Try a basic map as a guest. No account needed.</span>}
+        <div className="mt-4 flex w-full max-w-3xl flex-wrap items-center justify-center gap-x-2 gap-y-2 text-sm text-muted-foreground">
+          {!user && <span className="text-zinc-400">Try a basic map as a guest, no account needed — or</span>}
           <Link href={MINDSCAPE_TOUR_URL} className="inline-flex min-h-9 items-center gap-1.5 font-semibold text-violet-200 underline underline-offset-4 hover:text-white">
             Explore MindScape in Canvas <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
@@ -1133,7 +1133,7 @@ export default function Home() {
               icon={Network}
               tag="STEP 4"
               title="Explore & Practice"
-              explanation="Click any node to learn more, chat with AI, take practice quizzes, or expand sub-maps."
+              explanation="Click any node to explore concepts — sign in free to chat with AI, take practice quizzes, or expand sub-maps."
               microDetail="Canvas · Chat · Quizzes"
               clayClass="clay-card-emerald"
               bubbleBg="bg-emerald-500/15 border-emerald-400/25 text-emerald-300"

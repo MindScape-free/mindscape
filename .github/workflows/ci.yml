@@ -165,15 +165,10 @@ jobs:
       - name: Home and Canvas tour smoke tests
         run: npx jest --ci src/__tests__/unit/legacy-agent-quota.test.ts src/__tests__/unit/agent-backend.test.ts src/__tests__/unit/home-client-hero.test.tsx src/__tests__/unit/mindscape-tour.test.tsx src/__tests__/unit/stats-counter.test.tsx src/__tests__/unit/image-studio-jobs.test.ts src/__tests__/unit/navbar-toolbar-plate.test.tsx src/__tests__/unit/guest-map-import.test.tsx
 
-      # ── 6. ESLint (NON-BLOCKING) ─────────────────────────────────────
-      # Pre-existing issues (471 errors) don't block CI.
-      # continue-on-error shows the step as yellow/failed in the UI
-      # without failing the entire workflow, so issues stay visible.
+      # ── 6. ESLint (BLOCKING) ────────────────────────────────────────
       - name: ESLint
         run: npm run lint -- --format unix
-        continue-on-error: true
 
-      # ── 7. Jest Tests (NON-BLOCKING) ─────────────────────────────────
+      # ── 7. Jest Tests (BLOCKING) ─────────────────────────────────────
       - name: Tests
         run: npm test
-        continue-on-error: true

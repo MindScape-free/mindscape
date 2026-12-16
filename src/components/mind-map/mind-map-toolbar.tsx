@@ -205,6 +205,7 @@ export const MindMapToolbar = memo(({
                             variant="ghost"
                             size="sm"
                             aria-label={CanvasActionLabel.Quiz}
+                            title={CanvasActionLabel.Quiz}
                             onClick={onStartGlobalQuiz}
                             className={cn(isTour ? "px-3" : "px-2 sm:px-3", "inline-flex h-9 gap-1.5 text-xs font-semibold rounded-xl bg-sky-500/12 text-sky-300 border border-sky-500/25 hover:bg-sky-500/20 transition-all active:scale-95")}
                         >
@@ -219,6 +220,7 @@ export const MindMapToolbar = memo(({
                             variant="ghost"
                             size="sm"
                             aria-label={CanvasActionLabel.MapSummary}
+                            title={CanvasActionLabel.MapSummary}
                             onClick={onOpenSummary}
                             disabled={isSummarizing || isBusy}
                             className={cn(isTour ? "px-3" : "px-2 sm:px-3", "inline-flex h-9 gap-1.5 text-xs font-semibold rounded-xl bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-all active:scale-95")}
@@ -236,6 +238,8 @@ export const MindMapToolbar = memo(({
                                     <Button
                                         variant="ghost"
                                         size="sm"
+                                        aria-pressed={useFileAware}
+                                        title={useFileAware ? 'AI is using uploaded file as context' : 'AI is using general knowledge'}
                                         onClick={onToggleFileAware}
                                         className={cn(
                                             "h-9 gap-1.5 text-xs font-semibold px-3 rounded-xl transition-all active:scale-95",
@@ -245,7 +249,7 @@ export const MindMapToolbar = memo(({
                                         )}
                                     >
                                         <CanvasActionIcon.SourceContext className={cn("h-4 w-4", useFileAware && "text-amber-400 animate-pulse")} />
-                                        {useFileAware ? 'Aware On' : 'Aware Off'}
+                                        {useFileAware ? 'Source-aware: on' : 'Source-aware: off'}
                                     </Button>
                                 </TooltipTrigger>
                                 <TooltipContent>

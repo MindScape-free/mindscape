@@ -5,7 +5,7 @@ const mockLimit = jest.fn();
 
 jest.mock('@/lib/auth-context', () => {
   const supabase = {
-    from: () => ({ select: () => ({ order: () => ({ limit: mockLimit }) }) }),
+    rpc: (...args: unknown[]) => mockLimit(...args),
   };
   return { useAuth: () => ({ user: null, supabase }) };
 });
