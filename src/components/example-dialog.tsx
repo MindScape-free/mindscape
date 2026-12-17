@@ -84,7 +84,7 @@ export function ExampleDialog({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-xl rounded-2xl p-8 shadow-2xl shadow-purple-900/20" showCloseButton={false}>
         <DialogClose asChild>
-          <Button variant="ghost" size="icon" className="rounded-full absolute top-4 right-4">
+          <Button variant="ghost" size="icon" aria-label="Close dialog" className="rounded-full absolute top-4 right-4">
             <X className="h-4 w-4" />
           </Button>
         </DialogClose>

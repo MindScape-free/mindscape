@@ -46,7 +46,6 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submittedId, setSubmittedId] = useState<string | null>(null);
     const [files, setFiles] = useState<File[]>([]);
-    const [uploadProgress] = useState<number>(0);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const {
@@ -104,6 +103,11 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
             
             if (error) {
                 console.error('Upload error:', error);
+                toast({
+                    title: 'Attachment upload skipped',
+                    description: `${file.name} could not be uploaded.`,
+                    variant: 'destructive',
+                });
                 continue;
             }
 
@@ -117,10 +121,20 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
         return urls;
     };
 
+    const onInvalid = (formErrors: Record<string, { message?: string }>) => {
+        const firstMsg = Object.values(formErrors).find((e) => e?.message)?.message;
+        toast({
+            title: 'Please check your input',
+            description: firstMsg || 'Some fields need attention before sending.',
+            variant: 'destructive',
+        });
+    };
+
     const onSubmit: SubmitHandler<FeedbackInput> = async (data) => {
         setIsSubmitting(true);
         try {
-            const attachmentUrls = await uploadFiles(data.title);
+            const attachmentFolder = crypto.randomUUID();
+            const attachmentUrls = await uploadFiles(attachmentFolder);
             const submissionData = {
                 ...data,
                 attachments: attachmentUrls,
@@ -226,7 +240,7 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
             <Card className="relative border border-white/10 bg-zinc-900/60 backdrop-blur-3xl shadow-2xl ring-1 ring-white/10 rounded-[3rem] overflow-hidden">
                 <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
                 <CardContent className="p-10">
-                    <form onSubmit={handleSubmit(onSubmit as any)}>
+                    <form onSubmit={handleSubmit(onSubmit as any, onInvalid as any)}>
                         <AnimatePresence mode="wait">
                             {step === 'CATEGORY' && (
                                 <motion.div 
@@ -329,62 +343,66 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
                                     className="space-y-8"
                                 >
                                     <div className="flex items-center gap-4 mb-4">
-                                        <button type="button" onClick={() => setStep('CATEGORY')} className="p-3 rounded-2xl bg-white/5 text-zinc-500 hover:text-white transition-all duration-300">
-                                            <ChevronLeft className="w-5 h-5" />
+                                        <button type="button" aria-label="Go back" onClick={() => setStep('CATEGORY')} className="p-3 rounded-2xl bg-white/5 text-zinc-400 hover:text-white transition-all duration-300">
+                                            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
                                         </button>
                                         <div className="space-y-0.5">
                                             <h2 className="text-2xl font-black uppercase tracking-tight text-white font-orbitron">Tell Us More</h2>
-                                            <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest font-sans">{selectedType} Feedback</p>
+                                            <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest font-sans">{selectedType} Feedback</p>
                                         </div>
                                     </div>
 
                                     <div className="space-y-6">
                                         <div className="space-y-2">
-                                            <Label className="text-zinc-500 text-[10px] font-black uppercase tracking-widest font-sans px-1">Give it a Title</Label>
+                                            <Label htmlFor="feedback-title" className="text-zinc-300 text-[10px] font-black uppercase tracking-widest font-sans px-1">Give it a Title</Label>
                                             <Input 
+                                                id="feedback-title"
                                                 {...register('title')}
                                                 placeholder="What is this about?"
-                                                className="bg-black/40 border-white/5 h-16 rounded-[1.5rem] text-white px-8 font-sans placeholder:text-zinc-700 focus:border-primary/50 transition-all focus:bg-black/60 outline-none"
+                                                className="bg-black/40 border-white/5 h-16 rounded-[1.5rem] text-white px-8 font-sans placeholder:text-zinc-400 focus:border-primary/50 transition-all focus:bg-black/60 outline-none"
                                             />
                                             {errors.title && <p className="text-destructive text-[9px] font-black uppercase tracking-widest px-2">{errors.title.message}</p>}
                                         </div>
 
                                         <div className="space-y-2">
-                                            <Label className="text-zinc-500 text-[10px] font-black uppercase tracking-widest font-sans px-1">Affected Page / Area <span className="text-zinc-700 normal-case tracking-normal font-normal">(optional)</span></Label>
+                                            <Label htmlFor="feedback-area" className="text-zinc-300 text-[10px] font-black uppercase tracking-widest font-sans px-1">Affected Page / Area <span className="text-zinc-400 normal-case tracking-normal font-normal">(optional)</span></Label>
                                             <Input 
+                                                id="feedback-area"
                                                 {...register('affectedArea')}
                                                 placeholder="e.g. Canvas page, Sign in card, Navbar"
-                                                className="bg-black/40 border-white/5 h-16 rounded-[1.5rem] text-white px-8 font-sans placeholder:text-zinc-700 focus:border-primary/50 transition-all focus:bg-black/60 outline-none"
+                                                className="bg-black/40 border-white/5 h-16 rounded-[1.5rem] text-white px-8 font-sans placeholder:text-zinc-400 focus:border-primary/50 transition-all focus:bg-black/60 outline-none"
                                             />
                                         </div>
 
                                         <div className="space-y-2">
                                             <div className="flex justify-between items-center px-1">
-                                                <Label className="text-zinc-500 text-[10px] font-black uppercase tracking-widest font-sans">
+                                                <Label htmlFor="feedback-description" className="text-zinc-300 text-[10px] font-black uppercase tracking-widest font-sans">
                                                     More Details
                                                 </Label>
                                             </div>
                                             <Textarea 
+                                                id="feedback-description"
                                                 {...register('description')}
                                                 placeholder="Tell us everything about your idea or the problem you found..."
-                                                className="bg-black/40 border-white/5 min-h-[160px] rounded-[1.5rem] text-white p-8 font-sans placeholder:text-zinc-700 focus:border-primary/50 transition-all focus:bg-black/60 outline-none resize-none leading-relaxed"
+                                                className="bg-black/40 border-white/5 min-h-[160px] rounded-[1.5rem] text-white p-8 font-sans placeholder:text-zinc-400 focus:border-primary/50 transition-all focus:bg-black/60 outline-none resize-none leading-relaxed"
                                             />
                                             {errors.description && <p className="text-destructive text-[9px] font-black uppercase tracking-widest px-2">{errors.description.message}</p>}
                                         </div>
 
                                         <div className="space-y-3">
-                                            <Label className="text-zinc-500 text-[10px] font-black uppercase tracking-widest font-sans px-1">How important is this?</Label>
+                                            <Label className="text-zinc-300 text-[10px] font-black uppercase tracking-widest font-sans px-1">How important is this?</Label>
                                             <div className="flex gap-2 p-1 bg-black/40 rounded-2xl border border-white/5">
                                                 {['LOW', 'MEDIUM', 'HIGH'].map((p) => (
                                                     <button
                                                         key={p}
                                                         type="button"
+                                                        aria-pressed={priority === p}
                                                         onClick={() => setValue('priority', p as any)}
                                                         className={cn(`
                                                             flex-1 h-12 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all duration-500
                                                             ${priority === p 
                                                                 ? 'bg-primary/20 text-white border border-primary/40' 
-                                                                : 'text-zinc-600 hover:text-zinc-400'}
+                                                                : 'text-zinc-400 hover:text-zinc-200'}
                                                         `)}
                                                     >
                                                         {p}
@@ -394,22 +412,33 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
                                         </div>
 
                                         <div className="space-y-4">
-                                            <Label className="text-zinc-500 text-[10px] font-black uppercase tracking-widest font-sans px-1">Upload Images (Optional)</Label>
+                                            <Label htmlFor="feedback-files" className="text-zinc-300 text-[10px] font-black uppercase tracking-widest font-sans px-1">Upload Images (Optional)</Label>
                                             <div 
+                                                role="button"
+                                                tabIndex={0}
+                                                aria-label="Add feedback attachment files"
                                                 onClick={() => fileInputRef.current?.click()}
-                                                className="border-2 border-dashed border-white/5 rounded-[2rem] p-10 text-center bg-black/20 hover:bg-black/40 hover:border-primary/30 cursor-pointer transition-all duration-500 group"
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        fileInputRef.current?.click();
+                                                    }
+                                                }}
+                                                className="border-2 border-dashed border-white/5 rounded-[2rem] p-10 text-center bg-black/20 hover:bg-black/40 hover:border-primary/30 cursor-pointer transition-all duration-500 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                                             >
                                                 <input 
+                                                    id="feedback-files"
                                                     type="file" 
                                                     ref={fileInputRef} 
                                                     onChange={handleFileChange}
                                                     multiple 
+                                                    aria-label="Upload feedback attachments"
                                                     className="hidden"
                                                     accept="image/*,video/*,.pdf" 
                                                 />
-                                                <Upload className="w-10 h-10 text-zinc-700 mx-auto mb-4 group-hover:text-primary transition-all duration-500" />
-                                                <p className="text-xs font-black text-zinc-400 uppercase tracking-widest font-orbitron">Add your files</p>
-                                                <p className="text-[10px] text-zinc-600 font-bold uppercase tracking-widest mt-2 font-sans">Max 3 files • Images/PDFs</p>
+                                                <Upload className="w-10 h-10 text-zinc-400 mx-auto mb-4 group-hover:text-primary transition-all duration-500" aria-hidden="true" />
+                                                <p className="text-xs font-black text-zinc-300 uppercase tracking-widest font-orbitron">Add your files</p>
+                                                <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mt-2 font-sans">Max 3 files • Images/PDFs</p>
                                             </div>
 
                                             {files.length > 0 && (
@@ -417,11 +446,11 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
                                                     {files.map((f, i) => (
                                                         <div key={i} className="flex items-center justify-between p-4 rounded-xl bg-black/40 border border-white/5">
                                                             <div className="flex items-center gap-4">
-                                                                {f.type.startsWith('image/') ? <ImageIcon className="w-4 h-4 text-primary" /> : <FileText className="w-4 h-4 text-blue-400" />}
-                                                                <span className="text-[10px] font-bold font-mono text-zinc-400 tracking-wider truncate max-w-[200px]">{f.name}</span>
+                                                                {f.type.startsWith('image/') ? <ImageIcon className="w-4 h-4 text-primary" aria-hidden="true" /> : <FileText className="w-4 h-4 text-blue-400" aria-hidden="true" />}
+                                                                <span className="text-[10px] font-bold font-mono text-zinc-300 tracking-wider truncate max-w-[200px]">{f.name}</span>
                                                             </div>
-                                                            <button type="button" onClick={(e) => {e.stopPropagation(); removeFile(i)}} className="p-1.5 hover:bg-destructive/10 rounded-lg transition-colors group">
-                                                                <X className="w-3.5 h-3.5 text-zinc-600 group-hover:text-destructive" />
+                                                            <button type="button" aria-label={`Remove ${f.name}`} onClick={(e) => {e.stopPropagation(); removeFile(i)}} className="p-1.5 hover:bg-destructive/10 rounded-lg transition-colors group">
+                                                                <X className="w-3.5 h-3.5 text-zinc-400 group-hover:text-destructive" aria-hidden="true" />
                                                             </button>
                                                         </div>
                                                     ))}
@@ -450,8 +479,8 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
                                     className="space-y-8"
                                 >
                                     <div className="flex items-center gap-4 mb-4">
-                                        <button type="button" onClick={() => setStep('DETAILS')} className="p-3 rounded-2xl bg-white/5 text-zinc-500 hover:text-white transition-all duration-300">
-                                            <ChevronLeft className="w-5 h-5" />
+                                        <button type="button" aria-label="Go back" onClick={() => setStep('DETAILS')} className="p-3 rounded-2xl bg-white/5 text-zinc-400 hover:text-white transition-all duration-300">
+                                            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
                                         </button>
                                         <div className="space-y-0.5">
                                             <h2 className="text-2xl font-black uppercase tracking-tight text-white font-orbitron">Last Check</h2>
@@ -507,12 +536,14 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
 
                                         {!userId && (
                                             <div className="space-y-3 px-2">
-                                                <Label className="text-zinc-600 text-[9px] font-black uppercase tracking-widest px-1 text-center block font-sans">Your Email (Optional)</Label>
+                                                <Label htmlFor="feedback-email" className="text-zinc-300 text-[9px] font-black uppercase tracking-widest px-1 text-center block font-sans">Your Email (Optional)</Label>
                                                 <Input 
+                                                    id="feedback-email"
                                                     {...register('userEmail')}
                                                     placeholder="Where can we contact you?"
-                                                    className="bg-black/40 border-white/5 h-16 rounded-[1.5rem] text-white px-8 font-sans placeholder:text-zinc-700 focus:border-primary/50 transition-all focus:bg-black/60 outline-none text-center"
+                                                    className="bg-black/40 border-white/5 h-16 rounded-[1.5rem] text-white px-8 font-sans placeholder:text-zinc-400 focus:border-primary/50 transition-all focus:bg-black/60 outline-none text-center"
                                                 />
+                                                {errors.userEmail && <p className="text-destructive text-[9px] font-black uppercase tracking-widest text-center">{errors.userEmail.message}</p>}
                                             </div>
                                         )}
                                     </div>
@@ -525,15 +556,15 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
                                         >
                                             {isSubmitting ? (
                                                 <>
-                                                    <Loader2 className="w-5 h-5 animate-spin" /> Sending ({Math.round(uploadProgress)}%)
+                                                    <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> Sending...
                                                 </>
                                             ) : (
                                                 <>
-                                                    <Send className="w-5 h-5 transition-transform duration-500" /> Send Feedback
+                                                    <Send className="w-5 h-5 transition-transform duration-500" aria-hidden="true" /> Send Feedback
                                                 </>
                                             )}
                                         </Button>
-                                        <p className="text-[8px] text-zinc-600 font-black uppercase tracking-widest text-center px-4 leading-relaxed font-sans">
+                                        <p className="text-[8px] text-zinc-400 font-black uppercase tracking-widest text-center px-4 leading-relaxed font-sans">
                                             Thank you for helping us make MindScape better.
                                         </p>
                                     </div>

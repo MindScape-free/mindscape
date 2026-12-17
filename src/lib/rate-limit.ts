@@ -86,6 +86,13 @@ class InMemoryRateLimiter {
       reset: record.resetTime,
     };
   }
+
+  refund(identifier: string): void {
+    const record = this.store.get(identifier);
+    if (record && record.count > 0) {
+      record.count--;
+    }
+  }
 }
 
 const inMemoryLimiter = new InMemoryRateLimiter();
@@ -101,10 +108,7 @@ export async function checkRateLimit(
   const config = rateLimits[type] || rateLimits.default;
   const windowSeconds = Math.ceil(config.windowMs / 1000);
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (supabaseUrl && supabaseKey) {
     try {
@@ -139,7 +143,42 @@ export async function checkRateLimit(
     }
   }
 
-  return inMemoryLimiter.check(identifier, config);
+  return inMemoryLimiter.check(`${type}:${identifier}`, config);
+}
+
+/**
+ * Best-effort refund of one consumed rate-limit slot (e.g. when a guest
+ * generation fails before producing a map).
+ */
+export async function refundRateLimit(
+  identifier: string,
+  type: keyof typeof rateLimits = 'default'
+): Promise<void> {
+  inMemoryLimiter.refund(`${type}:${identifier}`);
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) return;
+
+  try {
+    const { createClient } = await import('@supabase/supabase-js');
+    const supabase = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const fullKey = `${type}:${identifier}`;
+    const { data } = await supabase
+      .from('rate_limits')
+      .select('count')
+      .eq('key', fullKey)
+      .maybeSingle();
+    if (data && typeof data.count === 'number' && data.count > 0) {
+      await supabase
+        .from('rate_limits')
+        .update({ count: data.count - 1 })
+        .eq('key', fullKey);
+    }
+  } catch (err) {
+    console.warn('[RateLimit] Failed to refund rate limit:', err);
+  }
 }
 
 /**
@@ -152,11 +191,14 @@ export function rateLimit(
   type: keyof typeof rateLimits = 'default'
 ): RateLimitResult & Promise<RateLimitResult> {
   const config = rateLimits[type] || rateLimits.default;
-  const memResult = inMemoryLimiter.check(identifier, config);
+  const hasDb = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
   const dbPromise = checkRateLimit(identifier, type);
+  const syncFallback = hasDb
+    ? { success: true, remaining: config.maxRequests - 1, reset: Date.now() + config.windowMs }
+    : inMemoryLimiter.check(`${type}:${identifier}`, config);
 
   const hybrid: any = {
-    ...memResult,
+    ...syncFallback,
     then(onfulfilled?: any, onrejected?: any) {
       return dbPromise.then(onfulfilled, onrejected);
     },
@@ -193,8 +235,10 @@ export function createRateLimitResponse(result: RateLimitResult): Response | nul
 }
 
 export function getClientIdentifier(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for');
+  const vercelIp = request.headers.get('x-vercel-forwarded-for');
   const realIp = request.headers.get('x-real-ip');
-  const raw = forwarded ? forwarded.split(',')[0].trim() : (realIp ? realIp.trim() : 'unknown');
+  const forwarded = request.headers.get('x-forwarded-for');
+  const lastForwarded = forwarded ? forwarded.split(',').pop()?.trim() : undefined;
+  const raw = vercelIp?.split(',')[0]?.trim() || realIp?.trim() || lastForwarded || 'unknown';
   return raw.slice(0, 128) || 'unknown';
 }

@@ -206,6 +206,7 @@ export function QuickExplainDrawer({
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label="Back to history"
                   className="h-8 w-8 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 -ml-1 flex-shrink-0"
                   onClick={() => setActiveView('history')}
                 >
@@ -242,6 +243,7 @@ export function QuickExplainDrawer({
               <Button
                 variant="ghost"
                 size="icon"
+                aria-label="Close dialog"
                 className="h-7 w-7 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/5"
                 onClick={onClose}
               >

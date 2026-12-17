@@ -1,7 +1,13 @@
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
+import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 
 export async function GET(req: NextRequest) {
+  const clientId = getClientIdentifier(req);
+  const limitResult = await rateLimit(clientId, 'default');
+  const rateLimitResponse = createRateLimitResponse(limitResult);
+  if (rateLimitResponse) return rateLimitResponse;
+
   try {
     const { searchParams } = new URL(req.url);
     const rawTopic = searchParams.get('topic') || 'MindScape AI';

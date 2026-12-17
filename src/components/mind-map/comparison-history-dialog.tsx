@@ -123,7 +123,7 @@ export function ComparisonHistoryDialog({
             </div>
           </div>
           <DialogClose asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full text-zinc-500 hover:text-white">
+            <Button variant="ghost" size="icon" aria-label="Close dialog" className="h-8 w-8 rounded-full text-zinc-500 hover:text-white">
               <X className="h-4 w-4" />
             </Button>
           </DialogClose>
@@ -193,6 +193,7 @@ export function ComparisonHistoryDialog({
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={`Delete ${entry.topicA} vs ${entry.topicB}`}
                         className="h-8 w-8 rounded-full text-zinc-500 hover:text-red-400 hover:bg-red-400/10"
                         onClick={() => handleDelete(entry.id)}
                         disabled={deletingId === entry.id}

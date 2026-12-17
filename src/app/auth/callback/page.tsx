@@ -42,8 +42,18 @@ export default function AuthCallbackPage() {
       if (data?.session) {
         completeGoogleSignInActivity(data.session.user);
         if (window.location.hash.includes('access_token')) window.location.hash = '';
-        if (active) setStatus('Signed in! Taking you home...');
-        setTimeout(() => router.push('/'), 800);
+        let destination = '/';
+        try {
+          const savedRedirect = window.sessionStorage.getItem('mindscape:oauth_redirect');
+          window.sessionStorage.removeItem('mindscape:oauth_redirect');
+          if (savedRedirect && savedRedirect.startsWith('/') && !savedRedirect.startsWith('//')) {
+            destination = savedRedirect;
+          }
+        } catch {
+          // Ignore storage restrictions
+        }
+        if (active) setStatus(destination === '/' ? 'Signed in! Taking you home...' : 'Signed in! Taking you back...');
+        setTimeout(() => router.push(destination), 800);
       } else {
         clearGoogleSignInActivity();
         if (active) setStatus('No active session found. Taking you back...');

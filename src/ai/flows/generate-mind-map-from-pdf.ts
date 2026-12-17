@@ -43,7 +43,10 @@ export async function generateMindMapFromPdf(
     let rawConceptsArray: ExtractedConcept[] = [];
 
     reportMapGenerationStage('document');
-    if (cleaned.length <= DIRECT_GENERATION_THRESHOLD) {
+    if (cleaned.length <= 2000) {
+        // Short 1-page PDFs fit directly in a single generation pass without a separate concept-extraction round trip
+        contentForGeneration = cleaned;
+    } else if (cleaned.length <= DIRECT_GENERATION_THRESHOLD) {
         const rawConcepts = await extractConceptsParallel([cleaned], 1, apiKey);
         const concepts = deduplicateConcepts(rawConcepts);
         rawConceptsArray = concepts;

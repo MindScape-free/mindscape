@@ -541,12 +541,25 @@ export function LibraryClient() {
       return true;
     }
 
+    const tryCopyShareLink = async (url: string) => {
+      try {
+        await navigator.clipboard.writeText(url);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     if ((map as any).isShared) {
       const shareUrl = `${window.location.origin}/canvas?mapId=share_${map.id}`;
-      await navigator.clipboard.writeText(shareUrl);
-      setIsCopiedMapId(map.id);
-      setTimeout(() => setIsCopiedMapId(null), 2000);
-      toast({ title: 'Link Copied', description: 'Anyone with this link can view your map.' });
+      const copied = await tryCopyShareLink(shareUrl);
+      if (copied) {
+        setIsCopiedMapId(map.id);
+        setTimeout(() => setIsCopiedMapId(null), 2000);
+        toast({ title: 'Link Copied', description: 'Anyone with this link can view your map.' });
+      } else {
+        toast({ title: 'Copy link manually', description: shareUrl });
+      }
       return true;
     }
 
@@ -581,11 +594,15 @@ export function LibraryClient() {
       setSavedMaps(prev => prev.map(m => m.id === map.id ? { ...m, isShared: true } : m));
 
       const shareUrl = `${window.location.origin}/canvas?mapId=${shareId}`;
-      await navigator.clipboard.writeText(shareUrl);
+      const copied = await tryCopyShareLink(shareUrl);
 
-      setIsCopiedMapId(map.id);
-      setTimeout(() => setIsCopiedMapId(null), 2000);
-      toast({ title: 'Sharing Enabled!', description: 'Unlisted link copied to clipboard. Share it with anyone!' });
+      if (copied) {
+        setIsCopiedMapId(map.id);
+        setTimeout(() => setIsCopiedMapId(null), 2000);
+        toast({ title: 'Sharing Enabled!', description: 'Unlisted link copied to clipboard. Share it with anyone!' });
+      } else {
+        toast({ title: 'Sharing Enabled!', description: `Copy this link: ${shareUrl}` });
+      }
       return true;
     } catch (err: any) {
       console.error('Share failed:', err);
@@ -699,8 +716,7 @@ export function LibraryClient() {
   }, [savedMaps, searchQuery, sortOption, deletingMapIds]);
 
   const handleMindMapClick = (mapId: string) => {
-    const finalMapId = mapId.startsWith('share_') || mapId.startsWith('public_') ? mapId : mapId;
-    router.push(`/canvas?mapId=${finalMapId}`);
+    router.push(`/canvas?mapId=${mapId}`);
   };
 
   const persistMapThumbnail = async (mapId: string, finalImageUrl: string, isPublic?: boolean) => {
@@ -1450,7 +1466,7 @@ export function LibraryClient() {
                       <div className="flex items-center gap-2.5">
                         <Sparkles className="h-4 w-4 text-amber-400" aria-hidden="true" />
                         <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                          Related Topics to Explore
+                          {suggestedTopics.length > 0 ? 'Related Topics to Explore' : 'Example Exploration Angles'}
                         </h4>
                       </div>
                       {isSuggestingTopics && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" aria-hidden="true" />}

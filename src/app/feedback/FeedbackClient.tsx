@@ -16,6 +16,7 @@ export function FeedbackClient() {
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loadUnavailable, setLoadUnavailable] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   const loadFeedback = useCallback(async () => {
@@ -34,6 +35,7 @@ export function FeedbackClient() {
   const refreshFeedback = useCallback(() => {
     setIsLoading(true);
     setLoadFailed(false);
+    setLoadUnavailable(false);
     setLoadAttempt((attempt) => attempt + 1);
   }, []);
 
@@ -43,8 +45,15 @@ export function FeedbackClient() {
       .then((mapped) => {
         if (active) setFeedbacks(mapped);
       })
-      .catch(() => {
-        if (active) setLoadFailed(true);
+      .catch((err: any) => {
+        if (!active) return;
+        const code = err?.code || '';
+        const msg = String(err?.message || '');
+        if (code === 'PGRST202' || code === '42883' || msg.includes('Could not find the function') || msg.includes('404')) {
+          setLoadUnavailable(true);
+        } else {
+          setLoadFailed(true);
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -87,7 +96,13 @@ export function FeedbackClient() {
                   See what other learners are suggesting and follow our progress.
                 </p>
               </div>
-              {loadFailed ? (
+              {loadUnavailable ? (
+                <div className="rounded-lg border border-border p-4">
+                  <p role="status" className="text-sm text-muted-foreground">
+                    Community feedback is temporarily unavailable while updates are rolled out.
+                  </p>
+                </div>
+              ) : loadFailed ? (
                 <div className="rounded-lg border border-border p-4">
                   <p role="alert" className="mb-3 text-sm text-muted-foreground">
                     Could not load community feedback. Please try again.

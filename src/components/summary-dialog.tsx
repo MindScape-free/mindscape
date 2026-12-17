@@ -338,7 +338,7 @@ export function SummaryDialog({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="w-[95vw] sm:max-w-5xl rounded-[2rem] p-0 shadow-2xl shadow-purple-900/40 overflow-hidden outline-none ring-0 max-h-[94vh] overflow-y-auto" showCloseButton={false}>
         <DialogClose asChild>
-          <Button variant="ghost" size="icon" className="rounded-full absolute top-5 right-5 z-20 hover:bg-white/10 text-zinc-400">
+          <Button variant="ghost" size="icon" aria-label="Close dialog" className="rounded-full absolute top-5 right-5 z-20 hover:bg-white/10 text-zinc-400">
             <X className="h-4 w-4" />
           </Button>
         </DialogClose>

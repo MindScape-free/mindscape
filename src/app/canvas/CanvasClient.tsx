@@ -32,7 +32,7 @@ const SourceFileModal = dynamic(() => import('@/components/canvas/SourceFileModa
 
 import { Button } from '@/components/ui/button';
 import {
-  Scale, RefreshCw, Sparkles, Loader2, ZapOff, List, UserRound, Zap as ZapIcon, Globe, Palette, Brain, FileText, Image as ImageIcon, Video, Key, HelpCircle
+  Scale, RefreshCw, Sparkles, ZapOff, List, UserRound, Zap as ZapIcon, Globe, Palette, Brain, FileText, Image as ImageIcon, Video, Key, HelpCircle
 } from 'lucide-react';
 import {
   Dialog,
@@ -601,8 +601,8 @@ function MindMapPageContent() {
             // Shared map
             if (params.sharedMapId || params.mapId?.startsWith('share_')) {
               const shareId = params.sharedMapId || params.mapId!;
-              const { data: row } = await supabase.from('shared_mindmaps').select('*').eq('id', shareId).single();
-              if (row) result.data = { ...row, ...(row.content || {}), id: row.id } as unknown as MindMapData;
+              const { data: row } = await supabase.rpc('get_shared_mindmap', { p_share_id: shareId }).maybeSingle();
+              if (row) result.data = { ...(row as any), ...((row as any).content || {}), id: (row as any).id } as unknown as MindMapData;
             } else if (params.publicMapId || params.mapId?.startsWith('public_')) {
               const pubId = (params.publicMapId || params.mapId!).replace(/^public_/, '');
               const { data: row } = await supabase.from('public_mindmaps').select('*').eq('id', pubId).single();
@@ -1759,7 +1759,7 @@ function MindMapPageContent() {
           </Button>}
           {(signIn || aiLab) && (
             <Button asChild size="lg" variant="secondary" className="rounded-xl gap-2 font-semibold px-6">
-              <Link href={aiLab ? "/profile?tab=lab" : "/login"}>
+              <Link href={aiLab ? "/profile?tab=lab" : `/login?redirect=${encodeURIComponent(typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/canvas')}`}>
                 <Key className="h-4 w-4" aria-hidden="true" /> {aiLab ? "Open AI Lab" : "Sign in"}
               </Link>
             </Button>
@@ -1778,15 +1778,6 @@ function MindMapPageContent() {
   }
 
   if (!mindMap) {
-    if (isLoading) {
-      return (
-        <div role="status" aria-live="polite" className="flex flex-col items-center justify-center min-h-[400px] gap-4 text-muted-foreground">
-          <Loader2 className="h-10 w-10 animate-spin text-accent" aria-hidden="true" />
-          <p className="text-lg font-semibold text-foreground">Loading your workspace...</p>
-        </div>
-      );
-    }
-
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] gap-6 text-center px-4">
         <div className="p-4 rounded-2xl bg-primary/15 border border-primary/30 text-accent">
@@ -1822,7 +1813,7 @@ function MindMapPageContent() {
       {nodeEdit?.mapId === mindMap.id && nodeEdit && <NodeEditDialog request={nodeEdit} previewEdit={previewMindMapNodeEdit} onConfirm={confirmNodeEdit} onClose={() => setNodeEdit(undefined)} />}
       {activeFeedback && <FirstMapFeedback key={activeFeedback.userId + ':' + activeFeedback.id + ':' + activeFeedback.cycle} mapId={activeFeedback.id} context={activeFeedback.context}
         paused={isChatOpen || isSourceFileModalOpen || isRegenDialogOpen || Boolean(mapSwitchNotice)} />}
-      <h1 className="sr-only">{mindMap.topic} Mind Map</h1>
+      <h2 className="sr-only">{mindMap.topic} Mind Map</h2>
       {Array.isArray(mindMap.videoSourceCoverage) && mindMap.videoSourceCoverage.length > 0 && (
         <p className="mx-auto mb-2 w-fit max-w-[90%] rounded-full border border-border bg-card px-3 py-1 text-center text-xs text-muted-foreground">
           Video sources: {mindMap.videoSourceCoverage.join(' · ')}

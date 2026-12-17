@@ -202,11 +202,20 @@ export const POST = jsonSafe(async (req: NextRequest) => {
       }
     }
 
-    const data = await res.json();
+    const jinaLen = Number(res.headers.get('content-length') || 0);
+    if (jinaLen > 512 * 1024) {
+      return NextResponse.json({ error: 'Extracted page content is too large' }, { status: 413 });
+    }
+    const rawJina = await res.text();
+    if (rawJina.length > 512 * 1024) {
+      return NextResponse.json({ error: 'Extracted page content is too large' }, { status: 413 });
+    }
+    const data = JSON.parse(rawJina);
     const content = data?.data?.content;
     if (typeof content !== 'string' || !content.trim()) {
       return NextResponse.json({ error: PAGE_UNREADABLE }, { status: 422 });
     }
+    data.data.content = content.slice(0, 100_000);
     return NextResponse.json({ title: data.data?.title || url, content });
 
 });

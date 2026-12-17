@@ -1,4 +1,3 @@
-import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AgentManagement from '@/components/admin/AgentManagement';
 import { agentRequest } from '@/lib/agent-backend';

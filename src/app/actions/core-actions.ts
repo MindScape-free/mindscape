@@ -115,8 +115,11 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
   options.provider = provider || requested;
   const effectiveApiKey = provider ? apiKeys[provider] || envKeys[provider] : undefined;
   Object.defineProperty(options, 'apiKeys', { value: apiKeys, enumerable: false, writable: true, configurable: true });
+  // P0 SECURITY: Never accept client-supplied options.baseUrls, and never pair a user-stored
+  // FreeLLMAPI baseUrl with the server's FREELLMAPI_API_KEY fallback.
+  const safeBaseUrls = apiKeys.freellmapi ? { ...cached?.baseUrls } : {};
   Object.defineProperty(options, 'baseUrls', {
-    value: { ...options.baseUrls, ...cached?.baseUrls }, enumerable: false, writable: true, configurable: true,
+    value: safeBaseUrls, enumerable: false, writable: true, configurable: true,
   });
 
   // Strip plain enumerable API keys to prevent log exposure in Next.js action serializations

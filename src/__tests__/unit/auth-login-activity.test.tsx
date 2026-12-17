@@ -1,4 +1,3 @@
-import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { beginGoogleSignInActivity, completeGoogleSignInActivity } from '@/lib/auth-login-activity';

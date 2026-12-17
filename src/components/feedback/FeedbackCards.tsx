@@ -409,7 +409,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
           <p className="text-lg font-bold text-zinc-400 mb-2">
             {data.length === 0 ? 'No feedback yet' : 'No matching feedback'}
           </p>
-          <p className="text-sm text-zinc-600 text-center max-w-md">
+          <p className="text-sm text-zinc-400 text-center max-w-md">
             {data.length === 0
               ? 'Be the first to share an idea, suggestion, or bug report.'
               : 'Try adjusting your filters or search terms.'}
@@ -631,6 +631,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
                   )}
                 </div>
 
+                {adminLayout && (
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <Label className="text-xs font-black uppercase tracking-widest text-zinc-500 flex items-center gap-2">
@@ -721,6 +722,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
                     </div>
                   </div>
                 </div>
+                )}
               </div>
             </>
           )}

@@ -192,6 +192,14 @@ function Hero({
 }) {
   const router = useRouter();
   const [selectedMode, setActiveMode] = useState<'single' | 'multi' | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('mode') === 'multi') {
+      const id = setTimeout(() => setActiveMode('multi'), 0);
+      return () => clearTimeout(id);
+    }
+  }, []);
   const sourcesPreview = useSyncExternalStore(subscribeNoop, getSourcesPreview, getServerMounted);
   const activeMode = selectedMode ?? (sourcesPreview ? 'multi' : 'single');
   const [isPreparingSources, setIsPreparingSources] = useState(false);
@@ -362,6 +370,8 @@ function Hero({
     fileInputRef.current?.click();
   };
 
+  const fileSelectionIdRef = useRef(0);
+
   const processFiles = async (fileList: File[]) => {
     if (isGenerating || preparingSourcesRef.current || !fileList.length || (!user && activeMode !== 'single')) return;
     if (activeMode === 'multi') {
@@ -379,6 +389,7 @@ function Hero({
       toast({ title: "Unsupported file", description: "Choose a PDF, image, or plain-text file.", variant: "destructive" });
       return;
     }
+    const selectionId = ++fileSelectionIdRef.current;
     try {
       let content = '';
       if (type === 'image') {
@@ -391,6 +402,7 @@ function Hero({
           reader.onloadend = () => resolve(reader.result as string);
           reader.readAsDataURL(file);
         });
+        if (fileSelectionIdRef.current !== selectionId) return;
 
         // Resize before storage to stay under sessionStorage limits
         try {
@@ -402,17 +414,22 @@ function Hero({
         }
       } else if (type === 'pdf') {
         const arrayBuffer = await file.arrayBuffer();
+        if (fileSelectionIdRef.current !== selectionId) return;
         const { parsePdfContent } = await import('@/lib/pdf-processor');
-        const { content: text } = await parsePdfContent(arrayBuffer, (p) => setPdfProgress(p));
+        const { content: text } = await parsePdfContent(arrayBuffer, (p) => {
+          if (fileSelectionIdRef.current === selectionId) setPdfProgress(p);
+        });
         content = text;
       } else {
         content = await file.text();
       }
+      if (fileSelectionIdRef.current !== selectionId) return;
       if (!content.trim()) throw new Error('The attachment has no readable content.');
       setUploadedFile({ name: file.name, type, content, ...(type === 'pdf' ? { originalPdf: file } : {}) });
       setTimeout(() => topicInputRef.current?.focus(), 100);
       onScrollToInput?.();
     } catch {
+      if (fileSelectionIdRef.current !== selectionId) return;
       toast({
         title: "Couldn't read that file",
         description: "Please try another PDF, image, or text file.",
@@ -703,7 +720,7 @@ function Hero({
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button asChild>
-                      <Link href="/login">Sign in to combine sources</Link>
+                      <Link href="/login?redirect=%2F%3Fmode%3Dmulti">Sign in to combine sources</Link>
                     </Button>
                     <Button type="button" variant="ghost" onClick={() => handleModeChange('single')}>
                       Back to Create Map
@@ -961,7 +978,16 @@ export default function Home() {
       return;
     }
 
-    if (!fileInfo && (detected === 'website' || detected === 'image')) {
+    if (!fileInfo && detected === 'image') {
+      toast({
+        title: 'Upload the image instead',
+        description: 'Direct image URLs cannot be fetched here. Upload or drag-and-drop the image file.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (!fileInfo && detected === 'website') {
       const normalizedWeb = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
       const sessionId = `web-${Date.now()}`;
       trackGenerationStart(sessionId, {
@@ -1015,6 +1041,12 @@ export default function Home() {
       persona: effectivePersona,
       userId: user?.id
     });
+
+    if (trimmed.length > 200 || trimmed.includes('\n')) {
+      if (!writeSourceSession(genId, 'text', { file: trimmed, text: '' })) return;
+      router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+      return;
+    }
 
     router.push(`/canvas?topic=${encodeURIComponent(trimmed)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
   };

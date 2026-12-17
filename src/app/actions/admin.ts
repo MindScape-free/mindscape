@@ -176,7 +176,7 @@ export async function adminGetUsersAction(page = 1, pageSize = 50) {
     
     const { data: users, error, count } = await supabase
       .from('users')
-      .select('id, email, display_name, avatar_url, is_admin, created_at, last_sign_in_at', { count: 'exact' })
+      .select('id, email, display_name, is_admin, created_at', { count: 'exact' })
       .order('created_at', { ascending: false })
       .range(from, to);
     
@@ -254,7 +254,7 @@ export async function adminGetActivityLogAction(limit = 100, offset = 0) {
     const { data: logs, error, count } = await supabase
       .from('admin_activity_log')
       .select('*', { count: 'exact' })
-      .order('created_at', { ascending: false })
+      .order('timestamp', { ascending: false })
       .range(safeOffset, safeOffset + safeLimit - 1);
     
     if (error) throw error;
@@ -275,9 +275,18 @@ export async function adminGetStatsAction() {
       supabase.from('mindmaps').select('*', { count: 'exact', head: true }),
       supabase.from('chat_sessions').select('*', { count: 'exact', head: true }),
       supabase.from('public_mindmaps').select('*', { count: 'exact', head: true }).eq('is_public', true),
-      supabase.from('user_points').select('total_points, rank').order('total_points', { ascending: false }).limit(10),
+      supabase.from('user_points').select('user_id, ledger').limit(50),
     ]);
     
+    const topUsers = (pointsData || [])
+      .map((row: any) => {
+        const ledger = Array.isArray(row.ledger) ? row.ledger : [];
+        const total_points = ledger.reduce((sum: number, entry: any) => sum + Number(entry?.points || 0), 0);
+        return { user_id: row.user_id, total_points };
+      })
+      .sort((a, b) => b.total_points - a.total_points)
+      .slice(0, 10);
+
     return {
       success: true,
       data: {
@@ -285,7 +294,7 @@ export async function adminGetStatsAction() {
         mindmaps: mapsCount || 0,
         chatSessions: chatCount || 0,
         publicMaps: publicMapsCount || 0,
-        topUsers: pointsData || [],
+        topUsers,
       }
     };
   } catch (error: any) {

@@ -112,3 +112,5 @@ Chat request review: the live panel now sends the active question once and retai
 Home attachment review. Create Map accepts one supported file; Combine Sources accepts multiple files and also supports Word documents. The Canvas tour still opens its bundled sample without an upload.
 
 Audit fixes review: guest Canvas maps now prompt visitors to sign in before opening AI Chat or Quizzes, toolbar Source-aware labels are clearer, and the Quiz card opens the difficulty selector directly. The bundled Canvas tour remains self-contained and simulated without sign-in.
+
+Security and UX hardening review: Home preserves multi-line guest notes and OAuth mode redirects, Canvas removes duplicate sr-only h1 and uses the shared-map RPC, Chat hardens Mermaid rendering and preserves turns on regenerate, and MindMap prompts sign-in for Make a copy and Node Q&A. The bundled Canvas tour remains self-contained and unaffected.

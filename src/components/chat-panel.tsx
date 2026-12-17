@@ -855,36 +855,46 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     // Context for mind map if available - serialize timestamps for JSON delivery
     const mindMapContext = mindMapData ? JSON.stringify(toPlainObject(withoutMapSourceFiles(mindMapData))) : undefined;
 
-    const { data, error } = await generateQuizAction({
-      topic: topic === 'General Conversation' ? 'General Knowledge' : topic,
-      difficulty,
-      mindMapContext,
-      usePdfContext,
-      pdfContext: usePdfContext && mindMapData?.pdfContext ? JSON.stringify(mindMapData.pdfContext) : undefined
-    }, providerOptions);
+    try {
+      const { data, error } = await generateQuizAction({
+        topic: topic === 'General Conversation' ? 'General Knowledge' : topic,
+        difficulty,
+        mindMapContext,
+        usePdfContext,
+        pdfContext: usePdfContext && mindMapData?.pdfContext ? JSON.stringify(mindMapData.pdfContext) : undefined
+      }, providerOptions);
 
-    setIsQuizLoading(false);
+      if (error || !data) {
+        toast({
+          title: "Quiz Generation Failed",
+          description: error || "Try again later",
+          variant: "destructive"
+        });
+        setQuizShowingDifficultySelector(true);
+        return;
+      }
 
-    if (error || !data) {
+      const quizMessage: ChatMessage = {
+        id: `msg-${Date.now()}-quiz`,
+        role: 'ai',
+        content: `I've generated a ${difficulty} quiz about ${topic}. Let's test your knowledge!`,
+        type: 'quiz',
+        quiz: data,
+        timestamp: Date.now()
+      };
+
+      updateSession(activeSessionId, { messages: [...(activeSession?.messages || []), quizMessage] });
+    } catch (err) {
       toast({
         title: "Quiz Generation Failed",
-        description: error || "Try again later",
+        description: err instanceof Error ? err.message : "Try again later",
         variant: "destructive"
       });
-      return;
+      setQuizShowingDifficultySelector(true);
+    } finally {
+      setIsQuizLoading(false);
     }
-
-    const quizMessage: ChatMessage = {
-      id: `msg-${Date.now()}-quiz`,
-      role: 'ai',
-      content: `I've generated a ${difficulty} quiz about ${topic}. Let's test your knowledge!`,
-      type: 'quiz',
-      quiz: data,
-      timestamp: Date.now()
-    };
-
-    updateSession(activeSessionId, { messages: [...(activeSession?.messages || []), quizMessage] });
-  }, [activeSessionId, activeSession?.messages, topic, mindMapData, usePdfContext, providerOptions, updateSession, toast]);
+  }, [activeSessionId, activeSession, topic, mindMapData, usePdfContext, providerOptions, updateSession, toast]);
 
   /**
    * Handles quiz submission and results calculation
@@ -1637,10 +1647,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       }
     }catch(e){toast({title:'Could not restore attachments',description:e instanceof Error?e.message:'Try again.',variant:'destructive'});return;}
 
-    // Remove the assistant message we're regenerating
-    const updatedMessages = messages.slice(0, index);
-    updateSession(activeSessionId, { messages: updatedMessages });
-
     setRelatedQuestions([]); // Clear when regenerating
 
     const combinedAttachments = [...originalAttachments];
@@ -1652,7 +1658,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       });
     }
 
-    // Create streaming message placeholder
+    // Create streaming message placeholder in-place so later turns are preserved
     const streamingMessageId = `msg-${Date.now()}-ai-regen`;
     const assistantMessagePlaceholder: ChatMessage = {
       id: streamingMessageId,
@@ -1662,8 +1668,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       timestamp: Date.now()
     };
 
-    // Add placeholder message
-    updateSession(activeSessionId, { messages: [...updatedMessages, assistantMessagePlaceholder] });
+    const updatedMessages = messages.map((msg, i) => (i === index ? assistantMessagePlaceholder : msg));
+    updateSession(activeSessionId, { messages: updatedMessages });
 
     // Track this message as streaming
     setStreamingIds(prev => new Set([...prev, streamingMessageId]));
@@ -2183,7 +2189,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                 {/* Persona Selector */}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="ghost" size="icon" className={personas.find(p => p.id === persona)?.color}>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Select AI persona" className={personas.find(p => p.id === persona)?.color}>
                       {(() => {
                         const p = personas.find(p => p.id === persona);
                         const Icon = p?.icon || Sparkles;
@@ -2775,6 +2781,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                   <TooltipProvider><Tooltip><TooltipTrigger asChild>
                                     <Button
                                       variant="ghost" size="icon"
+                                      aria-label={message.isPinned ? "Unpin message" : "Pin message"}
                                       className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-500 hover:text-amber-400 hover:bg-amber-500/10")}
                                       onClick={() => togglePinMessage(message.id)}
                                     >

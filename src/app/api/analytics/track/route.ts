@@ -68,12 +68,7 @@ export const POST = jsonSafe(async (request: Request) => {
     try {
       body = JSON.parse(raw);
     } catch {
-      try {
-        const { jsonrepair } = await import('jsonrepair');
-        body = JSON.parse(jsonrepair(raw));
-      } catch {
-        return NextResponse.json({ success: false, error: 'Invalid JSON payload' }, { status: 400 });
-      }
+      return NextResponse.json({ success: false, error: 'Invalid JSON payload' }, { status: 400 });
     }
     const { events } = body || {};
 
@@ -110,9 +105,11 @@ export const POST = jsonSafe(async (request: Request) => {
       const sessionId = typeof event.sessionId === 'string'
         ? event.sessionId.slice(0, MAX_SESSION_ID_LENGTH)
         : 'unknown';
-      const timestamp = typeof event.timestamp === 'number' && Number.isFinite(event.timestamp)
+      const nowMs = Date.now();
+      const rawTimestamp = typeof event.timestamp === 'number' && Number.isFinite(event.timestamp)
         ? event.timestamp
-        : Date.now();
+        : nowMs;
+      const timestamp = Math.min(nowMs + 86_400_000, Math.max(nowMs - 86_400_000, rawTimestamp));
       const userId = verifiedUserId && typeof verifiedUserId === 'string' && verifiedUserId.length <= MAX_USER_ID_LENGTH
         ? verifiedUserId
         : null;

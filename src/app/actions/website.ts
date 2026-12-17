@@ -1,5 +1,3 @@
-"use server";
-
 import * as cheerio from "cheerio";
 import { safeFetch, assertSafeOutboundUrl } from "@/lib/ssrf-guard";
 import { getVideoLink, VIDEO_UNREADABLE } from '@/lib/video-link';
@@ -31,10 +29,10 @@ export async function extractWebsiteContent(url: string) {
   // RULE-12: Enforce pre-flight SSRF validation to prevent loopback/metadata probing
   try {
     await assertSafeOutboundUrl(targetUrl);
-  } catch (ssrfErr: any) {
+  } catch {
     return {
       success: false,
-      error: ssrfErr.message || "Invalid or restricted destination URL.",
+      error: "Invalid or restricted destination URL.",
     };
   }
 
@@ -47,19 +45,25 @@ export async function extractWebsiteContent(url: string) {
       });
 
       if (jinaRes.ok) {
-        const jinaData = await jinaRes.json();
-        const content = jinaData.data?.content || jinaData.data?.description || '';
-        const title = jinaData.data?.title || targetUrl;
+        const jinaLen = Number(jinaRes.headers.get('content-length') || 0);
+        if (jinaLen <= 512 * 1024) {
+          const rawJina = await jinaRes.text();
+          if (rawJina.length <= 512 * 1024) {
+            const jinaData = JSON.parse(rawJina);
+            const content = jinaData.data?.content || jinaData.data?.description || '';
+            const title = jinaData.data?.title || targetUrl;
 
-        if (content.trim().length > 50) {
-          return {
-            success: true,
-            title,
-            textContent: content.trim().substring(0, 20000),
-            excerpt: content.trim().substring(0, 200),
-            textBlocks: [],
-            url: targetUrl,
-          };
+            if (content.trim().length > 50) {
+              return {
+                success: true,
+                title,
+                textContent: content.trim().substring(0, 20000),
+                excerpt: content.trim().substring(0, 200),
+                textBlocks: [],
+                url: targetUrl,
+              };
+            }
+          }
         }
       }
     } catch (jinaErr) {

@@ -28,6 +28,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const { data: publicMaps } = await supabase
       .from('public_mindmaps')
       .select('id, updated_at')
+      .order('updated_at', { ascending: false })
       .limit(100); // Index the top 100 most recent public maps
 
     if (publicMaps) {

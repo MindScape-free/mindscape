@@ -165,6 +165,9 @@ export async function assertSafeFreeLlmBaseUrl(urlString: string): Promise<strin
     hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1';
 
   if (isLocalRouter) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Loopback FreeLLMAPI endpoints are not allowed in production');
+    }
     return url.toString().replace(/\/+$/, '');
   }
 

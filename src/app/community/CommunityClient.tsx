@@ -98,7 +98,10 @@ export default function CommunityPage() {
             const lowerQuery = searchQuery.toLowerCase();
             maps = maps.filter(map =>
                 map.topic.toLowerCase().includes(lowerQuery) ||
-                map.summary?.toLowerCase().includes(lowerQuery)
+                map.shortTitle?.toLowerCase().includes(lowerQuery) ||
+                map.summary?.toLowerCase().includes(lowerQuery) ||
+                map.authorName?.toLowerCase().includes(lowerQuery) ||
+                map.publicCategories?.some((c: string) => c.toLowerCase().includes(lowerQuery))
             );
         }
 
@@ -261,6 +264,7 @@ export default function CommunityPage() {
                             onClick={() => {
                                 setSearchQuery('');
                                 setSelectedCategories([]);
+                                setSortOption('recent');
                             }}
                         >
                             Reset all filters

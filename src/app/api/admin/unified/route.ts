@@ -6,6 +6,7 @@ import { DEFAULT_MAP_ANALYTICS } from '@/types/admin';
 import { collectDatabasePages, readDatabasePages } from '@/lib/database-pages';
 import { jsonSafe } from '@/lib/api-wrapper';
 import { isPhaseTestAccount } from '@/lib/phase-test-accounts';
+import { getOrSetCache } from '@/server/cache/admin.cache';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UnifiedQuerySchema = z.object({
@@ -449,6 +450,9 @@ export const GET = jsonSafe(async (request: Request) => {
     let mapAnalytics = { ...DEFAULT_MAP_ANALYTICS };
 
     if (isFullScope) {
+      const { data: cachedPayload, fromCache } = await getOrSetCache(
+        'admin:unified:full',
+        async () => {
       // Fetch all user_profiles
       const profileRows = await collectDatabasePages((offset, size) => supabase
         .from('user_profiles')
@@ -558,10 +562,8 @@ export const GET = jsonSafe(async (request: Request) => {
         parents: distinctParents.size,
         avgPerParent: distinctParents.size ? Math.round(attachedSubs / distinctParents.size * 10) / 10 : 0,
       };
-    }
 
-    // ── 4. Build response ───────────────────────────────────
-    if (isFullScope) {
+      // ── 4. Build response ───────────────────────────────────
       // The account directory must not depend on the analytics aggregation having run.
       const accounts = await collectDatabasePages<{
         id: string; email: string | null; display_name: string | null; photo_url: string | null;
@@ -624,9 +626,23 @@ export const GET = jsonSafe(async (request: Request) => {
         },
       };
 
-      return NextResponse.json(response, {
-        headers: { 'Cache-Control': 'no-store' },
-      });
+          return response;
+        },
+        30 * 1000
+      );
+
+      return NextResponse.json(
+        {
+          ...cachedPayload,
+          meta: {
+            ...cachedPayload.meta,
+            cached: fromCache,
+          },
+        },
+        {
+          headers: { 'Cache-Control': 'private, max-age=15' },
+        }
+      );
     }
 
     // Standard response (for individual user lookup)

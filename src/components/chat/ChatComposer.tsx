@@ -293,6 +293,7 @@ export function ChatComposer({
                         type="button"
                         variant="ghost"
                         size="icon"
+                        aria-label="Attach file"
                         className={cn(
                           'h-8 w-8 rounded-full transition-all text-muted-foreground hover:text-foreground hover:bg-white/10 shadow-none',
                           isProcessingFiles && 'animate-pulse'

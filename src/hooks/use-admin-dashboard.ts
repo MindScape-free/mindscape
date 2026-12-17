@@ -79,10 +79,10 @@ export function useAdminDashboard() {
     key,
     () => fetchDashboard(token!),
     {
-      revalidateOnFocus: true,
+      revalidateOnFocus: false,
       revalidateOnReconnect: true,
-      dedupingInterval: 5000,
-      errorRetryCount: 2,
+      dedupingInterval: 30000,
+      errorRetryCount: 1,
       shouldRetryOnError: error => !(error instanceof DashboardRequestError) || error.status >= 500,
     },
   );

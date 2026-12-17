@@ -150,6 +150,12 @@ export const POST = jsonSafe(async (req: NextRequest) => {
       }
     }
 
+    // P0 SECURITY: Never send the server's FREELLMAPI_API_KEY to a client-controlled or user-stored baseUrl.
+    const hasUserFreeLlmKey = Boolean(apiKeys.freellmapi);
+    if (!hasUserFreeLlmKey) {
+      freellmapiBaseUrl = '';
+    }
+
     // Apply environment variable fallbacks
     if (!apiKeys.freellmapi) apiKeys.freellmapi = process.env.FREELLMAPI_API_KEY || '';
     if (!apiKeys.pollinations) apiKeys.pollinations = process.env.POLLINATIONS_API_KEY || '';

@@ -1,7 +1,7 @@
 'use server';
 
 import { resolveApiKey, AIActionOptions } from './core-actions';
-import { apiCache } from './core';
+import { apiCache, toSafeActionError } from './core';
 import { enrichNodeExplanation, NodeEnrichmentOutput } from '@/ai/flows/enrich-node-explanation';
 
 export async function enrichNodeAction(
@@ -32,7 +32,7 @@ export async function enrichNodeAction(
     console.error('Error in enrichNodeAction:', error);
     return {
       data: null,
-      error: error instanceof Error ? error.message : 'Failed to enrich node.',
+      error: toSafeActionError(error, 'Failed to enrich node.'),
     };
   }
 }

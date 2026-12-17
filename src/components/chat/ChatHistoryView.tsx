@@ -29,29 +29,36 @@ export function ChatHistoryView({
           filteredSessions.map((session) => (
             <div
               key={session.id}
-              onClick={() => onSelectSession(session.id)}
-              className="relative group p-4 rounded-lg bg-white/5 border border-white/10 backdrop-blur-lg hover:border-purple-400/30 hover:shadow-[0_0_20px_rgba(168,85,247,0.2)] transition-all duration-300 cursor-pointer"
+              className="relative group rounded-lg bg-white/5 border border-white/10 backdrop-blur-lg hover:border-purple-400/30 hover:shadow-[0_0_20px_rgba(168,85,247,0.2)] transition-all duration-300"
             >
-              <div className="flex items-start gap-3">
-                <MessageSquare className="h-5 w-5 text-purple-400 mt-0.5 flex-shrink-0" />
-                <div className="flex-grow overflow-hidden">
-                  <p className="font-semibold text-white truncate">
-                    {session.title || 'Untitled Session'}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {session.createdAt
-                      ? formatDistanceToNow(toDate(session.createdAt), { addSuffix: true })
-                      : 'Just now'}
-                  </p>
+              <button
+                type="button"
+                onClick={() => onSelectSession(session.id)}
+                className="w-full p-4 pr-11 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <div className="flex items-start gap-3">
+                  <MessageSquare className="h-5 w-5 text-purple-400 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                  <div className="flex-grow overflow-hidden">
+                    <p className="font-semibold text-white truncate">
+                      {session.title || 'Untitled Session'}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {session.createdAt
+                        ? formatDistanceToNow(toDate(session.createdAt), { addSuffix: true })
+                        : 'Just now'}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              </button>
               <Button
+                type="button"
                 variant="ghost"
                 size="icon"
-                className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100"
+                aria-label={`Delete ${session.title || 'Untitled Session'}`}
+                className="absolute top-2 right-2 h-7 w-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                 onClick={(e) => onDeleteSession(e, session.id)}
               >
-                <Trash2 className="h-4 w-4 text-destructive" />
+                <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
               </Button>
             </div>
           ))

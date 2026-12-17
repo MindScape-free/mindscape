@@ -52,11 +52,9 @@ export async function explainNodeAction(
     return { explanation: result, error: null };
   } catch (error) {
     console.error(error);
-    const errorMessage =
-      error instanceof Error ? error.message : 'An unknown error occurred.';
     return {
       explanation: null,
-      error: `Failed to get explanation. ${errorMessage}`,
+      error: toSafeActionError(error, 'Failed to get explanation.'),
     };
   }
 }
@@ -93,11 +91,9 @@ export async function explainWithExampleAction(
     return { example: result, error: null };
   } catch (error) {
     console.error('Error in explainWithExampleAction:', error);
-    const errorMessage =
-      error instanceof Error ? error.message : 'An unknown error occurred.';
     return {
       example: null,
-      error: `Failed to get example. ${errorMessage}`,
+      error: toSafeActionError(error, 'Failed to get example.'),
     };
   }
 }
@@ -248,7 +244,7 @@ export async function enrichNodeAction(
     console.error('Error in enrichNodeAction:', error);
     return {
       data: null,
-      error: error instanceof Error ? error.message : 'Failed to enrich node.',
+      error: toSafeActionError(error, 'Failed to enrich node.'),
     };
   }
 }
@@ -266,11 +262,9 @@ export async function enhanceImagePromptAction(
     return { enhancedPrompt: result, error: null };
   } catch (error) {
     console.error('Error in enhanceImagePromptAction:', error);
-    const errorMessage =
-      error instanceof Error ? error.message : 'An unknown error occurred.';
     return {
       enhancedPrompt: null,
-      error: `Failed to enhance prompt: ${errorMessage}`,
+      error: toSafeActionError(error, 'Failed to enhance prompt.'),
     };
   }
 }

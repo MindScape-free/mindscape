@@ -155,6 +155,7 @@ export function PinChatView({
             type="submit"
             disabled={isPinChatLoading || !pinChatInput.trim()}
             size="icon"
+            aria-label="Send message"
             className="h-10 w-10 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 shrink-0"
           >
             {isPinChatLoading ? (

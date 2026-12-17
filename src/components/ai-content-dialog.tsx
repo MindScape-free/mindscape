@@ -170,11 +170,11 @@ export function AiContentDialog({
               )}
               {isDownloading ? 'Processing...' : 'Export PDF'}
             </Button>
-            <Button onClick={handleDownloadPDF} disabled={isDownloading || isGlobalBusy} variant="outline" size="icon" className="md:hidden">
+            <Button onClick={handleDownloadPDF} disabled={isDownloading || isGlobalBusy} variant="outline" size="icon" aria-label="Download PDF" className="md:hidden">
               <Download className="h-4 w-4" />
             </Button>
             <DialogClose asChild>
-              <Button variant="ghost" size="icon" className="rounded-xl">
+              <Button variant="ghost" size="icon" aria-label="Close dialog" className="rounded-xl">
                 <X className="h-5 w-5" />
               </Button>
             </DialogClose>

@@ -55,9 +55,33 @@ export async function GET(request: Request) {
       }
 
       const data = await response.json();
-      const availableCount = Array.isArray(data?.data)
-        ? data.data.filter((m: any) => m.available !== false).length
-        : 0;
+      if (!Array.isArray(data?.data)) {
+        return NextResponse.json(
+          {
+            status: 'degraded',
+            provider: 'freellmapi',
+            latencyMs,
+            error: 'Malformed models payload',
+            timestamp: new Date().toISOString(),
+          },
+          { status: 503 }
+        );
+      }
+
+      const availableCount = data.data.filter((m: any) => m.available !== false).length;
+      if (availableCount === 0) {
+        return NextResponse.json(
+          {
+            status: 'degraded',
+            provider: 'freellmapi',
+            availableModels: 0,
+            latencyMs,
+            error: 'No models available',
+            timestamp: new Date().toISOString(),
+          },
+          { status: 503 }
+        );
+      }
 
       return NextResponse.json({
         status: 'healthy',
@@ -127,7 +151,6 @@ export async function GET(request: Request) {
       status: 'healthy',
       provider: 'pollinations',
       latencyMs,
-      keyless: !pollinationsKey,
       timestamp: new Date().toISOString(),
     });
   } catch (error: any) {

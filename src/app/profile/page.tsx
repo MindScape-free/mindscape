@@ -824,7 +824,7 @@ function ProfileContent() {
                                 asChild
                                 className="h-12 rounded-xl font-bold text-base"
                             >
-                                <Link href="/login?redirect=%2Fprofile">Sign In to MindScape</Link>
+                                <Link href={`/login?redirect=${encodeURIComponent(typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/profile')}`}>Sign In to MindScape</Link>
                             </Button>
                             <Button
                                 variant="ghost"

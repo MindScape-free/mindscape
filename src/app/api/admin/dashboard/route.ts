@@ -3,6 +3,7 @@ import { getSupabaseAdmin, verifyAdminRequest } from '@/lib/supabase-server';
 import { DEFAULT_MAP_ANALYTICS } from '@/types/admin';
 import { mapUserRow } from '@/lib/map-mappers';
 import { jsonSafe } from '@/lib/api-wrapper';
+import { collectDatabasePages } from '@/lib/database-pages';
 
 export const GET = jsonSafe(async (request: Request) => {
     const authCheck = await verifyAdminRequest(request);
@@ -44,7 +45,9 @@ export const GET = jsonSafe(async (request: Request) => {
       },
     };
 
-    const { data: usersResult } = await supabase.from('users').select('*').order('created_at', { ascending: false });
+    const usersResult = await collectDatabasePages((offset, size) =>
+      supabase.from('users').select('*').order('created_at', { ascending: false }).range(offset, offset + size - 1)
+    );
     const { data: logsResult } = await supabase.from('admin_activity_log').select('*').order('timestamp', { ascending: false }).limit(50);
     const { data: feedbackResult } = await supabase.from('feedback').select('*').order('created_at', { ascending: false }).limit(20);
     
@@ -82,15 +85,14 @@ export const GET = jsonSafe(async (request: Request) => {
     let activeNodesCount = 0;
     let historicalNodesCount = 0;
     try {
-      const { data: mmNodes } = await supabase
-        .from('mindmaps')
-        .select('node_count');
+      const mmNodes = await collectDatabasePages((offset, size) =>
+        supabase.from('mindmaps').select('node_count').range(offset, offset + size - 1)
+      );
       activeNodesCount = (mmNodes || []).reduce((acc: number, m: any) => acc + (m.node_count || 0), 0);
 
-      const { data: createEvents } = await supabase
-        .from('user_events')
-        .select('event_data')
-        .eq('event_type', 'map_created');
+      const createEvents = await collectDatabasePages((offset, size) =>
+        supabase.from('user_events').select('event_data').eq('event_type', 'map_created').range(offset, offset + size - 1)
+      );
       historicalNodesCount = (createEvents || []).reduce((acc: number, e: any) => {
         const count = e.event_data?.nodeCount ?? e.event_data?.node_count ?? 0;
         return acc + Number(count);

@@ -61,7 +61,6 @@ export default function AdminDashboard() {
 
   const [topContributorsStatFilter, setTopContributorsStatFilter] = useState<string>('totalMapsCreated');
   const [liveLogs, setLiveLogs] = useState<any[]>([]);
-  const [liveUsers] = useState<any[]>([]);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
 
   // logAdminActivity and subscribeToAdminActivityLogs are imported directly from @/lib/tracker
@@ -130,9 +129,8 @@ export default function AdminDashboard() {
   const users = useMemo(() => {
     const userMap = new Map<string, any>();
     (bundle?.users || []).forEach((u: any) => userMap.set(u.id, u));
-    liveUsers.forEach(u => userMap.set(u.id, { ...userMap.get(u.id), ...u }));
     return sortByTimestamp(Array.from(userMap.values()), u => u.createdAt, 'desc');
-  }, [bundle?.users, liveUsers]);
+  }, [bundle?.users]);
 
   const { stats, metrics, totalMindmapsEver, calculatedHealthScore, platformUpdatedAt } = useMemo(() => {
     if (!dashboardData) {

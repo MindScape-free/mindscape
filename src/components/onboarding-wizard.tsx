@@ -263,9 +263,9 @@ export function OnboardingWizard() {
                                             <Zap className="w-8 h-8 text-purple-500" />
                                         </div>
                                         <div className="space-y-2">
-                                            <DialogTitle className="text-3xl font-black text-white tracking-tight">Unlimited High-Fidelity</DialogTitle>
+                                            <DialogTitle className="text-3xl font-black text-white tracking-tight">Bring Your Own AI Key</DialogTitle>
                                             <DialogDescription className="text-zinc-400 text-sm leading-relaxed max-w-[340px] mx-auto">
-                                                Connect <span className="text-cyan-400 font-bold">FreeLLMAPI</span>, <span className="text-purple-400 font-bold">Pollinations.ai</span>, <span className="text-blue-400 font-bold">OpenRouter</span>, or <span className="text-lime-400 font-bold">NVIDIA NIM</span> to unlock unlimited high-quality <span className="text-primary font-bold">Images & Maps</span> (Flux, Llama, Qwen, Nemotron) for <span className="text-emerald-400 font-bold">FREE</span>.
+                                                Connect <span className="text-cyan-400 font-bold">FreeLLMAPI</span>, <span className="text-purple-400 font-bold">Pollinations.ai</span>, <span className="text-blue-400 font-bold">OpenRouter</span>, or <span className="text-lime-400 font-bold">NVIDIA NIM</span> to generate high-quality <span className="text-primary font-bold">Images &amp; Maps</span> (Flux, Llama, Qwen, Nemotron) using your own provider account.
                                             </DialogDescription>
                                         </div>
                                     </div>

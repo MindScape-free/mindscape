@@ -447,7 +447,7 @@ it('shows guests the account requirement before they enter combined sources', ()
     expect(screen.getByRole('link', { name: 'Explore MindScape in Canvas' })).toHaveAttribute('href', '/canvas?tour=mindscape');
     fireEvent.click(screen.getByRole('tab', { name: 'Combine Sources' }));
     expect(screen.queryByLabelText('Add a topic, URL, YouTube link, or note')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign in to combine sources' })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: 'Sign in to combine sources' })).toHaveAttribute('href', '/login?redirect=%2F%3Fmode%3Dmulti');
     fireEvent.click(screen.getByRole('button', { name: 'Back to Create Map' }));
     expect(screen.getByLabelText('Enter a topic, PDF, or URL')).toBeInTheDocument();
   } finally {

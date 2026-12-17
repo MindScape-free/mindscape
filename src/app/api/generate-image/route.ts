@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
   if (inFlight.has(userId)) return failure(409, 'ALREADY_GENERATING', 'An image is already generating. Wait for it to finish.');
   inFlight.add(userId);
   try {
-    const limit = await checkRateLimit('image:' + userId, 'image');
+    const limit = await checkRateLimit(userId, 'image');
     if (!limit.success) {
       return failure(429, 'RATE_LIMIT', 'Too many image requests. Wait a moment and try again.', {
         'Retry-After': String(Math.max(1, Math.ceil((limit.reset - Date.now()) / 1000))),

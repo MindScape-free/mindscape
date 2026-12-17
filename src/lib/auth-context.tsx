@@ -170,6 +170,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (!supabase) return { error: new Error('Supabase not initialized') };
     const origin = typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
     const redirectUrl = `${origin}/auth/callback`;
+    if (typeof window !== 'undefined') {
+      const requestedRedirect = new URLSearchParams(window.location.search).get('redirect');
+      if (requestedRedirect && requestedRedirect.startsWith('/') && !requestedRedirect.startsWith('//')) {
+        try {
+          window.sessionStorage.setItem('mindscape:oauth_redirect', requestedRedirect);
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+    }
     const cancelImport = saveGuestMaps ? requestGoogleGuestMapImport() : undefined;
     beginGoogleSignInActivity(session?.user.last_sign_in_at);
     const { error } = await supabase.auth.signInWithOAuth({

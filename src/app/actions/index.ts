@@ -87,11 +87,6 @@ export {
 } from './utility';
 
 export {
-  // Website extraction
-  extractWebsiteContent,
-} from './website';
-
-export {
   // Search context
   generateSearchContext,
 } from './generateSearchContext';

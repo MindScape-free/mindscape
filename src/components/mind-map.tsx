@@ -40,6 +40,7 @@ import { MindMapTreeView } from './mind-map/mind-map-tree-view';
 import type { NodeRegeneration } from './mind-map/node-regeneration';
 import type { OpenNodeEdit } from './mind-map/node-edit-controls';
 import { useToast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { Button } from './ui/button';
 import type { ImageSettings } from './mind-map/image-generation-dialog';
@@ -740,6 +741,21 @@ export const MindMap = React.memo(({
 
 
   const handleGeneratePracticeQuestions = useCallback(async (scope: PracticeScope) => {
+    if (!user && data.id !== 'mindscape') {
+      const redirect = typeof window !== 'undefined'
+        ? `${window.location.pathname}${window.location.search}`
+        : '/canvas';
+      toast({
+        title: 'Sign in to use Node Q&A',
+        description: 'Sign in free to generate practice questions for any concept.',
+        action: (
+          <ToastAction altText="Sign in" onClick={() => router.push(`/login?redirect=${encodeURIComponent(redirect)}`)}>
+            Sign in
+          </ToastAction>
+        ),
+      });
+      return;
+    }
     const request = ++practiceRequest.current;
     setPracticeScope(scope);
     setIsPracticeDialogOpen(true);
@@ -756,7 +772,7 @@ export const MindMap = React.memo(({
     } finally {
       if (request === practiceRequest.current) setIsPracticeLoading(false);
     }
-  }, [providerOptions, refreshBalance, toast]);
+  }, [user, data.id, providerOptions, refreshBalance, toast, router]);
 
   // Keep a stable ref to the latest data.subTopics for quiz deepening
   const subTopicsRef = useRef(data.mode === 'single' ? (data as any).subTopics : []);
@@ -1024,7 +1040,19 @@ export const MindMap = React.memo(({
 
     try {
       if (!user) {
-        throw new Error("Sign in to make a copy of this map.");
+        const redirect = typeof window !== 'undefined'
+          ? `${window.location.pathname}${window.location.search}`
+          : '/canvas';
+        toast({
+          title: 'Sign in to make a copy',
+          description: 'Sign in free to save your own copy of this mind map.',
+          action: (
+            <ToastAction altText="Sign in" onClick={() => router.push(`/login?redirect=${encodeURIComponent(redirect)}`)}>
+              Sign in
+            </ToastAction>
+          ),
+        });
+        return;
       }
 
       if (data.isPublic && data.id) {

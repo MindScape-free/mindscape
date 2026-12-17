@@ -111,10 +111,10 @@ function MermaidBlock({ code }: { code: string }) {
               fontSize: '14px',
               fontFamily: 'sans-serif',
             },
-            securityLevel: 'loose',
+            securityLevel: 'strict',
             fontFamily: 'sans-serif',
             flowchart: {
-              htmlLabels: true,
+              htmlLabels: false,
               curve: 'basis',
               padding: 20,
               nodeSpacing: 50,
@@ -228,7 +228,13 @@ function MermaidBlock({ code }: { code: string }) {
             "mermaid-svg w-full overflow-x-auto flex justify-center py-8 px-4",
             isFullscreen ? "h-full items-center p-8" : ""
           )}
-          dangerouslySetInnerHTML={{ __html: svg }}
+          dangerouslySetInnerHTML={{
+            __html: svg
+              .replace(/<script[\s\S]*?<\/script>/gi, '')
+              .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+              .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+              .replace(/(href|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '$1="#"'),
+          }}
         />
       </div>
 
