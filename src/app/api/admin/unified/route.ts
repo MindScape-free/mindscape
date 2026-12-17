@@ -640,7 +640,7 @@ export const GET = jsonSafe(async (request: Request) => {
           },
         },
         {
-          headers: { 'Cache-Control': 'private, max-age=15' },
+          headers: { 'Cache-Control': 'no-store' },
         }
       );
     }

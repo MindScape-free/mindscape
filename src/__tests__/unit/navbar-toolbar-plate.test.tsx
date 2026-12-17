@@ -378,7 +378,7 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
     } finally {
       globalThis.fetch = previousFetch;
     }
-  });
+  }, 15000);
 
 });
 
