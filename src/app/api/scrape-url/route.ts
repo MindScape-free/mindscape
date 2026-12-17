@@ -178,10 +178,37 @@ export const POST = jsonSafe(async (req: NextRequest) => {
         });
         
         if (!basicRes.ok) throw new Error(`Basic fetch failed: ${basicRes.statusText}`);
-        
-        const html = await basicRes.text();
-        if (html.length > MAX_RESPONSE_BYTES) {
+
+        const declaredLen = Number(basicRes.headers?.get?.('content-length') || 0);
+        if (declaredLen > MAX_RESPONSE_BYTES) {
           throw new Error('Page content exceeds maximum allowed size');
+        }
+
+        let html = '';
+        if (basicRes.body && typeof basicRes.body.getReader === 'function') {
+          const reader = basicRes.body.getReader();
+          const decoder = new TextDecoder();
+          let totalBytes = 0;
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              totalBytes += value.byteLength;
+              if (totalBytes > MAX_RESPONSE_BYTES) {
+                await reader.cancel().catch(() => {});
+                throw new Error('Page content exceeds maximum allowed size');
+              }
+              html += decoder.decode(value, { stream: true });
+            }
+            html += decoder.decode();
+          } finally {
+            reader.releaseLock?.();
+          }
+        } else {
+          html = await basicRes.text();
+          if (html.length > MAX_RESPONSE_BYTES) {
+            throw new Error('Page content exceeds maximum allowed size');
+          }
         }
         
         // Direct article extraction — no self-fetch to an internal endpoint

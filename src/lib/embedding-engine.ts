@@ -247,7 +247,6 @@ export async function syncConceptEmbedding(
         .from('concept_embeddings')
         .select('concept_id, user_id, model, dimensions, content_hash, created_at, updated_at')
         .eq('concept_id', concept.id)
-        .eq('user_id', userId)
         .maybeSingle();
 
       if (existing) {

@@ -82,15 +82,19 @@ export async function adminDeleteUserAction(targetUserId: string): Promise<{ suc
     // Delete user_events last to clean up any events the mindmap trigger inserted
     await supabase.from('user_events').delete().eq('user_id', targetUserId);
 
-    // 1. Delete from public.users
+    // Detach shared concepts & anonymize feedback PII before deleting user
+    await supabase.from('concepts').update({ user_id: null }).eq('user_id', targetUserId);
+    await supabase.from('feedback').update({ user_email: null, user_name: null, user_id: null }).eq('user_id', targetUserId);
+
+    // 1. Delete auth user first so a failure doesn't leave an orphaned auth account without public.users
+    const { error: authError } = await supabase.auth.admin.deleteUser(targetUserId);
+    if (authError && !authError.message?.toLowerCase().includes('not found')) {
+      throw authError;
+    }
+
+    // 2. Delete from public.users
     const { error: userError } = await supabase.from('users').delete().eq('id', targetUserId);
     if (userError) throw userError;
-
-    // 2. Delete auth user (cleans up auth.users)
-    const { error: authError } = await supabase.auth.admin.deleteUser(targetUserId);
-    if (authError) {
-      console.warn('Auth user deletion non-fatal:', authError.message);
-    }
 
     // 2. Log the admin activity
     try {

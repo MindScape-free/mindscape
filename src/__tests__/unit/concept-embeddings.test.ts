@@ -207,9 +207,7 @@ describe('Phase 8 — Semantic Vector Index (concept_embeddings)', () => {
         from: jest.fn().mockReturnValue({
           select: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                maybeSingle: jest.fn().mockResolvedValue({ data: mockExistingRow, error: null }),
-              }),
+              maybeSingle: jest.fn().mockResolvedValue({ data: mockExistingRow, error: null }),
             }),
           }),
           upsert: jest.fn(),
@@ -246,9 +244,7 @@ describe('Phase 8 — Semantic Vector Index (concept_embeddings)', () => {
         from: jest.fn().mockReturnValue({
           select: jest.fn().mockReturnValue({
             eq: jest.fn().mockReturnValue({
-              eq: jest.fn().mockReturnValue({
-                maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }), // Cache miss
-              }),
+              maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }), // Cache miss
             }),
           }),
           upsert: jest.fn().mockReturnValue({
