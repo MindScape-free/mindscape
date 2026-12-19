@@ -18,6 +18,9 @@ import type { ChatLaunchMessage } from '@/types/chat';
 import { FAQSection } from '@/components/faq-section';
 import { CANVAS_FAQS } from '@/data/faq';
 import { NeuralLoader } from '@/components/loading/neural-loader';
+import { canvasSourcePreview, type CanvasSourcePreview } from '@/lib/canvas-source-preview';
+import { CanvasSourceContext } from '@/components/canvas/CanvasSourceContext';
+import { useLiveCanvasFollow } from '@/hooks/use-live-canvas-follow';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { safeGetItem } from '@/lib/storage';
 import { useXP } from '@/contexts/xp-context';
@@ -66,7 +69,11 @@ import {
   mapToMindMapData,
 } from '@/app/actions';
 import { requestMapGeneration } from '@/lib/map-generation-client';
-import type { MapGenerationStage } from '@/lib/map-generation-progress';
+import type {
+  MapGenerationLogEvent,
+  MapGenerationPartial,
+  MapGenerationStage,
+} from '@/lib/map-generation-progress';
 import { isUUIDv4, normalizeMindMapNodeIds } from '@/lib/node-identity';
 import { commitMindMapNodeEdit, previewMindMapNodeEdit } from '@/app/actions/node-edits';
 import { NodeEditDialog, type OpenNodeEdit, type PendingNodeEdit } from '@/components/mind-map/node-edit-controls';
@@ -386,7 +393,23 @@ function MindMapPageContent() {
   const activeGeneratingNodeId = generatingNodeId || localGeneratingNodeId;
 
   const setIsLoading = setIsInitialLoading;
+  const [generationInput, setGenerationInput] = useState<{ sessionId: string; preview: CanvasSourcePreview }>();
   const [generationStage, setGenerationStage] = useState<MapGenerationStage>('opening');
+  const [generationEvents, setGenerationEvents] = useState<MapGenerationLogEvent[]>([]);
+  const [generationPartial, setGenerationPartial] = useState<MapGenerationPartial | null>(null);
+  const [completedStages, setCompletedStages] = useState<MapGenerationStage[]>([]);
+  const generationAbortRef = useRef<AbortController | null>(null);
+  const handleStopGeneration = useCallback(() => {
+    generationAbortRef.current?.abort();
+    generationAbortRef.current = null;
+    lastFetchedParamsRef.current = '';
+    setGenerationEvents([]);
+    setGenerationPartial(null);
+    setCompletedStages([]);
+    setIsInitialLoading(false);
+    setInitialError(null);
+    router.push('/');
+  }, [router, setIsInitialLoading, setInitialError]);
   const setError = setInitialError;
   const setGeneratingNodeId = setLocalGeneratingNodeId;
   const error = initialError;
@@ -473,12 +496,41 @@ function MindMapPageContent() {
       lastFetchedParamsRef.current = currentParamsKey;
 
       setGenerationStage('opening');
+      setGenerationEvents([]);
+      setGenerationPartial(null);
+      setCompletedStages([]);
       setIsLoading(true);
       setError(null);
-      const generate = <K extends Parameters<typeof requestMapGeneration>[0]>(kind: K, input: Parameters<typeof requestMapGeneration<K>>[1], options?: Parameters<typeof requestMapGeneration<K>>[2]) =>
-        requestMapGeneration(kind, input, options, stage => {
-          if (lastFetchedParamsRef.current === currentParamsKey) setGenerationStage(stage);
+      generationAbortRef.current?.abort();
+      const abortController = new AbortController();
+      generationAbortRef.current = abortController;
+      const pushStage = (next: MapGenerationStage) => {
+        if (lastFetchedParamsRef.current !== currentParamsKey) return;
+        setGenerationStage(prev => {
+          if (prev !== next) {
+            setCompletedStages(list => (list.includes(prev) ? list : [...list, prev]));
+          }
+          return next;
         });
+      };
+      const generate = <K extends Parameters<typeof requestMapGeneration>[0]>(kind: K, input: Parameters<typeof requestMapGeneration<K>>[1], options?: Parameters<typeof requestMapGeneration<K>>[2]) =>
+        requestMapGeneration(
+          kind,
+          input,
+          options,
+          pushStage,
+          abortController.signal,
+          event => {
+            if (lastFetchedParamsRef.current === currentParamsKey) {
+              setGenerationEvents(prev => [...prev.slice(-49), event]);
+            }
+          },
+          partial => {
+            if (lastFetchedParamsRef.current === currentParamsKey) {
+              setGenerationPartial(partial);
+            }
+          }
+        );
 
       let result: { data: MindMapData | null; error: string | null } = { data: null, error: null };
       let currentMode = 'standard';
@@ -704,6 +756,7 @@ function MindMapPageContent() {
             }
 
             if (sessionContent) {
+              setGenerationInput({ sessionId: params.sessionId, preview: canvasSourcePreview(sessionType, sessionContent) });
               let fileContent, additionalText, originalPdf;
               try {
                 fileContent = sessionContent.file;
@@ -1059,6 +1112,10 @@ function MindMapPageContent() {
         setError(e.message || 'An unknown error occurred.');
         setIsLoading(false);
       } finally {
+        if (generationAbortRef.current === abortController) {
+          generationAbortRef.current = null;
+          setGenerationPartial(null);
+        }
         isGeneratingRef.current = false;
         setGeneratingNodeId(null);
         clearRegenFlag();
@@ -1733,7 +1790,61 @@ function MindMapPageContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mindMap, isSharing, user, toast]);
 
-  if (isLoading) return <NeuralLoader stage={generationStage} />;
+  const sessionInput = generationInput?.sessionId === params.sessionId ? generationInput?.preview : undefined;
+  const requestedTopic = params.topic?.trim() || (params.isRegenerating ? mindMap?.topic : undefined);
+  const pm = generationPartial?.previewMap;
+  const showPreview = Boolean(pm || params.isRegenerating || (!params.mapId && !params.sharedMapId && !params.publicMapId && (requestedTopic || params.sessionId)));
+  const streamingPreviewMap: MindMapData | null = isInitialLoading && showPreview ? {
+    mode: 'single',
+    topic: requestedTopic || sessionInput?.topic || pm?.shortTitle || pm?.topic || generationPartial?.shortTitle || sessionInput?.label || 'New mind map',
+    icon: pm?.icon || 'sparkles',
+    depth: params.depth,
+    aiPersona: params.persona || aiPersona,
+    subTopics: pm?.subTopics ?? [],
+  } : null;
+
+
+  const liveCanvasRef = useLiveCanvasFollow(generationPartial?.previewMap, isLoading);
+
+  if (isLoading) {
+    return (
+      <>
+        <NeuralLoader
+          stage={generationStage}
+          completedStages={completedStages}
+          events={generationEvents}
+          partial={generationPartial}
+          onStop={handleStopGeneration}
+        />
+        {streamingPreviewMap && (
+          <div ref={liveCanvasRef} className="mx-auto min-h-screen w-full max-w-6xl px-3 pb-28 sm:px-8">
+            <MindMap
+              key="streaming-preview"
+              data={streamingPreviewMap}
+              isSaved={false}
+              onSaveMap={() => {}}
+              onExplainInChat={() => {}}
+              onGenerateNewMap={() => {}}
+              onStartQuiz={() => {}}
+              generatingNode={null}
+              selectedLanguage={params.lang}
+              onAIPersonaChange={() => {}}
+              aiPersona={params.persona || aiPersona}
+              onRegenerate={() => {}}
+              isRegenerating
+              canRegenerate={false}
+              status="generating"
+              isStreamingPreview
+              streamingContext={<CanvasSourceContext
+                source={sessionInput ?? { label: params.sessionId ? 'Submitted source' : params.isRegenerating ? 'Existing map' : 'Typed topic' }}
+                useSearch={params.useSearch === 'true'}
+              />}
+            />
+          </div>
+        )}
+      </>
+    );
+  }
 
   if (error) {
     const { title, description, canRetry, signIn, aiLab, sample } = getCanvasLoadError(error, {

@@ -114,3 +114,7 @@ Home attachment review. Create Map accepts one supported file; Combine Sources a
 Audit fixes review: guest Canvas maps now prompt visitors to sign in before opening AI Chat or Quizzes, toolbar Source-aware labels are clearer, and the Quiz card opens the difficulty selector directly. The bundled Canvas tour remains self-contained and simulated without sign-in.
 
 Security and UX hardening review: Home preserves multi-line guest notes and OAuth mode redirects, Canvas removes duplicate sr-only h1 and uses the shared-map RPC, Chat hardens Mermaid rendering and preserves turns on regenerate, and MindMap prompts sign-in for Make a copy and Node Q&A. The bundled Canvas tour remains self-contained and unaffected.
+
+Live generation review. The bundled Canvas tour still opens its ready-made map immediately. Maps created from Home show their first streamed branch in Explore with a bottom status dock; editing and AI actions unlock only after validation.
+
+Live Canvas motion review. The bundled tour still opens a completed sample. In a live generation, the shared Canvas header shows the requested topic and source while the bottom dock tracks progress, newly streamed branches and categories open by default, and manual scrolling pauses auto-follow until the next run.

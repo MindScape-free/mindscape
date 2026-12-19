@@ -17,8 +17,15 @@ export interface GenerateMindMapInput {
 }
 export type GenerateMindMapOutput = z.infer<typeof AIGeneratedMindMapSchema>;
 
-import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import {
+  hasMapGenerationPartialListener,
+  reportMapGenerationPartial,
+  reportMapGenerationStage,
+} from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { orchestrateStream } from '@/ai/providers/orchestrator';
+import { extractPartialMindMap } from '@/lib/partial-mind-map';
+import { jsonrepair } from 'jsonrepair';
 
 // ── Shared header injected into every prompt ──────────────────────────
 const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
@@ -169,22 +176,82 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
   const schema = AIGeneratedMindMapSchema.extend({ subTopics: AIGeneratedMindMapSchema.shape.subTopics.min(minBranches) });
   let lastError: any = null;
 
+  const systemPrompt = `You are a mind map generator. Output MUST be strictly valid JSON. DO NOT echo the template — generate REAL content about "${topic}".`;
+  const maxTokens = depth === 'detailed' ? 12_000 : depth === 'balanced' ? 8_000 : 4_500;
+
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     reportMapGenerationStage('drafting');
-    const result = await generateContent({
-      provider,
-      apiKey,
-      systemPrompt: `You are a mind map generator. Output MUST be strictly valid JSON. DO NOT echo the template — generate REAL content about "${topic}".`,
-      userPrompt: prompt,
-      schema,
-      strict: true,
-      maxTokens: depth === 'detailed' ? 12_000 : depth === 'balanced' ? 8_000 : 4_500,
-      baseUrl: input.baseUrl,
-      baseUrls: input.baseUrls,
-      apiKeys: input.apiKeys,
-      taskType: 'generate-mind-map',
-      options: { model: attempt === 0 ? model : undefined, capability },
-    });
+    let result: any = null;
+
+    if (attempt === 0 && hasMapGenerationPartialListener()) {
+      try {
+        let buffer = '';
+        let lastEmitMs = 0;
+        let lastSignature = '';
+        const streamRes = await orchestrateStream(
+          {
+            systemPrompt: `${systemPrompt}\n\nPlease respond with a valid JSON object matching the requested schema.`,
+            userPrompt: prompt,
+            schema,
+            strict: true,
+            maxTokens,
+            baseUrl: input.baseUrl,
+            model,
+            capability,
+            apiKey,
+            taskType: 'generate-mind-map',
+          },
+          chunk => {
+            if (chunk.done || !chunk.text) return;
+            buffer += chunk.text;
+            const now = Date.now();
+            if (now - lastEmitMs < 250) return;
+            lastEmitMs = now;
+            const partial = extractPartialMindMap(buffer);
+            if (!partial) return;
+            const sig = JSON.stringify(partial);
+            if (sig !== lastSignature) {
+              lastSignature = sig;
+              reportMapGenerationPartial(partial);
+            }
+          },
+          {
+            providerOverride: provider,
+            apiKeys: input.apiKeys,
+            baseUrls: input.baseUrls,
+            taskType: 'generate-mind-map',
+          }
+        );
+
+        const rawText = (streamRes.raw || buffer).trim();
+        const jsonStart = rawText.indexOf('{');
+        const cleaned = jsonStart >= 0 ? rawText.slice(jsonStart) : rawText;
+        const parsed = JSON.parse(jsonrepair(cleaned));
+        const validated = schema.safeParse(parsed);
+        if (validated.success) {
+          result = validated.data;
+        }
+      } catch (streamErr) {
+        console.warn('[generateMindMap] Progressive stream fallback to standard call:', streamErr instanceof Error ? streamErr.message : 'unknown');
+      }
+    }
+
+    if (!result) {
+      result = await generateContent({
+        provider,
+        apiKey,
+        systemPrompt,
+        userPrompt: prompt,
+        schema,
+        strict: true,
+        maxTokens,
+        baseUrl: input.baseUrl,
+        baseUrls: input.baseUrls,
+        apiKeys: input.apiKeys,
+        taskType: 'generate-mind-map',
+        options: { model: attempt === 0 ? model : undefined, capability },
+      });
+    }
 
     const resultStr = JSON.stringify(result);
     const hits = TEMPLATE_MARKERS.filter(m => resultStr.includes(m));

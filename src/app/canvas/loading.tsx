@@ -1,10 +1,4 @@
-
-import { NeuralLoader } from '@/components/loading/neural-loader';
-
-/**
- * A specialized loading state for the Canvas page.
- * Uses the MindScape Neural Engine loader for consistency.
- */
+// Keep the Canvas shell visible during navigation. Live progress starts in the Canvas dock.
 export default function CanvasLoading() {
-    return <NeuralLoader />;
+  return null;
 }

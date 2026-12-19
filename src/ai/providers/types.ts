@@ -24,6 +24,7 @@ export interface AIRequest {
   apiKey?: string;                       // Per-call key override
   baseUrl?: string;                      // Per-call base URL override (e.g. local FreeLLMAPI)
   strict?: boolean;                      // Strict schema enforcement
+  freeOnly?: boolean;                    // Restrict to strict zero-cost models only
   taskType?: string;                     // For telemetry (e.g. 'generate-mind-map')
   stream?: boolean;                      // Request streaming response
   userId?: string;                       // For telemetry (user who initiated the call)

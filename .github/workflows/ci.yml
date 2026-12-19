@@ -75,23 +75,6 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/adk-assertions.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/baseline/adk-billing-assertions.sql
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
-      - name: Native ADK and Supabase integration
-        run: |
-          pip install -r backend/requirements.txt
-          supabase status -o env > /tmp/adk-test.env
-          set -a
-          . /tmp/adk-test.env
-          set +a
-          export SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
-          export ADK_TEST_DISPOSABLE_SUPABASE=1
-          cd backend
-          python -m pytest -q tests/test_supabase_integration.py
-
   quality:
     name: Quality Checks
     runs-on: ubuntu-latest

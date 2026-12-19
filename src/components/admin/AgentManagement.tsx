@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BookOpen, Bot, Layers, Plus, RefreshCw } from 'lucide-react';
+import { BookOpen, Bot, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
-import { agentBackendUrl } from '@/lib/agent-backend';
 import { Button } from '@/components/ui/button';
 import {
   CAPABILITY_META,
@@ -20,7 +19,6 @@ import {
 import { AgentDetailWorkspace, type DetailTab } from '@/components/admin/AgentDetailWorkspace';
 import { AgentCatalogDialog } from '@/components/admin/AgentCatalogDialog';
 import { AddAgentDialog } from '@/components/admin/AddAgentDialog';
-import { AdkWorkspacePanel } from '@/components/admin/AdkWorkspacePanel';
 
 const statusDot: Record<AppAgentRecord['status'], string> = {
   live: 'text-emerald-300',
@@ -32,7 +30,6 @@ export default function AgentManagement({ standalone = false }: { standalone?: b
   const { isAdmin, isUserLoading, session } = useAuth();
   const token = session?.access_token;
 
-  const [mode, setMode] = useState<'studio' | 'adk'>('studio');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [agents, setAgents] = useState<AppAgentRecord[]>(DEFAULT_BUILTIN_AGENTS);
@@ -344,149 +341,111 @@ export default function AgentManagement({ standalone = false }: { standalone?: b
               Agents
             </h1>
             <p className="text-xs text-muted-foreground">
-              {mode === 'studio'
-                ? `${agents.length} Image Studio ${agents.length === 1 ? 'agent' : 'agents'} · Draft → Test → Publish`
-                : 'External ADK agents, routing, plans & activity'}
+              {agents.length} Image Studio {agents.length === 1 ? 'agent' : 'agents'} · Draft → Test → Publish
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {agentBackendUrl && (
-            <div className="flex rounded-lg border border-border bg-muted/20 p-0.5 text-xs">
-              <button
-                type="button"
-                aria-pressed={mode === 'studio'}
-                onClick={() => setMode('studio')}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  mode === 'studio' ? 'bg-violet-500/20 text-foreground' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Image Studio
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'adk'}
-                onClick={() => setMode('adk')}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  mode === 'adk' ? 'bg-violet-500/20 text-foreground' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Layers className="size-3" aria-hidden="true" />
-                ADK & Billing
-              </button>
-            </div>
-          )}
-
-          {mode === 'studio' && (
-            <>
-              <Button type="button" size="sm" variant="outline" onClick={() => { setCatalogTab('styles'); setCatalogOpen(true); }}>
-                <BookOpen className="mr-1.5 size-3.5" aria-hidden="true" />
-                Catalog
-              </Button>
-              <Button type="button" size="sm" variant="ghost" disabled={loading} onClick={() => void loadWorkspace()}>
-                <RefreshCw className="size-3.5" aria-hidden="true" />
-                <span className="sr-only">Refresh</span>
-              </Button>
-              <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
-                <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
-                Add agent
-              </Button>
-            </>
-          )}
+          <Button type="button" size="sm" variant="outline" onClick={() => { setCatalogTab('styles'); setCatalogOpen(true); }}>
+            <BookOpen className="mr-1.5 size-3.5" aria-hidden="true" />
+            Catalog
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={loading} onClick={() => void loadWorkspace()}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            <span className="sr-only">Refresh</span>
+          </Button>
+          <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
+            <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
+            Add agent
+          </Button>
         </div>
       </header>
 
-      {mode === 'adk' ? (
-        <AdkWorkspacePanel token={token} />
-      ) : (
-        <>
-          {warningMsg && (
-            <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3.5 py-2 text-xs text-amber-200">
-              {warningMsg}
+      {warningMsg && (
+        <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3.5 py-2 text-xs text-amber-200">
+          {warningMsg}
+        </div>
+      )}
+
+      {/* Master-Detail Layout */}
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <aside className={`${mobileShowDetail ? 'hidden lg:block' : 'block'} space-y-2.5 rounded-2xl border border-border bg-card p-3`}>
+          {agents.length > 1 && (
+            <input
+              type="search"
+              aria-label="Filter agents"
+              placeholder="Filter agents..."
+              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          )}
+          {loading ? (
+            <p role="status" className="p-2 text-xs text-muted-foreground">Loading agents…</p>
+          ) : filteredAgents.length === 0 ? (
+            <p className="p-2 text-xs text-muted-foreground">No matching agents.</p>
+          ) : (
+            <div className="space-y-1.5" role="list">
+              {filteredAgents.map(item => {
+                const active = selectedAgent?.id === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? 'true' : undefined}
+                    onClick={() => selectAgent(item.id)}
+                    className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      active
+                        ? 'border-violet-400/40 bg-violet-500/15'
+                        : 'border-border bg-background/40 hover:bg-muted/30'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-foreground">{item.name}</span>
+                      <span className={`shrink-0 text-[11px] font-medium capitalize ${statusDot[item.status]}`}>
+                        {item.status}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      {CAPABILITY_META[item.capability].label}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
+        </aside>
 
-          {/* Master-Detail Layout */}
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-            <aside className={`${mobileShowDetail ? 'hidden lg:block' : 'block'} space-y-2.5 rounded-2xl border border-border bg-card p-3`}>
-              {agents.length > 1 && (
-                <input
-                  type="search"
-                  aria-label="Filter agents"
-                  placeholder="Filter agents..."
-                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                />
-              )}
-              {loading ? (
-                <p role="status" className="p-2 text-xs text-muted-foreground">Loading agents…</p>
-              ) : filteredAgents.length === 0 ? (
-                <p className="p-2 text-xs text-muted-foreground">No matching agents.</p>
-              ) : (
-                <div className="space-y-1.5" role="list">
-                  {filteredAgents.map(item => {
-                    const active = selectedAgent?.id === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-current={active ? 'true' : undefined}
-                        onClick={() => selectAgent(item.id)}
-                        className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          active
-                            ? 'border-violet-400/40 bg-violet-500/15'
-                            : 'border-border bg-background/40 hover:bg-muted/30'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-medium text-foreground">{item.name}</span>
-                          <span className={`shrink-0 text-[11px] font-medium capitalize ${statusDot[item.status]}`}>
-                            {item.status}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">
-                          {CAPABILITY_META[item.capability].label}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </aside>
-
-            <div className={`${mobileShowDetail ? 'block' : 'hidden lg:block'} min-w-0`}>
-              {selectedAgent ? (
-                <AgentDetailWorkspace
-                  key={`${selectedAgent.id}:${selectedAgent.draftRevision}:${selectedAgent.status}`}
-                  agent={selectedAgent}
-                  history={history}
-                  catalog={catalog}
-                  persisted={persisted}
-                  busy={busy}
-                  activeTab={activeTab}
-                  errorMsg={errorMsg}
-                  statusMsg={statusMsg}
-                  onTabChange={setActiveTab}
-                  onBackMobile={handleBackMobile}
-                  onOpenCatalog={t => { setCatalogTab(t); setCatalogOpen(true); }}
-                  onSaveDraft={saveDraft}
-                  onTestDraft={testDraft}
-                  onPublish={publishAgent}
-                  onTogglePause={togglePause}
-                  onRollback={rollbackRevision}
-                  onDirtyChange={setIsDirty}
-                />
-              ) : (
-                <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
-                  Select an agent or click “Add agent” to create a draft.
-                </div>
-              )}
+        <div className={`${mobileShowDetail ? 'block' : 'hidden lg:block'} min-w-0`}>
+          {selectedAgent ? (
+            <AgentDetailWorkspace
+              key={`${selectedAgent.id}:${selectedAgent.draftRevision}:${selectedAgent.status}`}
+              agent={selectedAgent}
+              history={history}
+              catalog={catalog}
+              persisted={persisted}
+              busy={busy}
+              activeTab={activeTab}
+              errorMsg={errorMsg}
+              statusMsg={statusMsg}
+              onTabChange={setActiveTab}
+              onBackMobile={handleBackMobile}
+              onOpenCatalog={t => { setCatalogTab(t); setCatalogOpen(true); }}
+              onSaveDraft={saveDraft}
+              onTestDraft={testDraft}
+              onPublish={publishAgent}
+              onTogglePause={togglePause}
+              onRollback={rollbackRevision}
+              onDirtyChange={setIsDirty}
+            />
+          ) : (
+            <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+              Select an agent or click “Add agent” to create a draft.
             </div>
-          </div>
-        </>
-      )}
+          )}
+        </div>
+      </div>
 
       <AddAgentDialog
         isOpen={addOpen}

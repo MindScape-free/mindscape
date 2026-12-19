@@ -70,6 +70,7 @@ interface TopicHeaderProps {
     rootMap?: { id: string; topic: string; icon?: string } | null;
     allSubMaps?: NestedExpansionItem[];
     overview?: OverviewExtras;
+    contextPanel?: React.ReactNode;
     centered?: boolean;
 }
 
@@ -90,6 +91,7 @@ export const TopicHeader = ({
     rootMap,
     allSubMaps,
     overview,
+    contextPanel,
     centered = false
 }: TopicHeaderProps) => {
     // Compute true hierarchical path based on rootMap and allSubMaps
@@ -215,7 +217,7 @@ export const TopicHeader = ({
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"><DepthIcon className="size-3.5 text-violet-300" aria-hidden /> {depth === "low" ? "Quick" : depth === "deep" ? "Detailed" : "Balanced"}</span>
                     </div>}
                 </div>
-                {mindMap.mode !== "compare" && <MapStructureStats subTopics={mindMap.subTopics ?? []} {...overview} />}
+                {contextPanel ?? (mindMap.mode !== "compare" && <MapStructureStats subTopics={mindMap.subTopics ?? []} {...overview} />)}
             </div>
         </header>
     );

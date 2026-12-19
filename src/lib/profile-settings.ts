@@ -1,5 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { agentBackendUrl, agentRequest } from './agent-backend';
 
 export const DEFAULT_FREE_LLM_BASE_URL = 'http://127.0.0.1:31415/v1';
 
@@ -20,12 +19,6 @@ export function normalizeProfileTab(tab: string | null): 'overview' | 'lab' | 'p
 export async function saveProfileDisplayName(client: SupabaseClient, userId: string, input: string): Promise<string> {
     const name = input.trim();
     if (!name || name.length > 80) throw new Error('Enter a name between 1 and 80 characters.');
-    if(process.env.NEXT_PUBLIC_AGENT_DATA_ENABLED==='true' && agentBackendUrl){
-        const {data:{session},error}=await client.auth.getSession();
-        if(error||!session||session.user.id!==userId)throw new Error('Authentication required.');
-        const result=await agentRequest('/v1/users/me/profile',session.access_token,{method:'PATCH',body:JSON.stringify({display_name:name})});
-        return (await result.json()).display_name;
-    }
     // Recalculation reads the users row, while Profile reads user_profiles.
     const account = await client.from('users').update({ display_name: name }).eq('id', userId).select('id').single();
     if (account.error || !account.data) throw account.error || new Error('The account name could not be saved.');

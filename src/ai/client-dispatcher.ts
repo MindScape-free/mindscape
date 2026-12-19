@@ -72,12 +72,6 @@ export async function generateContent(options: GenerateContentOptions): Promise<
     ? `${systemPrompt}\n\nPlease respond with a valid JSON object matching the requested schema.`
     : systemPrompt;
 
-  if (schema && !images?.length && !options.freeOnly && process.env.AGENT_FEATURES_ENABLED === "true") {
-    const { mappedFeature } = await import("@/lib/agent-features-server");
-    const mapped = await mappedFeature(options.taskType || options.options?.taskType || "", effectiveSystemPrompt, userPrompt, schema);
-    if (mapped) return mapped.data;
-  }
-
   // Do not trust any caller-provided user ID. Quotas are checked per provider attempt.
   const verifiedUserId = process.env.AGENT_LEGACY_QUOTA_ENABLED === 'true'
     ? await (await import('@/lib/require-auth')).requireAuth() : undefined;

@@ -9,6 +9,7 @@ import { assertSafeFreeLlmBaseUrl } from '@/lib/ssrf-guard';
 import { mapModel } from './model-mapper';
 import { StructuredOutputError } from './post-processor';
 import { withLegacyQuota, estimateLegacyTokens, LegacyQuotaError } from '@/lib/legacy-agent-quota';
+import { reportMapGenerationEvent } from '@/lib/map-generation-progress-server';
 
 const providers = {
   freellmapi: new FreeLlmApiAdapter(),
@@ -71,13 +72,15 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
     if (options.freeOnly) throw new Error('No free video map model is available. Try again later.');
     throw new Error('No compatible AI provider is configured. Add one working API key in Profile > AI Lab. Image inputs need a vision-capable provider.');
   }
-  const deadline = Date.now() + Math.min(request.timeout || options.latencyBudget || 70_000, 70_000);
+  // Remove forced 70s deadline for mind map generation; only apply explicit caller timeout/budget.
+  const isMapGen = task === 'generate-mind-map' || task.startsWith('generate-mind-map-');
+  const budgetMs = request.timeout || options.latencyBudget || (isMapGen ? undefined : 70_000);
+  const deadline = budgetMs ? Date.now() + budgetMs : undefined;
   const failures: string[] = [];
   let invalidOutput: StructuredOutputError | undefined;
 
   for (const [index, route] of routes.entries()) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 500) break;
+    if (deadline !== undefined && deadline - Date.now() <= 500) break;
     const model = mapModel(route.name, route.ownModel);
     const started = Date.now();
     let emitted = false;
@@ -86,19 +89,28 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
       const candidateUrl = route.name === 'freellmapi'
         ? options.baseUrls?.freellmapi || (options.providerOverride === 'freellmapi' ? request.baseUrl : undefined) : undefined;
       const baseUrl = candidateUrl ? await assertSafeFreeLlmBaseUrl(candidateUrl) : undefined;
-      const providerTime = deadline - Date.now();
-      if (providerTime <= 500) break;
-      const timeout = index < routes.length - 1 ? Math.ceil(providerTime * .62) : providerTime;
-      const input = { ...request, apiKey: route.apiKey, baseUrl, model, timeout, taskType: task, attempt: 0 };
+      let timeout: number | undefined;
+      if (deadline !== undefined) {
+        const providerTime = deadline - Date.now();
+        if (providerTime <= 500) break;
+        timeout = index < routes.length - 1 ? Math.ceil(providerTime * .62) : providerTime;
+      }
+      const input = { ...request, apiKey: route.apiKey, baseUrl, model, timeout, taskType: task, attempt: 0, freeOnly: options.freeOnly };
       console.log('[Orchestrator] Attempting ' + route.name + ': Task=' + task + ', Model=' + (model || 'auto'));
+      reportMapGenerationEvent({
+        kind: 'provider_start',
+        provider: route.name,
+        model: model || 'auto',
+        message: `Trying ${route.name} (${model || 'auto'})`,
+      });
       const call = async () => onChunk
         ? await route.adapter.generateStream!(input, chunk => {
-            if (chunk.done) return;
-            if (chunk.text || chunk.reasoning) emitted = true;
-            onChunk(chunk);
-          })
+          if (chunk.done) return;
+          if (chunk.text || chunk.reasoning) emitted = true;
+          onChunk(chunk);
+        })
         : await route.adapter.generate(input);
-      const result = await withLegacyQuota(options.verifiedUserId, task, estimateLegacyTokens(input.systemPrompt+input.userPrompt,input.maxTokens,input.images?.length),call,r=>r.usage);
+      const result = await withLegacyQuota(options.verifiedUserId, task, estimateLegacyTokens(input.systemPrompt + input.userPrompt, input.maxTokens, input.images?.length), call, r => r.usage);
       if (!onChunk && request.schema && request.strict && (!result.content || !request.schema.safeParse(result.content).success)) {
         throw new StructuredOutputError('AI response did not match the required schema structure.', result.raw);
       }
@@ -106,15 +118,31 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
         if (!result.raw?.trim()) throw new Error('Provider returned an empty response.');
         onChunk({ text: '', done: true, model: result.model });
       }
+      reportMapGenerationEvent({
+        kind: 'provider_success',
+        provider: result.provider || route.name,
+        model: result.model || model || 'auto',
+        durationMs: result.latencyMs ?? Date.now() - started,
+        message: `${result.provider || route.name} succeeded`,
+      });
       void recordTelemetry(request, task, route.name, model || 'auto', result);
       return result;
     } catch (error) {
-      if(error instanceof LegacyQuotaError) throw error;
+      if (error instanceof LegacyQuotaError) throw error;
       const reason = classify(error);
       if (error instanceof StructuredOutputError) invalidOutput = error;
       failures.push(reason);
+      const durationMs = Date.now() - started;
       console.warn('[Orchestrator] ' + route.name + ' failed: ' + reason);
-      void recordTelemetry(request, task, route.name, model || 'auto', undefined, reason, Date.now() - started);
+      reportMapGenerationEvent({
+        kind: 'provider_failed',
+        provider: route.name,
+        model: model || 'auto',
+        reason,
+        durationMs,
+        message: `${route.name} failed (${reason})`,
+      });
+      void recordTelemetry(request, task, route.name, model || 'auto', undefined, reason, durationMs);
       // Never append a second provider's answer after streaming part of the first.
       if (emitted) throw new Error('The response stopped before it finished. Try again.');
     }

@@ -3,7 +3,9 @@ import { POST } from '@/app/api/map-generation/route';
 import { generateMindMapAction, generateMindMapFromWebsiteAction } from '@/app/actions/generation';
 import { ghostGenerateMindMap } from '@/app/ghost-actions';
 import { readMapGeneration } from '@/lib/map-generation-client';
-import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import { extractPartialMindMap } from '@/lib/partial-mind-map';
+import { reportMapGenerationEvent, reportMapGenerationPartial, reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import type { MapGenerationLogEvent } from '@/lib/map-generation-progress';
 
 jest.mock('@/app/actions/generation', () => ({
   generateMindMapAction: jest.fn(),
@@ -50,12 +52,20 @@ it('streams real stages before the model finishes and does not fabricate transit
 it('does not invent model progress for cache hits or quota failures', async () => {
   jest.mocked(generateMindMapAction).mockImplementation(async () => {
     reportMapGenerationStage('cache');
+    reportMapGenerationEvent({ kind: 'provider_start', provider: 'pollinations', model: 'auto', message: 'Trying pollinations (auto)' });
     return { data: { topic: 'A map', mode: 'single' } as never, error: null };
   });
   const seen: string[] = [];
-  const result = await readMapGeneration(await POST(request('topic', { topic: 'A map' })), stage => seen.push(stage));
+  const events: MapGenerationLogEvent[] = [];
+  const result = await readMapGeneration(
+    await POST(request('topic', { topic: 'A map' })),
+    stage => seen.push(stage),
+    evt => events.push(evt)
+  );
   expect(result.data?.topic).toBe('A map');
   expect(seen).toEqual(['preparing', 'cache']);
+  expect(events).toHaveLength(1);
+  expect(events[0].message).toBe('Trying pollinations (auto)');
 
   jest.mocked(ghostGenerateMindMap).mockResolvedValue({ data: null, error: 'Daily guest map limit reached.', remaining: 0, isGhost: true });
   const quota: string[] = [];
@@ -88,4 +98,29 @@ it('keeps independently running requests isolated', async () => {
   ]);
   expect(a).toEqual(['preparing', 'search']);
   expect(b).toEqual(['preparing', 'link']);
+});
+
+it('delivers the live preview to the Canvas client before the final result', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const partial = extractPartialMindMap('{"topic":"Space","subTopics":[{"name":"Planets"');
+  jest.mocked(generateMindMapAction).mockImplementation(async () => {
+    reportMapGenerationStage('drafting');
+    if (partial) reportMapGenerationPartial(partial);
+    await pending;
+    return { data: { topic: 'Space', mode: 'single' } as never, error: null };
+  });
+  const seen = jest.fn();
+  const result = readMapGeneration(await POST(request('topic', { topic: 'Space' })), () => {}, undefined, seen);
+  try {
+    for (let i = 0; i < 20 && !seen.mock.calls.length; i++) await new Promise(resolve => setImmediate(resolve));
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({
+      previewMap: expect.objectContaining({
+        subTopics: [expect.objectContaining({ id: 'stream-b-0', name: 'Planets' })],
+      }),
+    }));
+  } finally {
+    finish();
+  }
+  expect((await result).data?.topic).toBe('Space');
 });

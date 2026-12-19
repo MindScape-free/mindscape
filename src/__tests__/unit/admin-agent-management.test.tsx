@@ -3,10 +3,6 @@ import AgentManagement from '@/components/admin/AgentManagement';
 import { useAuth } from '@/lib/auth-context';
 import { DEFAULT_AGENT_CATALOG, DEFAULT_BUILTIN_AGENTS } from '@/lib/agent-workspace';
 
-jest.mock('@/lib/agent-backend', () => ({
-  agentBackendUrl: 'https://agents.example.test',
-  agentRequest: jest.fn(),
-}));
 jest.mock('@/lib/auth-context', () => ({ useAuth: jest.fn() }));
 
 let originalFetch: typeof global.fetch;

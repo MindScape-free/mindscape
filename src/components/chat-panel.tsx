@@ -58,7 +58,6 @@ import { ThoughtTrace } from './chat/thought-trace';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/lib/auth-context';
-import { agentFilesEnabled, uploadAgentFile, agentFileUrl } from '@/lib/agent-backend';
 import { getSupabaseClient } from '@/lib/supabase-db';
 
 import { MindMapData } from '@/types/mind-map';
@@ -662,30 +661,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     if (!content || !activeSessionId || isSourceContextLoading) return;
 
     if (attachmentSendLock.current) return;
-    let currentAttachments = [...attachments];
-    if (agentFilesEnabled && currentAttachments.length) {
-      if (!session?.access_token) return;
-      attachmentSendLock.current = true;
-      setIsProcessingFiles(true);
-      const uploaded: Attachment[] = [];
-      try {
-        for (const attachment of currentAttachments) {
-          if (attachment.storageFileId) {uploaded.push(attachment);continue;}
-          const file = attachment.file ?? new Blob([attachment.content],{type:'text/plain'});
-          const storageFileId=await uploadAgentFile(session.access_token,file,attachment.name);
-          uploaded.push({...attachment,storageFileId});
-        }
-        currentAttachments=uploaded;
-      } catch (error) {
-        // Keep successful uploads attached to the draft so retry won't duplicate them.
-        setAttachments([...uploaded,...currentAttachments.slice(uploaded.length)]);
-        toast({title:'Attachment could not be saved',description:error instanceof Error?error.message:'Try again.',variant:'destructive'});
-        return;
-      } finally {
-        attachmentSendLock.current=false;
-        setIsProcessingFiles(false);
-      }
-    }
+    const currentAttachments = [...attachments];
     const newMessage: ChatMessage = { 
       id: `msg-${Date.now()}-user`,
       role: 'user', 
@@ -1187,14 +1163,33 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   return () => clearTimeout(timeoutId);
   }, [input, processedUrls, handleUrlScrape]);
 
+  const visibleMessagesScrollKey = useMemo(() => {
+    const list = activeSession?.messages ?? [];
+    let count = 0;
+    let last: ChatMessage | undefined;
+    for (const m of list) {
+      if (m.type !== 'quick-explain') {
+        count++;
+        last = m;
+      }
+    }
+    return `${count}:${last?.id ?? ''}:${last?.content ?? ''}`;
+  }, [activeSession?.messages]);
+
   /**
    * Scrolls the chat view to the latest assistant message or bottom.
    */
   const scrollToLatestMessage = () => {
     if (!isLoading && messages.length > 0) {
-      const lastMessage = messages[messages.length - 1];
-      if (lastMessage.role === 'ai') {
-        const el = document.getElementById(`message-${activeSessionId}-${messages.length - 1}`);
+      let lastVisibleIndex = -1;
+      for (let i = messages.length - 1; i >= 0; i--) {
+        if (messages[i].type !== 'quick-explain') {
+          lastVisibleIndex = i;
+          break;
+        }
+      }
+      if (lastVisibleIndex !== -1 && messages[lastVisibleIndex].role === 'ai') {
+        const el = document.getElementById(`message-${activeSessionId}-${lastVisibleIndex}`);
         if (el) {
           el.scrollIntoView({ behavior: 'smooth', block: 'start' });
           return;
@@ -1213,7 +1208,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     }
     // scrollToLatestMessage omitted — regular function, changes on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, view, messages, isQuizLoading, isLoading]);
+  }, [isOpen, view, visibleMessagesScrollKey, isQuizLoading, isLoading]);
 
   // TEXT SELECTION DETECTION
   useEffect(() => {
@@ -1629,23 +1624,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
     const userMessage = messages[userMessageIndex].modelPrompt ?? messages[userMessageIndex].content;
     const originalAttachments: Attachment[] = [];
-    try {
-      for (const file of messages[userMessageIndex].attachments || []) {
-        if (file.content) {originalAttachments.push({type:file.type,name:file.name,content:file.content});continue;}
-        if (!file.storageFileId || !session?.access_token) continue;
-        const url=await agentFileUrl(session.access_token,file.storageFileId);
-        const response=await fetch(url,{credentials:'omit'});
-        if(!response.ok)throw new Error('Attachment is no longer available.');
-        const blob=await response.blob();
-        let content:string;
-        if(file.type==='pdf')content=(await parsePdfContent(await blob.arrayBuffer())).content;
-        else if(file.type==='image'){
-          const raw=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
-          content=await resizeImage(raw,2048,0.8).catch(()=>raw);
-        }else content=await blob.text();
-        originalAttachments.push({type:file.type,name:file.name,content});
+    for (const file of messages[userMessageIndex].attachments || []) {
+      if (file.content) {
+        originalAttachments.push({ type: file.type, name: file.name, content: file.content });
       }
-    }catch(e){toast({title:'Could not restore attachments',description:e instanceof Error?e.message:'Try again.',variant:'destructive'});return;}
+    }
 
     setRelatedQuestions([]); // Clear when regenerating
 
@@ -2573,9 +2556,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                               <div className="flex flex-wrap gap-2 mb-3">
                                 {message.attachments.map((file, fIdx) => (
                                   <div key={fIdx} className="flex flex-col gap-2 max-w-[200px]">
-                                    {file.storageFileId && session?.access_token ? (
-                                      <Button variant="outline" size="sm" className="max-w-full truncate" onClick={async()=>{try{const url=await agentFileUrl(session.access_token,file.storageFileId!);const link=document.createElement("a");link.href=url;link.rel="noreferrer";link.target="_blank";link.click();}catch(e){toast({title:"File unavailable",description:e instanceof Error?e.message:"Try again.",variant:"destructive"});}}}>{file.name}</Button>
-                                    ) : file.type === 'image' && file.content ? (
+                                    {file.type === 'image' && file.content ? (
                                       <div className="relative rounded-lg overflow-hidden border border-white/10 shadow-sm group/img">
                                         <Image src={file.content} alt={file.name} width={200} height={150} unoptimized className="w-full h-auto object-cover max-h-[150px]" />
                                       </div>

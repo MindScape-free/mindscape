@@ -31,6 +31,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useState } from 'react';
 
 interface LeafNodeCardProps {
+    isStreamingPreview?: boolean;
     onEditNode?: OpenNodeEdit;
     node: SubCategory;
     onSubCategoryClick: (subCategory: SubCategory, mode?: ExplanationMode, trigger?: HTMLElement | null) => void;
@@ -60,6 +61,7 @@ interface LeafNodeCardProps {
 
 export const LeafNodeCard = memo(function LeafNodeCard({
     node,
+    isStreamingPreview = false,
     onEditNode,
     onSubCategoryClick,
     onGenerateImage,
@@ -115,16 +117,18 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
     return (
         <Card
-            role="button"
-            tabIndex={0}
+            data-live-node={isStreamingPreview ? nodeId : undefined}
+            role={isStreamingPreview ? undefined : "button"}
+            tabIndex={isStreamingPreview ? undefined : 0}
             className={cn(
-                "group/item relative h-full cursor-pointer rounded-2xl bg-[rgba(15,18,31,0.68)] backdrop-blur-md border hover:bg-[rgba(22,27,45,0.82)] hover:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7),0_0_28px_-8px_rgba(139,92,246,0.16)] transition-all duration-300 overflow-hidden flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "group/item relative h-full rounded-2xl bg-[rgba(15,18,31,0.68)] backdrop-blur-md border hover:bg-[rgba(22,27,45,0.82)] hover:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7),0_0_28px_-8px_rgba(139,92,246,0.16)] transition-all duration-300 overflow-hidden flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                !isStreamingPreview && 'cursor-pointer',
                 node.source === 'quiz'
                     ? "border-amber-500/35 border-l-2 border-l-amber-400/75 hover:border-amber-500/55"
                     : "border-white/[0.08] hover:border-primary/40"
             )}
-            onClick={() => onSubCategoryClick(node)}
-            onKeyDown={(e) => {
+            onClick={isStreamingPreview ? undefined : () => onSubCategoryClick(node)}
+            onKeyDown={isStreamingPreview ? undefined : (e) => {
                 if ((e.target as HTMLElement).closest('button, a')) return;
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -224,7 +228,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                 </p>
 
 
-                <div className={"mt-auto w-full border-t border-white/5 pt-2.5 sm:pt-4"}>
+                {!isStreamingPreview && <div className={"mt-auto w-full border-t border-white/5 pt-2.5 sm:pt-4"}>
                     <div role="group" aria-label="Concept actions" className={cn(styles.actions, actionStyles.group)}>
                             <ViewDetailsMenu showMobileLabel className={styles.detailsAction} onSelect={(mode, trigger) => onSubCategoryClick(node, mode, trigger)} />
                             <Tooltip>
@@ -304,7 +308,7 @@ export const LeafNodeCard = memo(function LeafNodeCard({
 
                             <NodeEditMenu nodeId={node.id} onEdit={onEditNode} className={styles.editAction} />
                     </div>
-                </div>
+                </div>}
             </div>
         </Card >
     );

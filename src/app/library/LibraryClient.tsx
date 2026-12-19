@@ -54,6 +54,7 @@ import { coverJobKey, finishCoverJob, LIBRARY_COVER_SAVED, startCoverJob, useCov
 import { Zap, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { collectDatabasePages } from '@/lib/database-pages';
+import { getLibraryLoadFailure } from '@/lib/library-load-failure';
 import { mapMindMapRow } from '@/lib/map-mappers';
 import { FAQSection } from '@/components/faq-section';
 import { LIBRARY_FAQS } from '@/data/faq';
@@ -615,7 +616,7 @@ export function LibraryClient() {
 
   const [savedMaps, setSavedMaps] = useState<any[]>([]);
   const [isMindMapsLoading, setIsMindMapsLoading] = useState(true);
-  const [mapLoadError, setMapLoadError] = useState(false);
+  const [mapLoadError, setMapLoadError] = useState<string | null>(null);
   const [libraryReload, setLibraryReload] = useState(0);
   const libraryUserId = user?.id;
 
@@ -628,8 +629,9 @@ export function LibraryClient() {
       request?.abort();
       const currentRequest = new AbortController();
       request = currentRequest;
-      setMapLoadError(false);
-      const signal = AbortSignal.any([currentRequest.signal, AbortSignal.timeout(15000)]);
+      setMapLoadError(null);
+      const deadline = AbortSignal.timeout(15000);
+      const signal = AbortSignal.any([currentRequest.signal, deadline]);
       try {
         const data = await collectDatabasePages((offset, size) =>
           sb.from('mindmaps')
@@ -647,9 +649,8 @@ export function LibraryClient() {
           ...row, short_title: row.saved_title, thumbnail_url: row.thumbnail_url || row.legacy_thumbnail,
         })));
       } catch (error) {
-        if (currentRequest.signal.aborted) return;
-        console.error('Failed to fetch library mindmaps:', error);
-        setMapLoadError(true);
+        const failure = getLibraryLoadFailure(error, currentRequest.signal, deadline);
+        if (failure) setMapLoadError(failure);
       } finally {
         if (!currentRequest.signal.aborted) setIsMindMapsLoading(false);
       }
@@ -972,7 +973,7 @@ export function LibraryClient() {
 
           {mapLoadError && (
             <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-              Some or all of your Library could not be loaded.
+              {mapLoadError}
               <Button variant="outline" size="sm" onClick={() => setLibraryReload(value => value + 1)}>Retry</Button>
             </div>
           )}

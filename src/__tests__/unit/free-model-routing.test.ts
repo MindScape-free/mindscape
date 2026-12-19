@@ -80,19 +80,24 @@ it('skips text-only NVIDIA for vision and prompts for just one compatible key', 
   expect(global.fetch).not.toHaveBeenCalled();
 });
 
-it('does not equate non-paid-only with free and matches pricing to the request modality', () => {
+it('does not equate non-paid-only with free in freeOnly mode, and allows Quest Pollen (!paid_only) models otherwise', () => {
   const model = {
     id: 'provider/text', category: 'text', paid_only: false, input_modalities: ['text'],
     output_modalities: ['text'], supported_endpoints: ['/v1/chat/completions'],
     supported_parameters: ['response_format', 'stream'], context_length: 32_768,
     pricing: { promptTextTokens: '0', completionTextTokens: '0' },
   };
-  const costsPollen = { ...model, id: 'provider/paid', aliases: ['openai'],
+  const costsPollen = { ...model, id: 'provider/quest', aliases: ['openai'],
     pricing: { promptTextTokens: '0.000001', completionTextTokens: '0.000002' },
   };
-  expect(chooseFreePollinationsModel([costsPollen, model], { ...base, model: 'openai' }, false)).toBe(model.id);
-  expect(chooseFreePollinationsModel([model], { ...base, images: [{ inlineData: { mimeType: 'image/png', data: 'AAAA' } }] }, false)).toBeUndefined();
-  expect(chooseFreePollinationsModel([costsPollen], base, false)).toBeUndefined();
+  const paidOnly = { ...costsPollen, id: 'provider/paid-only', paid_only: true };
+  // freeOnly mode strictly requires zero-cost pricing
+  expect(chooseFreePollinationsModel([costsPollen, model], { ...base, model: 'openai', freeOnly: true }, false)).toBe(model.id);
+  expect(chooseFreePollinationsModel([model], { ...base, freeOnly: true, images: [{ inlineData: { mimeType: 'image/png', data: 'AAAA' } }] }, false)).toBeUndefined();
+  expect(chooseFreePollinationsModel([costsPollen], { ...base, freeOnly: true }, false)).toBeUndefined();
+  // Normal Quest Pollen mode allows !paid_only models, but always rejects paid_only: true
+  expect(chooseFreePollinationsModel([costsPollen], base, false)).toBe(costsPollen.id);
+  expect(chooseFreePollinationsModel([paidOnly], base, false)).toBeUndefined();
 });
 
 it('passes the output allowance to NVIDIA without requesting unsupported JSON transport parameters', async () => {

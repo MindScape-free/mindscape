@@ -1,8 +1,0 @@
-{
-  "name": "Learning guide",
-  "description": "Short educational answers",
-  "instruction": "Explain concepts accurately with a clear example.",
-  "model": "gemini-flash",
-  "enabled": false,
-  "access": "authenticated"
-}

@@ -319,10 +319,11 @@ function buildCompareMapWithSources(): CompareMindMapData & { id: string } {
   };
 }
 
-function renderMindMap(data: MindMapWithId) {
-  return render(
+function mapElement(data: MindMapWithId, isStreamingPreview = false) {
+  return (
     <MindMap
       data={data}
+      isStreamingPreview={isStreamingPreview}
       isSaved={true}
       onSaveMap={jest.fn()}
       onExplainInChat={jest.fn()}
@@ -338,6 +339,10 @@ function renderMindMap(data: MindMapWithId) {
       status="idle"
     />
   );
+}
+
+function renderMindMap(data: MindMapWithId, isStreamingPreview = false) {
+  return render(mapElement(data, isStreamingPreview));
 }
 
 // ── Unit Tests: Expansion Helpers ────────────────────────────────────────────
@@ -682,6 +687,51 @@ it('does not apply Branch View to a comparison', () => {
     renderMindMap(createMockCompareMindMap() as any);
     expect(screen.getByTestId('canvas-top-scrim')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Branch View' })).not.toBeInTheDocument();
+  } finally {
+    mockDefaultView = 'explore';
+  }
+});
+
+it('lets learners read and toggle streamed branches while withholding map actions', () => {
+  mockDefaultView = 'branch';
+  const data: MindMapWithId = {
+    id: 'preview', topic: 'Solar System', mode: 'single',
+    subTopics: [{
+      id: 'stream-b-0', name: 'Inner Planets', icon: 'sparkles',
+      categories: [{
+        id: 'stream-c-0-0', name: 'Rocky Worlds', icon: 'sparkles',
+        subCategories: [{ id: 'stream-s-0-0-0', name: 'Venus', description: 'Second planet.' }],
+      }],
+    }],
+  };
+  try {
+    const { rerender } = renderMindMap({ ...data, subTopics: [] }, true);
+    const heading = screen.getByRole('heading', { name: 'Solar System' });
+    const outline = screen.getByText('Map outline');
+    expect(screen.queryByText('No Content Found')).not.toBeInTheDocument();
+    rerender(mapElement(data, true));
+    expect(screen.getByRole('heading', { name: 'Solar System' })).toBe(heading);
+    expect(outline.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('Second planet.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /quiz|chat|save|generate image|edit|expand all/i })).toBeNull();
+    const branch = screen.getByRole('button', { name: /Inner Planets/i });
+    fireEvent.keyDown(branch, { key: 'Enter' });
+
+    expect(branch).toHaveAttribute('aria-expanded', 'false');
+    rerender(mapElement({
+      ...data,
+      subTopics: [...data.subTopics, {
+        id: 'stream-b-1', name: 'Outer Planets', icon: 'sparkles',
+        categories: [{
+          id: 'stream-c-1-0', name: 'Gas Giants', icon: 'sparkles',
+          subCategories: [{ id: 'stream-s-1-0-0', name: 'Jupiter', description: 'Largest planet.' }],
+        }],
+      }],
+    }, true));
+    expect(branch).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Largest planet.')).toBeInTheDocument();
+    fireEvent.keyDown(branch, { key: ' ' });
+    expect(screen.getByText('Second planet.')).toBeInTheDocument();
   } finally {
     mockDefaultView = 'explore';
   }

@@ -126,6 +126,12 @@ export async function POST(request: Request) {
         last = stage;
         send({ type: 'stage', stage });
       };
+      const sendEvent = (event: unknown) => {
+        send({ type: 'event', event });
+      };
+      const sendPartial = (partial: unknown) => {
+        send({ type: 'partial', partial });
+      };
       const runJob = () => (verifiedUserId
         ? runWithVerifiedUserId(verifiedUserId, () => generate(job.data))
         : generate(job.data));
@@ -139,7 +145,7 @@ export async function POST(request: Request) {
         } finally {
           if (!cancelled) controller.close();
         }
-      });
+      }, sendEvent, sendPartial);
     },
     cancel() { cancelled = true; },
   });

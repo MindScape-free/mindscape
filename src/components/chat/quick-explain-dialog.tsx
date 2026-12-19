@@ -196,11 +196,11 @@ export function QuickExplainDrawer({
             zIndex: 50,
           }}
           id="quick-explain-drawer"
-          className="flex flex-col h-full shadow-2xl"
+          className="clay-panel flex flex-col h-full shadow-2xl border-y-0"
         >
           <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-primary/30 via-violet-500/20 to-transparent z-20" />
 
-          <div className="p-4 border-b border-white/5 flex items-center justify-between bg-zinc-950/40 z-10 flex-shrink-0">
+          <div className="p-4 border-b border-white/[0.08] flex items-center justify-between bg-zinc-950/60 backdrop-blur-xl z-10 flex-shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               {activeView === 'detail' ? (
                 <Button
@@ -210,7 +210,7 @@ export function QuickExplainDrawer({
                   className="h-8 w-8 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 -ml-1 flex-shrink-0"
                   onClick={() => setActiveView('history')}
                 >
-                  <ChevronLeft className="h-4.5 w-4.5" />
+                  <ChevronLeft className="h-4 w-4" />
                 </Button>
               ) : (
                 <div className="p-1.5 rounded-lg bg-primary/10 border border-primary/20 flex-shrink-0">
@@ -288,7 +288,7 @@ export function QuickExplainDrawer({
                         <p className="text-xs text-zinc-500">{error}</p>
                       </div>
                     ) : explanation ? (
-                      <div className="relative rounded-2xl bg-gradient-to-br from-zinc-900/40 to-zinc-950/40 border border-white/[0.06] p-4.5">
+                      <div className="relative rounded-2xl bg-gradient-to-br from-zinc-900/70 to-zinc-950/80 border border-white/[0.08] p-4">
                         <div className="absolute left-0 top-3 bottom-3 w-0.5 bg-gradient-to-b from-primary/40 via-primary/20 to-transparent rounded-full" />
                         <div className="flex items-start gap-2.5 pl-3">
                           <div className="p-1 rounded-lg bg-primary/10 border border-primary/20 flex-shrink-0 mt-0.5">
@@ -327,7 +327,7 @@ export function QuickExplainDrawer({
                   >
                     {historyExplanations.length === 0 ? (
                       <div className="text-center py-20">
-                        <History className="h-8 w-8 text-zinc-700 mx-auto mb-3" />
+                        <History className="h-8 w-8 text-zinc-600 mx-auto mb-3" />
                         <p className="text-xs text-zinc-500 font-medium">No explanations requested yet.</p>
                       </div>
                     ) : (
@@ -339,7 +339,7 @@ export function QuickExplainDrawer({
                             e.stopPropagation();
                             viewHistoryItem(item);
                           }}
-                          className="w-full flex items-center gap-3 p-3.5 rounded-xl border border-white/[0.04] bg-white/[0.01] hover:bg-white/[0.04] hover:border-white/10 active:scale-[0.99] text-left transition-all group"
+                          className="w-full flex items-center gap-3 p-3.5 rounded-xl border border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.06] hover:border-white/15 active:scale-[0.99] text-left transition-all group"
                         >
                           <div className="p-2 rounded-lg bg-zinc-900 border border-white/5 text-zinc-400 group-hover:text-primary transition-colors flex-shrink-0">
                             <BookOpen className="h-4 w-4" />
@@ -352,7 +352,7 @@ export function QuickExplainDrawer({
                               {item.content}
                             </p>
                           </div>
-                          <ChevronRight className="h-4 w-4 text-zinc-600 group-hover:text-zinc-400 transition-colors flex-shrink-0" />
+                          <ChevronRight className="h-4 w-4 text-zinc-500 group-hover:text-zinc-300 transition-colors flex-shrink-0" />
                         </button>
                       ))
                     )}
@@ -367,7 +367,7 @@ export function QuickExplainDrawer({
                     exit={{ opacity: 0, y: -10 }}
                     className="space-y-4"
                   >
-                    <div className="relative rounded-2xl bg-gradient-to-br from-zinc-900/40 to-zinc-950/40 border border-white/[0.06] p-4.5">
+                    <div className="relative rounded-2xl bg-gradient-to-br from-zinc-900/70 to-zinc-950/80 border border-white/[0.08] p-4">
                       <div className="absolute left-0 top-3 bottom-3 w-0.5 bg-gradient-to-b from-primary/40 via-primary/20 to-transparent rounded-full" />
                       <div className="flex items-start gap-2.5 pl-3">
                         <div className="p-1 rounded-lg bg-primary/10 border border-primary/20 flex-shrink-0 mt-0.5">
@@ -388,26 +388,26 @@ export function QuickExplainDrawer({
           </ScrollArea>
 
           {(activeView === 'explain' && explanation) && (
-            <div className="p-4 border-t border-white/5 bg-zinc-950/50 flex flex-col gap-2 flex-shrink-0">
+            <div className="p-4 border-t border-white/[0.08] bg-zinc-950/70 backdrop-blur-xl flex flex-col gap-2 flex-shrink-0">
               <Button
                 onClick={() => handleAskInChat(topic || '')}
-                className="w-full h-9.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 transition-all active:scale-95 shadow-md font-sans"
+                className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 transition-all active:scale-95 shadow-md font-sans"
               >
                 <MessageSquare className="h-3.5 w-3.5" />
                 Ask in Chat
                 <ChevronRight className="h-3 w-3" />
               </Button>
-              <p className="text-[9px] text-zinc-600 text-center font-medium">
+              <p className="text-[9px] text-zinc-500 text-center font-medium">
                 AI-generated · May include inaccuracies
               </p>
             </div>
           )}
 
           {(activeView === 'detail' && selectedHistoryItem) && (
-            <div className="p-4 border-t border-white/5 bg-zinc-950/50 flex flex-col gap-2 flex-shrink-0">
+            <div className="p-4 border-t border-white/[0.08] bg-zinc-950/70 backdrop-blur-xl flex flex-col gap-2 flex-shrink-0">
               <Button
                 onClick={() => handleAskInChat(selectedHistoryItem.topic)}
-                className="w-full h-9.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 transition-all active:scale-95 shadow-md font-sans"
+                className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 transition-all active:scale-95 shadow-md font-sans"
               >
                 <MessageSquare className="h-3.5 w-3.5" />
                 Ask in Chat
@@ -416,7 +416,7 @@ export function QuickExplainDrawer({
               <Button
                 onClick={() => setActiveView('history')}
                 variant="ghost"
-                className="w-full h-8.5 rounded-xl text-zinc-500 hover:text-zinc-300 hover:bg-white/5 text-[11px] font-bold"
+                className="w-full h-9 rounded-xl text-zinc-400 hover:text-zinc-200 hover:bg-white/5 text-[11px] font-bold"
               >
                 Back to History
               </Button>

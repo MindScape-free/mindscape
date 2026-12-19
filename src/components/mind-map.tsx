@@ -33,6 +33,7 @@ import { useAIConfig } from '@/contexts/ai-config-context';
 import { resolveActiveProviderApiKey, resolveActiveProviderTextModel } from '@/lib/ai-provider-helpers';
 import { MindMapToolbar } from './mind-map/mind-map-toolbar';
 import { TopicHeader } from './mind-map/topic-header';
+import { CanvasBranchPlaceholder } from './canvas/CanvasSourceContext';
 import { cn } from '@/lib/utils';
 import { MindMapAccordion } from './mind-map/mind-map-accordion';
 import { CompareView } from './mind-map/compare-view';
@@ -151,6 +152,8 @@ interface MindMapProps {
   onQuizDeepenRef?: React.MutableRefObject<((w: { tag: string; score: number }[], t: string) => void) | null>;
   zoomToNodeRef?: React.MutableRefObject<((nodeName: string) => void) | null>;
   resonanceNodes?: string[];
+  isStreamingPreview?: boolean;
+  streamingContext?: React.ReactNode;
   isReadOnlyPublicView?: boolean;
   onMapPublished?: () => void;
   onMapUnpublished?: () => void;
@@ -207,6 +210,8 @@ export const MindMap = React.memo(({
   onQuizDeepenRef,
   zoomToNodeRef,
   resonanceNodes = [],
+  isStreamingPreview = false,
+  streamingContext,
   isReadOnlyPublicView = false,
   onMapPublished,
   onMapUnpublished,
@@ -233,7 +238,7 @@ export const MindMap = React.memo(({
   }, [zoomToNodeRef]);
   const { defaultMapView } = useAccountMapPreferences(supabase, user?.id, data.mode !== 'compare');
   const [viewOverride, setViewOverride] = useState<{ account?: string; value: 'accordion' | 'map' | 'roadmap' }>();
-  const viewMode = data.mode === 'compare' ? 'accordion' : viewOverride && viewOverride.account === user?.id
+  const viewMode = isStreamingPreview || data.mode === 'compare' ? 'accordion' : viewOverride && viewOverride.account === user?.id
     ? viewOverride.value : defaultMapView === 'branch' ? 'map' : 'accordion';
   const setViewMode = (value: 'accordion' | 'map' | 'roadmap') => setViewOverride({ account: user?.id, value });
   const [mountNode, setMountNode] = useState<HTMLElement | null>(null);
@@ -319,7 +324,21 @@ export const MindMap = React.memo(({
     : [];
 
   const [openSubTopics, setOpenSubTopics] = useState<string[]>(() => getInitialOpenSubTopics(data));
+
+
   const [openCategories, setOpenCategories] = useState<string[]>([]);
+  const [collapsedPreviewIds, setCollapsedPreviewIds] = useState<string[]>([]);
+  const previewIds = useMemo(() => isStreamingPreview && data.mode !== 'compare'
+    ? getAllAccordionExpansionIds(data.subTopics)
+    : null, [data, isStreamingPreview]);
+  const previewOpenIds = (ids: string[]) => ids.filter(id => !collapsedPreviewIds.includes(id));
+  const updatePreviewOpenIds = (ids: string[]) => (value: string[] | ((previous: string[]) => string[])) => {
+    setCollapsedPreviewIds(previous => {
+      const open = ids.filter(id => !previous.includes(id));
+      const next = typeof value === 'function' ? value(open) : value;
+      return [...previous.filter(id => !ids.includes(id)), ...ids.filter(id => !next.includes(id))];
+    });
+  };
   const [treeCollapsedNodes, setTreeCollapsedNodes] = useState<Set<string>>(() => getInitialTreeCollapsed(data));
   const [compareAllExpanded, setCompareAllExpanded] = useState(false);
   const compareExpandActionsRef = useRef<{ expandAll: () => void; collapseAll: () => void } | null>(null);
@@ -1488,7 +1507,7 @@ export const MindMap = React.memo(({
           className="pointer-events-none fixed inset-x-0 top-0 z-40 h-32 bg-gradient-to-b from-[#07080e]/95 via-[#07080e]/80 via-65% to-transparent"
         />
       )}
-      <MindMapToolbar
+      {!isStreamingPreview && <MindMapToolbar
         isAllExpanded={isAllExpanded}
         onToggleExpandAll={isAllExpanded ? collapseAll : expandAll}
         isCopied={isCopied}
@@ -1528,7 +1547,7 @@ export const MindMap = React.memo(({
         onViewSource={onViewSource}
         onOpenPinnedMessages={onOpenPinnedMessages}
         pinnedMessagesCount={pinnedMessagesCount}
-      />
+      />}
 
       <div className={cn(
         "w-full mx-auto px-0 space-y-8 pt-6 sm:px-4 sm:space-y-12 sm:pt-12",
@@ -1566,7 +1585,8 @@ export const MindMap = React.memo(({
               onMapSelect={id => onOpenNestedMap?.(null, id)}
               showBadge={true}
               persona={aiPersona}
-              overview={{
+              contextPanel={isStreamingPreview ? streamingContext : undefined}
+              overview={isStreamingPreview ? undefined : {
                 subMaps: { count: directExpansions.filter(map => map.status !== "generating" && map.status !== "failed").length, open: handleOpenNestedMaps },
                 images: { count: completedImages.length, open: handleOpenGallery },
               }}
@@ -1575,7 +1595,9 @@ export const MindMap = React.memo(({
               allSubMaps={allSubMaps}
             />
 
-            {(!data.subTopics || data.subTopics.length === 0) ? (
+            <div className={isStreamingPreview ? "relative isolate" : "contents"}>
+              {isStreamingPreview && <CanvasBranchPlaceholder visible={!data.subTopics?.length} />}
+            {(!data.subTopics || data.subTopics.length === 0) ? (!isStreamingPreview && (
               <div className="flex flex-col items-center justify-center p-20 text-center space-y-4">
                 <ZapOff className="h-12 w-12 text-zinc-700" />
                 <h3 className="text-xl font-bold text-zinc-400">No Content Found</h3>
@@ -1583,14 +1605,14 @@ export const MindMap = React.memo(({
                   There are no sub-topics in this map. You can regenerate the map from the toolbar.
                 </p>
               </div>
-            ) : (
-              <>
+            )) : (
                 <MindMapAccordion
                   mindMap={data}
-                  openSubTopics={openSubTopics}
-                  setOpenSubTopics={setOpenSubTopics}
-                  openCategories={openCategories}
-                  setOpenCategories={setOpenCategories}
+                  isStreamingPreview={isStreamingPreview}
+                  openSubTopics={previewIds ? previewOpenIds(previewIds.subTopicIds) : openSubTopics}
+                  setOpenSubTopics={previewIds ? updatePreviewOpenIds(previewIds.subTopicIds) : setOpenSubTopics}
+                  openCategories={previewIds ? previewOpenIds(previewIds.categoryIds) : openCategories}
+                  setOpenCategories={previewIds ? updatePreviewOpenIds(previewIds.categoryIds) : setOpenCategories}
                   onEditNode={onEditNode}
                   nodeRegeneration={nodeRegeneration}
                   onExploreContent={onFirstMapExplore ? () => onFirstMapExplore('explore') : undefined}
@@ -1608,8 +1630,8 @@ export const MindMap = React.memo(({
                   onPracticeClick={handleGeneratePracticeQuestions}
                   deepeningTags={deepeningTags}
                 />
-              </>
             )}
+            </div>
           </>
         ) : (
           // Branch View uses a dedicated viewport below the shared toolbar.
