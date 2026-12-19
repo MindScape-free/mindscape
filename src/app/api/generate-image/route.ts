@@ -9,6 +9,7 @@ import {
   getImageRendererConfig,
   renderCleanImage,
 } from '@/server/images/cloudflare-image';
+import { getImageAgentConfig } from '@/server/images/image-agent-settings';
 
 export const maxDuration = 60;
 export const runtime = 'nodejs';
@@ -38,10 +39,31 @@ export async function GET(req: NextRequest) {
   const auth = await verifyApiUser(req);
   if (!auth.authorized || !auth.uid) return failure(401, 'SIGN_IN', 'Sign in to generate images.');
   const available = getImageRendererConfig() !== null;
+  const { config: agentConfig } = await getImageAgentConfig();
+  const effectiveAvailable = available && agentConfig.enabled;
   return NextResponse.json({
-    models: available ? [CLEAN_IMAGE_MODEL] : [],
-    available,
-    ...(available ? {} : { message: 'The free image renderer has not been set up yet.' }),
+    models: effectiveAvailable ? [CLEAN_IMAGE_MODEL] : [],
+    available: effectiveAvailable,
+    agentConfig: {
+      enableConceptIdeation: agentConfig.enableConceptIdeation,
+      enableSafetyPreflight: agentConfig.enableSafetyPreflight,
+      enableAutoStyleSuggestion: agentConfig.enableAutoStyleSuggestion,
+      defaultStyle: agentConfig.defaultStyle,
+      styles: agentConfig.styles,
+      quickChips: agentConfig.quickChips,
+      moods: agentConfig.moods,
+      lighting: agentConfig.lighting,
+      compositions: agentConfig.compositions,
+      colorPalettes: agentConfig.colorPalettes,
+      aspectRatios: agentConfig.aspectRatios,
+    },
+    ...(effectiveAvailable
+      ? {}
+      : {
+          message: !agentConfig.enabled
+            ? 'Image generation is currently disabled by an administrator.'
+            : 'The free image renderer has not been set up yet.',
+        }),
   }, { headers: NO_STORE });
 }
 

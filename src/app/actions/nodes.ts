@@ -18,7 +18,15 @@ import { Quiz } from '@/ai/schemas/quiz-schema';
 import { SubCategory } from '@/types/mind-map';
 import { resolveApiKey, AIActionOptions } from './core-actions';
 import { apiCache, toSafeActionError } from './core';
-import { enhanceImagePrompt, EnhanceImagePromptInput, EnhanceImagePromptOutput } from '@/ai/flows/enhance-image-prompt';
+import {
+  enhanceImagePrompt,
+  ideateImageConcepts,
+  EnhanceImagePromptInput,
+  EnhanceImagePromptOutput,
+  IdeateImageConceptsInput,
+  IdeateImageConceptsOutput,
+} from '@/ai/flows/enhance-image-prompt';
+import { getImageAgentConfig } from '@/server/images/image-agent-settings';
 
 export async function explainNodeAction(
   input: ExplainMindMapNodeInput & { usePdfContext?: boolean; pdfContext?: string },
@@ -257,14 +265,55 @@ export async function enhanceImagePromptAction(
   error: string | null;
 }> {
   try {
-    const effectiveApiKey = await resolveApiKey(options);
-    const result = await enhanceImagePrompt({ ...input, ...options, apiKey: effectiveApiKey });
+    const [effectiveApiKey, { config }] = await Promise.all([
+      resolveApiKey(options),
+      getImageAgentConfig(),
+    ]);
+    const matchedStyle = config.styles.find(s => s.value === input.style);
+    const result = await enhanceImagePrompt({
+      ...input,
+      ...options,
+      styleHint: input.styleHint ?? matchedStyle?.promptHint,
+      customInstruction: input.customInstruction ?? config.customInstruction,
+      maxPromptWords: input.maxPromptWords ?? config.maxPromptWords,
+      enableAutoStyleSuggestion: input.enableAutoStyleSuggestion ?? config.enableAutoStyleSuggestion,
+      apiKey: effectiveApiKey,
+    });
     return { enhancedPrompt: result, error: null };
   } catch (error) {
     console.error('Error in enhanceImagePromptAction:', error);
     return {
       enhancedPrompt: null,
       error: toSafeActionError(error, 'Failed to enhance prompt.'),
+    };
+  }
+}
+
+export async function ideateImageConceptsAction(
+  input: IdeateImageConceptsInput,
+  options: AIActionOptions = {}
+): Promise<{
+  concepts: IdeateImageConceptsOutput['concepts'];
+  error: string | null;
+}> {
+  try {
+    const [effectiveApiKey, { config }] = await Promise.all([
+      resolveApiKey(options),
+      getImageAgentConfig(),
+    ]);
+    const result = await ideateImageConcepts({
+      ...input,
+      ...options,
+      ideationInstruction: input.ideationInstruction ?? config.ideationInstruction,
+      availableStyles: input.availableStyles ?? config.styles.filter(s => s.value !== 'none').map(s => s.label),
+      apiKey: effectiveApiKey,
+    });
+    return { concepts: result.concepts, error: null };
+  } catch (error) {
+    console.error('Error in ideateImageConceptsAction:', error);
+    return {
+      concepts: [],
+      error: toSafeActionError(error, 'Failed to suggest visual concepts.'),
     };
   }
 }

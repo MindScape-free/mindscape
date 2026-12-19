@@ -50,6 +50,7 @@ export {
   generateQuizDepthNodesAction,
   enrichNodeAction,
   enhanceImagePromptAction,
+  ideateImageConceptsAction,
 } from './nodes';
 
 export {

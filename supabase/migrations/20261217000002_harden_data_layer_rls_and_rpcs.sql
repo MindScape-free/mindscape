@@ -813,8 +813,8 @@ grant execute on function public.get_user_review_queue(uuid, timestamptz, intege
 revoke all on function public.get_concept_subgraph(uuid, uuid, integer, integer) from public, anon;
 grant execute on function public.get_concept_subgraph(uuid, uuid, integer, integer) to authenticated, service_role;
 
-revoke all on function public.get_concept_prerequisites(uuid, uuid) from public, anon;
-grant execute on function public.get_concept_prerequisites(uuid, uuid) to authenticated, service_role;
+revoke all on function public.get_concept_prerequisites(uuid, uuid, integer) from public, anon;
+grant execute on function public.get_concept_prerequisites(uuid, uuid, integer) to authenticated, service_role;
 
 revoke all on function public.match_user_concepts(uuid, vector, double precision, integer) from public, anon;
 grant execute on function public.match_user_concepts(uuid, vector, double precision, integer) to authenticated, service_role;

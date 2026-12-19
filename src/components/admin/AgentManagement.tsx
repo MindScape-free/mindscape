@@ -1,283 +1,508 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '@/lib/auth-context';
-import { Activity, Bot, GitBranch, Layers, RefreshCw, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
-import { agentBackendUrl, agentRequest, adaptAgentStream } from '@/lib/agent-backend';
-import { readChatStream } from '@/lib/stream-parser';
+import { BookOpen, Bot, Layers, Plus, RefreshCw } from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
+import { agentBackendUrl } from '@/lib/agent-backend';
 import { Button } from '@/components/ui/button';
+import {
+  CAPABILITY_META,
+  DEFAULT_AGENT_CATALOG,
+  DEFAULT_BUILTIN_AGENTS,
+  type AgentCapability,
+  type AgentCatalog,
+  type AgentRoutingConfig,
+  type AnyAgentConfig,
+  type AppAgentHistoryEntry,
+  type AppAgentRecord,
+} from '@/lib/agent-workspace';
+import { AgentDetailWorkspace, type DetailTab } from '@/components/admin/AgentDetailWorkspace';
+import { AgentCatalogDialog } from '@/components/admin/AgentCatalogDialog';
+import { AddAgentDialog } from '@/components/admin/AddAgentDialog';
+import { AdkWorkspacePanel } from '@/components/admin/AdkWorkspacePanel';
 
-type Agent = { id: string; name: string; enabled: boolean; [key: string]: unknown };
-type Mapping = { id: string; agent_id: string; target_type: string; target_id: string; priority: number; enabled: boolean; context: string; is_default: boolean; access: 'authenticated' | 'admin' };
-const initial = { name: '', description: '', instruction: '', model: '', credential_source: 'server', enabled: false, access: 'admin', timeout_seconds: 90, max_model_calls: 4, max_output_tokens: 2048, temperature: 0.3, output_format: 'text' };
-const field = 'mt-1.5 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const panel = 'min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5';
-const heading = 'text-base font-semibold tracking-tight text-foreground';
-const sections = [
-  { id: 'agents', title: 'Agents', Icon: Bot },
-  { id: 'routing', title: 'Routing', Icon: GitBranch },
-  { id: 'plans', title: 'Plans & billing', Icon: Layers },
-  { id: 'activity', title: 'Activity', Icon: Activity },
-] as const;
-type Section = typeof sections[number]['id'];
-
-function Inspector({ title, value, empty }: { title: string; value: unknown; empty: string }) {
-  return (
-    <div className={panel}>
-      <h3 className={heading}>{title}</h3>
-      {value == null || (Array.isArray(value) && value.length === 0) ? (
-        <p className="text-sm text-muted-foreground">{empty}</p>
-      ) : (
-        <details className="rounded-lg border border-white/10 bg-black/20 p-3">
-          <summary className="cursor-pointer text-sm font-medium text-accent">View records</summary>
-          <pre className="mt-3 max-h-72 overflow-auto text-xs text-zinc-300">{JSON.stringify(value, null, 2)}</pre>
-        </details>
-      )}
-    </div>
-  );
-}
+const statusDot: Record<AppAgentRecord['status'], string> = {
+  live: 'text-emerald-300',
+  draft: 'text-amber-300',
+  paused: 'text-zinc-400',
+};
 
 export default function AgentManagement({ standalone = false }: { standalone?: boolean }) {
   const { isAdmin, isUserLoading, session } = useAuth();
   const token = session?.access_token;
-  const [section, setSection] = useState<Section>('agents');
-  const [loading, setLoading] = useState(Boolean(agentBackendUrl));
-  const [agents, setAgents] = useState<Agent[]>([]);
-  const [mappings, setMappings] = useState<Mapping[]>([]);
-  const [catalog, setCatalog] = useState<unknown>(null);
-  const [logs, setLogs] = useState<unknown>(null);
-  const [selected, setSelected] = useState('');
-  const [config, setConfig] = useState(JSON.stringify(initial, null, 2));
-  const [search, setSearch] = useState('');
-  const [target, setTarget] = useState('home-chat');
-  const [kind, setKind] = useState('chat');
-  const [priority, setPriority] = useState('100');
-  const [enabled, setEnabled] = useState(true);
-  const [isDefault, setIsDefault] = useState(false);
-  const [mappingAccess, setMappingAccess] = useState<'authenticated' | 'admin'>('authenticated');
-  const [plans, setPlans] = useState<{id: string; name: string; enabled: boolean; is_default: boolean; monthly_executions: number; monthly_tokens: number}[]>([]);
-  const [planId, setPlanId] = useState('');
-  const [planName, setPlanName] = useState('');
-  const [planExecutions, setPlanExecutions] = useState('');
-  const [planTokens, setPlanTokens] = useState('');
-  const [planEnabled, setPlanEnabled] = useState(false);
-  const [planDefault, setPlanDefault] = useState(false);
-  const [stripePrice, setStripePrice] = useState('');
-  const [priceInterval, setPriceInterval] = useState('month');
-  const [priceEnabled, setPriceEnabled] = useState(false);
-  const [prices, setPrices] = useState<{id:string;plan_id:string;stripe_price_id:string;interval:string;enabled:boolean}[]>([]);
-  const [subscriptions, setSubscriptions] = useState<unknown>(null);
-  const [executions, setExecutions] = useState<unknown>(null);
-  const [context, setContext] = useState('');
-  const [prompt, setPrompt] = useState('');
-  const [output, setOutput] = useState('');
-  const [error, setError] = useState('');
+
+  const [mode, setMode] = useState<'studio' | 'adk'>('studio');
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    if (!token || !isAdmin || !agentBackendUrl || signal?.aborted) return;
-    const paths = ['agents', 'mappings', 'catalog', 'logs', 'plans', 'executions', 'billing/prices', 'billing/subscriptions'];
-    const [a, m, c, l, p, x, pr, su] = await Promise.all(paths.map(async path => (await agentRequest('/v1/admin/' + path, token, { signal })).json()));
+  const [agents, setAgents] = useState<AppAgentRecord[]>(DEFAULT_BUILTIN_AGENTS);
+  const [persisted, setPersisted] = useState(false);
+  const [catalog, setCatalog] = useState<AgentCatalog>(DEFAULT_AGENT_CATALOG);
+  const [connectedProviders, setConnectedProviders] = useState({
+    cloudflare: false,
+    pollinations: false,
+    openrouter: false,
+  });
+
+  const [selectedId, setSelectedId] = useState<string>(DEFAULT_BUILTIN_AGENTS[0].id);
+  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const [history, setHistory] = useState<AppAgentHistoryEntry[]>([]);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
+  const [search, setSearch] = useState('');
+  const [isDirty, setIsDirty] = useState(false);
+
+  const [errorMsg, setErrorMsg] = useState('');
+  const [warningMsg, setWarningMsg] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogTab, setCatalogTab] = useState<'styles' | 'models' | 'presets'>('styles');
+
+  const loadWorkspace = useCallback(async (signal?: AbortSignal) => {
+    if (!token || !isAdmin || signal?.aborted) return;
+    setErrorMsg('');
+    setWarningMsg('');
+
+    const headers = { Authorization: `Bearer ${token}` };
+    const [agentsRes, catalogRes] = await Promise.allSettled([
+      fetch('/api/admin/agents', { headers, cache: 'no-store', signal }).then(async r => {
+        if (!r.ok) throw new Error(`Agents API returned ${r.status}`);
+        return r.json();
+      }),
+      fetch('/api/admin/agents/catalog', { headers, cache: 'no-store', signal }).then(async r => {
+        if (!r.ok) throw new Error(`Catalog API returned ${r.status}`);
+        return r.json();
+      }),
+    ]);
+
     if (signal?.aborted) return;
-    setAgents(a); setMappings(m); setCatalog(c); setLogs(l); setPlans(p); setExecutions(x); setPrices(pr); setSubscriptions(su);
+
+    if (agentsRes.status === 'fulfilled' && Array.isArray(agentsRes.value?.agents)) {
+      setAgents(agentsRes.value.agents);
+      setPersisted(Boolean(agentsRes.value.persisted));
+      if (agentsRes.value.connectedProviders) {
+        setConnectedProviders(agentsRes.value.connectedProviders);
+      }
+      setSelectedId(prev =>
+        agentsRes.value.agents.some((a: AppAgentRecord) => a.id === prev)
+          ? prev
+          : agentsRes.value.agents[0]?.id || ''
+      );
+    } else if (agentsRes.status === 'rejected') {
+      setWarningMsg('Could not load saved agents; showing built-in defaults.');
+    }
+
+    if (catalogRes.status === 'fulfilled' && catalogRes.value?.catalog) {
+      setCatalog(catalogRes.value.catalog);
+    } else if (catalogRes.status === 'rejected') {
+      setWarningMsg(prev => prev || 'Shared catalog failed to load; using default presets.');
+    }
   }, [token, isAdmin]);
+
+  const loadAgentDetail = useCallback(async (id: string, signal?: AbortSignal) => {
+    if (!token || !isAdmin || !id || signal?.aborted) return;
+    try {
+      const res = await fetch(`/api/admin/agents/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+        signal,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (signal?.aborted) return;
+      if (data.agent) {
+        setAgents(prev => prev.map(a => (a.id === data.agent.id ? data.agent : a)));
+      }
+      setHistory(Array.isArray(data.history) ? data.history : []);
+    } catch {
+      // Non-fatal: keep list item state
+    }
+  }, [token, isAdmin]);
+
   useEffect(() => {
-    if (!token || !isAdmin || !agentBackendUrl) return;
+    if (!token || !isAdmin) return;
     const controller = new AbortController();
-    void Promise.resolve().then(() => refresh(controller.signal)).catch((e: unknown) => {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Unable to load agent settings.');
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    void Promise.resolve()
+      .then(() => loadWorkspace(controller.signal))
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [refresh, token, isAdmin]);
-  async function act(fn: (token: string) => Promise<void>) {
-    if (!token || !isAdmin || !agentBackendUrl || busy || loading) return;
-    setBusy(true); setError('');
-    try { await fn(token); await refresh(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Request failed'); }
-    finally { setBusy(false); }
-  }
+  }, [loadWorkspace, token, isAdmin]);
+
+  useEffect(() => {
+    if (!selectedId || !token || !isAdmin) return;
+    const controller = new AbortController();
+    void Promise.resolve().then(() => loadAgentDetail(selectedId, controller.signal));
+    return () => controller.abort();
+  }, [selectedId, loadAgentDetail, token, isAdmin]);
+
   if (isUserLoading) return <p role="status" className="p-6 text-sm text-muted-foreground">Checking permissions…</p>;
   if (!isAdmin || !token) return <p className="p-6 text-sm">Access restricted. <Link href="/">Return home</Link></p>;
-  const selectedAgent = agents.find(agent => agent.id === selected);
-  const matchingAgents = agents.filter(agent => agent.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const openAgent = (agent: Agent) => {
-    setSelected(agent.id);
-    const { id: _id, ...rest } = agent;
-    setConfig(JSON.stringify(rest, null, 2));
-  };
-  const newAgent = () => {
-    setSelected('');
-    setConfig(JSON.stringify(initial, null, 2));
-    setOutput('');
-  };
 
-  let draft: Record<string, unknown> | null = null;
-  try {
-    const parsed = JSON.parse(config);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) draft = parsed;
-  } catch { /* Editing incomplete JSON is allowed until save. */ }
+  const selectedAgent = agents.find(a => a.id === selectedId) || agents[0] || null;
+  const filteredAgents = agents.filter(a =>
+    a.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+    CAPABILITY_META[a.capability].label.toLowerCase().includes(search.trim().toLowerCase())
+  );
 
-  function updateDraft(fieldName: string, value: string) {
-    if (draft) setConfig(JSON.stringify({ ...draft, [fieldName]: value }, null, 2));
+  function selectAgent(id: string) {
+    if (id !== selectedId && isDirty) {
+      if (!window.confirm('You have unsaved draft changes. Discard them?')) return;
+    }
+    setIsDirty(false);
+    setErrorMsg('');
+    setStatusMsg('');
+    setSelectedId(id);
+    setActiveTab('overview');
+    setMobileShowDetail(true);
   }
 
-  return <section aria-labelledby="agent-management-title" className={standalone ? 'mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6' : 'min-w-0 space-y-5'}>
-    {standalone && <Link href="/admin" className="text-sm font-medium text-accent hover:underline">Back to admin</Link>}
-    <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-primary/20 bg-card p-5">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-violet-400/25 bg-violet-500/15 text-accent">
-          <Bot className="size-5" aria-hidden="true" />
-        </span>
-        <div>
-          <h2 id="agent-management-title" className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Agent management</h2>
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">Configure agents, choose where they run, and review usage in one place.</p>
+  function handleBackMobile() {
+    if (isDirty && !window.confirm('You have unsaved draft changes. Discard them?')) return;
+    setIsDirty(false);
+    setMobileShowDetail(false);
+  }
+
+  async function createAgent(name: string, capability: AgentCapability) {
+    const res = await fetch('/api/admin/agents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ name, capability }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'Could not create draft agent.');
+    await loadWorkspace();
+    if (data.id) {
+      setSelectedId(data.id);
+      setActiveTab('settings');
+      setMobileShowDetail(true);
+    }
+    setStatusMsg(`Created draft "${name}". Test and publish when ready.`);
+  }
+
+  async function saveDraft(draftConfig: AnyAgentConfig, routing: AgentRoutingConfig, name: string) {
+    if (!selectedAgent) return;
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const res = await fetch(`/api/admin/agents/${encodeURIComponent(selectedAgent.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ draftConfig, routing, name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Could not save draft.');
+      if (data.agent) {
+        setAgents(prev => prev.map(a => (a.id === data.agent.id ? data.agent : a)));
+      }
+      setHistory(Array.isArray(data.history) ? data.history : []);
+      setStatusMsg(`Saved draft revision ${data.agent?.draftRevision ?? ''}. Run a test before publishing.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Save failed.');
+      throw err;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function testDraft(sampleInput: string) {
+    if (!selectedAgent) return;
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const res = await fetch(`/api/admin/agents/${encodeURIComponent(selectedAgent.id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'test', sampleInput }),
+      });
+      const data = await res.json();
+      if (data.agent) {
+        setAgents(prev => prev.map(a => (a.id === data.agent.id ? data.agent : a)));
+      }
+      if (!res.ok) {
+        setErrorMsg(data?.testSummary?.error || data?.error || 'Draft test failed.');
+      } else {
+        setStatusMsg(`Draft rev ${data.agent?.draftRevision} passed testing and is ready to publish.`);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Test request failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function publishAgent() {
+    if (!selectedAgent) return;
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const res = await fetch(`/api/admin/agents/${encodeURIComponent(selectedAgent.id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'publish' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Publish failed.');
+      if (data.agent) {
+        setAgents(prev => prev.map(a => (a.id === data.agent.id ? data.agent : a)));
+      }
+      setHistory(Array.isArray(data.history) ? data.history : []);
+      setStatusMsg(`Published revision ${data.agent?.publishedRevision}. Live for users.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Publish failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function togglePause() {
+    if (!selectedAgent) return;
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    const nextStatus = selectedAgent.status === 'paused' ? 'live' : 'paused';
+    try {
+      const res = await fetch(`/api/admin/agents/${encodeURIComponent(selectedAgent.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Status update failed.');
+      if (data.agent) {
+        setAgents(prev => prev.map(a => (a.id === data.agent.id ? data.agent : a)));
+      }
+      setHistory(Array.isArray(data.history) ? data.history : []);
+      setStatusMsg(nextStatus === 'paused' ? 'Agent paused.' : 'Agent resumed.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Status update failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rollbackRevision(historyId: string) {
+    if (!selectedAgent) return;
+    setBusy(true);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const res = await fetch(`/api/admin/agents/${encodeURIComponent(selectedAgent.id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'rollback', historyId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Rollback failed.');
+      if (data.agent) {
+        setAgents(prev => prev.map(a => (a.id === data.agent.id ? data.agent : a)));
+      }
+      setHistory(Array.isArray(data.history) ? data.history : []);
+      setIsDirty(false);
+      setStatusMsg(`Rolled back to revision ${data.agent?.publishedRevision}.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Rollback failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCatalog(next: AgentCatalog) {
+    const res = await fetch('/api/admin/agents/catalog', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(next),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'Could not save catalog.');
+    if (data.catalog) setCatalog(data.catalog);
+    setStatusMsg('Shared catalog updated. Live agent defaults were not changed.');
+  }
+
+  return (
+    <section
+      aria-labelledby="agent-management-title"
+      className={standalone ? 'mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6' : 'min-w-0 space-y-4'}
+    >
+      {standalone && (
+        <Link href="/admin" className="inline-block text-sm font-medium text-accent hover:underline">
+          Back to admin
+        </Link>
+      )}
+
+      {/* Compact Header */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 sm:px-5">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-9 place-items-center rounded-xl border border-violet-400/25 bg-violet-500/15 text-accent">
+            <Bot className="size-4" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 id="agent-management-title" className="text-lg font-semibold tracking-tight text-foreground">
+              Agents
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              {mode === 'studio'
+                ? `${agents.length} Image Studio ${agents.length === 1 ? 'agent' : 'agents'} · Draft → Test → Publish`
+                : 'External ADK agents, routing, plans & activity'}
+            </p>
+          </div>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-300">
-          <ShieldCheck className="size-3.5 text-accent" aria-hidden="true" /> Admin only
-        </span>
-        {agentBackendUrl && <Button size="sm" variant="outline" disabled={busy || loading} onClick={() => void act(async () => {})}>
-          <RefreshCw className="size-3.5" aria-hidden="true" /> Refresh
-        </Button>}
-      </div>
-    </header>
-    {!agentBackendUrl ? (
-      <div role="status" className={panel}>
-        <h3 className={heading}>Agent service is not configured</h3>
-        <p className="text-sm text-muted-foreground">Connect the agent backend before creating agents or running tests. Existing MindScape features are unaffected.</p>
-      </div>
-    ) : <>
-      {loading && <p role="status" className="text-sm text-muted-foreground">Loading agent workspace…</p>}
-      {error && <div role="alert" className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}
-      <nav aria-label="Agent workspace" className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:grid-cols-4">
-        {sections.map(({ id, title, Icon }) => (
-          <button key={id} type="button" aria-pressed={section === id} onClick={() => setSection(id)}
-            className={`flex min-w-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${section === id ? 'bg-violet-500/15 text-violet-100' : 'text-muted-foreground hover:bg-white/5 hover:text-foreground'}`}>
-            <Icon className="size-4 shrink-0" aria-hidden="true" />{title}
-          </button>
-        ))}
-      </nav>
-      <fieldset disabled={busy || loading} className="m-0 min-w-0 border-0 p-0">
-    {section === 'agents' && <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,2fr)]">
-      <section className={panel}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className={heading}>Agent library</h3>
-          <Button size="sm" variant="outline" onClick={newAgent}>New agent</Button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {agentBackendUrl && (
+            <div className="flex rounded-lg border border-border bg-muted/20 p-0.5 text-xs">
+              <button
+                type="button"
+                aria-pressed={mode === 'studio'}
+                onClick={() => setMode('studio')}
+                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  mode === 'studio' ? 'bg-violet-500/20 text-foreground' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Image Studio
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'adk'}
+                onClick={() => setMode('adk')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  mode === 'adk' ? 'bg-violet-500/20 text-foreground' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Layers className="size-3" aria-hidden="true" />
+                ADK & Billing
+              </button>
+            </div>
+          )}
+
+          {mode === 'studio' && (
+            <>
+              <Button type="button" size="sm" variant="outline" onClick={() => { setCatalogTab('styles'); setCatalogOpen(true); }}>
+                <BookOpen className="mr-1.5 size-3.5" aria-hidden="true" />
+                Catalog
+              </Button>
+              <Button type="button" size="sm" variant="ghost" disabled={loading} onClick={() => void loadWorkspace()}>
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                <span className="sr-only">Refresh</span>
+              </Button>
+              <Button type="button" size="sm" onClick={() => setAddOpen(true)}>
+                <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
+                Add agent
+              </Button>
+            </>
+          )}
         </div>
-        <input type="search" className={field} aria-label="Search agents" placeholder="Search agents" value={search} onChange={e => setSearch(e.target.value)} />
-        {matchingAgents.length === 0 && !loading && <p className="text-sm text-muted-foreground">{search.trim() ? 'No matching agents.' : 'No agents yet.'}</p>}
-        <div className="grid gap-2">
-          {matchingAgents.map(agent => (
-            <button key={agent.id} type="button" aria-pressed={selected === agent.id} onClick={() => openAgent(agent)}
-              className={`flex min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected === agent.id ? 'border-violet-400/35 bg-violet-500/10' : 'border-white/10 hover:bg-white/5'}`}>
-              <span className="truncate font-medium text-foreground">{agent.name}</span>
-              <span className={`shrink-0 text-xs ${agent.enabled ? 'text-emerald-300' : 'text-muted-foreground'}`}>{agent.enabled ? 'Active' : 'Disabled'}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className={panel}>
-        <h3 className={heading}>{selectedAgent?.name || 'New agent'}</h3>
-        <p className="text-sm text-muted-foreground">Edit the configuration, then save before testing the agent.</p>
-      {draft && <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm">Agent name<input className={field} value={String(draft.name ?? '')} onChange={e => updateDraft('name', e.target.value)} /></label>
-        <label className="block text-sm">Model alias<input className={field} value={String(draft.model ?? '')} onChange={e => updateDraft('model', e.target.value)} /></label>
-        <label className="block text-sm sm:col-span-2">Instructions<textarea rows={4} className={field} value={String(draft.instruction ?? '')} onChange={e => updateDraft('instruction', e.target.value)} /></label>
-      </div>}
-      <details open={draft ? undefined : true} className="rounded-lg border border-white/10 bg-black/20 p-3">
-        <summary className="cursor-pointer text-sm font-medium text-accent">Advanced configuration (JSON)</summary>
-        <textarea aria-label="Agent configuration" className={field + ' font-mono'} rows={12} value={config} onChange={e => setConfig(e.target.value)} />
-      </details>
-      <details className="rounded-lg border border-white/10 bg-black/20 p-3"><summary className="cursor-pointer text-sm font-medium text-accent">Available model aliases</summary><pre className="mt-3 max-h-48 overflow-auto text-xs text-zinc-300">{JSON.stringify(catalog, null, 2)}</pre></details>
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={busy || !draft} onClick={() => void act(async t => {
-          const result = await agentRequest('/v1/admin/agents' + (selected ? '/' + selected : ''), t, { method: selected ? 'PUT' : 'POST', body: JSON.stringify(JSON.parse(config)) });
-          setSelected((await result.json()).id);
-        })}>Save agent</Button>
-        <Button disabled={!selected || busy} variant="outline" onClick={() => void act(async t => {
-          const saved = agents.find(a => a.id === selected); if (!saved) return;
-          const { id: _id, ...rest } = saved;
-          const updated = { ...rest, enabled: !saved.enabled };
-          await agentRequest('/v1/admin/agents/' + selected, t, { method: 'PUT', body: JSON.stringify(updated) });
-          setConfig(JSON.stringify(updated, null, 2));
-        })}>{selectedAgent?.enabled ? 'Disable agent' : 'Enable agent'}</Button>
-        <Button disabled={!selected || busy} variant="destructive" onClick={() => {
-          if (window.confirm('Delete this agent and its mappings?')) void act(async t => {
-            await agentRequest('/v1/admin/agents/' + selected, t, { method: 'DELETE' }); setSelected(''); setConfig(JSON.stringify(initial, null, 2));
-          });
-        }}>Delete agent</Button>
-      </div>
-      <div className="space-y-3 border-t border-white/10 pt-4">
-      <h4 className={heading}>Test a saved agent</h4>
-      <label className="block text-sm">Test prompt<textarea className={field} value={prompt} onChange={e => setPrompt(e.target.value)} /></label>
-      <Button disabled={!selected || busy || !prompt.trim()} onClick={() => void act(async t => {
-        setOutput(''); const r = await agentRequest('/v1/admin/agents/' + selected + '/test', t, { method: 'POST', body: JSON.stringify({ input: prompt }) });
-        if (!r.body) throw new Error('Missing test stream');
-        await readChatStream(adaptAgentStream(r.body), { onText: delta => setOutput(old => old + delta) });
-      })}>Test saved agent</Button>
-      <div aria-live="polite">{output && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-black/20 p-3 text-sm text-zinc-200">{output}</pre>}</div>
-      </div>
-      </section>
-    </div>}
-    {section === 'routing' && <section className={panel}>
-      <h3 className={heading}>Feature routing</h3>
-      <p className="text-sm text-muted-foreground">Choose which agent runs for a screen, chat, feature, or workflow.</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-      <label className="block text-sm">Agent<select className={field} value={selected} onChange={e => {
-        const agent = agents.find(item => item.id === e.target.value);
-        if (agent) openAgent(agent); else newAgent();
-      }}><option value="">Select an agent</option>{agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
-      <label className="block text-sm">Target type<select className={field} value={kind} onChange={e => setKind(e.target.value)}>{['screen','chat','feature','workflow'].map(k => <option key={k}>{k}</option>)}</select></label>
-      <label className="block text-sm">Target identifier<input className={field} value={target} onChange={e => setTarget(e.target.value)} /></label>
-      <label className="block text-sm">Priority<input type="number" className={field} value={priority} onChange={e => setPriority(e.target.value)} /></label>
-      <label className="block text-sm">Mapping context<textarea className={field} value={context} onChange={e => setContext(e.target.value)} /></label>
-      <label><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} /> Enabled</label>
-      <label className="block"><input type="checkbox" checked={isDefault} onChange={e => setIsDefault(e.target.checked)} /> Explicit default</label>
-      <label className="block text-sm">Mapping access<select className={field} value={mappingAccess} onChange={e => setMappingAccess(e.target.value as 'authenticated' | 'admin')}><option value="authenticated">Authenticated</option><option value="admin">Administrators</option></select></label>
-      </div>
-      <Button disabled={!selected || busy} onClick={() => void act(async t => {
-        await agentRequest('/v1/admin/mappings', t, { method: 'POST', body: JSON.stringify({ agent_id: selected, target_type: kind, target_id: target, priority: Number(priority), enabled, context, is_default: isDefault, access: mappingAccess }) });
-      })}>Save mapping</Button>
-      {mappings.length === 0 && !loading && <p className="text-sm text-muted-foreground">No routes configured yet.</p>}
-      {mappings.map(m => <div key={m.id} className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-sm">
-        <span className="flex-1">{m.target_type}/{m.target_id} · {agents.find(a => a.id === m.agent_id)?.name} · {m.priority} · {m.enabled ? 'Enabled' : 'Disabled'}</span>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => {setSelected(m.agent_id); const a = agents.find(a => a.id === m.agent_id); if (a) { const { id: _id, ...rest } = a; setConfig(JSON.stringify(rest, null, 2)); } setTarget(m.target_id); setKind(m.target_type); setPriority(String(m.priority)); setEnabled(m.enabled); setContext(m.context); setIsDefault(m.is_default); setMappingAccess(m.access);}}>Edit</Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(async t => {await agentRequest('/v1/admin/mappings/' + m.id, t, { method: 'DELETE' });})}>Remove</Button>
-      </div>)}
-    </section>}
-    {section === 'plans' && <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-    <section className={panel}>
-      <h3 className={heading}>Usage plans</h3>
-      <p className="text-sm text-muted-foreground">Define default monthly execution and token quotas. These are access plans, not paid subscriptions.</p>
-      <Button variant="outline" disabled={busy} onClick={() => {setPlanId('');setPlanName('');setPlanExecutions('');setPlanTokens('');setPlanEnabled(false);setPlanDefault(false);}}>New plan</Button>
-      {plans.map(p => <Button key={p.id} variant="outline" disabled={busy} onClick={() => {setPlanId(p.id);setPlanName(p.name);setPlanExecutions(String(p.monthly_executions));setPlanTokens(String(p.monthly_tokens));setPlanEnabled(p.enabled);setPlanDefault(p.is_default);}}>{p.name}{p.is_default ? ' · Default' : ''}</Button>)}
-      <label className="block text-sm">Plan name<input className={field} value={planName} onChange={e => setPlanName(e.target.value)} /></label>
-      <label className="block text-sm">Monthly executions<input type="number" min="0" className={field} value={planExecutions} onChange={e => setPlanExecutions(e.target.value)} /></label>
-      <label className="block text-sm">Monthly tokens<input type="number" min="0" className={field} value={planTokens} onChange={e => setPlanTokens(e.target.value)} /></label>
-      <label className="block"><input type="checkbox" checked={planEnabled} onChange={e => setPlanEnabled(e.target.checked)} /> Enabled</label>
-      <label className="block"><input type="checkbox" checked={planDefault} onChange={e => setPlanDefault(e.target.checked)} /> Default plan</label>
-      <Button disabled={busy || !planName.trim() || !planExecutions || !planTokens} onClick={() => void act(async t => {
-        const res=await agentRequest('/v1/admin/plans'+(planId?'/'+planId:''),t,{method:planId?'PUT':'POST',body:JSON.stringify({name:planName,enabled:planEnabled,is_default:planDefault,monthly_executions:Number(planExecutions),monthly_tokens:Number(planTokens)})});
-        setPlanId((await res.json()).id);
-      })}>Save plan</Button>
+      </header>
+
+      {mode === 'adk' ? (
+        <AdkWorkspacePanel token={token} />
+      ) : (
+        <>
+          {warningMsg && (
+            <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3.5 py-2 text-xs text-amber-200">
+              {warningMsg}
+            </div>
+          )}
+
+          {/* Master-Detail Layout */}
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+            <aside className={`${mobileShowDetail ? 'hidden lg:block' : 'block'} space-y-2.5 rounded-2xl border border-border bg-card p-3`}>
+              {agents.length > 1 && (
+                <input
+                  type="search"
+                  aria-label="Filter agents"
+                  placeholder="Filter agents..."
+                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                />
+              )}
+              {loading ? (
+                <p role="status" className="p-2 text-xs text-muted-foreground">Loading agents…</p>
+              ) : filteredAgents.length === 0 ? (
+                <p className="p-2 text-xs text-muted-foreground">No matching agents.</p>
+              ) : (
+                <div className="space-y-1.5" role="list">
+                  {filteredAgents.map(item => {
+                    const active = selectedAgent?.id === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={active ? 'true' : undefined}
+                        onClick={() => selectAgent(item.id)}
+                        className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                          active
+                            ? 'border-violet-400/40 bg-violet-500/15'
+                            : 'border-border bg-background/40 hover:bg-muted/30'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-medium text-foreground">{item.name}</span>
+                          <span className={`shrink-0 text-[11px] font-medium capitalize ${statusDot[item.status]}`}>
+                            {item.status}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          {CAPABILITY_META[item.capability].label}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </aside>
+
+            <div className={`${mobileShowDetail ? 'block' : 'hidden lg:block'} min-w-0`}>
+              {selectedAgent ? (
+                <AgentDetailWorkspace
+                  key={`${selectedAgent.id}:${selectedAgent.draftRevision}:${selectedAgent.status}`}
+                  agent={selectedAgent}
+                  history={history}
+                  catalog={catalog}
+                  persisted={persisted}
+                  busy={busy}
+                  activeTab={activeTab}
+                  errorMsg={errorMsg}
+                  statusMsg={statusMsg}
+                  onTabChange={setActiveTab}
+                  onBackMobile={handleBackMobile}
+                  onOpenCatalog={t => { setCatalogTab(t); setCatalogOpen(true); }}
+                  onSaveDraft={saveDraft}
+                  onTestDraft={testDraft}
+                  onPublish={publishAgent}
+                  onTogglePause={togglePause}
+                  onRollback={rollbackRevision}
+                  onDirtyChange={setIsDirty}
+                />
+              ) : (
+                <div className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground">
+                  Select an agent or click “Add agent” to create a draft.
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      <AddAgentDialog
+        isOpen={addOpen}
+        onClose={() => setAddOpen(false)}
+        onCreate={createAgent}
+      />
+
+      <AgentCatalogDialog
+        key={`${catalogOpen}:${catalogTab}`}
+        isOpen={catalogOpen}
+        initialTab={catalogTab}
+        catalog={catalog}
+        connectedProviders={connectedProviders}
+        onClose={() => setCatalogOpen(false)}
+        onSave={saveCatalog}
+      />
     </section>
-    <section className={panel}>
-      <h3 className={heading}>Paid prices and subscriptions</h3>
-      <p className="text-sm text-muted-foreground">Select a usage plan, then attach a recurring Stripe price created in Stripe. The backend validates the actual price and billing interval.</p>
-      {prices.map(p=><Button variant="outline" key={p.id} disabled={busy} onClick={()=>{setPlanId(p.plan_id);setStripePrice(p.stripe_price_id);setPriceInterval(p.interval);setPriceEnabled(p.enabled);}}>{p.stripe_price_id} · {p.interval} · {p.enabled?'Enabled':'Disabled'}</Button>)}
-      <label className="block text-sm">Stripe price ID<input className={field} value={stripePrice} onChange={e=>setStripePrice(e.target.value)}/></label>
-      <label className="block text-sm">Interval<select className={field} value={priceInterval} onChange={e=>setPriceInterval(e.target.value)}><option value="month">Monthly</option><option value="year">Annual</option></select></label>
-      <label className="block"><input type="checkbox" checked={priceEnabled} onChange={e=>setPriceEnabled(e.target.checked)}/> Enabled</label>
-      <Button disabled={busy||!planId||!stripePrice} onClick={()=>void act(async t=>{await agentRequest('/v1/admin/billing/prices',t,{method:'POST',body:JSON.stringify({plan_id:planId,stripe_price_id:stripePrice,interval:priceInterval,enabled:priceEnabled})});})}>Save verified price</Button>
-      <details><summary>Recent subscription records</summary><pre className="max-h-64 overflow-auto text-xs">{JSON.stringify(subscriptions,null,2)}</pre></details>
-    </section>
-    </div>}
-    {section === 'activity' && <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-      <Inspector title="Recent executions" value={executions} empty="No execution records yet." />
-      <Inspector title="Audit events" value={logs} empty="No audit events yet." />
-    </div>}
-    </fieldset>
-    </>}
-  </section>;
+  );
 }
