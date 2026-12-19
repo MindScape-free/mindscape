@@ -44,7 +44,8 @@ it('expands inline and docks the same progress card without resetting time or lo
       onStop={onStop}
     />);
     expect(screen.getByRole('region', { name: 'Live generation progress' })).toBe(dock);
-    expect(within(dock).getByText(/1 branch .* 1 concept .* 0:58/)).toBeInTheDocument();
+    expect(within(dock).getByText('1 branch · 1 concept')).toBeInTheDocument();
+    expect(within(dock).getByLabelText('Elapsed time 0:58')).toHaveTextContent('0:58');
     expect(within(dock).getByRole('status')).toHaveTextContent('Switching to backup provider');
     expect(dock).toHaveAttribute('data-live-canvas-progress', 'docked');
     expect(toggle).toHaveFocus();

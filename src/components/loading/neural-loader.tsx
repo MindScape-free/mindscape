@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { CheckCircle2, ChevronDown, ChevronUp, Circle, Loader2 } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Circle, Clock, Loader2 } from 'lucide-react';
 import {
   mapGenerationStages,
   type MapGenerationLogEvent,
@@ -89,6 +89,7 @@ export function NeuralLoader({
 
   const logOrigin = events[0]?.timestamp ?? 0;
 
+  const isLongRunning = Boolean(onStop && seconds >= 60);
   const branchCount = partial?.branches.length ?? 0;
   const conceptCount = partial?.totalConcepts ?? 0;
   return (
@@ -122,16 +123,29 @@ export function NeuralLoader({
                 </span>
               )}
             </div>
-            <div className="text-[11px] tabular-nums text-zinc-400">
-              {partial && branchCount > 0 && (
-                <>{branchCount} {branchCount === 1 ? 'branch' : 'branches'} · {conceptCount} {conceptCount === 1 ? 'concept' : 'concepts'} · </>
-              )}
-              {elapsed}
-            </div>
+            {partial && branchCount > 0 && (
+              <div className="mt-0.5 text-[11px] tabular-nums text-zinc-400">
+                {branchCount} {branchCount === 1 ? 'branch' : 'branches'} · {conceptCount} {conceptCount === 1 ? 'concept' : 'concepts'}
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span
+            aria-label={`Elapsed time ${elapsed}`}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors ${
+              isLongRunning
+                ? 'border-amber-400/25 bg-amber-500/10 text-amber-200'
+                : 'border-white/10 bg-white/[0.04] text-zinc-200'
+            }`}
+          >
+            <Clock
+              className={`size-3.5 shrink-0 ${isLongRunning ? 'text-amber-300' : 'text-violet-300/80'}`}
+              aria-hidden="true"
+            />
+            {elapsed}
+          </span>
           <button
             type="button"
             aria-expanded={expanded}
@@ -142,7 +156,7 @@ export function NeuralLoader({
             Steps &amp; Log
             {expanded ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronUp className="size-3.5" aria-hidden="true" />}
           </button>
-          {onStop && seconds >= 60 && (
+          {isLongRunning && (
             <button
               type="button"
               onClick={onStop}

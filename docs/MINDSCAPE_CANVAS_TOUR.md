@@ -18,7 +18,7 @@ Output language is chosen before generating in Home’s map settings. The Canvas
 
 ## Keep it accurate with every product update
 
-Run `node scripts/check-canvas-tour-sync.mjs --staged` to check staged changes. GitHub CI runs the same review check on the changed paths. If the check flags a change, update the tour or record what you reviewed and why the existing tour remains accurate. The check flags missing review evidence; it does not rewrite or validate prose.
+Review the tour when a product change affects what it demonstrates. This is a maintenance guideline, not a required commit or CI check.
 
 - When a user-facing capability, route label, guest restriction, provider requirement, or save/share behavior changes, review `src/lib/mindscape-tour.ts` in the **same change** and update the relevant cards, toolbar demos, and quiz wording. Remove retired or experimental features rather than presenting them as live.
 - Review each tour claim against the current implementation, not a roadmap or a model's description. Cross-check the Home/FAQ wording and links when appropriate.

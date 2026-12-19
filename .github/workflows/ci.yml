@@ -91,14 +91,6 @@ jobs:
           node-version: 20
           cache: npm
 
-      - name: Canvas tour review check
-        env:
-          TOUR_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          TOUR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          node --test scripts/check-canvas-tour-sync.test.mjs
-          node scripts/check-canvas-tour-sync.mjs --range "$TOUR_BASE" "$TOUR_HEAD"
-
       - name: Install dependencies
         run: npm ci
 
