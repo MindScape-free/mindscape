@@ -4,9 +4,8 @@ import type { CanvasSourcePreview } from '@/lib/canvas-source-preview';
 
 export function CanvasSourceContext({ source, useSearch }: { source: CanvasSourcePreview; useSearch: boolean }) {
   return (
-    <section aria-label="Source for this map" className="min-w-0 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 sm:p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-400">Source for this map</p>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-zinc-100">
+    <section aria-label="Source for this map" className="mt-3 min-w-0 border-t border-white/[0.08] pt-2.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-zinc-300">
         <span className="inline-flex items-center gap-2"><FileText className="size-4 text-violet-300" aria-hidden />{source.label}</span>
         {useSearch && <span className="inline-flex items-center gap-2 text-zinc-300"><Globe className="size-4 text-violet-300" aria-hidden />Web search enabled</span>}
       </div>
@@ -15,7 +14,7 @@ export function CanvasSourceContext({ source, useSearch }: { source: CanvasSourc
   );
 }
 
-export function CanvasBranchPlaceholder({ visible }: { visible: boolean }) {
+export function CanvasBranchPlaceholder({ visible, opening = false }: { visible: boolean; opening?: boolean }) {
   return (
     <div
       aria-hidden={visible ? undefined : true}
@@ -29,8 +28,8 @@ export function CanvasBranchPlaceholder({ visible }: { visible: boolean }) {
           <GitBranch className="size-5" aria-hidden />
         </span>
         <div>
-          <p className="text-sm font-semibold text-zinc-100">Map outline</p>
-          <p className="mt-0.5 text-xs leading-normal text-zinc-400">Branches and concepts will appear here as they’re generated.</p>
+          <p className="text-sm font-semibold text-zinc-100">{opening ? 'Opening saved branches' : 'Map outline'}</p>
+          <p className="mt-0.5 text-xs leading-normal text-zinc-400">{opening ? 'Your saved outline will appear here.' : 'Branches and concepts will appear here as they’re generated.'}</p>
         </div>
       </div>
       <div aria-hidden className="ml-5 mt-4 grid gap-2 border-l border-violet-300/15 pl-5 sm:grid-cols-2">

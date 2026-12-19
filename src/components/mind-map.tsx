@@ -154,6 +154,7 @@ interface MindMapProps {
   resonanceNodes?: string[];
   isStreamingPreview?: boolean;
   streamingContext?: React.ReactNode;
+  isOpeningSavedMap?: boolean;
   isReadOnlyPublicView?: boolean;
   onMapPublished?: () => void;
   onMapUnpublished?: () => void;
@@ -212,6 +213,7 @@ export const MindMap = React.memo(({
   resonanceNodes = [],
   isStreamingPreview = false,
   streamingContext,
+  isOpeningSavedMap,
   isReadOnlyPublicView = false,
   onMapPublished,
   onMapUnpublished,
@@ -1585,7 +1587,9 @@ export const MindMap = React.memo(({
               onMapSelect={id => onOpenNestedMap?.(null, id)}
               showBadge={true}
               persona={aiPersona}
-              contextPanel={isStreamingPreview ? streamingContext : undefined}
+              sourceContext={isStreamingPreview ? streamingContext : undefined}
+              showLiveStats={isStreamingPreview}
+              statsPending={isOpeningSavedMap}
               overview={isStreamingPreview ? undefined : {
                 subMaps: { count: directExpansions.filter(map => map.status !== "generating" && map.status !== "failed").length, open: handleOpenNestedMaps },
                 images: { count: completedImages.length, open: handleOpenGallery },
@@ -1596,7 +1600,7 @@ export const MindMap = React.memo(({
             />
 
             <div className={isStreamingPreview ? "relative isolate" : "contents"}>
-              {isStreamingPreview && <CanvasBranchPlaceholder visible={!data.subTopics?.length} />}
+              {isStreamingPreview && <CanvasBranchPlaceholder visible={!data.subTopics?.length} opening={isOpeningSavedMap} />}
             {(!data.subTopics || data.subTopics.length === 0) ? (!isStreamingPreview && (
               <div className="flex flex-col items-center justify-center p-20 text-center space-y-4">
                 <ZapOff className="h-12 w-12 text-zinc-700" />

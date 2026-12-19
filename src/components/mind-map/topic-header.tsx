@@ -17,9 +17,9 @@ import type { MindMapData, NestedExpansionItem, SubTopic } from '@/types/mind-ma
 
 type AssetCount = { count: number; open?: () => void };
 type OverviewExtras = { subMaps?: AssetCount; images?: AssetCount };
-type MapStructureStatsProps = OverviewExtras & { subTopics: readonly SubTopic[]; className?: string };
+type MapStructureStatsProps = OverviewExtras & { subTopics: readonly SubTopic[]; className?: string; showEmpty?: boolean; pending?: boolean };
 
-export function MapStructureStats({ subTopics, className, subMaps, images }: MapStructureStatsProps) {
+export function MapStructureStats({ subTopics, className, subMaps, images, showEmpty, pending }: MapStructureStatsProps) {
     let categories = 0;
     let concepts = 0;
     for (const branch of subTopics) {
@@ -27,16 +27,16 @@ export function MapStructureStats({ subTopics, className, subMaps, images }: Map
         for (const category of branch.categories ?? []) concepts += category.subCategories?.length ?? 0;
     }
     const metrics = [
-        { id: 'subtopics', label: 'Sub-topics', count: subTopics.length },
-        { id: 'categories', label: 'Categories', count: categories },
-        { id: 'concepts', label: 'Concepts', count: concepts },
+        { id: 'subtopics', label: 'Sub-topics', count: pending ? null : subTopics.length },
+        { id: 'categories', label: 'Categories', count: pending ? null : categories },
+        { id: 'concepts', label: 'Concepts', count: pending ? null : concepts },
     ] as const;
     const extras = [
         { label: 'Direct sub-maps', action: 'Open Nested Maps', icon: CanvasActionIcon.NestedMaps, metric: subMaps },
         { label: 'Images', action: 'Open Image Gallery', icon: CanvasActionIcon.Gallery, metric: images },
     ];
     const hasExtras = extras.some(({ metric }) => (metric?.count ?? 0) > 0);
-    if (!subTopics.length && !hasExtras) return null;
+    if (!showEmpty && !subTopics.length && !hasExtras) return null;
     return (
         <HeroMetrics title="Map at a glance" metrics={metrics} className={className}>
             {hasExtras && <div className="mt-2 grid grid-cols-1 gap-1.5 min-[380px]:grid-cols-2">
@@ -70,7 +70,9 @@ interface TopicHeaderProps {
     rootMap?: { id: string; topic: string; icon?: string } | null;
     allSubMaps?: NestedExpansionItem[];
     overview?: OverviewExtras;
-    contextPanel?: React.ReactNode;
+    sourceContext?: React.ReactNode;
+    showLiveStats?: boolean;
+    statsPending?: boolean;
     centered?: boolean;
 }
 
@@ -91,7 +93,9 @@ export const TopicHeader = ({
     rootMap,
     allSubMaps,
     overview,
-    contextPanel,
+    sourceContext,
+    showLiveStats,
+    statsPending,
     centered = false
 }: TopicHeaderProps) => {
     // Compute true hierarchical path based on rootMap and allSubMaps
@@ -216,8 +220,9 @@ export const TopicHeader = ({
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"><PersonaIcon className="size-3.5 text-sky-300" aria-hidden /> {persona || "Teacher"}</span>
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"><DepthIcon className="size-3.5 text-violet-300" aria-hidden /> {depth === "low" ? "Quick" : depth === "deep" ? "Detailed" : "Balanced"}</span>
                     </div>}
+                    {sourceContext}
                 </div>
-                {contextPanel ?? (mindMap.mode !== "compare" && <MapStructureStats subTopics={mindMap.subTopics ?? []} {...overview} />)}
+                {mindMap.mode !== "compare" && <MapStructureStats subTopics={mindMap.subTopics ?? []} showEmpty={showLiveStats} pending={statsPending} {...overview} />}
             </div>
         </header>
     );

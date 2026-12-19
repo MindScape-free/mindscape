@@ -18,7 +18,7 @@ import type { ChatLaunchMessage } from '@/types/chat';
 import { FAQSection } from '@/components/faq-section';
 import { CANVAS_FAQS } from '@/data/faq';
 import { NeuralLoader } from '@/components/loading/neural-loader';
-import { canvasSourcePreview, type CanvasSourcePreview } from '@/lib/canvas-source-preview';
+import { canvasLoadingTitle, canvasSourcePreview, type CanvasSourcePreview } from '@/lib/canvas-source-preview';
 import { CanvasSourceContext } from '@/components/canvas/CanvasSourceContext';
 import { useLiveCanvasFollow } from '@/hooks/use-live-canvas-follow';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -393,6 +393,7 @@ function MindMapPageContent() {
   const activeGeneratingNodeId = generatingNodeId || localGeneratingNodeId;
 
   const setIsLoading = setIsInitialLoading;
+  const [savedMapPreview, setSavedMapPreview] = useState<{ requestKey: string; title: string; map?: MindMapData }>();
   const [generationInput, setGenerationInput] = useState<{ sessionId: string; preview: CanvasSourcePreview }>();
   const [generationStage, setGenerationStage] = useState<MapGenerationStage>('opening');
   const [generationEvents, setGenerationEvents] = useState<MapGenerationLogEvent[]>([]);
@@ -495,6 +496,7 @@ function MindMapPageContent() {
       if (lastFetchedParamsRef.current === currentParamsKey) return;
       lastFetchedParamsRef.current = currentParamsKey;
 
+      setSavedMapPreview(undefined);
       setGenerationStage('opening');
       setGenerationEvents([]);
       setGenerationPartial(null);
@@ -609,6 +611,7 @@ function MindMapPageContent() {
               throw new Error('Start a new comparison from Home to choose its two inputs. This saved map was not changed.');
             }
             if (!topicToRegen) throw new Error("Could not determine topic for regeneration.");
+            setSavedMapPreview({ requestKey: currentParamsKey, title: ownedMapRow?.topic || topicToRegen });
 
             trackGenerationStart(trackingId, {
               sourceType: 'text',
@@ -643,6 +646,7 @@ function MindMapPageContent() {
                 isSubMap: Boolean(ownedMapRow.parent_map_id || ownedMapRow.is_sub_map || ownedMapRow.content?.parentMapId),
               } as MindMapData;
               result.data = mapWithOwnership;
+              setSavedMapPreview({ requestKey: currentParamsKey, title: mapWithOwnership.shortTitle || mapWithOwnership.topic, map: mapWithOwnership });
               setGenerationStage('saving');
               await handleSaveMap(mapWithOwnership, cleanRegenId);
             }
@@ -1791,16 +1795,26 @@ function MindMapPageContent() {
   }, [mindMap, isSharing, user, toast]);
 
   const sessionInput = generationInput?.sessionId === params.sessionId ? generationInput?.preview : undefined;
-  const requestedTopic = params.topic?.trim() || (params.isRegenerating ? mindMap?.topic : undefined);
+  const savedTargetId = params.mapId || params.sharedMapId || params.publicMapId;
+  const isOpeningSavedMap = Boolean(!params.isRegenerating && (savedTargetId || params.guestMapId || params.compareHistoryId));
+  const savedPreview = savedMapPreview?.requestKey === getParamKey() ? savedMapPreview : undefined;
+  const knownSavedMap = savedTargetId && mindMaps.find(map => map.id === savedTargetId || map.id === savedTargetId.replace(/^public_/, ''));
   const pm = generationPartial?.previewMap;
-  const showPreview = Boolean(pm || params.isRegenerating || (!params.mapId && !params.sharedMapId && !params.publicMapId && (requestedTopic || params.sessionId)));
+  const showPreview = Boolean(pm || isOpeningSavedMap || params.isRegenerating || params.topic || params.sessionId);
+  const loadingTitle = canvasLoadingTitle({
+    savedTitle: savedPreview?.title || (knownSavedMap ? knownSavedMap.shortTitle || knownSavedMap.topic : undefined),
+    isSaved: Boolean(isOpeningSavedMap || savedTargetId),
+    topic: params.topic,
+    source: sessionInput,
+    streamedTitle: pm?.shortTitle || pm?.topic || generationPartial?.shortTitle,
+  });
   const streamingPreviewMap: MindMapData | null = isInitialLoading && showPreview ? {
     mode: 'single',
-    topic: requestedTopic || sessionInput?.topic || pm?.shortTitle || pm?.topic || generationPartial?.shortTitle || sessionInput?.label || 'New mind map',
-    icon: pm?.icon || 'sparkles',
+    topic: loadingTitle,
+    icon: savedPreview?.map?.icon || pm?.icon || 'sparkles',
     depth: params.depth,
     aiPersona: params.persona || aiPersona,
-    subTopics: pm?.subTopics ?? [],
+    subTopics: (savedPreview?.map?.mode !== 'compare' ? savedPreview?.map?.subTopics : undefined) ?? pm?.subTopics ?? [],
   } : null;
 
 
@@ -1817,29 +1831,32 @@ function MindMapPageContent() {
           onStop={handleStopGeneration}
         />
         {streamingPreviewMap && (
-          <div ref={liveCanvasRef} className="mx-auto min-h-screen w-full max-w-6xl px-3 pb-28 sm:px-8">
-            <MindMap
-              key="streaming-preview"
-              data={streamingPreviewMap}
-              isSaved={false}
-              onSaveMap={() => {}}
-              onExplainInChat={() => {}}
-              onGenerateNewMap={() => {}}
-              onStartQuiz={() => {}}
-              generatingNode={null}
-              selectedLanguage={params.lang}
-              onAIPersonaChange={() => {}}
-              aiPersona={params.persona || aiPersona}
-              onRegenerate={() => {}}
-              isRegenerating
-              canRegenerate={false}
-              status="generating"
-              isStreamingPreview
-              streamingContext={<CanvasSourceContext
-                source={sessionInput ?? { label: params.sessionId ? 'Submitted source' : params.isRegenerating ? 'Existing map' : 'Typed topic' }}
-                useSearch={params.useSearch === 'true'}
-              />}
-            />
+          <div ref={liveCanvasRef} className="min-h-screen w-full px-3 pb-28 sm:px-8">
+            <div className="mx-auto w-full max-w-6xl">
+              <MindMap
+                key="streaming-preview"
+                data={streamingPreviewMap}
+                isSaved={false}
+                onSaveMap={() => {}}
+                onExplainInChat={() => {}}
+                onGenerateNewMap={() => {}}
+                onStartQuiz={() => {}}
+                generatingNode={null}
+                selectedLanguage={params.lang}
+                onAIPersonaChange={() => {}}
+                aiPersona={params.persona || aiPersona}
+                onRegenerate={() => {}}
+                isRegenerating
+                canRegenerate={false}
+                status="generating"
+                isStreamingPreview
+                isOpeningSavedMap={isOpeningSavedMap}
+                streamingContext={<CanvasSourceContext
+                  source={sessionInput ?? { label: params.sessionId ? 'Submitted source' : savedTargetId || isOpeningSavedMap || params.isRegenerating ? 'Saved map' : 'Typed topic' }}
+                  useSearch={!isOpeningSavedMap && params.useSearch === 'true'}
+                />}
+              />
+            </div>
           </div>
         )}
       </>

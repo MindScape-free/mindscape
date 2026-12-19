@@ -708,10 +708,14 @@ it('lets learners read and toggle streamed branches while withholding map action
     const { rerender } = renderMindMap({ ...data, subTopics: [] }, true);
     const heading = screen.getByRole('heading', { name: 'Solar System' });
     const outline = screen.getByText('Map outline');
+    const overview = screen.getByRole('region', { name: 'Map at a glance' });
+    expect(within(overview).getAllByText('0')).toHaveLength(3);
     expect(screen.queryByText('No Content Found')).not.toBeInTheDocument();
     rerender(mapElement(data, true));
     expect(screen.getByRole('heading', { name: 'Solar System' })).toBe(heading);
     expect(outline.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('region', { name: 'Map at a glance' })).toBe(overview);
+    expect(within(overview).getAllByText('1')).toHaveLength(3);
     expect(screen.getByText('Second planet.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /quiz|chat|save|generate image|edit|expand all/i })).toBeNull();
     const branch = screen.getByRole('button', { name: /Inner Planets/i });
@@ -730,6 +734,7 @@ it('lets learners read and toggle streamed branches while withholding map action
     }, true));
     expect(branch).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('Largest planet.')).toBeInTheDocument();
+    expect(within(overview).getAllByText('2')).toHaveLength(3);
     fireEvent.keyDown(branch, { key: ' ' });
     expect(screen.getByText('Second planet.')).toBeInTheDocument();
   } finally {

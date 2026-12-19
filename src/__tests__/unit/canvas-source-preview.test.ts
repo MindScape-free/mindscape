@@ -1,4 +1,4 @@
-import { canvasSourcePreview } from '@/lib/canvas-source-preview';
+import { canvasLoadingTitle, canvasSourcePreview } from '@/lib/canvas-source-preview';
 
 it('keeps the requested focus and shows only the website host', () => {
   expect(canvasSourcePreview('website', {
@@ -15,4 +15,10 @@ it('shows a short excerpt of pasted text, but not uploaded or merged source cont
 
 it('keeps an uploaded source label when there is no explicit topic', () => {
   expect(canvasSourcePreview('pdf', { file: 'not shown' })).toEqual({ label: 'PDF document', topic: undefined });
+});
+
+it('never labels a saved-map refresh with an unrelated or new-map title', () => {
+  expect(canvasLoadingTitle({ isSaved: true, topic: 'Old route title' })).toBe('Opening saved map');
+  expect(canvasLoadingTitle({ isSaved: true, savedTitle: 'Lenovo Laptops', streamedTitle: 'Partial name' })).toBe('Lenovo Laptops');
+  expect(canvasLoadingTitle({ isSaved: false, topic: '  Photosynthesis  ', streamedTitle: 'Photosynthesis overview' })).toBe('Photosynthesis');
 });

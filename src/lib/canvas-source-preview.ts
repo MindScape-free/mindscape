@@ -31,3 +31,14 @@ export function canvasSourcePreview(type: string, input: { file?: unknown; text?
   }
   return { label, topic };
 }
+
+export function canvasLoadingTitle({ savedTitle, isSaved, topic, source, streamedTitle }: {
+  savedTitle?: string;
+  isSaved: boolean;
+  topic?: string | null;
+  source?: CanvasSourcePreview;
+  streamedTitle?: string;
+}) {
+  return savedTitle?.trim() || (isSaved ? 'Opening saved map' :
+    topic?.trim() || source?.topic || streamedTitle || source?.label || 'New mind map');
+}

@@ -118,3 +118,5 @@ Security and UX hardening review: Home preserves multi-line guest notes and OAut
 Live generation review. The bundled Canvas tour still opens its ready-made map immediately. Maps created from Home show their first streamed branch in Explore with a bottom status dock; editing and AI actions unlock only after validation.
 
 Live Canvas motion review. The bundled tour still opens a completed sample. In a live generation, the shared Canvas header shows the requested topic and source while the bottom dock tracks progress, newly streamed branches and categories open by default, and manual scrolling pauses auto-follow until the next run.
+
+Live Canvas header & source preview review. The bundled tour still uses its completed sample map and unchanged interactions. Updates to `CanvasClient.tsx`, `mind-map.tsx`, `topic-header.tsx`, `hero-metrics.tsx`, `CanvasSourceContext.tsx`, and `canvas-source-preview.ts` only refine live-generation display and source preview handling.

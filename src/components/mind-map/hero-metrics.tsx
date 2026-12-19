@@ -21,7 +21,7 @@ const tones: Record<MetricIcon, string> = {
     similarities: 'bg-teal-500/10 text-teal-300',
 };
 
-type HeroMetric = { id: MetricIcon; label: string; count: number };
+type HeroMetric = { id: MetricIcon; label: string; count: number | null };
 
 export function HeroMetrics({ title, metrics, className, children }: {
     title: string;
@@ -40,7 +40,7 @@ export function HeroMetrics({ title, metrics, className, children }: {
                             <span aria-hidden="true" className={cn('grid size-7 shrink-0 place-items-center rounded-lg', tones[id])}>
                                 <svg data-metric-icon={id} viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" focusable="false">{glyphs[id]}</svg>
                             </span>
-                            <span className="min-w-0 [overflow-wrap:anywhere]">{count.toLocaleString()}</span>
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{count === null ? <><span aria-hidden>—</span><span className="sr-only">Not loaded yet</span></> : count.toLocaleString()}</span>
                         </dd>
                     </div>
                 ))}
