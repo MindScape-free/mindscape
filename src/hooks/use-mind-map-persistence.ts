@@ -5,7 +5,6 @@ import { useAuth } from '@/lib/auth-context';
 import { MindMapData } from '@/types/mind-map';
 import { useToast } from '@/hooks/use-toast';
 import { trackMapCreated, trackStudyTime, trackNodesAdded, trackNestedExpansion } from '@/lib/tracker';
-import { Achievement } from '@/lib/achievements';
 import { saveMindMap, saveMindMapWithSources, getUserProfile, updateUserField } from '@/lib/supabase-db';
 import { canvasSourceWrites } from '@/lib/canvas-source-writes';
 import { normalizeMindMapNodeIds } from '@/lib/node-identity';
@@ -26,13 +25,6 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
   const savedDraftIds = useRef(new Map<string, string>());
   const localDraftKeys = useRef(new WeakMap<MindMapData, string>());
   const [aiPersona, setAiPersona] = useState<string>('Teacher');
-
-  const showAchievementToasts = useCallback((achievements: Achievement[]) => {
-    const tierEmoji: Record<string, string> = { bronze: '🥉', silver: '🥈', gold: '🥇', platinum: '💎' };
-    for (const a of achievements) {
-      toast({ title: `${tierEmoji[a.tier] || '🏆'} Achievement Unlocked!`, description: `${a.name} — ${a.description}`, duration: 6000 });
-    }
-  }, [toast]);
 
   // Load user preferences
   useEffect(() => {
@@ -263,20 +255,17 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         } catch (e) { console.error('Failed to log map creation:', e); }
 
         try {
-          const mapAchievements = await trackMapCreated(supabase, user.id, { mode: mapToSave.mode, sourceFileType: mapToSave.sourceFileType, nodeCount, aiPersona: mapToSave.aiPersona || aiPersona });
-          showAchievementToasts(mapAchievements);
-          
+          await trackMapCreated(supabase, user.id, { mode: mapToSave.mode, sourceFileType: mapToSave.sourceFileType, nodeCount, aiPersona: mapToSave.aiPersona || aiPersona });
+
           if (nodes?.length > 0) {
-            const nodeAchievements = await trackNodesAdded(supabase, user.id, nodes.length);
-            showAchievementToasts(nodeAchievements);
+            await trackNodesAdded(supabase, user.id, nodes.length);
           }
-          
+
           if (metadataToSave.is_sub_map) {
-            const expansionAchievements = await trackNestedExpansion(supabase, user.id);
-            showAchievementToasts(expansionAchievements);
+            await trackNestedExpansion(supabase, user.id);
           }
         } catch (trackErr) {
-          console.warn('Non-fatal: failed achievement/map tracking:', trackErr);
+          console.warn('Non-fatal: failed map tracking:', trackErr);
         }
       }
 
@@ -287,7 +276,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
       if (stackWrite) throw err;
       toast({ variant: 'destructive', title: 'Save Failed', description: err.message || 'An unknown error occurred.' });
     }
-  }, [user, supabase, toast, aiPersona, showAchievementToasts, generateNewCover]);
+  }, [user, supabase, toast, aiPersona, generateNewCover]);
 
   const saveMap = useCallback((map: MindMapData, existingId?: string, isSilent = false, confirmation?: CanvasSaveConfirmation, stackWrite = false) => {
     const explicitId = existingId || map.id;

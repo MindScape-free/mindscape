@@ -33,7 +33,6 @@ import { useAIConfig } from '@/contexts/ai-config-context';
 import { resolveActiveProviderApiKey, resolveActiveProviderTextModel } from '@/lib/ai-provider-helpers';
 import { MindMapToolbar } from './mind-map/mind-map-toolbar';
 import { TopicHeader } from './mind-map/topic-header';
-import { CanvasBranchPlaceholder } from './canvas/CanvasSourceContext';
 import { cn } from '@/lib/utils';
 import { MindMapAccordion } from './mind-map/mind-map-accordion';
 import { CompareView } from './mind-map/compare-view';
@@ -100,7 +99,6 @@ import { useAccountMapPreferences } from '@/hooks/use-account-map-preferences';
 import { useAuth } from '@/lib/auth-context';
 import { useRouter } from 'next/navigation';
 import { trackImageGenerated } from '@/lib/tracker';
-import { useXP } from '@/contexts/xp-context';
 
 
 
@@ -153,7 +151,7 @@ interface MindMapProps {
   zoomToNodeRef?: React.MutableRefObject<((nodeName: string) => void) | null>;
   resonanceNodes?: string[];
   isStreamingPreview?: boolean;
-  streamingContext?: React.ReactNode;
+  streamingProgress?: React.ReactNode;
   isOpeningSavedMap?: boolean;
   isReadOnlyPublicView?: boolean;
   onMapPublished?: () => void;
@@ -212,7 +210,7 @@ export const MindMap = React.memo(({
   zoomToNodeRef,
   resonanceNodes = [],
   isStreamingPreview = false,
-  streamingContext,
+  streamingProgress,
   isOpeningSavedMap,
   isReadOnlyPublicView = false,
   onMapPublished,
@@ -226,7 +224,6 @@ export const MindMap = React.memo(({
   const { toast } = useToast();
   const { user, supabase } = useAuth();
   const { config, refreshBalance } = useAIConfig();
-  const { awardXP } = useXP();
 
   // Wire zoomToNode to the ref
   useEffect(() => {
@@ -693,9 +690,6 @@ export const MindMap = React.memo(({
       } else {
         setExplanationDialogContent(explanation.explanationPoints);
 
-        // Award XP for completing explanation
-        awardXP('EXPLANATION_COMPLETED', { node: activeSubCategory!.name, mode: explanationMode }).catch((err) => console.error("[XP] Failed:", err));
-
         // 2. Save to State (triggers auto-save)
         setExplanations(prev => ({
           ...prev,
@@ -952,9 +946,8 @@ export const MindMap = React.memo(({
     setExplanationError(false);
     setIsExplanationLoading(!cached?.length);
     setIsExplanationDialogOpen(true);
-    void awardXP('EXPLANATION_OPENED', { node: subCategory.name }).catch(err => console.error('[XP] Failed:', err));
     requestEnrichment(subCategory);
-  }, [awardXP, explanationMode, getExplanation, requestEnrichment, setExplanationMode]);
+  }, [explanationMode, getExplanation, requestEnrichment, setExplanationMode]);
 
   const handleExplainWithExample = useCallback((node: ExplainableNode) => {
     setExampleContent('');
@@ -1028,14 +1021,9 @@ export const MindMap = React.memo(({
           settings: { ...imageSettings, model: image.model },
         });
         toast({ title: 'Image ready in Image Gallery', description: node.name });
-        awardXP('IMAGE_GENERATED', { model: image.model, node: node.name })
-          .catch(error => console.error('[XP] Failed:', error));
         if (supabase && user) {
-          void trackImageGenerated(supabase, user.id).then(achievements => {
-            for (const achievement of achievements) {
-              toast({ title: 'Achievement unlocked', description: achievement.name, duration: 6000 });
-            }
-          }).catch(error => console.warn('Could not track image usage:', error));
+          void trackImageGenerated(supabase, user.id)
+            .catch(error => console.warn('Could not track image usage:', error));
         }
       } catch (error) {
         setGalleryJob(galleryScope, { ...job, status: 'failed' });
@@ -1085,7 +1073,6 @@ export const MindMap = React.memo(({
           throw new Error(forkRes.error || "Could not make a copy of this map.");
         }
 
-        awardXP('MAP_CLONED', { topic: data.topic }).catch((err) => console.error("[XP] Failed:", err));
         onMapCloned?.(cleanId);
 
         toast({
@@ -1144,7 +1131,7 @@ export const MindMap = React.memo(({
     } finally {
       setIsDuplicating(false);
     }
-  }, [data, isDuplicating, user, supabase, toast, router, awardXP, onMapCloned]);
+  }, [data, isDuplicating, user, supabase, toast, router, onMapCloned]);
 
   const copyLinkToClipboard = useCallback((id: string, isPublicOrShared: boolean) => {
     let url = window.location.href;
@@ -1366,11 +1353,10 @@ export const MindMap = React.memo(({
         throw new Error(publishError || 'Failed to publish mind map.');
       }
 
-      // 6. Update Local Status & award XP/tracking
+      // 6. Update Local Status & tracking
       if (onUpdate) {
         onUpdate({ isPublic: true, publicCategories: categories });
       }
-      awardXP('MAP_PUBLISHED', { topic: data.topic }).catch((err) => console.error("[XP] Failed:", err));
       onMapPublished?.();
 
       update({
@@ -1397,7 +1383,7 @@ export const MindMap = React.memo(({
     } finally {
       setIsPublishing(false);
     }
-  }, [user, isPublishing, isReadOnlyPublicView, data, providerOptions, refreshBalance, onUpdate, router, toast, awardXP, onMapPublished]);
+  }, [user, isPublishing, isReadOnlyPublicView, data, providerOptions, refreshBalance, onUpdate, router, toast, onMapPublished]);
 
   const handleUnpublish = useCallback(async () => {
     if (!user || isPublishing || !data.id || !canManagePublication) return;
@@ -1587,7 +1573,6 @@ export const MindMap = React.memo(({
               onMapSelect={id => onOpenNestedMap?.(null, id)}
               showBadge={true}
               persona={aiPersona}
-              sourceContext={isStreamingPreview ? streamingContext : undefined}
               showLiveStats={isStreamingPreview}
               statsPending={isOpeningSavedMap}
               overview={isStreamingPreview ? undefined : {
@@ -1599,8 +1584,7 @@ export const MindMap = React.memo(({
               allSubMaps={allSubMaps}
             />
 
-            <div className={isStreamingPreview ? "relative isolate" : "contents"}>
-              {isStreamingPreview && <CanvasBranchPlaceholder visible={!data.subTopics?.length} opening={isOpeningSavedMap} />}
+            {isStreamingPreview && streamingProgress}
             {(!data.subTopics || data.subTopics.length === 0) ? (!isStreamingPreview && (
               <div className="flex flex-col items-center justify-center p-20 text-center space-y-4">
                 <ZapOff className="h-12 w-12 text-zinc-700" />
@@ -1635,7 +1619,6 @@ export const MindMap = React.memo(({
                   deepeningTags={deepeningTags}
                 />
             )}
-            </div>
           </>
         ) : (
           // Branch View uses a dedicated viewport below the shared toolbar.
@@ -1706,7 +1689,6 @@ export const MindMap = React.memo(({
           const key = explanationNodeKey;
           if (confidenceRatings[key] === level) return;
           setConfidenceRatings(prev => ({ ...prev, [key]: level }));
-          awardXP('CONFIDENCE_RATED', { node: activeSubCategory.name, level }).catch((err) => console.error("[XP] Failed:", err));
         }}
         quizAnswer={activeSubCategory ? (quizAnswers[explanationNodeKey] || null) : null}
         onQuizAnswer={(answer) => {

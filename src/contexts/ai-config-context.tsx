@@ -155,7 +155,11 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
         isRefreshingRef.current = true;
         setIsBalanceLoading(true);
         try {
-            const result = await checkPollenBalanceAction({ apiKey, userId });
+            // Only send apiKey over the wire when explicitly testing a new unsaved key;
+            // otherwise let the server resolve the authenticated user's stored key.
+            const result = await checkPollenBalanceAction(
+                apiKeyOverride ? { apiKey: apiKeyOverride } : {}
+            );
             if (!result.error) {
                 setPollenBalance(result.balance);
                 updateConfig({ pollenBalance: result.balance });
@@ -179,7 +183,8 @@ export function AIConfigProvider({ children }: { children: React.ReactNode }) {
     // Refresh balance when API key or provider changes in state (e.g. new key saved)
     useEffect(() => {
         if (config.provider === 'pollinations' && config.pollinationsApiKey && userId) {
-            refreshBalance(config.pollinationsApiKey);
+            const id = setTimeout(() => { void refreshBalance(); }, 0);
+            return () => clearTimeout(id);
         } else if (config.provider !== 'pollinations' || !config.pollinationsApiKey) {
             const id = setTimeout(() => setPollenBalance(null), 0);
             return () => clearTimeout(id);

@@ -68,14 +68,6 @@ jest.mock('@/contexts/ai-config-context', () => ({
   AIConfigProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-// Mock XP context
-jest.mock('@/contexts/xp-context', () => ({
-  useXP: () => ({
-    awardXP: jest.fn().mockResolvedValue({ awarded: false, points: 0, level: 1 }),
-  }),
-  XPProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 // Mock useRenderTiming — no-op in tests
 jest.mock('@/hooks/use-render-timing', () => ({
   useRenderTiming: () => {},

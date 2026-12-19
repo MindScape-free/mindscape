@@ -95,8 +95,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAIConfig } from '@/contexts/ai-config-context';
 
-import { useXP } from '@/contexts/xp-context';
-
 
 
 import { useLocalStorage } from '@/hooks/use-local-storage';
@@ -180,7 +178,6 @@ export function ChatPanel({
   const { toast } = useToast();
   const { user, session } = useAuth();
   const { config: providerOptionsConfig, updateConfig } = useAIConfig();
-  const { awardXP } = useXP();
   const providerOptions = useMemo(() => ({
     provider: providerOptionsConfig.provider,
     apiKey: providerOptionsConfig.provider === 'pollinations'
@@ -684,9 +681,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       setInput('');
     }
 
-    // Award XP for chat message
-    awardXP('CHAT_MESSAGE').catch((err) => console.error("[XP] Failed:", err));
-
     // Don't show loading spinner - streaming handles the UI
     setIsLoading(false);
 
@@ -743,7 +737,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     activeSessionId,
     activeSession?.messages,
     activeSession?.title,
-    awardXP,
     topic,
     persona,
     providerOptions,
@@ -890,7 +883,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       existingWeakTags: activeSession.weakTags || [],
       supabase,
       onQuizDeepen,
-      awardXP: (type, payload) => awardXP(type as any, payload).catch((err) => console.error("[XP] Failed:", err)),
     });
 
     const resultMessage: ChatMessage = {
@@ -908,7 +900,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       quizHistory: [...(activeSession.quizHistory || []), results],
       weakTags: sessionWeakTags
     });
-  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, topic, user?.id, awardXP]);
+  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, topic, user?.id]);
   
   const handleInlineQuizSubmit = useCallback(async (quiz: Quiz, answers: Record<string, string>) => {
     if (!activeSession || !activeSessionId) return;
@@ -923,7 +915,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       existingWeakTags: activeSession.weakTags || [],
       supabase,
       onQuizDeepen,
-      awardXP: (type, payload) => awardXP(type as any, payload).catch((err) => console.error("[XP] Failed:", err)),
     });
 
     const resultMessage: ChatMessage = {
@@ -941,7 +932,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       quizHistory: [...(activeSession.quizHistory || []), results],
       weakTags: sessionWeakTags
     });
-  }, [activeSession, activeSessionId, updateSession, awardXP, onQuizDeepen, topic, user?.id]);
+  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, topic, user?.id]);
 
   /**
    * Handles adaptive quiz regeneration
@@ -1596,7 +1587,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     updateSession(activeSessionId, { messages: updatedMessages });
     
     if (!message.isPinned) {
-      awardXP('CHAT_PINNED').catch((err) => console.error("[XP] Failed:", err));
       if (message.role === 'ai') {
         const userMessageIndex = messageIndex - 1;
         if (userMessageIndex >= 0 && messages[userMessageIndex].role === 'user' && messages[userMessageIndex].type === 'text') {

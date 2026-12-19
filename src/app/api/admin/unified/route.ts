@@ -95,7 +95,6 @@ function mapProfileRow(row: any): UserProfile | null {
     source_breakdown: typeof row.source_breakdown === 'object' ? row.source_breakdown : {},
     persona_breakdown: typeof row.persona_breakdown === 'object' ? row.persona_breakdown : {},
     daily_activity: typeof row.daily_activity === 'object' ? row.daily_activity : {},
-    unlocked_achievements: row.unlocked_achievements || undefined,
     preferences: typeof row.preferences === 'object' ? row.preferences : {},
     api_settings: typeof row.api_settings === 'object' ? row.api_settings : {},
     updated_at: row.updated_at || new Date().toISOString(),
@@ -177,7 +176,6 @@ function profileToLegacyUser(profile: UserProfile): any {
       personaCounts: normalizedPersonaCounts,
     },
     activity: profile.daily_activity,
-    unlockedAchievements: profile.unlocked_achievements,
     mode_breakdown: profile.mode_breakdown,
     depth_breakdown: profile.depth_breakdown,
     source_breakdown: profile.source_breakdown,
@@ -456,7 +454,7 @@ export const GET = jsonSafe(async (request: Request) => {
       // Fetch all user_profiles
       const profileRows = await collectDatabasePages((offset, size) => supabase
         .from('user_profiles')
-        .select('user_id, email, display_name, photo_url, created_at, updated_at, last_active_date, current_streak, longest_streak, total_maps, total_compare_maps, total_multi_maps, total_chats, total_nodes, total_images, total_expansions, study_time_minutes, mode_breakdown, depth_breakdown, source_breakdown, persona_breakdown, daily_activity, unlocked_achievements')
+        .select('user_id, email, display_name, photo_url, created_at, updated_at, last_active_date, current_streak, longest_streak, total_maps, total_compare_maps, total_multi_maps, total_chats, total_nodes, total_images, total_expansions, study_time_minutes, mode_breakdown, depth_breakdown, source_breakdown, persona_breakdown, daily_activity')
         .order('user_id').range(offset, offset + size - 1));
 
       profiles = (profileRows || []).map(mapProfileRow).filter(Boolean) as UserProfile[];

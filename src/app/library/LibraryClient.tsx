@@ -41,7 +41,6 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '
 import { TextOverflowTooltip } from '@/components/ui/text-overflow-tooltip';
 import { useNotifications } from '@/contexts/notification-context';
 import { useAIConfig } from '@/contexts/ai-config-context';
-import { useXP } from '@/contexts/xp-context';
 import {
   categorizeMindMapAction,
   suggestRelatedTopicsAction,
@@ -137,7 +136,6 @@ export function LibraryClient() {
   const { user, isUserLoading, supabase } = useAuth();
   const { toast } = useToast();
   const { config, refreshBalance } = useAIConfig();
-  const { awardXP } = useXP();
   const { saveMap: persistMindMap } = useMindMapPersistence();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -461,8 +459,6 @@ export function LibraryClient() {
         setPreviewMapPublishStatus(true);
         setSelectedMapForPreview(prev => prev ? ({ ...prev, isPublic: true, publicCategories: categories } as any) : null);
       }
-
-      awardXP('MAP_PUBLISHED', { topic: map.topic }).catch((err) => console.error("[XP] Failed:", err));
 
       update({
         id: toastId,

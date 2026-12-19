@@ -12,7 +12,6 @@ import localFont from 'next/font/local';
 import { AIConfigProvider } from '@/contexts/ai-config-context';
 import { NotificationProvider } from '@/contexts/notification-context';
 import { ActivityProvider } from '@/contexts/activity-context';
-import { XPProvider } from '@/contexts/xp-context';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { PollinationsAuthHandler } from '@/components/pollinations-auth-handler';
 import { AuthProvider } from '@/lib/auth-context';
@@ -153,19 +152,17 @@ export default function RootLayout({
             <OnboardingWizard />
             <NotificationProvider>
               <ActivityProvider>
-                <XPProvider>
-                  <TooltipProvider delayDuration={400}>
-                    <BackgroundGlow />
-                    <Navbar />
-                    <main id="main-content" tabIndex={-1} className="h-full focus:outline-none">
-                      <Suspense fallback={null}><ChangelogReturnLink /></Suspense>
-                      <GuestMapImportNotice />
-                      {children}
-                    </main>
-                    <Toaster />
-                    <ChangelogDialog />
-                  </TooltipProvider>
-                </XPProvider>
+                <TooltipProvider delayDuration={400}>
+                  <BackgroundGlow />
+                  <Navbar />
+                  <main id="main-content" tabIndex={-1} className="h-full focus:outline-none">
+                    <Suspense fallback={null}><ChangelogReturnLink /></Suspense>
+                    <GuestMapImportNotice />
+                    {children}
+                  </main>
+                  <Toaster />
+                  <ChangelogDialog />
+                </TooltipProvider>
               </ActivityProvider>
             </NotificationProvider>
           </AIConfigProvider>

@@ -19,11 +19,9 @@ import { FAQSection } from '@/components/faq-section';
 import { CANVAS_FAQS } from '@/data/faq';
 import { NeuralLoader } from '@/components/loading/neural-loader';
 import { canvasLoadingTitle, canvasSourcePreview, type CanvasSourcePreview } from '@/lib/canvas-source-preview';
-import { CanvasSourceContext } from '@/components/canvas/CanvasSourceContext';
 import { useLiveCanvasFollow } from '@/hooks/use-live-canvas-follow';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { safeGetItem } from '@/lib/storage';
-import { useXP } from '@/contexts/xp-context';
 import { resolveActiveProviderApiKey, resolveActiveProviderTextModel } from '@/lib/ai-provider-helpers';
 import dynamic from 'next/dynamic';
 
@@ -158,7 +156,6 @@ function MindMapPageContent() {
   const { user, isUserLoading } = useUser();
   const supabase = getSupabaseClient();
   const { config, refreshBalance } = useAIConfig();
-  const { awardXP } = useXP();
 
   const [feedbackMap, setFeedbackMap] = useState<{ id: string; userId: string; context: FirstMapContext; cycle: number }>();
   const [mode, setMode] = useState<string | null>(null);
@@ -1092,16 +1089,6 @@ function MindMapPageContent() {
                   navigateToMap(savedId, draft.topic || params.topic || undefined);
                 }
                 clearStagedPdf();
-
-                // Award points for creating a new map
-                const topicName = draft.topic;
-                if (currentMode === 'compare') {
-                  awardXP('MAP_COMPARE', { topic: topicName }).catch((err) => console.error("[XP] Failed:", err));
-                } else if (currentMode === 'multi-source') {
-                  awardXP('MAP_MULTI_SOURCE', { topic: topicName }).catch((err) => console.error("[XP] Failed:", err));
-                } else {
-                  awardXP('MAP_CREATED', { topic: topicName, mode: currentMode }).catch((err) => console.error("[XP] Failed:", err));
-                }
               }
             });
           }
@@ -1428,30 +1415,6 @@ function MindMapPageContent() {
   }, [fetchMapHierarchy, isReadOnlyPublicView]);
 
 
-  // Bug #39: stable ref so awardXP changes never recreate the interval
-  const awardXPRef = useRef(awardXP);
-  useEffect(() => { awardXPRef.current = awardXP; }, [awardXP]);
-
-  // Study time tracking — award XP every 10 min of active canvas time
-  useEffect(() => {
-    let seconds = 0;
-    let visible = !document.hidden;
-    const onVisibility = () => { visible = !document.hidden; };
-    document.addEventListener('visibilitychange', onVisibility);
-    const interval = setInterval(() => {
-      if (visible) {
-        seconds += 10;
-        if (seconds % 600 === 0) {
-          awardXPRef.current('STUDY_TIME_CANVAS').catch((err) => console.error("[XP] Failed:", err));
-        }
-      }
-    }, 10000);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []); // empty — stable via awardXPRef
-
   const onMapUpdate = useCallback((updatedData: Partial<MindMapData> | ((prev: MindMapData) => Partial<MindMapData>)) => {
     const currentMap = mindMapRef.current;
     if (!currentMap) return;
@@ -1522,7 +1485,6 @@ function MindMapPageContent() {
           toast({ variant: 'destructive', title: 'Could not make a copy', description: forkRes.error || 'Please try again.' });
           return;
         }
-        awardXP('MAP_CLONED', { topic: mindMapRef.current.topic }).catch((err) => console.error("[XP] Failed:", err));
         mapTracker.trackMapCloned(cleanId);
         toast({ title: 'Copy saved', description: 'A copy has been saved to your library.' });
         router.push(`/canvas?mapId=${forkRes.newMapId}`);
@@ -1532,7 +1494,7 @@ function MindMapPageContent() {
       return;
     }
     await handleSaveMapFromHook(false);
-  }, [handleSaveMapFromHook, isReadOnlyPublicView, user, toast, awardXP, mapTracker, router]);
+  }, [handleSaveMapFromHook, isReadOnlyPublicView, user, toast, mapTracker, router]);
 
   const promptGuestSignIn = useCallback((featureLabel: string) => {
     const redirect = typeof window !== 'undefined'
@@ -1737,7 +1699,6 @@ function MindMapPageContent() {
       const result = await expandNode(subTopic, nodeId || subTopic, { mode, branchDepth, explicitParentMapId });
       if (!result) return;
       refreshBalance();
-      void awardXP('SUB_MAP_CREATED', { topic: subTopic }).catch(err => console.error('[XP] Failed:', err));
 
       // The child row carries the durable link. Don't autosave whichever map is now active.
       if (result.shouldOpen) {
@@ -1751,7 +1712,7 @@ function MindMapPageContent() {
       refreshBalance();
       toast({ variant: 'destructive', title: 'Could not create sub-map', description: error instanceof Error ? error.message : 'Please try again.' });
     }
-  }, [user, isReadOnlyPublicView, params.isSelfReference, mapHierarchy.allSubMaps, expandNode, handleOpenNestedMap, navigateToMap, refreshBalance, awardXP, toast, beginMapSwitch, retryMapHierarchy]);
+  }, [user, isReadOnlyPublicView, params.isSelfReference, mapHierarchy.allSubMaps, expandNode, handleOpenNestedMap, navigateToMap, refreshBalance, toast, beginMapSwitch, retryMapHierarchy]);
 
   const handleShare = useCallback(async () => {
     if (!mindMap || isSharing) return;
@@ -1821,16 +1782,21 @@ function MindMapPageContent() {
   const liveCanvasRef = useLiveCanvasFollow(generationPartial?.previewMap, isLoading);
 
   if (isLoading) {
+    const progress = (
+      <NeuralLoader
+        stage={generationStage}
+        completedStages={completedStages}
+        events={generationEvents}
+        partial={generationPartial}
+        docked={!streamingPreviewMap || Boolean(streamingPreviewMap.subTopics?.length)}
+        topic={streamingPreviewMap && loadingTitle !== 'Opening saved map' ? loadingTitle : undefined}
+        isOpeningSavedMap={isOpeningSavedMap}
+        onStop={handleStopGeneration}
+      />
+    );
     return (
       <>
-        <NeuralLoader
-          stage={generationStage}
-          completedStages={completedStages}
-          events={generationEvents}
-          partial={generationPartial}
-          onStop={handleStopGeneration}
-        />
-        {streamingPreviewMap && (
+        {streamingPreviewMap ? (
           <div ref={liveCanvasRef} className="min-h-screen w-full px-3 pb-28 sm:px-8">
             <div className="mx-auto w-full max-w-6xl">
               <MindMap
@@ -1851,14 +1817,11 @@ function MindMapPageContent() {
                 status="generating"
                 isStreamingPreview
                 isOpeningSavedMap={isOpeningSavedMap}
-                streamingContext={<CanvasSourceContext
-                  source={sessionInput ?? { label: params.sessionId ? 'Submitted source' : savedTargetId || isOpeningSavedMap || params.isRegenerating ? 'Saved map' : 'Typed topic' }}
-                  useSearch={!isOpeningSavedMap && params.useSearch === 'true'}
-                />}
+                streamingProgress={progress}
               />
             </div>
           </div>
-        )}
+        ) : progress}
       </>
     );
   }

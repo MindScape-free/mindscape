@@ -26,7 +26,6 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { useTextToSpeech, speakWhenVoicesReady } from '@/hooks/use-text-to-speech';
-import { useXP } from '@/contexts/xp-context';
 import { useAIConfig } from '@/contexts/ai-config-context';
 import {
   Select,
@@ -92,7 +91,6 @@ export function SummaryDialog({
   onReload,
 }: SummaryDialogProps) {
   const { toast } = useToast();
-  const { awardXP } = useXP();
   const { pollenBalance } = useAIConfig();
   const balanceExhausted = pollenBalance !== null && pollenBalance <= 0;
   const [viewMode, setViewMode] = useState<'paragraph' | 'bullets'>('bullets');
@@ -136,7 +134,6 @@ export function SummaryDialog({
       setIsNativePlaying(false);
       if (!balanceExhausted) setUseAdvancedTTS(true);
     },
-    onGenerated: () => awardXP('AUDIO_GENERATED').catch((err) => console.error("[XP] Failed:", err)),
   });
 
   const effectiveIsPlaying = isPlaying || isNativePlaying;

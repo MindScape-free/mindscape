@@ -24,7 +24,6 @@ export interface QuizEvaluationInput {
   existingWeakTags?: string[];
   supabase?: SupabaseClient | null;
   onQuizDeepen?: (weakSections: WeakSection[], quizTopic: string) => void;
-  awardXP?: (eventType: any, metadata?: Record<string, any>) => Promise<any>;
 }
 
 export interface QuizEvaluationOutput {
@@ -96,23 +95,9 @@ export function evaluateQuizAnswers(
 export async function processQuizSubmission(
   input: QuizEvaluationInput
 ): Promise<QuizEvaluationOutput> {
-  const { quiz, answers, userId, mapId, topic, existingWeakTags = [], supabase, onQuizDeepen, awardXP } = input;
+  const { quiz, answers, userId, mapId, topic, existingWeakTags = [], supabase, onQuizDeepen } = input;
 
   const evaluation = evaluateQuizAnswers(quiz, answers, existingWeakTags);
-
-  // Optional XP award dispatch (safely no-oped if disabled)
-  if (awardXP) {
-    const scorePct = Math.round((evaluation.results.score / evaluation.results.totalQuestions) * 100);
-    awardXP('QUIZ_COMPLETED', { score: evaluation.results.score, total: evaluation.results.totalQuestions })
-      .catch((err) => console.error('[QuizEngine] XP dispatch error:', err));
-    if (scorePct === 100) {
-      awardXP('QUIZ_PERFECT')
-        .catch((err) => console.error('[QuizEngine] XP dispatch error:', err));
-    } else if (scorePct >= 80) {
-      awardXP('QUIZ_BONUS_80')
-        .catch((err) => console.error('[QuizEngine] XP dispatch error:', err));
-    }
-  }
 
   // Factual ledger telemetry logging to learning_events
   if (userId && supabase && quiz.questions.length > 0) {

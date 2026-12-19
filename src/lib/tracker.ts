@@ -1,7 +1,7 @@
 // ─── Unified Tracking API ─────────────────────────────────────
 // Single entry point for ALL tracking concerns:
 //   • analytics — in-memory client-side event analytics (AnalyticsTracker singleton)
-//   • activity — Supabase-backed user statistics & achievement tracking
+//   • activity — Supabase-backed user statistics tracking
 // ─────────────────────────────────────────────────────────────
 // Note: No 'use client' directive — AnalyticsTracker guards browser APIs with
 // runtime checks (typeof window === 'undefined'), so this module is safe to
@@ -13,7 +13,6 @@ import type { AdminActivityLogEntry, ActivityType, ActivityCategory } from './ad
 import { v4 as uuidv4 } from 'uuid';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { format } from 'date-fns';
-import { Achievement, getNewlyUnlockedAchievements, UserStatistics } from './achievements';
 
 // ═══════════════════════════════════════════════════════════════
 // SECTION 1 — Types
@@ -464,7 +463,7 @@ export async function callIncrementProfile(
       isSubMap?: boolean;
     };
   }
-): Promise<Achievement[]> {
+): Promise<void> {
   try {
     const params: Record<string, unknown> = {
       p_user_id: userId,
@@ -488,45 +487,15 @@ export async function callIncrementProfile(
 
     if (error) {
       console.warn(`[callIncrementProfile] RPC error for ${userId}: ${error.message || error.code || JSON.stringify(error)}`);
-      return [];
+      return;
     }
 
     if (!counters) {
       console.warn(`[callIncrementProfile] RPC returned null for ${userId}`);
-      return [];
+      return;
     }
-
-    const userStats: UserStatistics = {
-      totalMapsCreated: (counters as Record<string, number>)?.total_maps || 0,
-      totalNestedExpansions: (counters as Record<string, number>)?.total_expansions || 0,
-      totalImagesGenerated: (counters as Record<string, number>)?.total_images || 0,
-      totalStudyTimeMinutes: (counters as Record<string, number>)?.study_time_minutes || 0,
-      currentStreak: (counters as Record<string, number>)?.current_streak || 0,
-      longestStreak: (counters as Record<string, number>)?.longest_streak || 0,
-    };
-
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('unlocked_achievements')
-      .eq('user_id', userId)
-      .single();
-
-    const currentAchievements: string[] = profile?.unlocked_achievements || [];
-    const newlyUnlocked = getNewlyUnlockedAchievements(userStats, currentAchievements);
-
-    if (newlyUnlocked.length > 0) {
-      await supabase
-        .from('user_profiles')
-        .update({
-          unlocked_achievements: [...currentAchievements, ...newlyUnlocked.map(a => a.id)],
-        })
-        .eq('user_id', userId);
-    }
-
-    return newlyUnlocked;
   } catch (error: any) {
     console.error(`[callIncrementProfile] Error for user ${userId}:`, error?.message || error?.code || error);
-    return [];
   }
 }
 
@@ -543,7 +512,7 @@ export async function syncActiveProfile(supabase: SupabaseClient, userId: string
   }
 }
 
-export async function trackMapCreated(supabase: SupabaseClient, userId: string, mapMetadata?: any): Promise<Achievement[]> {
+export async function trackMapCreated(supabase: SupabaseClient, userId: string, mapMetadata?: any): Promise<void> {
   logUserEvent(userId, 'map_created', {
     mode: mapMetadata?.mode,
     sourceType: mapMetadata?.sourceFileType || mapMetadata?.sourceType,
@@ -555,28 +524,28 @@ export async function trackMapCreated(supabase: SupabaseClient, userId: string, 
   return callIncrementProfile(supabase, userId, { mapsCreated: 1, mapMetadata });
 }
 
-export async function trackNestedExpansion(supabase: SupabaseClient, userId: string): Promise<Achievement[]> {
+export async function trackNestedExpansion(supabase: SupabaseClient, userId: string): Promise<void> {
   logUserEvent(userId, 'node_expanded', {}, 'map');
   return callIncrementProfile(supabase, userId, { expansionsCreated: 1 });
 }
 
-export async function trackImageGenerated(supabase: SupabaseClient, userId: string): Promise<Achievement[]> {
+export async function trackImageGenerated(supabase: SupabaseClient, userId: string): Promise<void> {
   logUserEvent(userId, 'image_generated', {}, 'canvas');
   return callIncrementProfile(supabase, userId, { imagesGenerated: 1 });
 }
 
-export async function trackStudyTime(supabase: SupabaseClient, userId: string, minutes: number): Promise<Achievement[]> {
+export async function trackStudyTime(supabase: SupabaseClient, userId: string, minutes: number): Promise<void> {
   logUserEvent(userId, 'study_time', { minutes }, 'canvas');
   return callIncrementProfile(supabase, userId, { studyTimeMinutes: minutes });
 }
 
-export async function trackNodesAdded(supabase: SupabaseClient, userId: string, count: number): Promise<Achievement[]> {
-  if (count <= 0) return [];
+export async function trackNodesAdded(supabase: SupabaseClient, userId: string, count: number): Promise<void> {
+  if (count <= 0) return;
   logUserEvent(userId, 'node_expanded', { nodesAdded: count }, 'canvas');
   return callIncrementProfile(supabase, userId, { nodesCreated: count });
 }
 
-export async function trackChat(supabase: SupabaseClient, userId: string): Promise<Achievement[]> {
+export async function trackChat(supabase: SupabaseClient, userId: string): Promise<void> {
   logUserEvent(userId, 'chat_sent', {}, 'chat');
   return callIncrementProfile(supabase, userId, { chatsCount: 1 });
 }
@@ -614,7 +583,6 @@ export async function initializeUserProfile(
       totalNodes: 0,
     },
     activity: {},
-    unlocked_achievements: [],
   }, { onConflict: 'id' });
 
   await supabase.from('user_profiles').upsert({
@@ -804,7 +772,7 @@ export async function trackGenerationComplete(
     type: 'AI_GENERATION_COMPLETED',
     targetType: 'mindmap',
     targetId: result.mapId,
-    details: `AI generation completed: ${result.nodeCount || 0} nodes in ${duration}ms`,
+    details: `AI generation completed: ${result.nodeCount || 0} nodes${duration !== undefined ? ` in ${duration}ms` : ''}`,
     performedBy: meta.userId,
     duration,
     metadata: {

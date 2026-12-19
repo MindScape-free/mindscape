@@ -176,12 +176,6 @@ jest.mock('@/contexts/ai-config-context', () => ({
   }),
 }));
 
-jest.mock('@/contexts/xp-context', () => ({
-  useXP: () => ({
-    awardXP: jest.fn().mockResolvedValue({ awarded: false, points: 0, level: 1 }),
-  }),
-}));
-
 jest.mock('@/hooks/use-render-timing', () => ({
   useRenderTiming: () => {},
   logRenderStats: jest.fn(),

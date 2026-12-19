@@ -3,7 +3,7 @@
 import type { AdminUserLoginDates } from '@/lib/admin-user-login-dates';
 import { z } from 'zod';
 import { getSupabaseAdmin, logActivityAdmin } from '@/lib/supabase-server';
-import { requireAdmin } from '@/lib/require-auth';
+import { getOptionalAuthUser, requireAdmin } from '@/lib/require-auth';
 import { toSafeActionError } from './core';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,6 +16,9 @@ export async function logAdminActivityAction(entry: any) {
   // Fire and forget (background execution)
   (async () => {
     try {
+      const authUser = await getOptionalAuthUser();
+      if (!authUser) return;
+
       const adminId = await requireAdmin();
 
       if (!entry || typeof entry !== 'object') return;
@@ -33,6 +36,12 @@ export async function logAdminActivityAction(entry: any) {
       // metrics are now computed from user_profiles/events via
       // recompute_platform_stats() and recompute_all_user_profiles().
     } catch (error: any) {
+      if (
+        error?.message === 'Authentication required. Please sign in.' ||
+        error?.message === 'Admin privileges required.'
+      ) {
+        return;
+      }
       console.error('❌ Failed to log admin activity:', error.message);
     }
   })().catch((err) => console.error('[AdminActivity] Unexpected error:', err));
@@ -231,17 +240,16 @@ export async function adminGetUserDetailAction(userId: string) {
     
     const supabase = getSupabaseAdmin();
     
-    const [{ data: user }, { data: mindmaps }, { data: chatSessions }, { data: points }, { data: events }] = await Promise.all([
+    const [{ data: user }, { data: mindmaps }, { data: chatSessions }, { data: events }] = await Promise.all([
       supabase.from('users').select('*').eq('id', userId).single(),
       supabase.from('mindmaps').select('id, topic, created_at, node_count, is_public').eq('user_id', userId).order('created_at', { ascending: false }).limit(20),
       supabase.from('chat_sessions').select('id, title, created_at, messages').eq('user_id', userId).order('created_at', { ascending: false }).limit(20),
-      supabase.from('user_points').select('*').eq('user_id', userId).single(),
       supabase.from('user_events').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(50),
     ]);
     
     if (!user) return { success: false, error: 'User not found' };
     
-    return { success: true, data: { user, mindmaps: mindmaps || [], chatSessions: chatSessions || [], points, events: events || [] } };
+    return { success: true, data: { user, mindmaps: mindmaps || [], chatSessions: chatSessions || [], events: events || [] } };
   } catch (error: any) {
     console.error('❌ adminGetUserDetailAction failed:', error.message);
     return { success: false, error: error instanceof Error ? error.message : 'Failed to fetch user details.' };
@@ -274,22 +282,12 @@ export async function adminGetStatsAction() {
     await requireAdmin();
     const supabase = getSupabaseAdmin();
     
-    const [{ count: usersCount }, { count: mapsCount }, { count: chatCount }, { count: publicMapsCount }, { data: pointsData }] = await Promise.all([
+    const [{ count: usersCount }, { count: mapsCount }, { count: chatCount }, { count: publicMapsCount }] = await Promise.all([
       supabase.from('users').select('*', { count: 'exact', head: true }),
       supabase.from('mindmaps').select('*', { count: 'exact', head: true }),
       supabase.from('chat_sessions').select('*', { count: 'exact', head: true }),
       supabase.from('public_mindmaps').select('*', { count: 'exact', head: true }).eq('is_public', true),
-      supabase.from('user_points').select('user_id, ledger').limit(50),
     ]);
-    
-    const topUsers = (pointsData || [])
-      .map((row: any) => {
-        const ledger = Array.isArray(row.ledger) ? row.ledger : [];
-        const total_points = ledger.reduce((sum: number, entry: any) => sum + Number(entry?.points || 0), 0);
-        return { user_id: row.user_id, total_points };
-      })
-      .sort((a, b) => b.total_points - a.total_points)
-      .slice(0, 10);
 
     return {
       success: true,
@@ -298,7 +296,6 @@ export async function adminGetStatsAction() {
         mindmaps: mapsCount || 0,
         chatSessions: chatCount || 0,
         publicMaps: publicMapsCount || 0,
-        topUsers,
       }
     };
   } catch (error: any) {

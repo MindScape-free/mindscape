@@ -70,7 +70,6 @@ interface TopicHeaderProps {
     rootMap?: { id: string; topic: string; icon?: string } | null;
     allSubMaps?: NestedExpansionItem[];
     overview?: OverviewExtras;
-    sourceContext?: React.ReactNode;
     showLiveStats?: boolean;
     statsPending?: boolean;
     centered?: boolean;
@@ -93,7 +92,6 @@ export const TopicHeader = ({
     rootMap,
     allSubMaps,
     overview,
-    sourceContext,
     showLiveStats,
     statsPending,
     centered = false
@@ -220,7 +218,6 @@ export const TopicHeader = ({
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"><PersonaIcon className="size-3.5 text-sky-300" aria-hidden /> {persona || "Teacher"}</span>
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1"><DepthIcon className="size-3.5 text-violet-300" aria-hidden /> {depth === "low" ? "Quick" : depth === "deep" ? "Detailed" : "Balanced"}</span>
                     </div>}
-                    {sourceContext}
                 </div>
                 {mindMap.mode !== "compare" && <MapStructureStats subTopics={mindMap.subTopics ?? []} showEmpty={showLiveStats} pending={statsPending} {...overview} />}
             </div>

@@ -1,35 +1,13 @@
 'use server';
 
-import { awardPoints, AwardResult } from '@/lib/points-engine';
-import { PointEventType } from '@/types/points';
-import { requireAuth } from '@/lib/require-auth';
 import { getSupabaseAdmin, logActivityAdmin } from '@/lib/supabase-server';
+import { requireAuth } from '@/lib/require-auth';
 import { resolveApiKey } from './core-actions';
 import { categorizeMindMap } from '@/ai/flows/categorize-mind-map';
 import { suggestRelatedTopics } from '@/ai/flows/suggest-related-topics';
 import { AIProvider } from '@/ai/client-dispatcher';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export async function awardPointsAction(
-  userId: string,
-  eventType: PointEventType,
-  metadata?: Record<string, any>
-): Promise<{ data: AwardResult | null; error: string | null }> {
-  try {
-    // Verify the caller is the same user they claim to be
-    const verifiedUserId = await requireAuth();
-    if (verifiedUserId !== userId) {
-      return { data: null, error: 'Unauthorized: user ID mismatch.' };
-    }
-
-    const result = await awardPoints(verifiedUserId, eventType, metadata);
-    return { data: result, error: null };
-  } catch (error) {
-    console.error(`[awardPointsAction] Failed for ${eventType}:`, error);
-    return { data: null, error: error instanceof Error ? error.message : 'Failed to award points.' };
-  }
-}
 
 export async function categorizeMindMapAction(
   input: { topic: string; summary?: string },

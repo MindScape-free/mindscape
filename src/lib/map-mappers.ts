@@ -95,16 +95,12 @@ interface UserDBRow {
   lastActive?: string | null;
   is_admin?: boolean | null;
   isAdmin?: boolean | null;
-  active_badge_id?: string | null;
-  activeBadgeId?: string | null;
   statistics?: Record<string, unknown> | null;
   preferences?: Record<string, unknown> | null;
   api_settings?: Record<string, unknown> | null;
   apiSettings?: Record<string, unknown> | null;
   goals?: unknown[] | null;
   activity?: Record<string, unknown> | null;
-  unlocked_achievements?: string[] | null;
-  unlockedAchievements?: string[] | null;
   [key: string]: unknown;
 }
 
@@ -118,7 +114,6 @@ export function mapUserRow(u: UserDBRow | null | undefined): Record<string, unkn
         createdAt: u.created_at || (u.createdAt as string),
         lastActive: u.last_active || (u.lastActive as string) || (u.statistics as Record<string, string>)?.last_active_date || (u.statistics as Record<string, string>)?.lastActiveDate,
         isAdmin: u.is_admin || (u.isAdmin as boolean) || false,
-        activeBadgeId: u.active_badge_id || (u.activeBadgeId as string),
         statistics: {
             totalMapsCreated: (u.statistics as Record<string, number>)?.total_maps_created || (u.statistics as Record<string, number>)?.totalMapsCreated || 0,
             totalNestedExpansions: (u.statistics as Record<string, number>)?.total_nested_expansions || (u.statistics as Record<string, number>)?.totalNestedExpansions || 0,
@@ -149,7 +144,6 @@ export function mapUserRow(u: UserDBRow | null | undefined): Record<string, unkn
         },
         goals: u.goals || [],
         activity: (u.activity as Record<string, unknown>) || {},
-        unlockedAchievements: u.unlocked_achievements || (u.unlockedAchievements as string[]) || []
     };
 }
 
@@ -196,7 +190,6 @@ interface UserProfileDBRow {
   source_breakdown?: Record<string, number> | null;
   persona_breakdown?: Record<string, number> | null;
   daily_activity?: Record<string, Record<string, number>> | null;
-  unlocked_achievements?: string[] | null;
   preferences?: Record<string, unknown> | null;
   api_settings?: Record<string, unknown> | null;
   id?: string | null;
@@ -252,7 +245,6 @@ export function mapUserProfileRow(u: UserProfileDBRow | null | undefined): Recor
                 },
             ])
         ) : {},
-        unlockedAchievements: u.unlocked_achievements || [],
     };
 }
 

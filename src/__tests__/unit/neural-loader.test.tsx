@@ -8,16 +8,21 @@ it('does not show a separate loader while the Canvas route opens', () => {
   expect(container).toBeEmptyDOMElement();
 });
 
-it('keeps progress in one dock through preparation, cache lookup, and streaming', () => {
+it('expands inline and docks the same progress card without resetting time or logs', () => {
   jest.useFakeTimers();
   const onStop = jest.fn();
   try {
-    const { rerender } = render(<NeuralLoader stage="preparing" onStop={onStop} />);
+    const { rerender } = render(<NeuralLoader stage="preparing" topic="Redmi note 14 pro" onStop={onStop} />);
     const dock = screen.getByRole('region', { name: 'Live generation progress' });
     const toggle = within(dock).getByRole('button', { name: 'Steps & Log' });
     expect(within(dock).getByRole('status')).toHaveTextContent('Prepare request');
     expect(screen.queryByLabelText('MindScape Neural Engine')).not.toBeInTheDocument();
     expect(within(dock).queryByText(/0 branches/)).not.toBeInTheDocument();
+    expect(dock).toHaveAttribute('data-live-canvas-progress', 'inline');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('list', { name: 'Generation workflow steps' })).toBeVisible();
+    expect(screen.getByText('Preparing the request for Redmi note 14 pro.')).toBeVisible();
+    fireEvent.click(toggle);
     expect(screen.queryByRole('list', { name: 'Generation workflow steps' })).not.toBeInTheDocument();
     fireEvent.click(toggle);
     toggle.focus();
@@ -32,6 +37,7 @@ it('keeps progress in one dock through preparation, cache lookup, and streaming'
     act(() => jest.advanceTimersByTime(46_000));
     rerender(<NeuralLoader
       stage="drafting"
+      docked
       completedStages={['preparing', 'cache']}
       partial={{ branches: [{ name: 'Inner Planets', categoryCount: 1, conceptCount: 1 }], totalConcepts: 1 }}
       events={[{ id: 'fallback', timestamp: 1000, kind: 'provider_failed', message: 'Primary model unavailable' }]}
@@ -40,7 +46,12 @@ it('keeps progress in one dock through preparation, cache lookup, and streaming'
     expect(screen.getByRole('region', { name: 'Live generation progress' })).toBe(dock);
     expect(within(dock).getByText(/1 branch .* 1 concept .* 0:58/)).toBeInTheDocument();
     expect(within(dock).getByRole('status')).toHaveTextContent('Switching to backup provider');
-    expect(within(dock).getByText('Primary model unavailable')).toBeInTheDocument();
+    expect(dock).toHaveAttribute('data-live-canvas-progress', 'docked');
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(dock).queryByRole('list', { name: 'Generation event log' })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(within(dock).getByText('Primary model unavailable')).toBeVisible();
     expect(within(dock).queryByText('Save to Library')).not.toBeInTheDocument();
     expect(within(dock).queryByRole('button', { name: 'Stop generation' })).not.toBeInTheDocument();
     act(() => jest.advanceTimersByTime(2_000));
@@ -49,4 +60,12 @@ it('keeps progress in one dock through preparation, cache lookup, and streaming'
   } finally {
     jest.useRealTimers();
   }
+});
+
+it('uses the same card with honest steps when opening an existing map', () => {
+  render(<NeuralLoader isOpeningSavedMap />);
+  const steps = screen.getByRole('list', { name: 'Generation workflow steps' });
+  expect(within(steps).getAllByRole('listitem')).toHaveLength(1);
+  expect(steps).toHaveTextContent('Open workspace');
+  expect(steps).not.toHaveTextContent('Generate mind map');
 });

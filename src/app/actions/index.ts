@@ -78,7 +78,6 @@ export {
 
 export {
   // Utility actions
-  awardPointsAction,
   categorizeMindMapAction,
   suggestRelatedTopicsAction,
   removeFromCommunityAction,
@@ -110,11 +109,6 @@ export {
   publishMindMapAction as publishMindMapActionLegacy,
   forkCommunityMapAction as forkCommunityMapActionLegacy,
 } from './community';
-
-export {
-  // Award points (legacy)
-  awardPointsAction as awardPointsActionLegacy,
-} from './award-points';
 
 export {
   // Learning actions

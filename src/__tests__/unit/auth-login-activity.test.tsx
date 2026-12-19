@@ -1,8 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { beginGoogleSignInActivity, completeGoogleSignInActivity } from '@/lib/auth-login-activity';
-import { XPProvider } from '@/contexts/xp-context';
-import { awardPointsAction } from '@/app/actions/award-points';
 
 const mockUser = { id: 'test-learner', email: 'learner@example.test' };
 const mockLogUserEvent = jest.fn().mockResolvedValue(undefined);
@@ -30,16 +28,13 @@ jest.mock('@/lib/client', () => ({
   }),
 }));
 jest.mock('@/lib/supabase-db', () => ({ getSupabaseClient: () => ({}) }));
-jest.mock('@/app/actions/award-points', () => ({
-  awardPointsAction: jest.fn().mockResolvedValue({ data: null, error: null }),
-}));
 
 function SignInButton() {
   const { user, signIn } = useAuth();
   return <button onClick={() => void signIn(mockUser.email, 'fixture-password')}>{user ? 'Signed in' : 'Sign in'}</button>;
 }
 function renderApp() {
-  return render(<AuthProvider><XPProvider><SignInButton /></XPProvider></AuthProvider>);
+  return render(<AuthProvider><SignInButton /></AuthProvider>);
 }
 
 beforeEach(() => {
@@ -61,8 +56,6 @@ test('restoring or re-confirming the same session does not create a login event'
     mockAuthEvent('TOKEN_REFRESHED', { user: mockUser });
   });
   expect(mockLogUserEvent).not.toHaveBeenCalled();
-  expect(mockSyncActiveProfile).toHaveBeenCalledTimes(2);
-  expect(awardPointsAction).toHaveBeenCalledWith(mockUser.id, 'DAILY_LOGIN', undefined);
 });
 
 test('records a successful password sign-in exactly once and ignores a failed attempt', async () => {

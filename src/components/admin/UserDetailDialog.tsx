@@ -9,7 +9,6 @@ import { adminDeleteUserAction } from '@/app/actions';
 import { adminGetUserLoginDatesAction } from '@/app/actions/admin';
 import { formatAdminUserLoginDates, type AdminUserLoginDates } from '@/lib/admin-user-login-dates';
 import { format } from 'date-fns';
-import { Badge } from '@/components/ui/badge';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MindMapData } from '@/types/mind-map';
 import { getStatCardTheme } from '@/components/admin/lib/admin-color-themes';
@@ -33,7 +32,6 @@ import {
   Globe,
   Layers,
   Zap,
-  Trophy,
   UserRound,
   Flame,
 } from 'lucide-react';
@@ -308,23 +306,6 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
                     <div key={i} className={`h-2.5 w-2.5 rounded-sm ${c} shadow-sm border border-white/5`} />
                   ))}
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* Achieving Milestones */}
-          {user.unlockedAchievements && user.unlockedAchievements.length > 0 && (
-            <div className="p-5 sm:p-6 rounded-2xl bg-white/5 border border-white/10">
-              <div className="flex items-center gap-2.5 mb-4">
-                <Trophy className="h-4 w-4 text-amber-400" />
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-zinc-500">Unlocked Milestones ({user.unlockedAchievements.length})</p>
-              </div>
-              <div className="flex flex-wrap gap-2.5">
-                {user.unlockedAchievements.map((a: string) => (
-                  <Badge key={a} className="px-3 py-1.5 rounded-lg bg-amber-500/5 border border-amber-500/20 text-[9px] font-black text-amber-400 uppercase tracking-widest hover:bg-amber-500/10 transition-colors">
-                    {a.replace(/_/g, ' ')}
-                  </Badge>
-                ))}
               </div>
             </div>
           )}

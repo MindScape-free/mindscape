@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import {
     Loader2, Map, Brain, BrainCircuit, LogOut, Settings, Globe, Wand2,
-    Edit2, Check, X, Trophy, Lock, ChevronRight, Sparkles, Copy, Key, RefreshCw, Activity,
+    Edit2, Check, X, Lock, ChevronRight, Sparkles, Copy, Key, RefreshCw, Activity,
     BookOpen, BarChart3, Zap, Layers, Video, Image as ImageIcon, ChevronLeft, ExternalLink, Library, Clock, FileText, TrendingUp
 } from 'lucide-react';
 import {
@@ -101,8 +101,6 @@ interface UserProfile {
     displayName: string;
     email: string;
     photoURL?: string;
-    activeBadgeId?: string;
-    unlockedAchievements?: string[];
     preferences: {
         preferredLanguage: string;
         defaultAIPersona: string;
@@ -373,7 +371,7 @@ function ProfileContent() {
     useEffect(() => {
         const key = profile?.apiSettings?.pollinationsApiKey;
         if (key && user?.id) {
-            refreshBalance(key).catch(() => {});
+            refreshBalance().catch(() => {});
         }
     }, [profile?.apiSettings?.pollinationsApiKey, user?.id, refreshBalance]);
 
@@ -1231,31 +1229,6 @@ function ProfileContent() {
                                     )}
 
                                     {analyticsError && <p role="alert" className="text-sm text-muted-foreground">Map analytics could not be loaded. Reload Stats to try again.</p>}
-
-                                    {/* Achievements Grid */}
-                                    {(profile.unlockedAchievements || []).length > 0 && (
-                                        <div className="rounded-2xl bg-zinc-900/60 border border-white/5 p-8 relative overflow-hidden group">
-                                            <div className="absolute bottom-0 left-0 w-64 h-64 bg-amber-500/5 blur-[100px] translate-y-32 -translate-x-32" />
-                                            <div className="flex items-center gap-4 mb-8">
-                                                <div className="p-3 bg-amber-500/10 rounded-2xl border border-amber-500/20">
-                                                    <Trophy className="h-5 w-5 text-amber-400" />
-                                                </div>
-                                                <div>
-                                                    <h3 className="text-lg font-black text-white tracking-tight">Achievements ({profile.unlockedAchievements?.length ?? 0})</h3>
-                                                    <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Unlocked through your learning journey</p>
-                                                </div>
-                                            </div>
-                                            <div className="flex flex-wrap gap-2.5">
-                                                {(profile.unlockedAchievements || []).map((a: string) => (
-                                                    <div key={a} className="group/ach hover:scale-105 transition-all cursor-default">
-                                                        <Badge className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 hover:from-amber-500/20 hover:to-orange-500/20 border-amber-500/20 text-amber-400 font-black text-[9px] px-3 py-1.5 rounded-xl uppercase tracking-tighter shadow-lg shadow-amber-500/5">
-                                                            {a.replace(/_/g, ' ')}
-                                                        </Badge>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
 
                                     {/* Mindmaps Governance Table */}
                                     <div className="rounded-2xl bg-zinc-900/60 border border-white/5 p-8 relative overflow-hidden group">

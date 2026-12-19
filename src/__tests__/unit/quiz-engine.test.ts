@@ -82,7 +82,6 @@ describe('Unified Quiz Engine (Phase 3B)', () => {
   it('triggers telemetry and adaptive deepening via processQuizSubmission', async () => {
     jest.useFakeTimers();
     const onQuizDeepen = jest.fn();
-    const awardXP = jest.fn().mockResolvedValue(null);
     const mockSupabase = {} as any;
 
     const answers = { q1: 'A', q2: 'C', q3: 'D' };
@@ -94,7 +93,6 @@ describe('Unified Quiz Engine (Phase 3B)', () => {
       topic: 'TypeScript Generics',
       supabase: mockSupabase,
       onQuizDeepen,
-      awardXP
     });
 
     expect(learningEventsModule.logQuizAttemptEvents).toHaveBeenCalledWith(

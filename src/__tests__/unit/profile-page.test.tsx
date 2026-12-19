@@ -125,16 +125,15 @@ it('reloads existing Dashboard data without triggering a statistics recalculatio
 });
 
 
-it('keeps the original eight metrics and the unlocked achievements', async () => {
+it('keeps the original eight metrics', async () => {
     mockParams.set('tab', 'overview');
-    mockProfile.mockResolvedValueOnce({ data: { display_name: 'Explorer', unlocked_achievements: ['first_map'], total_images: 4 }, error: null });
+    mockProfile.mockResolvedValueOnce({ data: { display_name: 'Explorer', total_images: 4 }, error: null });
     render(<ProfilePage />);
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeVisible();
     for (const label of ['Current', 'All Time', 'Expansions', 'Nodes', 'Avg Nodes', 'Images', 'Streak', 'Study']) {
         expect(screen.getByText(label, { exact: true })).toBeInTheDocument();
     }
-    expect(screen.getByRole('heading', { name: 'Achievements (1)' })).toBeVisible();
-    expect(screen.getByText('first map')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: /Achievements/i })).not.toBeInTheDocument();
 });
 
 it('uses the same non-wrapping card row for each Profile analytics section', async () => {

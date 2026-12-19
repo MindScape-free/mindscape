@@ -37,11 +37,6 @@ jest.mock('@/contexts/ai-config-context', () => ({
   AIConfigProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-jest.mock('@/contexts/xp-context', () => ({
-  useXP: () => ({ awardXP: jest.fn().mockResolvedValue({ awarded: false, points: 0, level: 1 }) }),
-  XPProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 jest.mock('@/hooks/use-render-timing', () => ({ useRenderTiming: () => {}, logRenderStats: jest.fn() }));
 
 jest.mock('@/hooks/use-local-storage', () => ({

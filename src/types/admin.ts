@@ -121,7 +121,6 @@ export interface UserProfile {
   // Activity heatmap data: { "2026-06-20": { maps: 3, chats: 5, ... } }
   daily_activity: Record<string, Record<string, number>>;
 
-  unlocked_achievements?: string[];
   preferences: Record<string, unknown>;
   api_settings: Record<string, unknown>;
   updated_at: string;
