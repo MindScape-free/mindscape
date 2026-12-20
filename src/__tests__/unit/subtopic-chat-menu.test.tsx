@@ -7,12 +7,12 @@ import { createMockMindMapData } from '../helpers/test-data';
 const map = createMockMindMapData();
 const noop = () => {};
 
-function Fixture({ onChat }: { onChat: (prompt: string) => void }) {
+function Fixture({ onChat, onQuiz = noop, onGenerate = noop }: { onChat: (prompt: string) => void; onQuiz?: (topic: string) => void; onGenerate?: () => void }) {
   const [openSubTopics, setOpenSubTopics] = useState<string[]>([]);
   const [openCategories, setOpenCategories] = useState<string[]>([]);
   return <TooltipProvider>
     <MindMapAccordion mindMap={map} onExplainInChat={onChat}
-      onGenerateNewMap={noop} onStartQuiz={noop} onPracticeClick={noop}
+      onGenerateNewMap={onGenerate} onStartQuiz={onQuiz} onPracticeClick={noop}
       onGenerateImage={noop} onSubCategoryClick={noop} generatingNode={null} nestedExpansions={[]}
       openSubTopics={openSubTopics} setOpenSubTopics={setOpenSubTopics}
       openCategories={openCategories} setOpenCategories={setOpenCategories} />
@@ -96,4 +96,36 @@ it('keeps the trigger tooltip short and sends the correct category and concept c
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Deep Dive' }));
   expect(onChat).toHaveBeenLastCalledWith(expect.stringContaining('under "Machine Learning" → "Supervised Learning"'));
   expect(onChat).toHaveBeenCalledTimes(2);
+});
+
+it('uses a single spacing group for the visible actions on sub-topics and categories', () => {
+  render(<Fixture onChat={noop} />);
+  const branch = screen.getByRole('heading', { name: 'Machine Learning' });
+  const branchActions = within(branch.closest('[role="button"]') as HTMLElement).getByRole('group', { name: 'Sub-topic actions' });
+  fireEvent.click(branch);
+  const category = screen.getByRole('heading', { name: 'Supervised Learning' });
+  const categoryActions = within(category.closest('[role="button"]') as HTMLElement).getByRole('group', { name: 'Category actions' });
+  for (const group of [branchActions, categoryActions]) {
+    const card = group.closest('.clay-card');
+    expect(card).toBeInTheDocument();
+    expect(card?.querySelector('.clay-icon-bubble')).toBeInTheDocument();
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.length).toBeGreaterThanOrEqual(4);
+    expect(buttons.every(button => button.parentElement === group)).toBe(true);
+    expect(group).toHaveClass('sm:gap-3');
+  }
+});
+
+it('keeps category actions from also toggling the category', () => {
+  const onQuiz = jest.fn();
+  const onGenerate = jest.fn();
+  render(<Fixture onChat={noop} onQuiz={onQuiz} onGenerate={onGenerate} />);
+  fireEvent.click(screen.getByRole('heading', { name: 'Machine Learning' }));
+  const category = screen.getByRole('heading', { name: 'Supervised Learning' }).closest('[role="button"]')!;
+  const actions = within(category as HTMLElement);
+  fireEvent.click(actions.getByRole('button', { name: 'Generate sub-map for Supervised Learning' }));
+  fireEvent.click(actions.getByRole('button', { name: 'Start quiz for Supervised Learning' }));
+  expect(onGenerate).toHaveBeenCalledTimes(1);
+  expect(onQuiz).toHaveBeenCalledWith('Supervised Learning');
+  expect(category).toHaveAttribute('aria-expanded', 'false');
 });

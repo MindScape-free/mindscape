@@ -121,11 +121,11 @@ export const LeafNodeCard = memo(function LeafNodeCard({
             role={isStreamingPreview ? undefined : "button"}
             tabIndex={isStreamingPreview ? undefined : 0}
             className={cn(
-                "group/item relative h-full rounded-2xl bg-[rgba(15,18,31,0.68)] backdrop-blur-md border hover:bg-[rgba(22,27,45,0.82)] hover:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.7),0_0_28px_-8px_rgba(139,92,246,0.16)] transition-all duration-300 overflow-hidden flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "clay-card group/item relative flex h-full flex-col overflow-hidden rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none motion-reduce:hover:transform-none",
                 !isStreamingPreview && 'cursor-pointer',
                 node.source === 'quiz'
                     ? "border-amber-500/35 border-l-2 border-l-amber-400/75 hover:border-amber-500/55"
-                    : "border-white/[0.08] hover:border-primary/40"
+                    : undefined
             )}
             onClick={isStreamingPreview ? undefined : () => onSubCategoryClick(node)}
             onKeyDown={isStreamingPreview ? undefined : (e) => {
@@ -136,15 +136,13 @@ export const LeafNodeCard = memo(function LeafNodeCard({
                 }
             }}
         >
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/5 to-transparent opacity-0 group-hover/item:opacity-100 transition-opacity duration-500" />
-
             <div className="relative z-10 min-w-0 p-3.5 sm:p-5 flex flex-col h-full">
                 <div className="flex items-start gap-2.5 mb-2.5 sm:gap-4 sm:mb-4">
                     <div className={cn(
-                        "flex-shrink-0 size-8 sm:size-10 flex items-center justify-center rounded-xl border transition-all duration-500 group-hover/item:scale-110",
+                        "clay-icon-bubble grid size-8 shrink-0 place-items-center sm:size-10",
                         node.source === 'quiz'
-                            ? "bg-amber-500/10 border-amber-500/30 text-amber-400 group-hover/item:bg-amber-500 group-hover/item:text-white"
-                            : "bg-primary/10 border-primary/20 text-primary group-hover/item:bg-primary group-hover/item:text-white"
+                            ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                            : "bg-teal-500/10 border-teal-500/25 text-teal-300"
                     )}>
                         <Icon className="h-5 w-5" />
                     </div>

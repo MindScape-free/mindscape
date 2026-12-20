@@ -17,7 +17,11 @@ it('exposes Generate image on a concept card without opening the node itself', (
         onStartQuiz={jest.fn()} isGeneratingMap={false} />
     </TooltipProvider>
   );
-  const actions = within(screen.getByRole('group', { name: 'Concept actions' }));
+  const actionGroup = screen.getByRole('group', { name: 'Concept actions' });
+  const card = actionGroup.closest('.clay-card');
+  expect(card).toBeInTheDocument();
+  expect(card?.querySelector('.clay-icon-bubble')).toBeInTheDocument();
+  const actions = within(actionGroup);
   expect(actions.getAllByRole('button')).toHaveLength(7);
   expect(actions.getByRole('button', { name: 'View details' })).toBeInTheDocument();
   fireEvent.click(actions.getByRole('button', { name: 'Generate image for Linear Regression' }));

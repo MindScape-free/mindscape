@@ -150,7 +150,7 @@ const MindMapAccordionComponent = ({
                     <AccordionItem 
                         key={subTopicId} 
                         value={subTopicId}
-                        className={cn("border-none rounded-3xl bg-zinc-900/40 backdrop-blur-xl border border-white/5 overflow-hidden shadow-2xl transition-colors duration-300 hover:bg-zinc-900/60",
+                        className={cn("clay-card rounded-3xl overflow-hidden hover:transform-none motion-reduce:transition-none",
                           isStreamingPreview && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200 motion-safe:ease-out")}
                     >
                         <div 
@@ -182,7 +182,7 @@ const MindMapAccordionComponent = ({
                             )}
 
                             <div className={cn("flex min-w-0 flex-1 items-center gap-2.5 pr-12 max-sm:min-h-11 sm:gap-6 sm:pr-0", !isStreamingPreview && openSubTopics.includes(subTopicId) && "max-sm:pr-24")}>
-                                <div className="h-10 w-10 sm:h-14 sm:w-14 flex items-center justify-center rounded-2xl bg-primary text-white shadow-[0_0_30px_rgba(139,92,246,0.3)] ring-1 ring-white/20 group-hover/subtopic:scale-110 transition-all duration-500 shrink-0">
+                                <div className="clay-icon-bubble size-10 sm:size-14 grid shrink-0 place-items-center border-violet-500/25 bg-violet-500/10 text-violet-300">
                                     <SubTopicIcon className="size-5 sm:size-6" />
                                 </div>
                                 <div className="min-w-0">
@@ -230,56 +230,53 @@ const MindMapAccordionComponent = ({
                                     </Tooltip>
                                 )}
 
-                                <div className="flex items-center gap-1.5 max-sm:contents">
-                                        <Tooltip>
-                                            <TooltipTrigger asChild>
-                                                <button
-                                                    type="button"
-                                                    data-node-action-state={nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) ? "linked" : undefined}
-                                                    aria-label={nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(subTopic.name)}` : `Generate sub-map for ${cleanCitations(subTopic.name)}`}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        const existing = nestedExpansions.find(exp => matchesExpansion(exp, subTopic));
-                                                        if (existing?.fullData && onOpenNestedMap) {
-                                                            onOpenNestedMap(existing.fullData, existing.id);
-                                                        } else {
-                                                            onGenerateNewMap(subTopic.name, subTopicId, `${mainTopic} > ${subTopic.name}`);
-                                                        }
-                                                    }}
-                                                    className={cn(
-                                                        "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                                        nestedExpansions.some(exp => matchesExpansion(exp, subTopic))
-                                                            ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300'
-                                                            : 'sm:bg-white/5 text-zinc-400 hover:bg-primary hover:text-white'
-                                                    )}
-                                                >
-                                                    {nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="w-4 h-4" /> : <CanvasActionIcon.SubMap className="w-4 h-4" />}
-                                                    {nestedExpansions.some(exp => matchesExpansion(exp, subTopic)) && (
-                                                        <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
-                                                    )}
-                                                </button>
-                                            </TooltipTrigger>
-                                            <TooltipContent><p>{nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
-                                        </Tooltip>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <button
+                                            type="button"
+                                            data-node-action-state={nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) ? "linked" : undefined}
+                                            aria-label={nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(subTopic.name)}` : `Generate sub-map for ${cleanCitations(subTopic.name)}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                const existing = nestedExpansions.find(exp => matchesExpansion(exp, subTopic));
+                                                if (existing?.fullData && onOpenNestedMap) {
+                                                    onOpenNestedMap(existing.fullData, existing.id);
+                                                } else {
+                                                    onGenerateNewMap(subTopic.name, subTopicId, `${mainTopic} > ${subTopic.name}`);
+                                                }
+                                            }}
+                                            className={cn(
+                                                "w-8 h-8 flex items-center justify-center rounded-xl transition-all duration-300 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                                nestedExpansions.some(exp => matchesExpansion(exp, subTopic))
+                                                    ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300'
+                                                    : 'sm:bg-white/5 text-zinc-400 hover:bg-primary hover:text-white'
+                                            )}
+                                        >
+                                            {nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="w-4 h-4" /> : <CanvasActionIcon.SubMap className="w-4 h-4" />}
+                                            {nestedExpansions.some(exp => matchesExpansion(exp, subTopic)) && (
+                                                <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
+                                            )}
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent><p>{nestedExpansions.some(exp => matchesExpansion(exp, subTopic) && exp.fullData) && onOpenNestedMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
+                                </Tooltip>
 
-                                        <Tooltip>
-                                            <TooltipTrigger asChild>
-                                                <button
-                                                    type="button"
-                                                    aria-label={`Q&A for ${cleanCitations(subTopic.name)}`}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        onPracticeClick(buildPracticeScope('Sub-topic', subTopic, [mainTopic]));
-                                                    }}
-                                                    className="w-8 h-8 flex items-center justify-center rounded-xl sm:bg-white/5 text-zinc-400 hover:bg-primary hover:text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                                >
-                                                    <CanvasActionIcon.Practice className="w-4 h-4" />
-                                                </button>
-                                            </TooltipTrigger>
-                                            <TooltipContent><p>{CanvasActionLabel.Practice}</p></TooltipContent>
-                                        </Tooltip>
-
-                                </div>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <button
+                                            type="button"
+                                            aria-label={`Q&A for ${cleanCitations(subTopic.name)}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onPracticeClick(buildPracticeScope('Sub-topic', subTopic, [mainTopic]));
+                                            }}
+                                            className="w-8 h-8 flex items-center justify-center rounded-xl sm:bg-white/5 text-zinc-400 hover:bg-primary hover:text-white transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        >
+                                            <CanvasActionIcon.Practice className="w-4 h-4" />
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent><p>{CanvasActionLabel.Practice}</p></TooltipContent>
+                                </Tooltip>
 
                                 <Tooltip>
                                     <TooltipTrigger asChild>
@@ -321,7 +318,7 @@ const MindMapAccordionComponent = ({
                                     const categoryNote = nodeInsight(category, category.subCategories);
 
                                     return (
-                                        <div key={catId} className="rounded-2xl bg-white/[0.02] border border-white/5 overflow-hidden shadow-inner">
+                                        <div key={catId} className="clay-card rounded-2xl overflow-hidden hover:transform-none motion-reduce:transition-none">
                                             <div
                                                 role="button"
                                                 tabIndex={0}
@@ -342,7 +339,7 @@ const MindMapAccordionComponent = ({
                                                 }}
                                             >
                                                 <div className={cn("flex min-w-0 flex-1 items-center gap-2 pr-12 max-sm:min-h-11 sm:gap-5 sm:pr-0", !isStreamingPreview && openCategories.includes(catId) && "max-sm:pr-24")}>
-                                                    <div className="size-9 sm:size-10 flex items-center justify-center rounded-xl sm:rounded-2xl bg-zinc-800 text-zinc-300 border border-white/10 group-hover/cat:bg-primary group-hover/cat:text-white transition-all duration-500 shrink-0">
+                                                    <div className="clay-icon-bubble size-9 sm:size-10 grid shrink-0 place-items-center border-sky-500/25 bg-sky-500/10 text-sky-300">
                                                         <CategoryIcon className="h-5 w-5" />
                                                     </div>
                                                     <h4 className="text-sm font-semibold leading-snug text-zinc-200 [overflow-wrap:anywhere] sm:truncate sm:text-lg sm:group-hover/cat:translate-x-1 transition-transform duration-300">{cleanCitations(category.name)}</h4>
@@ -380,47 +377,46 @@ const MindMapAccordionComponent = ({
                                                             </Tooltip>
                                                     )}
 
-                                                    <div className="flex items-center gap-1 max-sm:contents" onClick={e => e.stopPropagation()}>
-                                                            <Tooltip>
-                                                                <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" data-node-action-state={nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) ? "linked" : undefined} aria-label={nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(category.name)}` : `Generate sub-map for ${cleanCitations(category.name)}`} className={cn(
-                                                                        "h-8 w-8 transition-colors duration-300 rounded-xl relative",
-                                                                        nestedExpansions.some(exp => matchesExpansion(exp, category))
-                                                                            ? 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 hover:text-emerald-300'
-                                                                            : 'sm:bg-white/5 text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
-                                                                    )} onClick={() => {
-                                                                        const existing = nestedExpansions.find(exp => matchesExpansion(exp, category));
-                                                                        if (existing?.fullData && onOpenNestedMap) {
-                                                                            onOpenNestedMap(existing.fullData, existing.id);
-                                                                        } else {
-                                                                            onGenerateNewMap(category.name, catId, `${mainTopic} > ${subTopic.name}`, 'background');
-                                                                        }
-                                                                    }} disabled={isGlobalBusy}>
-                                                                        {nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="h-4 w-4" /> : <CanvasActionIcon.SubMap className="h-4 w-4" />}
-                                                                        {nestedExpansions.some(exp => matchesExpansion(exp, category)) && (
-                                                                            <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
-                                                                        )}
-                                                                    </Button>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent><p>{nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
-                                                            </Tooltip>
-                                                            <Tooltip>
-                                                                <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" aria-label={`Q&A for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl sm:bg-white/5 text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-colors duration-300" onClick={(e) => { e.stopPropagation(); onPracticeClick(buildPracticeScope('Category', category, [mainTopic, subTopic.name])); }}>
-                                                                        <CanvasActionIcon.Practice className="h-4 w-4" />
-                                                                    </Button>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent><p>{CanvasActionLabel.Practice}</p></TooltipContent>
-                                                            </Tooltip>
-                                                            <Tooltip>
-                                                                <TooltipTrigger asChild>
-                                                                    <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl sm:bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300" onClick={() => onStartQuiz(category.name)}>
-                                                                        <CanvasActionIcon.Quiz className="h-4 w-4" />
-                                                                    </Button>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
-                                                            </Tooltip>
-                                                    </div>
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <Button variant="ghost" size="icon" data-node-action-state={nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) ? "linked" : undefined} aria-label={nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? `Open sub-map for ${cleanCitations(category.name)}` : `Generate sub-map for ${cleanCitations(category.name)}`} className={cn(
+                                                                "h-8 w-8 transition-colors duration-300 rounded-xl relative",
+                                                                nestedExpansions.some(exp => matchesExpansion(exp, category))
+                                                                    ? 'text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 hover:text-emerald-300'
+                                                                    : 'sm:bg-white/5 text-zinc-400 hover:text-violet-300 hover:bg-primary/10'
+                                                            )} onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                const existing = nestedExpansions.find(exp => matchesExpansion(exp, category));
+                                                                if (existing?.fullData && onOpenNestedMap) {
+                                                                    onOpenNestedMap(existing.fullData, existing.id);
+                                                                } else {
+                                                                    onGenerateNewMap(category.name, catId, `${mainTopic} > ${subTopic.name}`, 'background');
+                                                                }
+                                                            }} disabled={isGlobalBusy}>
+                                                                {nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? <CanvasActionIcon.OpenSubMap className="h-4 w-4" /> : <CanvasActionIcon.SubMap className="h-4 w-4" />}
+                                                                {nestedExpansions.some(exp => matchesExpansion(exp, category)) && (
+                                                                    <span className="absolute top-1 right-1 w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_5px_#10b981]" />
+                                                                )}
+                                                            </Button>
+                                                        </TooltipTrigger>
+                                                        <TooltipContent><p>{nestedExpansions.some(exp => matchesExpansion(exp, category) && exp.fullData) && onOpenNestedMap ? CanvasActionLabel.OpenSubMap : CanvasActionLabel.SubMap}</p></TooltipContent>
+                                                    </Tooltip>
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <Button variant="ghost" size="icon" aria-label={`Q&A for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl sm:bg-white/5 text-zinc-400 hover:text-orange-400 hover:bg-orange-400/10 transition-colors duration-300" onClick={(e) => { e.stopPropagation(); onPracticeClick(buildPracticeScope('Category', category, [mainTopic, subTopic.name])); }}>
+                                                                <CanvasActionIcon.Practice className="h-4 w-4" />
+                                                            </Button>
+                                                        </TooltipTrigger>
+                                                        <TooltipContent><p>{CanvasActionLabel.Practice}</p></TooltipContent>
+                                                    </Tooltip>
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <Button variant="ghost" size="icon" aria-label={`Start quiz for ${cleanCitations(category.name)}`} className="h-8 w-8 rounded-xl sm:bg-white/5 text-zinc-400 hover:text-emerald-400 hover:bg-emerald-400/10 transition-colors duration-300" onClick={e => { e.stopPropagation(); onStartQuiz(category.name); }}>
+                                                                <CanvasActionIcon.Quiz className="h-4 w-4" />
+                                                            </Button>
+                                                        </TooltipTrigger>
+                                                        <TooltipContent><p>{CanvasActionLabel.Quiz}</p></TooltipContent>
+                                                    </Tooltip>
 
                                                     <AskInChatMenu topic={category.name} ancestors={[mainTopic, subTopic.name]} onAsk={onExplainInChat} />
                                                     <NodeEditMenu nodeId={category.id} onEdit={onEditNode} extend />
