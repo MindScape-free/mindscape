@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useUser } from '@/lib/auth-context';
 import { useToast } from '@/hooks/use-toast';
 import type { ChatMessage, ChatSession } from '@/types/chat';
-import { normalizeLegacyNodeQA } from '@/lib/practice-scope';
+import { normalizeSavedChatMessages } from '@/lib/chat-request-history';
 import { getSupabaseClient, saveChatSession, getChatSessions, deleteChatSession } from '@/lib/supabase-db';
 
 interface SessionQueue {
@@ -47,7 +47,7 @@ function mapRows(rows: Awaited<ReturnType<typeof getChatSessions>>): ChatSession
     mapId: row.map_id,
     mapTitle: row.map_title ?? 'General',
     title: row.title ?? 'Untitled Session',
-    messages: Array.isArray(row.messages) ? row.messages.map(message => normalizeLegacyNodeQA(message as unknown as ChatMessage)) : [],
+    messages: Array.isArray(row.messages) ? normalizeSavedChatMessages(row.messages as unknown as ChatMessage[]) : [],
     weakTags: row.weak_tags ?? [],
     quizHistory: Array.isArray(row.quiz_history) ? row.quiz_history as unknown as ChatSession['quizHistory'] : [],
     createdAt: row.created_at ? Date.parse(row.created_at) : 0,
@@ -211,14 +211,16 @@ export function useChatPersistence() {
     return id;
   }, [drain]);
 
-  const updateSession = useCallback((sessionId: string, updates: Partial<ChatSession>) => {
+  const updateSession = useCallback((sessionId: string, updates: Partial<ChatSession> | ((session: ChatSession) => Partial<ChatSession> | null)) => {
     const scope = scopeRef.current;
     const session = scope?.sessions.find(item => item.id === sessionId);
     if (!scope || !session) return;
     const queue = queueFor(scope, sessionId);
     if (queue.deleting || queue.deleted) return;
 
-    const updated = { ...session, ...updates, id: sessionId, updatedAt: Date.now() };
+    const changes = typeof updates === 'function' ? updates(session) : updates;
+    if (!changes) return;
+    const updated = { ...session, ...changes, id: sessionId, updatedAt: Date.now() };
     scope.sessions = scope.sessions.map(item => item.id === sessionId ? updated : item);
     queue.pending = updated;
     queue.revision = ++scope.revision;

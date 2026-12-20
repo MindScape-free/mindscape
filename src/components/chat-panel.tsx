@@ -28,6 +28,7 @@ import {
   Copy,
   Check,
   RefreshCw,
+  Square,
   Sparkles,
   GraduationCap,
   Download,
@@ -46,6 +47,7 @@ import { ThinkingStatus } from './chat/thinking-status';
 import { ChatPinsView } from './chat/ChatPinsView';
 import { PinChatView } from './chat/PinChatView';
 import { ChatComposer } from './chat/ChatComposer';
+import { AgentIcon } from '@/components/agents/agent-icon';
 import { ChatPersonaPicker, STANDARD_CHAT_AGENT, type ChatAgentOption } from './chat/ChatPersonaPicker';
 import styles from './chat/chat-panel.module.css';
 import { summarizeChatAction, generateRelatedQuestionsAction, generateQuizAction } from '@/app/actions';
@@ -69,7 +71,7 @@ import { QuizResultCard } from './chat/quiz-result';
 // mindscape-native data types
 import { ChatMessage, PinnedMessage, toDate, type ChatLaunchMessage } from '@/types/chat';
 import { collectChatPins, pinnedMessageId } from '@/lib/chat-pins';
-import { buildChatHistory } from '@/lib/chat-request-history';
+import { buildChatHistory, findChatReplyPrompt } from '@/lib/chat-request-history';
 
 const QuickExplainDrawer = dynamic(
   () => import('./chat/quick-explain-dialog').then((m) => m.QuickExplainDrawer),
@@ -104,9 +106,10 @@ const CHAT_AGENT_UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function isChatAgentOption(value: unknown): value is ChatAgentOption {
   if (!value || typeof value !== 'object') return false;
-  const row = value as Partial<ChatAgentOption>;
+  const row = value as Partial<ChatAgentOption> & { categories?: unknown };
+  const supportsChat = row.category === 'chat' || (Array.isArray(row.categories) && row.categories.includes('chat'));
   return typeof row.id === 'string' && CHAT_AGENT_UUID.test(row.id) &&
-    typeof row.name === 'string' && row.category === 'chat' &&
+    typeof row.name === 'string' && supportsChat &&
     (row.icon === undefined || typeof row.icon === 'string') &&
     (row.description === undefined || typeof row.description === 'string');
 }
@@ -158,6 +161,18 @@ interface ChatPanelProps {
   onLatestResponse?: (answer: string) => void;
 }
 
+
+function explainRegenerationError(error: string) {
+  const reason = error.toLowerCase();
+  if (reason.includes('selected chat agent is unavailable')) return 'The original persona is unavailable.';
+  if (reason.includes('quest-only') || reason.includes('paid pollen')) return 'The provider or its Quest-only backup couldn’t answer.';
+  if (reason.includes('ai lab') || reason.includes('api key') || reason.includes('provider connection')) return 'Check your provider connection in Profile → AI Lab.';
+  if (reason.includes('rate limit') || reason.includes('too many requests') || reason.includes('quota') || reason.includes('429')) return 'The request hit a usage limit. Try again later.';
+  if (reason.includes('unauthorized') || reason.includes('authentication') || reason.includes('authorization header') || reason.includes('401')) return 'Sign in again before retrying.';
+  if (reason.includes('too large') || reason.includes('413')) return 'The original question or its files are too large to resend.';
+  if (reason.includes('ended early') || reason.includes('stopped after')) return 'The replacement stopped before it finished.';
+  return 'Could not generate a new answer.';
+}
 
 function formatAuthError(error: string): { message: string; toastTitle: string; isAuthError: boolean } {
   const lower = error.toLowerCase();
@@ -350,14 +365,11 @@ export function ChatPanel({
 
 
 
-  const [relatedQuestions, setRelatedQuestions] = useState<string[]>([]);
-  const [isGeneratingRelated, setIsGeneratingRelated] = useState(false);
-
   // Resize constants
   const MIN_WIDTH = 600;
   const MAX_WIDTH = 900;
 
-  const [showRelatedQuestions, setShowRelatedQuestions] = useState(false);
+  const [openRelatedKey, setOpenRelatedKey] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const hasSentInitialMessage = useRef(false);
@@ -396,11 +408,13 @@ export function ChatPanel({
     if (onUsePdfContextChange) onUsePdfContextChange(val);
   };
 
-  type PendingReply = { sessionId: string; messageId: string; regenerating: boolean };
+  type PendingReply = { sessionId: string; messageId: string; regenerating: boolean; agentId: string | null; usesSource: boolean };
   const pendingReplyRef = useRef<PendingReply | null>(null);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
+  const [regenerationNotice, setRegenerationNotice] = useState<{ sessionId: string; messageId: string; text: string } | null>(null);
   const [agentChoices, setAgentChoices] = useState<Record<string, string | null>>({});
   const [chatAgents, setChatAgents] = useState<ChatAgentOption[]>([]);
+  const personaIcons = useMemo(() => new Map(chatAgents.map(agent => [agent.id, agent.icon])), [chatAgents]);
   const [agentCatalogStatus, setAgentCatalogStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const choiceKey = user?.id && activeSessionId ? `${user.id}:${activeSessionId}` : null;
   const savedAgentId = getLastChatAgent(activeSession?.messages);
@@ -440,7 +454,7 @@ export function ChatPanel({
       request.abort();
     };
   }, [isOpen]);
-  const relatedRequestRef = useRef(0);
+  const relatedJobs = useRef(new Map<string, symbol>());
   const { startStream, stopStream, text: streamText, isStreaming, error: streamError, reasoning, toolCalls } = useStreamingChat();
   const activeStreamingId = pendingReply && pendingReply.sessionId === activeSessionId ? pendingReply.messageId : undefined;
 
@@ -456,18 +470,14 @@ export function ChatPanel({
     latestOnLatestResponseRef.current = onLatestResponse;
   }, [sessions, activeSessionId, providerOptions, onLatestResponse]);
 
-  const resetRelatedQuestions = useCallback(() => {
-    relatedRequestRef.current += 1;
-    setRelatedQuestions([]);
-    setShowRelatedQuestions(false);
-    setIsGeneratingRelated(false);
-  }, [setRelatedQuestions, setShowRelatedQuestions, setIsGeneratingRelated]);
-
   const beginReply = useCallback((reply: PendingReply) => {
+    if (pendingReplyRef.current) return false;
     pendingReplyRef.current = reply;
     setPendingReply(reply);
-    resetRelatedQuestions();
-  }, [resetRelatedQuestions, setPendingReply]);
+    setRegenerationNotice(null);
+    setOpenRelatedKey(null);
+    return true;
+  }, [setOpenRelatedKey, setPendingReply, setRegenerationNotice]);
 
   const finishReply = useCallback((outcome: 'complete' | 'error' | 'stopped') => {
     const reply = pendingReplyRef.current;
@@ -493,41 +503,68 @@ export function ChatPanel({
       } else if (!hasText) {
         content = outcome === 'stopped' ? stopped : noAnswer;
       }
-      updatedMessages[messageIndex] = { ...updatedMessages[messageIndex], content };
-      updateSession(reply.sessionId, { messages: updatedMessages });
+      updatedMessages[messageIndex] = { ...updatedMessages[messageIndex], content,
+        ...(succeeded ? { relatedQuestions: undefined, reasoning: reasoning || undefined, thoughtChain: undefined } : {}) };
+      const replacement = updatedMessages[messageIndex];
+      updateSession(reply.sessionId, current => current.messages.some(message => message.id === reply.messageId)
+        ? { messages: current.messages.map(message => message.id === reply.messageId
+          ? { ...message, content: replacement.content, relatedQuestions: replacement.relatedQuestions,
+            reasoning: replacement.reasoning, thoughtChain: replacement.thoughtChain }
+          : message) }
+        : null);
     }
 
-    if (latestActiveSessionIdRef.current !== reply.sessionId) return;
-    if (failure) {
+    if (reply.regenerating) {
+      let text: string;
+      if (succeeded) {
+        text = streamText.trim() === owner.messages[messageIndex].content.trim()
+          ? 'Regenerated. The model returned the same answer.'
+          : 'Answer regenerated.';
+      } else {
+        const reason = outcome === 'stopped' ? 'Stopped.' : outcome === 'complete'
+          ? 'The model returned no answer.' : explainRegenerationError(streamError || '');
+        text = `${reason} The previous reply is unchanged.`;
+      }
+      setRegenerationNotice({ sessionId: reply.sessionId, messageId: reply.messageId, text });
+    }
+    const isActive = latestActiveSessionIdRef.current === reply.sessionId;
+    if (failure && isActive && !reply.regenerating) {
       toast({
         variant: 'destructive', title: failure.toastTitle,
         description: failure.isAuthError ? 'Sign out and sign back in to continue.' : 'Could not complete that response. Please try again.'
       });
-    } else if (outcome === 'complete' && !hasText) {
+    } else if (isActive && !reply.regenerating && outcome === 'complete' && !hasText) {
       toast({ variant: 'destructive', title: 'No response received', description: noAnswer });
     }
     if (!succeeded) return;
-    if (isCurrentMapChat) latestOnLatestResponseRef.current?.(streamText);
-    if (messageIndex !== updatedMessages.length - 1 || streamText.includes('error') || streamText.includes('Sorry')) return;
+    if (isActive && isCurrentMapChat && messageIndex === updatedMessages.length - 1) {
+      latestOnLatestResponseRef.current?.(streamText);
+    }
 
-    const request = ++relatedRequestRef.current;
-    const isCurrent = () => relatedRequestRef.current === request && latestActiveSessionIdRef.current === reply.sessionId;
-    setIsGeneratingRelated(true);
+    const key = `${reply.sessionId}:${reply.messageId}`;
+    const job = Symbol();
+    relatedJobs.current.set(key, job);
+    const sourceMap = isActive && isCurrentMapChat ? mindMapData : undefined;
+    const replaySource = Boolean(reply.usesSource && sourceMap);
     void generateRelatedQuestionsAction({
       topic: owner.title,
-      mindMapData: mindMapData ? toPlainObject(withoutMapSourceFiles(mindMapData)) : undefined,
-      history: updatedMessages.slice(-10).map(message => ({
-        role: message.role === 'ai' ? 'assistant' : 'user',
-        content: message.content,
-      })),
-      usePdfContext,
-      pdfContext: usePdfContext && mindMapData?.pdfContext ? JSON.stringify(mindMapData.pdfContext) : undefined,
+      mindMapData: sourceMap ? toPlainObject(withoutMapSourceFiles(sourceMap)) : undefined,
+      history: buildChatHistory(updatedMessages.slice(0, messageIndex + 1)),
+      usePdfContext: replaySource,
+      pdfContext: replaySource && sourceMap?.pdfContext ? JSON.stringify(sourceMap.pdfContext) : undefined,
     }, latestProviderOptionsRef.current).then(({ data }) => {
-      if (isCurrent() && data?.questions) setRelatedQuestions(data.questions);
-    }).catch(() => { }).finally(() => {
-      if (isCurrent()) setIsGeneratingRelated(false);
+      const questions = data?.questions;
+      if (!questions?.length || relatedJobs.current.get(key) !== job) return;
+      updateSession(reply.sessionId, current => {
+        if (!current.messages.some(message => message.id === reply.messageId && message.content === streamText)) return null;
+        return { messages: current.messages.map(message => message.id === reply.messageId
+          ? { ...message, relatedQuestions: questions }
+          : message) };
+      });
+    }).catch(() => {}).finally(() => {
+      if (relatedJobs.current.get(key) === job) relatedJobs.current.delete(key);
     });
-  }, [isCurrentMapChat, mindMapData, streamError, streamText, toast, updateSession, usePdfContext, setPendingReply, setIsGeneratingRelated, setRelatedQuestions]);
+  }, [isCurrentMapChat, mindMapData, reasoning, streamError, streamText, toast, updateSession, setPendingReply, setRegenerationNotice]);
 
   useEffect(() => {
     if (!isStreaming) finishReply(streamError ? 'error' : 'complete');
@@ -579,8 +616,8 @@ export function ChatPanel({
     setAttachments([]);
     setIsProcessingFiles(false);
     setIsScrapingUrl(false);
-    resetRelatedQuestions();
-  }, [resetRelatedQuestions, setInput, setAttachments, setIsProcessingFiles, setIsScrapingUrl]);
+    setOpenRelatedKey(null);
+  }, [setOpenRelatedKey, setInput, setAttachments, setIsProcessingFiles, setIsScrapingUrl]);
 
   const startNewChat = useCallback(async () => {
     const mapTitle = canvasMap?.topic || topic;
@@ -630,6 +667,8 @@ export function ChatPanel({
       content,
       ...(modelPrompt ? { modelPrompt } : {}),
       agentId: selectedAgentId,
+      ...(modelPrompt ? {} : { answerLength }),
+      useSourceContext: usePdfContext,
       type: 'text',
       attachments: currentAttachments.map(a => ({ name: a.name, type: a.type, ...(a.storageFileId ? { storageFileId: a.storageFileId } : { content: a.content }) })),
       timestamp: Date.now()
@@ -652,6 +691,8 @@ export function ChatPanel({
       id: streamingMessageId,
       role: 'ai',
       content: '', // Will be updated as stream progresses
+      replyToMessageId: newMessage.id,
+      personaIcon: selectedAgentId ? personaIcons.get(selectedAgentId) : undefined,
       type: 'text',
       timestamp: Date.now()
     };
@@ -660,7 +701,7 @@ export function ChatPanel({
     updateSession(activeSessionId, { messages: [...updatedMessages, assistantMessagePlaceholder] });
 
     // Track this message as streaming
-    beginReply({ sessionId: activeSessionId, messageId: streamingMessageId, regenerating: false });
+    beginReply({ sessionId: activeSessionId, messageId: streamingMessageId, regenerating: false, agentId: selectedAgentId, usesSource: usePdfContext });
 
     // If context toggle is on, and we have a source file, include it as an attachment
     const combinedAttachments = [...currentAttachments];
@@ -696,6 +737,7 @@ export function ChatPanel({
     activeSession?.title,
     topic,
     selectedAgentId,
+    personaIcons,
     standardRouting,
     session,
     needsLinkedMap,
@@ -1511,26 +1553,27 @@ export function ChatPanel({
     }
   };
 
-  /**
-   * Regenerates the last assistant response.
-   */
-  const handleRegenerate = async (index: number) => {
-    if (!activeSessionId || !activeSession || needsLinkedMap || isSourceContextLoading || pendingReplyRef.current) return;
+  // Retry the original turn in place, without resending newer messages.
+  const handleRegenerate = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const replyIndex = Number(event.currentTarget.dataset.replyIndex);
+    const promptIndex = findChatReplyPrompt(messages, replyIndex);
+    if (!activeSessionId || !activeSession || needsLinkedMap || isSourceContextLoading || pendingReply) return;
+    const reply = messages[replyIndex];
+    const prompt = messages[promptIndex];
+    if (!reply || !prompt) return;
 
-    // Find the user message that prompted this response
-    const userMessageIndex = index - 1;
-    if (messages[userMessageIndex]?.role !== 'user') return;
-
-    const userMessage = messages[userMessageIndex].modelPrompt ?? messages[userMessageIndex].content;
-    const originalAttachments: Attachment[] = [];
-    for (const file of messages[userMessageIndex].attachments || []) {
-      if (file.content) {
-        originalAttachments.push({ type: file.type, name: file.name, content: file.content });
+    const combinedAttachments: Attachment[] = [];
+    for (const file of prompt.attachments ?? []) {
+      if (file.content === undefined) {
+        setRegenerationNotice({ sessionId: activeSessionId, messageId: reply.id,
+          text: 'The original attachment is unavailable. Reattach it and send the question again.' });
+        return;
       }
+      combinedAttachments.push({ type: file.type, name: file.name, content: file.content });
     }
 
-    const combinedAttachments = [...originalAttachments];
-    if (usePdfContext && sourceFileContent && sourceFileType) {
+    const replaySource = prompt.useSourceContext ?? usePdfContext;
+    if (replaySource && sourceFileContent && sourceFileType) {
       combinedAttachments.push({
         type: sourceFileType,
         name: `Source ${sourceFileType === 'image' ? 'Image' : 'Document'}`,
@@ -1538,22 +1581,19 @@ export function ChatPanel({
       });
     }
 
-    const originalReply = messages[index];
-    if (!originalReply) return;
-    const originalAgentId = messages[userMessageIndex].agentId === undefined ? selectedAgentId : messages[userMessageIndex].agentId;
-    beginReply({ sessionId: activeSessionId, messageId: originalReply.id, regenerating: true });
-
-    // Start streaming
+    const originalAgentId = prompt.agentId ?? null;
+    if (!beginReply({ sessionId: activeSessionId, messageId: reply.id, regenerating: true, agentId: originalAgentId, usesSource: replaySource })) return;
     startStream({
-      question: userMessage,
-      answerLength: messages[userMessageIndex].modelPrompt ? undefined : answerLength,
+      question: prompt.modelPrompt ?? prompt.content,
+      regenerate: true,
+      answerLength: prompt.modelPrompt ? undefined : prompt.answerLength ?? answerLength,
       topic: activeSession.title,
-      history: buildChatHistory(messages.slice(0, userMessageIndex)),
-      usePdfContext,
-      pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
+      history: buildChatHistory(messages.slice(0, promptIndex)),
+      usePdfContext: replaySource,
+      pdfContext: replaySource ? mindMapData?.pdfContext : undefined,
       sessionId: activeSessionId,
       ...(originalAgentId ? { agentId: originalAgentId } : standardRouting),
-      attachments: combinedAttachments.map(a => ({ type: a.type, name: a.name, content: a.content })),
+      attachments: combinedAttachments,
       token: session?.access_token,
       mindMapData: mindMapData ? toPlainObject(withoutMapSourceFiles(mindMapData)) : undefined,
     });
@@ -1646,8 +1686,7 @@ export function ChatPanel({
   const clearChat = () => {
     if (!activeSessionId) return;
     updateSession(activeSessionId, { messages: [] });
-    setRelatedQuestions([]);
-    setShowRelatedQuestions(false);
+    setOpenRelatedKey(null);
     toast({ title: 'Chat cleared', description: 'Messages have been cleared.' });
   };
 
@@ -2391,9 +2430,21 @@ export function ChatPanel({
                           return null;
                         }
                         const isTextMessage = message.type === 'text';
+                        const promptIndex = findChatReplyPrompt(messages, index);
+                        const replyAgentId = messages[promptIndex]?.agentId;
+                        const replyIcon = message.personaIcon || (replyAgentId ? personaIcons.get(replyAgentId) : undefined);
+                        const isPendingReply = Boolean(activeStreamingId && activeStreamingId === message.id);
+                        const relatedKey = `${activeSessionId}:${message.id}`;
+                        const relatedQuestions = message.relatedQuestions ?? [];
+                        const hasRelatedAction = !isPendingReply && isTextMessage && message.role === 'ai' && relatedQuestions.length > 0;
+                        const showRelatedQuestions = openRelatedKey === relatedKey;
+                        const isRegeneratingReply = isPendingReply && pendingReply?.regenerating;
+                        const isWaitingForReply = isStreaming && isPendingReply && !streamText.trim() && !reasoning && !toolCalls.length;
+                        const replyNotice = regenerationNotice?.sessionId === activeSessionId &&
+                          regenerationNotice?.messageId === message.id ? regenerationNotice?.text : undefined;
                         return (
                           <motion.div
-                            key={`${activeSessionId}-${index}`}
+                            key={`${activeSessionId}-${message.id}`}
                             id={`message-${activeSessionId}-${index}`}
                             initial={{ opacity: 0, y: 10, scale: 0.95 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -2406,12 +2457,12 @@ export function ChatPanel({
                                 message.role === 'user' ? 'justify-end' : 'justify-start gap-2.5 sm:gap-3'
                               )}
                             >
-                              {message.role === 'ai' && (
+                              {message.role === 'ai' && (!isWaitingForReply || isRegeneratingReply) && (
                                 <div
                                   aria-hidden="true"
                                   className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-400/25 bg-violet-500/15 text-violet-300"
                                 >
-                                  <Sparkles className="size-3.5" />
+                                  {replyIcon ? <AgentIcon icon={replyIcon} className="size-3.5" /> : <Sparkles className="size-3.5" />}
                                 </div>
                               )}
                               <div
@@ -2422,6 +2473,19 @@ export function ChatPanel({
                                     : 'flex-1'
                                 )}
                               >
+                                {isRegeneratingReply && (
+                                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                                    {isWaitingForReply ? (
+                                      <ThinkingStatus label="Regenerating reply" agentIcon={replyIcon}
+                                        context={pendingReply?.usesSource ? 'source' : 'chat'} />
+                                    ) : null}
+                                    <span aria-hidden={isWaitingForReply || undefined} role={isWaitingForReply ? undefined : "status"} className="text-xs text-primary">Regenerating reply…</span>
+                                    <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs" onClick={() => handleStopReply()}>
+                                      <Square aria-hidden="true" className="size-3" />
+                                      Stop
+                                    </Button>
+                                  </div>
+                                )}
                                 {message.isPinned && (
                                   <div className={cn('flex items-center gap-1.5', message.role === 'user' ? 'mb-1' : 'mb-1.5')}>
                                     <Pin className="h-3 w-3 text-amber-400 fill-amber-400" />
@@ -2517,11 +2581,12 @@ export function ChatPanel({
                                       style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}
                                     >
                                       {(() => {
-                                        const displayContent = activeStreamingId === message.id && streamText ? streamText : message.content;
-                                        const isCurrentlyStreaming = activeStreamingId === message.id;
-                                        if (isCurrentlyStreaming && !displayContent && !reasoning && toolCalls.length === 0) {
+                                        const displayContent = isPendingReply && streamText ? streamText : message.content;
+                                        const isCurrentlyStreaming = isPendingReply;
+                                        if (isWaitingForReply && !isRegeneratingReply) {
                                           return (
-                                            <ThinkingStatus label={usePdfContext ? 'Reading context…' : 'Thinking…'} />
+                                            <ThinkingStatus label={pendingReply?.usesSource ? 'Reading source and preparing a reply' : 'Preparing a reply'}
+                                              agentIcon={replyIcon} context={pendingReply?.usesSource ? 'source' : 'chat'} />
                                           );
                                         }
                                         return (
@@ -2574,98 +2639,78 @@ export function ChatPanel({
                                   )}
                                 </div>
                                 {isTextMessage && message.role === 'ai' && (() => {
-                                  const isCurrentlyStreaming = activeStreamingId === message.id;
-                                  if (isCurrentlyStreaming) return null;
-                                  const actionContent = activeStreamingId === message.id && streamText ? streamText : message.content;
-                                  const isLatestAiMessage = index === messages.length - 1;
-                                  const hasRelatedAction = isLatestAiMessage && (isGeneratingRelated || relatedQuestions.length > 0);
+                                  if (isPendingReply) return null;
+                                  const actionContent = message.content;
                                   return (
-                                    <div className={cn(
-                                      "grid transition-[grid-template-rows,opacity] duration-200",
-                                      isLatestAiMessage
-                                        ? "grid-rows-[1fr] opacity-100"
-                                        : "sm:grid-rows-[0fr] sm:opacity-0 sm:group-hover:grid-rows-[1fr] sm:group-hover:opacity-100 sm:group-focus-within:grid-rows-[1fr] sm:group-focus-within:opacity-100"
-                                    )}>
-                                      <div className="overflow-hidden">
-                                        <div className="flex items-center gap-0.5 pt-1.5">
+                                    <div>
+                                      {replyNotice && <p role="status" className="mt-2 text-xs text-muted-foreground">{replyNotice}</p>}
+                                      <div className="flex flex-wrap items-center gap-0.5 pt-1.5">
+                                        <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                          <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
+                                            {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                                          </Button>
+                                        </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
+                                        {promptIndex >= 0 && !needsLinkedMap && (
                                           <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                            <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
-                                              {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                                            </Button>
-                                          </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
-                                          <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                            <Button variant="ghost" size="icon" aria-label="Regenerate response" disabled={Boolean(pendingReply)} className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
-                                              <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
+                                            <Button type="button" variant="ghost" size="icon" aria-label="Regenerate response"
+                                              disabled={Boolean(pendingReply) || isSourceContextLoading}
+                                              className="h-7 w-7 rounded-lg text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+                                              data-reply-index={index} onClick={handleRegenerate}>
+                                              <RefreshCw aria-hidden="true" className="size-3.5" />
                                             </Button>
                                           </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
+                                        )}
+                                        <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                          <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={CanvasActionLabel.CreateMap + " from message"}
+                                            className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
+                                            onClick={() => {
+                                              const userMsg = index > 0 && messages[index - 1]?.role === 'user'
+                                                ? messages[index - 1].content
+                                                : undefined;
+                                              setCreateMindmapUserMessage(userMsg || '');
+                                              setCreateMindmapContent(actionContent);
+                                              setCreateMindmapOpen(true);
+                                            }}
+                                          >
+                                            <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
+                                          </Button>
+                                        </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
+                                        <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                          <Button
+                                            variant="ghost" size="icon"
+                                            aria-label={message.isPinned ? "Unpin message" : "Pin message"}
+                                            className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10")}
+                                            onClick={() => togglePinMessage(message.id)}
+                                          >
+                                            <motion.div animate={message.isPinned ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.3 }}>
+                                              <Pin className={cn("h-3.5 w-3.5", message.isPinned && "fill-current")} />
+                                            </motion.div>
+                                          </Button>
+                                        </TooltipTrigger><TooltipContent side="top">{message.isPinned ? 'Unpin' : 'Pin'}</TooltipContent></Tooltip></TooltipProvider>
+                                        {hasRelatedAction && (
                                           <TooltipProvider><Tooltip><TooltipTrigger asChild>
                                             <Button
                                               variant="ghost"
                                               size="icon"
-                                              aria-label={CanvasActionLabel.CreateMap + " from message"}
-                                              className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
-                                              onClick={() => {
-                                                const userMsg = index > 0 && messages[index - 1]?.role === 'user'
-                                                  ? messages[index - 1].content
-                                                  : undefined;
-                                                setCreateMindmapUserMessage(userMsg || '');
-                                                setCreateMindmapContent(actionContent);
-                                                setCreateMindmapOpen(true);
-                                              }}
+                                              aria-label={showRelatedQuestions ? "Hide related questions" : "Show related questions"}
+                                              aria-expanded={showRelatedQuestions}
+                                              className={cn(
+                                                "relative h-7 w-7 rounded-lg transition-all",
+                                                showRelatedQuestions
+                                                  ? "text-primary bg-primary/15 hover:bg-primary/20"
+                                                  : "text-zinc-400 hover:text-primary hover:bg-primary/10"
+                                              )}
+                                              onClick={() => setOpenRelatedKey(showRelatedQuestions ? null : relatedKey)}
                                             >
-                                              <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
+                                              <Sparkles className="h-3.5 w-3.5" />
                                             </Button>
-                                          </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
-                                          <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                            <Button
-                                              variant="ghost" size="icon"
-                                              aria-label={message.isPinned ? "Unpin message" : "Pin message"}
-                                              className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10")}
-                                              onClick={() => togglePinMessage(message.id)}
-                                            >
-                                              <motion.div animate={message.isPinned ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.3 }}>
-                                                <Pin className={cn("h-3.5 w-3.5", message.isPinned && "fill-current")} />
-                                              </motion.div>
-                                            </Button>
-                                          </TooltipTrigger><TooltipContent side="top">{message.isPinned ? 'Unpin' : 'Pin'}</TooltipContent></Tooltip></TooltipProvider>
-                                          {hasRelatedAction && (
-                                            <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                              <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                aria-label={showRelatedQuestions ? "Hide related questions" : "Show related questions"}
-                                                aria-expanded={showRelatedQuestions}
-                                                className={cn(
-                                                  "relative h-7 w-7 rounded-lg transition-all",
-                                                  showRelatedQuestions
-                                                    ? "text-primary bg-primary/15 hover:bg-primary/20"
-                                                    : "text-zinc-400 hover:text-primary hover:bg-primary/10"
-                                                )}
-                                                onClick={() => setShowRelatedQuestions((prev) => !prev)}
-                                              >
-                                                {isGeneratingRelated ? (
-                                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                ) : (
-                                                  <Sparkles className="h-3.5 w-3.5" />
-                                                )}
-                                                {!isGeneratingRelated && relatedQuestions.length > 0 && (
-                                                  <span
-                                                    aria-hidden="true"
-                                                    className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-bold leading-none text-primary-foreground"
-                                                  >
-                                                    {relatedQuestions.length}
-                                                  </span>
-                                                )}
-                                              </Button>
-                                            </TooltipTrigger><TooltipContent side="top">
-                                                {isGeneratingRelated
-                                                  ? 'Finding related questions...'
-                                                  : showRelatedQuestions
-                                                    ? 'Hide related questions'
-                                                    : `Related questions (${relatedQuestions.length})`}
-                                              </TooltipContent></Tooltip></TooltipProvider>
-                                          )}
-                                        </div>
+                                          </TooltipTrigger><TooltipContent side="top">
+                                              {showRelatedQuestions ? 'Hide related questions' : 'Related questions'}
+                                          </TooltipContent></Tooltip></TooltipProvider>
+                                        )}
                                       </div>
                                     </div>
                                   );
@@ -2674,73 +2719,27 @@ export function ChatPanel({
                             </div>
 
                             {/* Related Questions Section - Collapsed by default, toggled from the action row */}
-                            {message.role === 'ai' && index === messages.length - 1 && activeStreamingId !== message.id && showRelatedQuestions && (isGeneratingRelated || relatedQuestions.length > 0) && (
+                            {hasRelatedAction && showRelatedQuestions && (
                               <div className="ml-0 sm:ml-9 flex flex-col gap-3">
-                                {/* Toggle Header */}
-                                <div className="flex items-center justify-between">
-                                  <button
-                                    onClick={() => setShowRelatedQuestions(false)}
-                                    className="flex items-center gap-2 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest hover:text-primary transition-colors group"
-                                  >
-                                    <Sparkles className={cn("h-3 w-3", isGeneratingRelated ? "animate-spin text-zinc-400" : "text-zinc-500 group-hover:text-zinc-300")} />
-                                    <span>Related Questions</span>
-                                    <motion.div
-                                      animate={{ rotate: showRelatedQuestions ? 0 : -90 }}
-                                      transition={{ duration: 0.2 }}
+                                <div className="flex flex-col gap-2.5 pt-1">
+                                  {relatedQuestions.map((q: string, qIndex: number) => (
+                                    <motion.button
+                                      key={qIndex}
+                                      initial={{ opacity: 0, x: -10 }}
+                                      animate={{ opacity: 1, x: 0 }}
+                                      transition={{ delay: qIndex * 0.05 }}
+                                      onClick={() => handleSend(q)}
+                                      className="group relative text-[11px] bg-zinc-900/50 hover:bg-zinc-800/80 text-zinc-300 hover:text-white border border-white/[0.06] hover:border-primary/30 py-2.5 px-4 rounded-2xl transition-all duration-200 flex items-start gap-3 text-left w-full shadow-sm hover:shadow-lg hover:shadow-primary/5 overflow-hidden font-sans"
                                     >
-                                      <ChevronRight className="h-3 w-3" />
-                                    </motion.div>
-                                  </button>
-
-                                  {relatedQuestions.length > 0 && !isGeneratingRelated && (
-                                    <div className="h-[1px] flex-grow bg-border/30 ml-3" />
-                                  )}
-                                </div>
-
-                                {/* Content Area */}
-                                <AnimatePresence mode="wait">
-                                  {isGeneratingRelated ? (
-                                    <motion.div
-                                      key="loading"
-                                      initial={{ opacity: 0 }}
-                                      animate={{ opacity: 1 }}
-                                      exit={{ opacity: 0 }}
-                                      className="flex items-center gap-2 text-xs text-muted-foreground animate-pulse py-1"
-                                    >
-                                      <Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
-                                      <span>Finding relevant insights...</span>
-                                    </motion.div>
-                                  ) : relatedQuestions.length > 0 && (
-                                    <motion.div
-                                      key="questions"
-                                      initial={{ opacity: 0, height: 0 }}
-                                      animate={{ opacity: 1, height: 'auto' }}
-                                      exit={{ opacity: 0, height: 0 }}
-                                      transition={{ duration: 0.3, ease: 'easeInOut' }}
-                                      className="overflow-hidden"
-                                    >
-                                      <div className="flex flex-col gap-2.5 pt-1">
-                                        {relatedQuestions.map((q: string, qIndex: number) => (
-                                          <motion.button
-                                            key={qIndex}
-                                            initial={{ opacity: 0, x: -10 }}
-                                            animate={{ opacity: 1, x: 0 }}
-                                            transition={{ delay: qIndex * 0.05 }}
-                                            onClick={() => handleSend(q)}
-                                            className="group relative text-[11px] bg-zinc-900/50 hover:bg-zinc-800/80 text-zinc-300 hover:text-white border border-white/[0.06] hover:border-primary/30 py-2.5 px-4 rounded-2xl transition-all duration-200 flex items-start gap-3 text-left w-full shadow-sm hover:shadow-lg hover:shadow-primary/5 overflow-hidden font-sans"
-                                          >
-                                            <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.03] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                                            <div className="relative mt-0.5 p-1.5 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors flex-shrink-0">
-                                              <HelpCircle className="h-3 w-3 text-zinc-500 group-hover:text-zinc-300" />
-                                            </div>
-                                            <span className="relative flex-grow leading-relaxed font-medium">{q}</span>
-                                            <ChevronRight className="relative h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-200 mt-0.5 text-zinc-400" />
-                                          </motion.button>
-                                        ))}
+                                      <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.03] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                                      <div className="relative mt-0.5 p-1.5 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors flex-shrink-0">
+                                        <HelpCircle className="h-3 w-3 text-zinc-500 group-hover:text-zinc-300" />
                                       </div>
-                                    </motion.div>
-                                  )}
-                                </AnimatePresence>
+                                      <span className="relative flex-grow leading-relaxed font-medium">{q}</span>
+                                      <ChevronRight className="relative h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-200 mt-0.5 text-zinc-400" />
+                                    </motion.button>
+                                  ))}
+                                </div>
                               </div>
                             )}
                           </motion.div>
@@ -2787,15 +2786,7 @@ export function ChatPanel({
 
                     {/* Loading spinner - shown only for non-streaming operations (quiz generation) */}
                     {isLoading && !pendingReply && (
-                      <div className="flex items-start gap-2.5 sm:gap-3">
-                        <div
-                          aria-hidden="true"
-                          className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-400/25 bg-violet-500/15 text-violet-300"
-                        >
-                          <Sparkles className="size-3.5" />
-                        </div>
-                        <ThinkingStatus label="Thinking…" />
-                      </div>
+                      <ThinkingStatus label="Preparing quiz" context="quiz" />
                     )}
 
                     <div ref={messagesEndRef} />

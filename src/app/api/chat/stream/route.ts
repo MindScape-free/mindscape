@@ -27,6 +27,7 @@ const ChatAttachmentSchema = z.object({
 const ChatStreamInputSchema = z.object({
   question: z.string().trim().min(1, 'Question is required').max(10_000, 'Question is too long'),
   answerLength: z.enum(CHAT_ANSWER_LENGTHS).optional(),
+  regenerate: z.boolean().optional(),
   topic: z.string().max(300).optional().default('General Conversation'),
   history: z.array(z.object({ 
     role: z.enum(['user', 'assistant', 'ai', 'system']), 
@@ -326,7 +327,8 @@ ${historyText}
 
 Provide your response as plain text (no JSON wrapper). Stream the response word by word.
 
-${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
+${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}
+${input.regenerate ? 'This is a retry of the current question. Write a fresh answer from the supplied context, without changing supported facts, language, or answer-length requirements just to make it different.' : ''}`;
 
     const userPrompt = question;
 

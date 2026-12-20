@@ -43,7 +43,12 @@ export const profileModeLabel = (value: AnalyticsMapRow['mode']) => countLabel(v
 export const profileStoredModeLabel = (map: Pick<AnalyticsMapRow, 'mode' | 'source_file_type'>) =>
     map.mode !== 'compare' && map.source_file_type?.trim().toLowerCase() === 'multi' ? MODE.multi : profileModeLabel(map.mode);
 export const profileDepthLabel = (value: AnalyticsMapRow['depth']) => countLabel(value, DEPTH);
-export const profilePersonaLabel = (value: AnalyticsMapRow['ai_persona']) => countLabel(value, PERSONA);
+export const profilePersonaLabel = (value: AnalyticsMapRow['ai_persona']) => {
+    const trimmed = typeof value === 'string' ? value.trim() : '';
+    const key = trimmed.toLowerCase();
+    if (!key) return 'Not recorded';
+    return Object.hasOwn(PERSONA, key) ? PERSONA[key as keyof typeof PERSONA] : trimmed;
+};
 
 export function summarizeProfileMaps(rows: AnalyticsMapRow[]) {
     const roots = rows.filter(row => !row.is_sub_map && !row.parent_map_id);

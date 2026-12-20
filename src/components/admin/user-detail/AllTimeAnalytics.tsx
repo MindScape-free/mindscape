@@ -236,24 +236,35 @@ export default function AllTimeAnalytics({ stats }: AllTimeAnalyticsProps) {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              {([
-                { key: 'Teacher', label: 'Teacher', color: 'violet' },
-                { key: 'Concise', label: 'Concise', color: 'indigo' },
-                { key: 'Creative', label: 'Creative', color: 'blue' },
-                { key: 'Sage', label: 'Cognitive Sage', color: 'emerald' },
-              ] as const).map(({ key, label, color }) => {
-                const count = personaCounts[key] || 0;
-                const theme = getFullTheme(color);
-                return (
-                  <div key={key} className={`rounded-xl ${theme.bg500_5} border ${theme.border500_15} p-3.5 transition-all ${theme.hoverBg500_10}`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className={`text-[8px] font-bold uppercase tracking-wider ${theme.text400Muted}`}>{label}</span>
-                      <span className={`px-1.5 py-0.5 rounded-md ${theme.bg500_10} text-[9px] font-bold ${theme.text400}`}>{getPercentage(count)}%</span>
-                    </div>
-                    <p className="text-xl font-black text-white tracking-tight">{count}</p>
-                  </div>
-                );
-              })}
+              {(() => {
+                const presetMeta: Record<string, { label: string; color: string }> = {
+                  Teacher: { label: 'Teacher', color: 'violet' },
+                  Concise: { label: 'Concise', color: 'indigo' },
+                  Creative: { label: 'Creative', color: 'blue' },
+                  Sage: { label: 'Cognitive Sage', color: 'emerald' },
+                };
+                const keys = Array.from(new Set([...Object.keys(presetMeta), ...Object.keys(personaCounts)]));
+                return keys
+                  .map((key) => ({
+                    key,
+                    label: presetMeta[key]?.label ?? key,
+                    color: presetMeta[key]?.color ?? 'violet',
+                    count: personaCounts[key] || 0,
+                  }))
+                  .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+                  .map(({ key, label, color, count }) => {
+                    const theme = getFullTheme(color);
+                    return (
+                      <div key={key} className={`rounded-xl ${theme.bg500_5} border ${theme.border500_15} p-3.5 transition-all ${theme.hoverBg500_10}`}>
+                        <div className="flex items-center justify-between mb-2 gap-2">
+                          <span className={`truncate text-[8px] font-bold uppercase tracking-wider ${theme.text400Muted}`} title={label}>{label}</span>
+                          <span className={`shrink-0 px-1.5 py-0.5 rounded-md ${theme.bg500_10} text-[9px] font-bold ${theme.text400}`}>{getPercentage(count)}%</span>
+                        </div>
+                        <p className="text-xl font-black text-white tracking-tight">{count}</p>
+                      </div>
+                    );
+                  });
+              })()}
             </div>
           </div>
         </div>

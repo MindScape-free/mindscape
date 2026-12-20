@@ -1849,6 +1849,10 @@ function UserMapAnalytics({ analytics }: { analytics: Awaited<ReturnType<typeof 
                 bucket(analytics.personas, 'Concise', Zap),
                 bucket(analytics.personas, 'Creative', Wand2),
                 bucket(analytics.personas, 'Cognitive Sage', Brain),
+                ...analytics.personas
+                    .filter(item => !['Teacher', 'Concise', 'Creative', 'Cognitive Sage'].includes(item.label) && item.count > 0)
+                    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+                    .map(item => ({ label: item.label, value: item.count, icon: Sparkles })),
             ]} />
         </div>
     );

@@ -1,10 +1,12 @@
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import { AGENT_PROVIDERS, readAgentTemperature, type AgentInput, type AgentProvider, type AgentRecord, type ModelType } from '@/types/agents';
+import { AGENT_AUTO_CATEGORIES, AGENT_PROVIDERS, readAgentCategories, readAgentTemperature, type AgentInput, type AgentProvider, type AgentRecord, type AutoAgentCategory, type ModelType } from '@/types/agents';
 
 function mapAgentRow(row: Record<string, unknown>): AgentRecord {
   const joinedModel = row.app_models as Record<string, unknown> | null | undefined;
   const metadata = (row.metadata as Record<string, unknown>) || {};
   const rawProvider = row.provider ?? metadata.provider;
+  const category = String(row.category ?? 'general');
+  const categories = readAgentCategories(category, metadata.categories);
   return {
     id: String(row.id),
     name: String(row.name ?? ''),
@@ -24,7 +26,8 @@ function mapAgentRow(row: Record<string, unknown>): AgentRecord {
           isActive: joinedModel.is_active !== false,
         }
       : null,
-    category: String(row.category ?? 'general'),
+    category,
+    categories: categories.length ? categories : undefined,
     isActive: row.is_active !== false,
     metadata,
     createdAt: row.created_at ? String(row.created_at) : new Date().toISOString(),
@@ -42,7 +45,7 @@ export async function listAgents(options?: {
     .select('*, app_models(id, name, model, provider, type, is_active)')
     .order('created_at', { ascending: false });
 
-  if (options?.category) {
+  if (options?.category && !AGENT_AUTO_CATEGORIES.includes(options.category as AutoAgentCategory)) {
     query = query.eq('category', options.category);
   }
   if (options?.activeOnly) {
@@ -53,7 +56,12 @@ export async function listAgents(options?: {
   if (error) {
     throw new Error(`Failed to list agents: ${error.message}`);
   }
-  return Array.isArray(data) ? data.map((row) => mapAgentRow(row as Record<string, unknown>)) : [];
+  const agents = Array.isArray(data) ? data.map((row) => mapAgentRow(row as Record<string, unknown>)) : [];
+  if (options?.category && AGENT_AUTO_CATEGORIES.includes(options.category as AutoAgentCategory)) {
+    const target = options.category as AutoAgentCategory;
+    return agents.filter(agent => agent.category === target || agent.categories?.includes(target));
+  }
+  return agents;
 }
 
 export async function getAgentById(id: string): Promise<AgentRecord | null> {
@@ -72,8 +80,14 @@ export async function getAgentById(id: string): Promise<AgentRecord | null> {
 
 export async function createAgent(input: AgentInput): Promise<AgentRecord> {
   const supabase = getSupabaseAdmin();
-  const category = (input.category ?? 'chat').trim() || 'chat';
+  const normalizedCategories = input.categories?.length
+    ? [...new Set(input.categories)]
+    : readAgentCategories(input.category ?? 'chat');
+  const category = (normalizedCategories[0] ?? input.category ?? 'chat').trim() || 'chat';
   const metadata: Record<string, unknown> = { ...(input.metadata ?? {}) };
+  if (normalizedCategories.length) {
+    metadata.categories = normalizedCategories;
+  }
   if (input.provider !== undefined) {
     metadata.provider = input.provider;
   }
@@ -108,17 +122,33 @@ export async function updateAgent(id: string, input: Partial<AgentInput>): Promi
     updated_at: new Date().toISOString(),
   };
 
+  const normalizedCategories = input.categories?.length
+    ? [...new Set(input.categories)]
+    : input.category !== undefined
+      ? readAgentCategories(input.category)
+      : undefined;
+
   if (input.name !== undefined) updates.name = input.name.trim();
   if (input.icon !== undefined) updates.icon = input.icon.trim();
   if (input.description !== undefined) updates.description = input.description.trim();
   if (input.systemPrompt !== undefined) updates.system_prompt = input.systemPrompt;
-  if (input.category !== undefined) {
+  if (normalizedCategories?.length) {
+    updates.category = normalizedCategories[0];
+  } else if (input.category !== undefined) {
     updates.category = input.category;
   }
   if (input.isActive !== undefined) updates.is_active = input.isActive;
-  if (input.metadata !== undefined || input.provider !== undefined || input.temperature !== undefined) {
+  if (
+    input.metadata !== undefined ||
+    input.provider !== undefined ||
+    input.temperature !== undefined ||
+    normalizedCategories !== undefined
+  ) {
     const existing = input.metadata !== undefined ? input.metadata : (await getAgentById(id))?.metadata ?? {};
     const nextMetadata: Record<string, unknown> = { ...existing };
+    if (normalizedCategories?.length) {
+      nextMetadata.categories = normalizedCategories;
+    }
     if (input.provider !== undefined) {
       nextMetadata.provider = input.provider;
     }
@@ -144,7 +174,7 @@ export async function deleteAgent(id: string): Promise<void> {
   const supabase = getSupabaseAdmin();
   const { error } = await supabase
     .from('app_agents' as never)
-    .update({ is_active: false, updated_at: new Date().toISOString() } as never)
+    .delete()
     .eq('id', id);
 
   if (error) {

@@ -25,6 +25,7 @@ interface StreamingChatResult {
 interface StreamInput {
   question: string;
   answerLength?: ChatAnswerLength;
+  regenerate?: boolean;
   topic: string;
   history?: { role: 'user' | 'assistant'; content: string }[];
   attachments?: { type: 'text' | 'pdf' | 'image'; name: string; content: string }[];

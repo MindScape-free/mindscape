@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Bot, Cpu, Pencil, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowLeft, Bot, Cpu, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { AgentIcon, AGENT_ICON_CHOICES } from '@/components/agents/agent-icon';
 import { hasAgentIcon, isValidAgentIcon } from '@/lib/agent-icons';
 import { useAuth } from '@/lib/auth-context';
@@ -14,6 +14,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import {
   AGENT_AUTO_CATEGORIES,
   AGENT_PROVIDERS,
+  readAgentCategories,
   type AgentModelCatalog,
   type AgentProvider,
   type AgentRecord,
@@ -23,7 +24,8 @@ import {
 const CATEGORY_NAMES: Record<AutoAgentCategory, string> = { chat: 'Chat', mindmap: 'Map Builder' };
 const PROVIDER_NAMES: Record<AgentProvider, string> = { openrouter: 'OpenRouter', pollinations: 'Pollinations' };
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const isEditable = (agent: AgentRecord) => AGENT_AUTO_CATEGORIES.some(category => category === agent.category);
+const getAgentJobs = (agent: AgentRecord) => readAgentCategories(agent.category, agent.categories ?? agent.metadata?.categories);
+const isEditable = (agent: AgentRecord) => getAgentJobs(agent).length > 0;
 
 type AgentDraft = {
   name: string;
@@ -31,18 +33,22 @@ type AgentDraft = {
   description: string;
   temperature: number | null;
   category: AutoAgentCategory;
+  categories: AutoAgentCategory[];
   provider: AgentProvider;
   systemPrompt: string;
   isActive: boolean;
 };
 
 function createDraft(agent?: AgentRecord): AgentDraft {
+  const existingJobs = agent ? getAgentJobs(agent) : [];
+  const categories: AutoAgentCategory[] = existingJobs.length ? existingJobs : ['chat'];
   return {
     name: agent?.name ?? '',
     icon: agent?.icon ?? '',
     description: agent?.description ?? '',
     temperature: agent?.temperature ?? null,
-    category: agent?.category === 'mindmap' ? 'mindmap' : 'chat',
+    category: categories[0],
+    categories,
     provider: agent?.provider ?? 'pollinations',
     systemPrompt: agent?.systemPrompt ?? '',
     isActive: Boolean(agent?.isActive),
@@ -149,14 +155,19 @@ function AgentEditor({ agent, opener, token, close, onSaved }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft.name.trim() || !validIcon) return;
+    if (!draft.name.trim() || !validIcon || !draft.categories.length) return;
     setSaving(true);
     setError(null);
     try {
       const response = await fetch(agent ? '/api/admin/agents/' + encodeURIComponent(agent.id) : '/api/admin/agents', {
         method: agent ? 'PATCH' : 'POST',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...draft, icon: agent?.icon === draft.icon ? undefined : draft.icon }),
+        body: JSON.stringify({
+          ...draft,
+          category: draft.categories[0],
+          categories: draft.categories,
+          icon: agent?.icon === draft.icon ? undefined : draft.icon,
+        }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
@@ -212,14 +223,45 @@ function AgentEditor({ agent, opener, token, close, onSaved }: {
                 </div>
               </fieldset>
             )}
-            <div className="space-y-2">
-              <div className="space-y-2">
-                <Label htmlFor="agent-category">Job</Label>
-                <select id="agent-category" className={selectClass} value={category} disabled={Boolean(agent) || saving} onChange={e => { resetSuggestion(); setResult(undefined); setDraft({ ...draft, category: e.target.value as AutoAgentCategory }); }}>
-                  {AGENT_AUTO_CATEGORIES.map(item => <option key={item} value={item}>{CATEGORY_NAMES[item]}</option>)}
-                </select>
+            <fieldset className="space-y-2" disabled={saving}>
+              <legend className="text-sm font-medium leading-none">Jobs <span aria-hidden="true">*</span></legend>
+              <div className="grid grid-cols-2 gap-2">
+                {AGENT_AUTO_CATEGORIES.map(item => {
+                  const selected = draft.categories.includes(item);
+                  const isOnlySelected = selected && draft.categories.length === 1;
+                  return (
+                    <label
+                      key={item}
+                      className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-sm transition-colors ${
+                        selected
+                          ? 'border-primary/60 bg-primary/10 text-foreground'
+                          : 'border-input bg-background text-muted-foreground hover:bg-muted/40'
+                      } ${saving ? 'opacity-60 cursor-not-allowed' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 rounded border-input accent-primary"
+                        checked={selected}
+                        disabled={saving || isOnlySelected}
+                        onChange={e => {
+                          resetSuggestion();
+                          setResult(undefined);
+                          setDraft(current => {
+                            const next = e.target.checked
+                              ? [...new Set([...current.categories, item])]
+                              : current.categories.filter(entry => entry !== item);
+                            if (!next.length) return current;
+                            return { ...current, categories: next, category: next[0] };
+                          });
+                        }}
+                      />
+                      <span className="font-medium">{CATEGORY_NAMES[item]}</span>
+                    </label>
+                  );
+                })}
               </div>
-            </div>
+              <p className="text-xs text-muted-foreground">Select one or more places where this persona can be used.</p>
+            </fieldset>
 
             <div className="space-y-2 border-t border-border pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -318,7 +360,7 @@ export default function AdminAgentsPage() {
   const [query, setQuery] = useState('');
   const [job, setJob] = useState<AutoAgentCategory | ''>('');
   const search = query.trim().toLocaleLowerCase();
-  const visibleAgents = agents.filter(agent => (!job || agent.category === job) && (!search || [agent.name, agent.description].some(value => value?.toLocaleLowerCase().includes(search))));
+  const visibleAgents = agents.filter(agent => (!job || getAgentJobs(agent).includes(job)) && (!search || [agent.name, agent.description].some(value => value?.toLocaleLowerCase().includes(search))));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pendingAgent, setPendingAgent] = useState<string | null>(null);
@@ -361,6 +403,26 @@ export default function AdminAgentsPage() {
       setAgents(current => current.map(item => item.id === agent.id ? payload.agent : item));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update Agent availability.');
+    } finally {
+      setPendingAgent(null);
+    }
+  }
+
+  async function removeAgent(agent: AgentRecord) {
+    if (!token || pendingAgent) return;
+    if (!window.confirm(`Remove "${agent.name || 'Unnamed agent'}" permanently? This cannot be undone.`)) return;
+    setPendingAgent(agent.id);
+    setError(null);
+    try {
+      const response = await fetch('/api/admin/agents/' + encodeURIComponent(agent.id), {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Could not remove Agent.');
+      setAgents(current => current.filter(item => item.id !== agent.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove Agent.');
     } finally {
       setPendingAgent(null);
     }
@@ -411,7 +473,7 @@ export default function AdminAgentsPage() {
                     {agent.description && <p className="line-clamp-1 text-xs text-muted-foreground">{agent.description}</p>}
                   </div>
                 </div>
-                <p className="col-start-1 row-start-2 truncate pl-12 text-xs text-muted-foreground md:col-start-2 md:row-start-1 md:pl-0">{editable ? CATEGORY_NAMES[agent.category as AutoAgentCategory] : agent.category === 'image' ? 'Image Studio' : agent.category}</p>
+                <p className="col-start-1 row-start-2 truncate pl-12 text-xs text-muted-foreground md:col-start-2 md:row-start-1 md:pl-0">{editable ? getAgentJobs(agent).map(item => CATEGORY_NAMES[item]).join(' · ') : agent.category === 'image' ? 'Image Studio' : agent.category}</p>
                 <p className="col-start-1 row-start-3 truncate pl-12 text-xs text-muted-foreground md:col-start-3 md:row-start-1 md:pl-0">{editable ? 'Personal key + Quest backup' : agent.model?.name || 'Legacy routing'}</p>
                 <span className={active ? 'col-start-2 row-start-1 justify-self-end rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-300 md:col-start-4' : 'col-start-2 row-start-1 justify-self-end rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground md:col-start-4'}>{active ? 'Active' : 'Draft'}</span>
                 {editable ? (
@@ -421,6 +483,9 @@ export default function AdminAgentsPage() {
                       if (!agent.isActive && needsIcon) setEditor({ agent, opener: event.currentTarget });
                       else void setVisibility(agent);
                     }} title={!agent.isActive && needsIcon ? 'Choose an icon before activation' : undefined}>{pendingAgent === agent.id ? 'Updating.' : agent.isActive ? 'Deactivate' : 'Activate'}</Button>
+                    <Button type="button" variant="ghost" size="icon" className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive" title={'Remove ' + agent.name} aria-label={'Remove ' + agent.name} disabled={Boolean(pendingAgent)} onClick={() => void removeAgent(agent)}>
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </Button>
                   </div>
                 ) : <span className="col-start-2 row-start-2 justify-self-end text-xs text-muted-foreground md:col-start-5 md:row-start-1">Legacy</span>}
               </article>

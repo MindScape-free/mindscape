@@ -440,7 +440,11 @@ const MindMapAccordionComponent = ({
                                                 <div className="px-2 pb-3 sm:px-6"><NodeRegenerationCards name={nodeRegeneration.name} count={category.subCategories?.length ?? 0} /></div>
                                             ) : openCategories.includes(catId) && (
                                                 <div className="px-2 pb-2 pt-1 sm:px-3 sm:pb-3 sm:pt-2 lg:px-6 lg:pb-6 animate-in slide-in-from-top-4 duration-500">
-                                                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17.5rem),1fr))] sm:gap-4 xl:gap-6">
+                                                    <div className={cn(
+                                                        "grid grid-cols-1 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17.5rem),1fr))] sm:gap-4 xl:gap-6",
+                                                        category.subCategories?.length === 4 && "lg:grid-cols-2",
+                                                        (category.subCategories?.length === 5 || category.subCategories?.length === 6) && "lg:grid-cols-3"
+                                                    )}>
                                                         {category.subCategories?.map((sub: any, subIndex: number) => nodeRegeneration && nodeRegeneration.nodeId === sub.id ? (
                                                             <NodeRegenerationCards key={sub.id} name={nodeRegeneration.name} count={1} compact />
                                                         ) : (

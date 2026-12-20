@@ -138,3 +138,13 @@ Chat Persona layout review: the chooser now opens below the persona control insi
 Agent routing and identity review: Chat and Map Builder personas use the signed-in user's AI Lab connection first. A failed personal generation can retry once with the Quest-only Pollinations backup before any output. The Add Agent sheet accepts pasteable text icons. The bundled sample tour remains offline.
 
 Agent settings review: Add/Edit Agent keeps Temperature under optional settings. Auto leaves current provider defaults untouched. The bundled Canvas sample and Standard Chat use their existing behavior.
+
+Unified persona Agents review: signed-in users now select Admin-managed Agents directly on Home map creation (without NEXT_PUBLIC_MINDSCAPE_MAP_AGENTS_ENABLED) using the same multi-job Agents catalog as Chat. Each feature keeps its own prompt, structure, depth, and language rules while applying the Agent's shared teaching style. Guests continue to use the bundled offline tour and Standard persona fallback.
+
+Chat Regenerate review: Live Chat keeps Regenerate in the same row as Copy, Create Map, and Pin on eligible text replies, with an inline Stop while retrying. Unsuccessful retries leave the previous reply unchanged. The offline Canvas tour still uses prewritten responses.
+
+Chat loading review: Live Chat briefly shows the persona icon, or a chat or source icon, with three animated dots before the streamed reply. Only the active pending reply can show the loader, including when an older saved chat has missing message IDs. Reduced-motion settings keep the dots still. The bundled tour uses prewritten responses. Related questions stay with each answer that generated them and are collapsed until opened.
+
+Chat avatar review: persona replies show the icon for the persona that answered, even after switching personas. Standard Chat retains the default icon. The bundled tour remains a prewritten preview.
+
+Chat regenerate feedback review: the action shows progress and confirms completion even when a model returns identical wording. An unsuccessful retry leaves the previous answer in place and explains why when known. The bundled tour stays offline.

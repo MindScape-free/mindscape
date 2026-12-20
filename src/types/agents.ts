@@ -82,6 +82,7 @@ export interface AgentRecord {
   provider: AgentProvider | null;
   model?: Pick<ModelRecord, 'id' | 'name' | 'model' | 'provider' | 'type' | 'isActive'> | null;
   category: AgentCategory;
+  categories?: AutoAgentCategory[];
   isActive: boolean;
   metadata: Record<string, unknown>;
   createdAt: string;
@@ -97,8 +98,24 @@ export interface AgentInput {
   modelId?: string | null;
   provider?: AgentProvider | null;
   category?: AgentCategory;
+  categories?: AutoAgentCategory[];
   isActive?: boolean;
   metadata?: Record<string, unknown>;
+}
+
+export function readAgentCategories(category: unknown, metadataCategories?: unknown): AutoAgentCategory[] {
+  const result = new Set<AutoAgentCategory>();
+  if (Array.isArray(metadataCategories)) {
+    for (const item of metadataCategories) {
+      if (AGENT_AUTO_CATEGORIES.includes(item as AutoAgentCategory)) {
+        result.add(item as AutoAgentCategory);
+      }
+    }
+  }
+  if (!result.size && typeof category === 'string' && AGENT_AUTO_CATEGORIES.includes(category as AutoAgentCategory)) {
+    result.add(category as AutoAgentCategory);
+  }
+  return [...result];
 }
 
 /** null keeps the provider's existing sampling default. Zero is explicitly supported. */

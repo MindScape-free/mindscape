@@ -258,13 +258,6 @@ function MindMapPageContent() {
     return handleSaveMap(map, map.id, silent, confirmation);
   }, [captureCanvasSave, handleSaveMap, user?.id]);
 
-  // Sync URL persona with persistence on mount
-  useEffect(() => {
-    if (!params.mapAgentId && params.persona && params.persona.toLowerCase() !== aiPersona.toLowerCase()) {
-      handlePersonaChange(params.persona);
-    }
-  }, [params.persona, params.mapAgentId, handlePersonaChange, aiPersona]);
-
   // 1. ADAPTERS
   const expansionAdapter = useMemo(() => ({
     generate: async (topic: string, parentTopic?: string, branchDepth?: 'low' | 'medium' | 'deep') => {
@@ -330,6 +323,14 @@ function MindMapPageContent() {
   useEffect(() => {
     mindMapRef.current = mindMap;
   }, [mindMap]);
+
+  // Sync active map/URL persona with persistence
+  useEffect(() => {
+    const nextPersona = mindMap?.aiPersona || params.mapAgentName || (!params.mapAgentId ? params.persona : undefined);
+    if (nextPersona && nextPersona.toLowerCase() !== aiPersona.toLowerCase()) {
+      handlePersonaChange(nextPersona);
+    }
+  }, [mindMap?.aiPersona, params.mapAgentName, params.persona, params.mapAgentId, handlePersonaChange, aiPersona]);
 
   useEffect(() => {
     handleSavedMapRef.current = (data, key, replaceSnapshot) =>
@@ -1240,16 +1241,22 @@ function MindMapPageContent() {
       }
     };
 
-    if (request.operation !== 'regenerate') return run();
-    setRegeneratingBranch({ mapId: request.mapId, nodeId: request.nodeId, name: preview.name });
-    blockedRegenerationMaps.current = new Set(deleteLinked ? preview.linked.map(map => map.id) : []);
+    if (request.operation === 'delete') return run();
+    if (request.operation === 'regenerate') {
+      setRegeneratingBranch({ mapId: request.mapId, nodeId: request.nodeId, name: preview.name });
+      blockedRegenerationMaps.current = new Set(deleteLinked ? preview.linked.map(map => map.id) : []);
+    } else {
+      toast({ title: 'Generating more nodes', description: `Adding new nodes under ${preview.name} in the background…` });
+    }
     void run().then(error => {
-      if (error) toast({ variant: 'destructive', title: 'Could not regenerate node', description: error });
+      if (error) toast({ variant: 'destructive', title: request.operation === 'regenerate' ? 'Could not regenerate node' : 'Could not add nodes', description: error });
     }).catch(() => {
-      toast({ variant: 'destructive', title: 'Could not confirm regeneration', description: 'Reopen the map before trying again.' });
+      toast({ variant: 'destructive', title: request.operation === 'regenerate' ? 'Could not confirm regeneration' : 'Could not confirm new nodes', description: 'Reopen the map before trying again.' });
     }).finally(() => {
-      blockedRegenerationMaps.current = new Set();
-      setRegeneratingBranch(undefined);
+      if (request.operation === 'regenerate') {
+        blockedRegenerationMaps.current = new Set();
+        setRegeneratingBranch(undefined);
+      }
     });
     return undefined;
   };
@@ -1773,12 +1780,13 @@ function MindMapPageContent() {
     source: sessionInput,
     streamedTitle: pm?.shortTitle || pm?.topic || generationPartial?.shortTitle,
   });
+  const loadingPersona = params.mapAgentName || params.persona || aiPersona;
   const streamingPreviewMap: MindMapData | null = isInitialLoading && showPreview ? {
     mode: 'single',
     topic: loadingTitle,
     icon: savedPreview?.map?.icon || pm?.icon || 'sparkles',
     depth: params.depth,
-    aiPersona: params.persona || aiPersona,
+    aiPersona: loadingPersona,
     subTopics: (savedPreview?.map?.mode !== 'compare' ? savedPreview?.map?.subTopics : undefined) ?? pm?.subTopics ?? [],
   } : null;
 
@@ -1814,7 +1822,7 @@ function MindMapPageContent() {
                 generatingNode={null}
                 selectedLanguage={params.lang}
                 onAIPersonaChange={() => {}}
-                aiPersona={params.persona || aiPersona}
+                aiPersona={loadingPersona}
                 onRegenerate={() => {}}
                 isRegenerating
                 canRegenerate={false}
@@ -1936,7 +1944,7 @@ function MindMapPageContent() {
             generatingNode={activeGeneratingNodeId}
             selectedLanguage={params.lang}
             onAIPersonaChange={handlePersonaChange}
-            aiPersona={aiPersona}
+            aiPersona={mindMap.aiPersona || aiPersona}
             onRegenerate={handleRegenerateClick}
             isRegenerating={isLoading}
             canRegenerate={mode !== 'self-reference' && mindMap?.mode !== 'compare' && !isReadOnlyPublicView && !params.guestMapId}

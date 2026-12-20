@@ -35,6 +35,7 @@ export function useMindMapRouter() {
             depth,
             persona: searchParams.get('persona') || 'teacher',
             mapAgentId: searchParams.get('mapAgentId'),
+            mapAgentName: searchParams.get('mapAgentName'),
             parent: searchParams.get('parent'),
             isSelfReference: searchParams.get('selfReference') === 'true',
             isRegenerating: !!searchParams.get('_r'),
@@ -48,7 +49,7 @@ export function useMindMapRouter() {
     const navigateToMap = useCallback((id: string, topic?: string, nestedSwitch = false) => {
         const newParams = new URLSearchParams(searchParams.toString());
         if (nestedSwitch) {
-            for (const key of ['publicMapId', 'sharedMapId', 'studioId', 'compareHistoryId', 'guestMapId', 'ownerId', 'ghost', 'selfReference', 'topic1', 'topic2', 'sessionId', 'parent', 'mapAgentId']) newParams.delete(key);
+            for (const key of ['publicMapId', 'sharedMapId', 'studioId', 'compareHistoryId', 'guestMapId', 'ownerId', 'ghost', 'selfReference', 'topic1', 'topic2', 'sessionId', 'parent', 'mapAgentId', 'mapAgentName']) newParams.delete(key);
         }
         newParams.set('mapId', id);
         if (topic) newParams.delete('topic'); // Use ID as primary

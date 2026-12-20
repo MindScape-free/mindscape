@@ -15,17 +15,19 @@ const levels = [
   { label: 'Expert', hint: 'Technical detail and nuance.', icon: Brain, color: 'text-violet-400' },
 ] as const;
 
-export function ViewDetailsMenu({ onSelect, showLabel = false, showMobileLabel = false, className }: {
+export function ViewDetailsMenu({ onSelect, showLabel = false, showMobileLabel = false, className, open, onOpenChange }: {
   onSelect: (mode: ExplanationMode, trigger: HTMLElement | null) => void;
   showLabel?: boolean;
   showMobileLabel?: boolean;
   className?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const id = useId();
   const selected = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>

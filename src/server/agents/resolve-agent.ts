@@ -1,5 +1,5 @@
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import { readAgentTemperature } from '@/types/agents';
+import { readAgentCategories, readAgentTemperature } from '@/types/agents';
 import { isAgentProvider, type AgentCategory, type AgentProvider } from './model-catalog';
 
 export interface ResolvedAgent {
@@ -15,13 +15,14 @@ export async function resolveActiveAgent(category: AgentCategory, agentId: strin
   const { data, error } = await getSupabaseAdmin()
     .from('app_agents' as never)
     .select('id,name,category,system_prompt,metadata')
-    .eq('category', category)
     .eq('id', agentId)
     .eq('is_active', true)
     .maybeSingle();
   if (error || !data) return null;
   const row = data as Record<string, unknown>;
   const metadata = (row.metadata as Record<string, unknown> | null) ?? {};
+  const categories = readAgentCategories(row.category, metadata.categories);
+  if (!categories.includes(category)) return null;
   const rawProvider = row.provider ?? metadata.provider;
   return {
     id: String(row.id), name: String(row.name), category,

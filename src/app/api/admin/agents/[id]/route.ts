@@ -56,9 +56,6 @@ export async function PATCH(
     if (!isAutoAgentCategory(current.category)) {
       return NextResponse.json({ error: 'This legacy Agent is read-only here.' }, { status: 409, headers: NO_STORE });
     }
-    if (parsed.data.category && parsed.data.category !== current.category) {
-      return NextResponse.json({ error: 'Create a new Agent to use a different category.' }, { status: 409, headers: NO_STORE });
-    }
 
     const identityError = validateAgentIdentity(parsed.data, current);
     if (identityError) return NextResponse.json({ error: identityError }, { status: 422, headers: NO_STORE });
@@ -95,7 +92,6 @@ export async function DELETE(
     if (!isAutoAgentCategory(current.category)) {
       return NextResponse.json({ error: 'This legacy Agent is read-only here.' }, { status: 409, headers: NO_STORE });
     }
-    // Keep the original Agent and any history available for lookup.
     await deleteAgent(id);
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (error) {

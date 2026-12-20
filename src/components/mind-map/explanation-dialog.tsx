@@ -14,7 +14,6 @@ import 'katex/dist/katex.min.css';
 import { normalizeChatMath } from '@/components/chat/normalize-chat-math';
 import {
     Sparkles,
-    ChevronDown,
     Loader2,
     Lightbulb,
     MessageCircle,
@@ -64,6 +63,7 @@ interface ExplanationDialogProps {
     onExplainInChat: (message: string) => void;
     explanationMode: ExplanationMode;
     onExplanationModeChange: (mode: ExplanationMode) => void;
+    awaitingLevelChoice?: boolean;
     isGlobalBusy?: boolean;
     availableModes?: ExplanationMode[];
     enrichment: NodeEnrichment | null;
@@ -105,27 +105,38 @@ function getIconComponent(iconName: string): React.ComponentType<{ className?: s
 
 function SectionDivider({ icon: Icon, title, isOpen, onToggle }: { icon: React.ComponentType<{ className?: string }>; title: string; isOpen: boolean; onToggle: () => void; }) {
     return (
-        <button type="button" aria-expanded={!!isOpen} onClick={onToggle} className="group flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <div className="relative">
-                <div className="absolute inset-0 bg-primary/20 blur-[8px] rounded-full" />
-                <Icon className="relative h-3.5 w-3.5 text-primary" />
+        <button
+            type="button"
+            aria-expanded={!!isOpen}
+            onClick={onToggle}
+            className={cn(
+                "group flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isOpen
+                    ? "border-primary/30 bg-[#151828] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.06)]"
+                    : "border-white/[0.08] bg-[#121523]/75 hover:border-white/[0.15] hover:bg-[#151828]/90"
+            )}
+        >
+            <div className={cn(
+                "flex size-8 shrink-0 items-center justify-center rounded-xl border transition-colors",
+                isOpen
+                    ? "border-primary/30 bg-primary/15 text-violet-300"
+                    : "border-white/[0.08] bg-white/[0.04] text-primary group-hover:border-primary/25 group-hover:bg-primary/10"
+            )}>
+                <Icon className="h-3.5 w-3.5" />
             </div>
-            <span className="font-orbitron text-[11px] font-bold uppercase tracking-[0.2em] text-white">
+            <span className="flex-1 text-sm font-semibold tracking-tight text-foreground">
                 {title}
             </span>
-            <div className="flex-1 h-[1px] relative">
-                <div className="absolute inset-0 bg-gradient-to-r from-primary/50 via-primary/20 to-transparent rounded-full" />
-            </div>
-            <ChevronRight className={cn("h-3.5 w-3.5 text-zinc-500 transition-transform flex-shrink-0", isOpen && "rotate-90")} />
+            <ChevronRight className={cn("h-4 w-4 text-muted-foreground transition-transform duration-200 flex-shrink-0", isOpen && "rotate-90 text-violet-300")} />
         </button>
     );
 }
 
 function SkeletonCard({ lines = 2 }: { lines?: number }) {
     return (
-        <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+        <div className="space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#121523]/75 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
             {[...Array(lines)].map((_, i) => (
-                <Skeleton key={i} className={cn("h-2 rounded", i === 0 ? "w-3/4" : "w-1/2")} />
+                <Skeleton key={i} className={cn("h-2.5 rounded-md bg-white/[0.07]", i === 0 ? "w-3/4" : "w-1/2")} />
             ))}
         </div>
     );
@@ -133,26 +144,26 @@ function SkeletonCard({ lines = 2 }: { lines?: number }) {
 
 function D_ConceptSnapshot({ snapshot }: { snapshot: NodeEnrichment['snapshot'] }) {
     const difficultyColors: Record<string, string> = {
-        Beginner: 'text-emerald-400',
-        Intermediate: 'text-sky-400',
-        Advanced: 'text-violet-400',
+        Beginner: 'text-emerald-300 border-emerald-500/25 bg-emerald-500/10',
+        Intermediate: 'text-sky-300 border-sky-500/25 bg-sky-500/10',
+        Advanced: 'text-violet-300 border-violet-500/25 bg-violet-500/10',
     };
 
     return (
         <div className="flex items-center gap-2 flex-wrap">
             <div className={cn(
-                "bg-white/5 border border-white/8 rounded-full px-3 py-1 text-[11px] font-medium flex items-center gap-1.5",
-                difficultyColors[snapshot.difficulty]
+                "border rounded-xl px-3 py-1.5 text-[11px] font-medium flex items-center gap-1.5",
+                difficultyColors[snapshot.difficulty] || "bg-white/[0.04] border-white/[0.08] text-muted-foreground"
             )}>
-                <BarChart3 className="h-3 w-3" />
-                Concept difficulty: {snapshot.difficulty}
+                <BarChart3 className="h-3.5 w-3.5" />
+                {snapshot.difficulty}
             </div>
-            <div className="bg-white/5 border border-white/8 rounded-full px-3 py-1 text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
-                <Clock className="h-3 w-3" />
+            <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl px-3 py-1.5 text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-zinc-400" />
                 About {snapshot.readTimeMinutes} min
             </div>
-            <div className="bg-white/5 border border-white/8 rounded-full px-3 py-1 text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
-                <Sparkles className="h-3 w-3" />
+            <div className="bg-white/[0.04] border border-white/[0.08] rounded-xl px-3 py-1.5 text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-violet-400" />
                 Related to {snapshot.similarTo}
             </div>
         </div>
@@ -610,10 +621,10 @@ function E_MicroQuiz({
                             onClick={handleCheck}
                             disabled={!selectedOption}
                             className={cn(
-                                "flex-1 h-10 rounded-xl font-medium text-[12px] uppercase tracking-wider transition-all",
+                                "flex-1 h-10 rounded-xl font-semibold text-xs transition-all",
                                 selectedOption
                                     ? "bg-gradient-to-r from-primary to-violet-500 hover:from-primary/90 hover:to-violet-500/90 text-white shadow-lg shadow-primary/25"
-                                    : "bg-white/5 text-zinc-500 cursor-not-allowed"
+                                    : "border border-white/[0.1] bg-[#161a2b] text-zinc-400 disabled:opacity-100 cursor-not-allowed"
                             )}
                         >
                             Check Answer
@@ -621,7 +632,7 @@ function E_MicroQuiz({
                     ) : onRegenerateQuiz ? (
                         <Button
                             onClick={handleNextQuiz}
-                            className="flex-1 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-medium text-[12px] uppercase tracking-wider transition-all flex items-center justify-center gap-2"
+                            className="flex-1 h-10 rounded-xl bg-[#161a2b] hover:bg-[#1e2338] border border-white/[0.12] text-white font-semibold text-xs transition-all flex items-center justify-center gap-2"
                         >
                             {quizError ? "Retry next question" : "Next question"}
                             <ChevronRight className="h-4 w-4" />
@@ -648,11 +659,11 @@ function J_ConfidenceMeter({
     ];
 
     return (
-        <div className="text-center">
-            <p className="font-orbitron text-[10px] font-medium uppercase tracking-widest text-zinc-600 mb-3">
-                Confidence
+        <div className="rounded-2xl border border-white/[0.08] bg-[#121523]/75 p-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+            <p className="text-xs font-semibold text-muted-foreground mb-3">
+                How confident do you feel about this concept?
             </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {levels.map(({ level, emoji, label }) => (
                     <button
                         key={level}
@@ -660,14 +671,14 @@ function J_ConfidenceMeter({
                         aria-pressed={rating === level}
                         onClick={() => onChange(level)}
                         className={cn(
-                            "flex flex-col items-center gap-1 p-3 rounded-xl border transition-all",
+                            "flex flex-col items-center gap-1.5 p-3.5 rounded-xl border transition-all duration-200",
                             rating === level
-                                ? "border-primary/40 bg-primary/10 shadow-[0_0_15px_rgba(139,92,246,0.15)]"
-                                : "border-white/8 bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/15"
+                                ? "border-primary/45 bg-primary/12 shadow-[0_8px_20px_-8px_rgba(139,92,246,0.35),inset_0_1px_0_rgba(255,255,255,0.08)]"
+                                : "border-white/[0.08] bg-white/[0.025] hover:bg-white/[0.05] hover:border-white/[0.15]"
                         )}
                     >
                         <span className="text-2xl">{emoji}</span>
-                        <span className="text-[10px] font-normal text-zinc-500 uppercase tracking-wider">
+                        <span className="text-[11px] font-medium text-zinc-300">
                             {label}
                         </span>
                     </button>
@@ -688,19 +699,19 @@ function CompactExplanationCard({
     onExplainInChat: (msg: string) => void;
 }) {
     return (
-        <Card className="bg-zinc-950/40 group relative overflow-hidden border border-white/5 hover:border-primary/20 hover:bg-zinc-900/60 transition-all duration-300 rounded-2xl backdrop-blur-xl shadow-sm hover:shadow-md">
-            <CardContent className="flex flex-wrap items-start gap-3 p-3 sm:flex-nowrap sm:p-5">
-                <div className="mt-1 p-2.5 bg-primary/10 rounded-xl group-hover:bg-primary/15 transition-all duration-300 border border-primary/10 group-hover:scale-105 shadow-[0_0_10px_rgba(var(--primary),0.05)] flex-shrink-0">
-                    <Lightbulb className="h-4 w-4 text-primary" />
+        <Card className="group relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#121523]/90 transition-all duration-200 hover:border-primary/30 hover:bg-[#151828] shadow-[0_12px_32px_-16px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.06)]">
+            <CardContent className="flex flex-wrap items-start gap-3.5 p-4 sm:flex-nowrap sm:p-5">
+                <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/15 text-violet-300 shadow-[0_8px_20px_-8px_rgba(139,92,246,0.4)] transition-transform duration-200 group-hover:scale-105">
+                    <Lightbulb className="h-4 w-4" />
                 </div>
                 <div className="w-[calc(100%-3.5rem)] min-w-0 grow sm:w-auto">
                     <div
-                        className="explanation-text prose prose-invert max-w-none break-words [&_.katex-display]:overflow-x-auto [&_pre]:overflow-x-auto text-zinc-300 group-hover:text-zinc-200 transition-colors duration-300 selection:bg-primary/30
-                            prose-p:text-[13.5px] prose-p:leading-[1.75] prose-p:text-zinc-300 prose-p:mb-3 prose-p:last:mb-0 prose-p:font-normal
+                        className="explanation-text prose prose-invert max-w-none break-words [&_.katex-display]:overflow-x-auto [&_pre]:overflow-x-auto text-zinc-200/95 transition-colors duration-200 selection:bg-primary/30
+                            prose-p:text-[14px] prose-p:leading-[1.75] prose-p:text-zinc-200/90 prose-p:mb-3 prose-p:last:mb-0 prose-p:font-normal
                             prose-headings:text-white prose-headings:font-semibold prose-headings:tracking-tight prose-h1:text-base prose-h2:text-[15px] prose-h3:text-[14px] prose-h1:mt-5 prose-h1:mb-3 prose-h2:mt-4 prose-h2:mb-2.5 prose-h3:mt-3.5 prose-h3:mb-2
-                            prose-strong:text-zinc-100 prose-strong:font-semibold
-                            prose-code:text-[13px] prose-code:text-emerald-400 prose-code:bg-white/5 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md
-                            prose-li:text-[13.5px] prose-li:leading-relaxed prose-li:text-zinc-300 prose-li:mb-2 prose-li:marker:text-primary/60
+                            prose-strong:text-white prose-strong:font-semibold
+                            prose-code:text-[13px] prose-code:text-emerald-300 prose-code:bg-white/[0.06] prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md
+                            prose-li:text-[14px] prose-li:leading-relaxed prose-li:text-zinc-200/90 prose-li:mb-2 prose-li:marker:text-violet-400/70
                             prose-ul:my-3 prose-ol:my-3
                             prose-hr:my-4 prose-hr:border-white/10"
                     >
@@ -710,15 +721,13 @@ function CompactExplanationCard({
                         </ReactMarkdown>
                     </div>
                 </div>
-                <div className="ml-auto flex shrink-0 gap-2">
+                <div className="ml-auto flex shrink-0 gap-1.5">
                     <StudyAction icon={CanvasActionIcon.Explain} label={CanvasActionLabel.ExplainInChat}
                         disabled={isBusy} onClick={() => onExplainInChat(`Explain: "${point}"`)} />
                     <StudyAction icon={Copy} label="Copy explanation"
                         onClick={() => void copyStudyText(point)} />
                 </div>
             </CardContent>
-            <div className="absolute left-0 top-0 bottom-0 w-[1px] bg-gradient-to-b from-primary/40 via-primary/20 to-transparent group-hover:w-0.5 transition-all duration-300" />
-            <div className="absolute bottom-0 left-4 right-4 h-[1px] bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
         </Card>
     );
 }
@@ -735,6 +744,7 @@ export function ExplanationDialog({
     onExplainInChat,
     explanationMode,
     onExplanationModeChange,
+    awaitingLevelChoice = false,
     isGlobalBusy = false,
     availableModes = [],
     enrichment,
@@ -758,41 +768,144 @@ export function ExplanationDialog({
     return (
         <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
             <DialogContent showCloseButton={false}
-                className="flex max-h-[min(90dvh,54rem)] w-[calc(100%-1rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-2xl p-0 shadow-2xl"
+                className="flex max-h-[min(90dvh,54rem)] w-[calc(100%-1rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-3xl border border-white/[0.09] bg-[#0d0f18] p-0 shadow-[0_32px_80px_-20px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]"
                 onOpenAutoFocus={event => { if (titleRef.current) { event.preventDefault(); titleRef.current.focus(); } }}
                 onCloseAutoFocus={event => {
                     if (movingToChat.current) event.preventDefault();
                     else if (returnFocus?.isConnected) { event.preventDefault(); returnFocus.focus({ preventScroll: true }); }
                 }}>
-                <DialogHeader className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 space-y-0 border-b border-border bg-card px-4 py-4 text-left sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:px-6">
-                    <div className="col-start-1 row-start-1 min-w-0 space-y-1">
-                        <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><Sparkles className="size-3.5 text-primary" aria-hidden="true" /> Explanation</p>
-                        <DialogTitle ref={titleRef} tabIndex={-1} className="line-clamp-3 break-words text-lg leading-tight focus:outline-none sm:text-2xl">{title}</DialogTitle>
+                <DialogHeader className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 space-y-0 border-b border-white/[0.08] bg-[#121523]/95 px-5 py-4 text-left sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:px-6 sm:py-5">
+                    <div className="col-start-1 row-start-1 min-w-0 space-y-1.5">
+                        <p className="flex items-center gap-2 text-xs font-medium text-violet-300/90"><Sparkles className="size-3.5 text-violet-400" aria-hidden="true" /> Concept Explanation</p>
+                        <DialogTitle ref={titleRef} tabIndex={-1} className="line-clamp-3 break-words text-lg font-bold tracking-tight text-white leading-tight focus:outline-none sm:text-2xl">{title}</DialogTitle>
                         <DialogDescription className="sr-only">Read the explanation and choose a level that suits you.</DialogDescription>
                     </div>
+                    {!awaitingLevelChoice && (
                     <div className="col-span-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
-                        <label className="relative inline-flex max-w-full items-center">
-                            <span className="pointer-events-none absolute left-3 text-xs text-muted-foreground" aria-hidden="true">Level:</span>
-                            <select aria-label="Explanation level" value={explanationMode}
-                                onChange={event => onExplanationModeChange(event.target.value as ExplanationMode)}
-                                className="h-10 max-w-full appearance-none rounded-xl border border-border bg-background pl-[3.15rem] pr-9 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                                {(['Beginner', 'Intermediate', 'Expert'] as const).map(mode => (
-                                    <option key={mode} value={mode}>{mode}{availableModes.includes(mode) ? ' (ready)' : ''}</option>
-                                ))}
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-3 size-4 text-muted-foreground" aria-hidden="true" />
-                        </label>
+                        <div
+                            role="tablist"
+                            aria-label="Explanation level"
+                            className="inline-flex w-full sm:w-auto items-center gap-1 rounded-xl border border-white/[0.08] bg-[#0d0f18] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+                        >
+                            {([
+                                { mode: 'Beginner' as const, icon: GraduationCap, active: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300 shadow-[0_4px_12px_-4px_rgba(16,185,129,0.35)]', dot: 'bg-emerald-400' },
+                                { mode: 'Intermediate' as const, icon: BookOpen, active: 'border-sky-500/35 bg-sky-500/15 text-sky-300 shadow-[0_4px_12px_-4px_rgba(14,165,233,0.35)]', dot: 'bg-sky-400' },
+                                { mode: 'Expert' as const, icon: Brain, active: 'border-violet-500/35 bg-violet-500/15 text-violet-300 shadow-[0_4px_12px_-4px_rgba(139,92,246,0.35)]', dot: 'bg-violet-400' },
+                            ]).map(({ mode, icon: Icon, active, dot }) => {
+                                const isActive = explanationMode === mode;
+                                const isReady = availableModes.includes(mode);
+                                return (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={isActive}
+                                        title={isReady ? `${mode} explanation ready` : `Switch to ${mode} explanation`}
+                                        onClick={() => onExplanationModeChange(mode)}
+                                        className={cn(
+                                            "relative flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring whitespace-nowrap",
+                                            isActive
+                                                ? active
+                                                : "border-transparent text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200"
+                                        )}
+                                    >
+                                        <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                                        <span>{mode}</span>
+                                        {isReady && (
+                                            <span
+                                                className={cn("size-1.5 rounded-full shrink-0", dot)}
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
+                    )}
                     <DialogClose asChild>
-                        <Button variant="ghost" size="icon" aria-label="Close explanation" className="col-start-2 row-start-1 size-10 shrink-0 rounded-xl sm:col-start-3">
+                        <Button variant="ghost" size="icon" aria-label="Close explanation" className="col-start-2 row-start-1 size-10 shrink-0 rounded-xl border border-white/[0.08] bg-white/[0.03] text-muted-foreground hover:border-white/[0.15] hover:bg-white/[0.08] hover:text-white sm:col-start-3">
                             <X className="size-4" aria-hidden="true" />
                         </Button>
                     </DialogClose>
                 </DialogHeader>
-                <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-5 sm:px-6">
+                <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6">
                     {enrichment?.snapshot && <div className="pt-4"><D_ConceptSnapshot snapshot={enrichment.snapshot} /></div>}
                     <AnimatePresence mode="wait">
-                        {isLoading ? (
+                        {awaitingLevelChoice ? (
+                            <motion.div
+                                key="choose-level"
+                                initial={{ opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -6 }}
+                                className="space-y-4 py-6"
+                            >
+                                <div className="space-y-1">
+                                    <h3 className="text-base font-semibold text-white">Choose an explanation level</h3>
+                                    <p className="text-sm text-zinc-400">Pick how deep you want to go — nothing is generated until you select a level.</p>
+                                </div>
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                    {([
+                                        {
+                                            mode: 'Beginner' as const,
+                                            title: 'Beginner',
+                                            description: 'Plain language, simple analogies, and the core basics.',
+                                            icon: GraduationCap,
+                                            iconBox: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+                                            hoverBorder: 'hover:border-emerald-500/40',
+                                            dot: 'bg-emerald-400',
+                                        },
+                                        {
+                                            mode: 'Intermediate' as const,
+                                            title: 'Intermediate',
+                                            description: 'How it works, key connections, and why it matters.',
+                                            icon: BookOpen,
+                                            iconBox: 'border-sky-500/30 bg-sky-500/15 text-sky-300',
+                                            hoverBorder: 'hover:border-sky-500/40',
+                                            dot: 'bg-sky-400',
+                                        },
+                                        {
+                                            mode: 'Expert' as const,
+                                            title: 'Expert',
+                                            description: 'Technical depth, nuances, edge cases, and deeper insight.',
+                                            icon: Brain,
+                                            iconBox: 'border-violet-500/30 bg-violet-500/15 text-violet-300',
+                                            hoverBorder: 'hover:border-violet-500/40',
+                                            dot: 'bg-violet-400',
+                                        },
+                                    ]).map(({ mode, title: levelTitle, description, icon: Icon, iconBox, hoverBorder, dot }) => {
+                                        const isReady = availableModes.includes(mode);
+                                        return (
+                                            <button
+                                                key={mode}
+                                                type="button"
+                                                onClick={() => onExplanationModeChange(mode)}
+                                                className={cn(
+                                                    "group flex flex-col items-start gap-3 rounded-2xl border border-white/[0.08] bg-[#121523]/90 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#161a2b] shadow-[0_12px_32px_-16px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                                    hoverBorder
+                                                )}
+                                            >
+                                                <div className="flex w-full items-center justify-between gap-2">
+                                                    <div className={cn("flex size-10 items-center justify-center rounded-xl border", iconBox)}>
+                                                        <Icon className="size-5" aria-hidden="true" />
+                                                    </div>
+                                                    {isReady && (
+                                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
+                                                            <span className={cn("size-1.5 rounded-full", dot)} aria-hidden="true" />
+                                                            Ready
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <p className="text-sm font-semibold text-white">{levelTitle}</p>
+                                                    <p className="text-xs leading-relaxed text-zinc-400">{description}</p>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </motion.div>
+                        ) : isLoading ? (
                             <p key="loading" role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> Loading {explanationMode.toLowerCase()} explanation…</p>
                         ) : (
                             <motion.div
@@ -813,13 +926,13 @@ export function ExplanationDialog({
 
                                 {/* Spacer between explanation cards and enrichment sections */}
                                 {content.length > 0 && (isEnrichmentLoading || enrichment?.learningPath || enrichment?.relatedNodes?.length || enrichment?.realWorldRadar?.length || enrichment?.timeline?.length || misconceptions.length || enrichment?.microQuiz) && (
-                                    <div className="relative my-2">
+                                    <div className="relative my-3">
                                         <div className="absolute inset-0 flex items-center">
-                                            <div className="w-full border-t border-white/[0.04]" />
+                                            <div className="w-full border-t border-white/[0.08]" />
                                         </div>
                                         <div className="relative flex justify-center">
-                                            <span className="bg-zinc-950 px-4 text-[10px] uppercase tracking-[0.2em] font-medium text-zinc-600">
-                                                {isEnrichmentLoading ? 'Loading enrichment...' : 'Deep Dive'}
+                                            <span className="bg-[#0d0f18] px-4 text-[10px] uppercase tracking-[0.18em] font-semibold text-zinc-400">
+                                                {isEnrichmentLoading ? 'Loading deep dive...' : 'Deep Dive'}
                                             </span>
                                         </div>
                                     </div>

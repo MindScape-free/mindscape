@@ -305,6 +305,7 @@ export const MindMap = React.memo(({
   // localMindMap state is removed. We use 'data' prop directly.
 
   const [isExplanationDialogOpen, setIsExplanationDialogOpen] = useState(false);
+  const [hasSelectedExplanationLevel, setHasSelectedExplanationLevel] = useState(false);
   const explanationOpener = useRef<HTMLElement | null>(null);
   const [explanationDialogContent, setExplanationDialogContent] = useState<
     string[]
@@ -710,9 +711,11 @@ export const MindMap = React.memo(({
   fetchExplanationRef.current = fetchExplanation;
 
   useEffect(() => {
-    if (activeSubCategory && isExplanationDialogOpen) void fetchExplanationRef.current();
+    if (activeSubCategory && isExplanationDialogOpen && hasSelectedExplanationLevel) {
+      void fetchExplanationRef.current();
+    }
     return invalidateExplanationRequest;
-  }, [activeSubCategory, explanationMode, isExplanationDialogOpen, invalidateExplanationRequest]);
+  }, [activeSubCategory, explanationMode, isExplanationDialogOpen, hasSelectedExplanationLevel, invalidateExplanationRequest]);
 
   const closeExplanation = () => {
     explanationRequest.current++;
@@ -939,14 +942,16 @@ export const MindMap = React.memo(({
     explanationOpener.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const mode = selectedMode ?? explanationMode;
     const cached = getExplanation(subCategory, mode);
+    const shouldLoadImmediately = Boolean(selectedMode || cached?.length);
     explanationRequest.current++;
     setActiveSubCategory({ ...subCategory });
     setExplanationMode(mode);
+    setHasSelectedExplanationLevel(shouldLoadImmediately);
     setExplanationDialogContent(cached ?? []);
     setExplanationError(false);
-    setIsExplanationLoading(!cached?.length);
+    setIsExplanationLoading(shouldLoadImmediately && !cached?.length);
     setIsExplanationDialogOpen(true);
-    requestEnrichment(subCategory);
+    if (shouldLoadImmediately) requestEnrichment(subCategory);
   }, [explanationMode, getExplanation, requestEnrichment, setExplanationMode]);
 
   const handleExplainWithExample = useCallback((node: ExplainableNode) => {
@@ -1667,15 +1672,19 @@ export const MindMap = React.memo(({
           closeExplanation();
           onExplainInChat(message);
         }}
+        awaitingLevelChoice={!hasSelectedExplanationLevel}
         explanationMode={explanationMode}
         onExplanationModeChange={mode => {
-          if (mode === explanationMode || !activeSubCategory) return;
+          if (!activeSubCategory) return;
+          if (hasSelectedExplanationLevel && mode === explanationMode) return;
           explanationRequest.current++;
           const cached = getExplanation(activeSubCategory, mode);
+          setHasSelectedExplanationLevel(true);
           setExplanationDialogContent(cached ?? []);
           setExplanationError(false);
           setIsExplanationLoading(!cached?.length);
           setExplanationMode(mode);
+          requestEnrichment(activeSubCategory);
         }}
         availableModes={availableModes}
         isGlobalBusy={status !== 'idle'}

@@ -117,16 +117,13 @@ export async function POST(request: Request) {
   }
 
   const agentId = 'agentId' in job.data ? job.data.agentId : undefined;
-  if (agentId && process.env.NEXT_PUBLIC_MINDSCAPE_MAP_AGENTS_ENABLED !== 'true') {
-    return Response.json({ error: 'Map Agents are not enabled. Return Home and choose Standard mode.' }, { status: 409 });
-  }
   let agent;
   try {
     agent = agentId ? await resolveActiveAgent('mindmap', agentId) : null;
   } catch {
     return Response.json({ error: 'Map Agents are temporarily unavailable. Try again shortly.' }, { status: 503 });
   }
-  if (agentId && (!agent?.provider || agent.category !== 'mindmap')) {
+  if (agentId && !agent?.provider) {
     return Response.json({ error: 'This map Agent is unavailable. Choose another Map Builder Agent.' }, { status: 422 });
   }
   const agentProvider = agent?.provider;

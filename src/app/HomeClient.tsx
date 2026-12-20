@@ -530,18 +530,21 @@ function Hero({
       </Select>
 
       <span className="text-left text-xs font-semibold text-muted-foreground sm:hidden">Persona</span>
-      {mapAgent && <CategoryAgentPicker category="mindmap" value={mapAgent.id} onChange={mapAgent.select} />}
-      {!mapAgent?.id && <Select value={persona} onValueChange={setPersona}>
-        <SelectTrigger aria-label="Select AI persona" className="w-auto max-w-full h-10 sm:h-8 pointer-coarse:min-h-11 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50 max-sm:h-11 max-sm:w-full max-sm:border max-sm:border-white/10 max-sm:bg-white/[0.035] max-sm:text-foreground max-sm:[&>svg:first-child]:hidden max-sm:[&>span]:min-w-0 max-sm:[&>span]:flex-1 max-sm:[&>span]:text-left">
-          <Bot className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
-          <span>{PERSONAS.find(p => p.id === persona)?.label || 'Persona'}</span>
-        </SelectTrigger>
-        <SelectContent data-home-setting-options>
-          {PERSONAS.map(p => (
-            <SelectItem key={p.id} value={p.id} className="text-xs font-medium py-2.5">{p.label}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>}
+      {mapAgent ? (
+        <CategoryAgentPicker category="mindmap" value={mapAgent.id} onChange={mapAgent.select} />
+      ) : (
+        <Select value={persona} onValueChange={setPersona}>
+          <SelectTrigger aria-label="Select AI persona" title={PERSONAS.find(p => p.id === persona)?.description} className="w-auto max-w-full h-10 sm:h-8 pointer-coarse:min-h-11 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50 max-sm:h-11 max-sm:w-full max-sm:border max-sm:border-white/10 max-sm:bg-white/[0.035] max-sm:text-foreground max-sm:[&>svg:first-child]:hidden max-sm:[&>span]:min-w-0 max-sm:[&>span]:flex-1 max-sm:[&>span]:text-left">
+            <Bot className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
+            <span>{PERSONAS.find(p => p.id === persona)?.label || 'Persona'}</span>
+          </SelectTrigger>
+          <SelectContent data-home-setting-options>
+            {PERSONAS.map(p => (
+              <SelectItem key={p.id} value={p.id} title={p.description} className="text-xs font-medium py-2.5">{p.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
 
       <span className="text-left text-xs font-semibold text-muted-foreground sm:hidden">Language</span>
       <Select value={lang} onValueChange={setLang}>
@@ -877,7 +880,7 @@ function Hero({
                             </button>
                           </span>
                         )}
-                        {user && !mapAgent?.id && (
+                        {user && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               {(() => {
@@ -971,11 +974,16 @@ export default function Home() {
   const [personaOverride, setPersonaOverride] = useState<{ account?: string; value: MapPersona }>();
   const persona = personaOverride && personaOverride.account === user?.id ? personaOverride.value : defaultAIPersona;
   const setPersona = (value: string) => setPersonaOverride({ account: user?.id, value: normalizeMapPersona(value) });
-  const [agentChoice, setAgentChoice] = useState<{ account: string; id?: string }>();
-  const agentEnabled = process.env.NEXT_PUBLIC_MINDSCAPE_MAP_AGENTS_ENABLED === 'true' && !!user;
+  const [agentChoice, setAgentChoice] = useState<{ account: string; id?: string; name?: string }>();
+  const agentEnabled = !!user;
   const agentId = agentEnabled && agentChoice?.account === user?.id ? agentChoice?.id : undefined;
-  const agentParam = agentId ? '&mapAgentId=' + encodeURIComponent(agentId) : '';
-  const mapAgent = agentEnabled && user ? { id: agentId, select: (id: string | undefined) => setAgentChoice({ account: user.id, id }) } : undefined;
+  const agentName = agentEnabled && agentChoice?.account === user?.id ? agentChoice?.name : undefined;
+  const agentParam = agentId
+    ? `&mapAgentId=${encodeURIComponent(agentId)}${agentName ? `&mapAgentName=${encodeURIComponent(agentName)}` : ''}`
+    : '';
+  const mapAgent = agentEnabled && user
+    ? { id: agentId, select: (id: string | undefined, name?: string) => setAgentChoice({ account: user.id, id, name }) }
+    : undefined;
   const [depthOverride, setDepthOverride] = useState<{ account?: string; value: MapDepthPreference }>();
   const depth = depthOverride && depthOverride.account === user?.id ? depthOverride.value : defaultDepth;
   const setDepth = (value: string) => setDepthOverride({ account: user?.id, value: normalizeMapDepth(value) });

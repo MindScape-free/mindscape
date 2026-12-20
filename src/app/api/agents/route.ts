@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
       icon: a.icon,
       description: a.description,
       category: a.category,
+      categories: a.categories,
       provider: a.provider,
       metadata: a.metadata,
       model: !a.provider && a.model

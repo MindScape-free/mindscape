@@ -1,5 +1,6 @@
 import { Quiz, QuizResult } from '@/ai/schemas/quiz-schema';
 import { isValid } from 'date-fns';
+import type { ChatAnswerLength } from '@/lib/chat-answer-length';
 
 export interface ChatAttachment {
   name: string;
@@ -18,6 +19,12 @@ export interface ChatMessage {
   modelPrompt?: string;
   /** Agent used for this user turn; null means explicitly Standard Chat. */
   agentId?: string | null;
+  answerLength?: ChatAnswerLength;
+  useSourceContext?: boolean;
+  replyToMessageId?: string;
+  /** The icon shown for the persona that produced this reply. */
+  personaIcon?: string;
+  relatedQuestions?: string[];
   type: 'text' | 'quiz' | 'quiz-result' | 'quiz-selector' | 'file' | 'quick-explain';
   timestamp: string | number | Date;
   topic?: string;

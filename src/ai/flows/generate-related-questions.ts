@@ -60,9 +60,12 @@ ${mapContext}
 ${historyText ? `Recent conversation:\n${historyText}` : ''}
 ${pdfContext ? `\nSource document context:\n${pdfContext.substring(0, 5000)}` : ''}
 
-Generate 3–4 follow-up questions.
+Generate 3–4 follow-up questions that the user might ask next to learn more.
 
 RULES:
+- Write strictly from the USER's perspective (a curious learner asking about the topic).
+- NEVER adopt an assistant persona or roleplay from the conversation history (do NOT use "I", "me", or "my" as a fictional character or persona).
+- Keep each question objective, neutral, and focused on the topic.
 - Each question must target a DIFFERENT node or unexplored gap in the mind map.
 - No two questions about the same concept or branch.
 - Concise: max 12 words per question.

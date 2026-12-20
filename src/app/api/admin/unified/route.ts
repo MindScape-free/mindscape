@@ -120,9 +120,12 @@ function profileToLegacyUser(profile: UserProfile): any {
   const normalizedPersonaCounts: Record<string, number> = { Teacher: 0, Concise: 0, Creative: 0, Sage: 0 };
   if (profile.persona_breakdown) {
     for (const [key, val] of Object.entries(profile.persona_breakdown)) {
-      const lowerKey = key.toLowerCase().trim();
-      let normalizedKey = 'Teacher';
-      if (lowerKey === 'concise') {
+      const trimmedKey = key.trim();
+      const lowerKey = trimmedKey.toLowerCase();
+      let normalizedKey = trimmedKey || 'Teacher';
+      if (!lowerKey || lowerKey === 'teacher' || lowerKey === 'standard') {
+        normalizedKey = 'Teacher';
+      } else if (lowerKey === 'concise') {
         normalizedKey = 'Concise';
       } else if (lowerKey === 'creative') {
         normalizedKey = 'Creative';
@@ -305,12 +308,15 @@ function computeMapAnalytics(profiles: UserProfile[]): typeof DEFAULT_MAP_ANALYT
       }
     }
 
-    // Aggregate persona breakdown
+    // Aggregate persona breakdown (preserve custom Agent persona names)
     if (p.persona_breakdown) {
       for (const [key, val] of Object.entries(p.persona_breakdown)) {
-        const lowerKey = key.toLowerCase().trim();
-        let normalizedKey = 'Teacher';
-        if (lowerKey === 'concise') {
+        const trimmedKey = key.trim();
+        const lowerKey = trimmedKey.toLowerCase();
+        let normalizedKey = trimmedKey || 'Teacher';
+        if (!lowerKey || lowerKey === 'teacher' || lowerKey === 'standard') {
+          normalizedKey = 'Teacher';
+        } else if (lowerKey === 'concise') {
           normalizedKey = 'Concise';
         } else if (lowerKey === 'creative') {
           normalizedKey = 'Creative';

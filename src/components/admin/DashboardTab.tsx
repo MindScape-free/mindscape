@@ -639,28 +639,43 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                 </div>
                 {safeMapAnalytics?.personaCounts ? (
                   <div className="grid grid-cols-2 gap-4">
-                    {([
-                      { key: 'Teacher', label: 'Teacher', color: 'violet', icon: UserRound },
-                      { key: 'Concise', label: 'Concise', color: 'indigo', icon: Zap },
-                      { key: 'Creative', label: 'Creative', color: 'blue', icon: Palette },
-                      { key: 'Sage', label: 'Cognitive Sage', color: 'emerald', icon: Brain },
-                    ] as const).map(({ key, label, color, icon: Icon }) => {
-                      const count = safeMapAnalytics.personaCounts?.[key] || 0;
-                      const percentage = (safeMapAnalytics.totalAnalyzed || 1) > 0 ? Math.round((count / (safeMapAnalytics.totalAnalyzed || 1)) * 100) : 0;
-                      
-                      return (
-                        <div key={key} className="clay-inset rounded-xl p-3.5 transition-all">
-                          <div className="flex items-center gap-2 mb-3">
-                            <Icon className={`h-4 w-4 text-${color}-400`} />
-                            <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">{label}</span>
+                    {(() => {
+                      const presetMeta: Record<string, { label: string; color: string; icon: typeof UserRound }> = {
+                        Teacher: { label: 'Teacher', color: 'violet', icon: UserRound },
+                        Concise: { label: 'Concise', color: 'indigo', icon: Zap },
+                        Creative: { label: 'Creative', color: 'blue', icon: Palette },
+                        Sage: { label: 'Cognitive Sage', color: 'emerald', icon: Brain },
+                      };
+                      const allKeys = Array.from(new Set([
+                        ...Object.keys(presetMeta),
+                        ...Object.keys(safeMapAnalytics.personaCounts || {}),
+                      ]));
+                      const entries = allKeys
+                        .map((key) => ({
+                          key,
+                          label: presetMeta[key]?.label ?? key,
+                          color: presetMeta[key]?.color ?? 'violet',
+                          icon: presetMeta[key]?.icon ?? Brain,
+                          count: safeMapAnalytics.personaCounts?.[key] || 0,
+                        }))
+                        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+                      const total = entries.reduce((sum, item) => sum + item.count, 0) || safeMapAnalytics.totalAnalyzed || 1;
+                      return entries.map(({ key, label, color, icon: Icon, count }) => {
+                        const percentage = total > 0 ? Math.round((count / total) * 100) : 0;
+                        return (
+                          <div key={key} className="clay-inset rounded-xl p-3.5 transition-all">
+                            <div className="flex items-center gap-2 mb-3">
+                              <Icon className={`h-4 w-4 shrink-0 text-${color}-400`} />
+                              <span className="truncate text-[10px] font-black uppercase tracking-wider text-zinc-500" title={label}>{label}</span>
+                            </div>
+                            <div className="flex items-end justify-between">
+                              <p className="text-2xl font-semibold tabular-nums text-foreground">{(count || 0).toLocaleString()}</p>
+                              <span className={`px-2 py-0.5 rounded-lg bg-white/5 text-[9px] font-black text-${color}-400`}>{percentage}%</span>
+                            </div>
                           </div>
-                          <div className="flex items-end justify-between">
-                            <p className="text-2xl font-semibold tabular-nums text-foreground">{(count || 0).toLocaleString()}</p>
-                            <span className={`px-2 py-0.5 rounded-lg bg-white/5 text-[9px] font-black text-${color}-400`}>{percentage}%</span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      });
+                    })()}
                   </div>
                 ) : (
                   <div className="flex items-center justify-center h-24">

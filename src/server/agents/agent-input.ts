@@ -8,7 +8,8 @@ const agentFields = z.object({
   description: z.string().trim().max(600).optional(),
   systemPrompt: z.string().trim().max(8_000).optional(),
   temperature: z.number().min(0).max(1).nullable().optional(),
-  category: z.enum(AGENT_AUTO_CATEGORIES),
+  category: z.enum(AGENT_AUTO_CATEGORIES).optional(),
+  categories: z.array(z.enum(AGENT_AUTO_CATEGORIES)).min(1).transform(values => [...new Set(values)]).optional(),
   provider: z.enum(AGENT_PROVIDERS),
   isActive: z.boolean().optional(),
 }).strict();
@@ -16,6 +17,9 @@ const agentFields = z.object({
 export const agentDraftInput = agentFields.extend({
   icon: z.string().trim().max(80).refine(isValidAgentIcon),
   provider: z.enum(AGENT_PROVIDERS).default('pollinations'),
+}).refine(data => Boolean(data.categories?.length || data.category), {
+  message: 'Select at least one job.',
+  path: ['categories'],
 });
 
 export const agentUpdateInput = agentFields.partial();

@@ -67,11 +67,11 @@ export default function UserMapAnalytics({ userMaps }: UserMapAnalyticsProps) {
     const finalSourceType = sourceType === 'web' ? 'website' : sourceType;
     sourceCounts[finalSourceType] = (sourceCounts[finalSourceType] || 0) + 1;
 
-    // Persona
-    const rawPersona = m.aiPersona;
-    let persona = 'Teacher';
-    const normalizedRaw = (rawPersona || '').toLowerCase().trim();
-    if (normalizedRaw === 'teacher' || normalizedRaw === 'standard' || !rawPersona) persona = 'Teacher';
+    // Persona (preserve custom Agent persona names)
+    const rawPersona = typeof m.aiPersona === 'string' ? m.aiPersona.trim() : '';
+    const normalizedRaw = rawPersona.toLowerCase();
+    let persona = rawPersona || 'Teacher';
+    if (!rawPersona || normalizedRaw === 'teacher' || normalizedRaw === 'standard') persona = 'Teacher';
     else if (normalizedRaw === 'concise') persona = 'Concise';
     else if (normalizedRaw === 'creative') persona = 'Creative';
     else if (normalizedRaw.includes('sage')) persona = 'Sage';
@@ -311,30 +311,42 @@ export default function UserMapAnalytics({ userMaps }: UserMapAnalyticsProps) {
             </div>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {( [
-              { key: 'Teacher', label: 'Teacher', color: 'violet', icon: UserRound },
-              { key: 'Concise', label: 'Concise', color: 'indigo', icon: Zap },
-              { key: 'Creative', label: 'Creative', color: 'blue', icon: Palette },
-              { key: 'Sage', label: 'Cognitive Sage', color: 'emerald', icon: Brain },
-            ] as const).map(({ key, label, color, icon: Icon }) => {
-              const count = personaCounts[key] || 0;
-              const percentage = Math.round((count / total) * 100);
-              const theme = getFullTheme(color);
-              return (
-                <div key={key} className={`rounded-xl ${theme.bg500_5} border ${theme.border500_15} p-3.5 transition-all ${theme.hoverBg500_10} ${theme.hoverBorder500_30} group/item shadow-[inset_0_0_12px_rgba(255,255,255,0.01)]`}>
-                  <div className="flex items-center gap-2 mb-2.5">
-                    <div className={`p-1.5 ${theme.bg500_10} rounded-lg border ${theme.border500_20} group-hover/item:scale-110 transition-transform duration-500`}>
-                      <Icon className={`h-3.5 w-3.5 ${theme.text400}`} />
+            {(() => {
+              const presetMeta: Record<string, { label: string; color: string; icon: typeof UserRound }> = {
+                Teacher: { label: 'Teacher', color: 'violet', icon: UserRound },
+                Concise: { label: 'Concise', color: 'indigo', icon: Zap },
+                Creative: { label: 'Creative', color: 'blue', icon: Palette },
+                Sage: { label: 'Cognitive Sage', color: 'emerald', icon: Brain },
+              };
+              const keys = Array.from(new Set([...Object.keys(presetMeta), ...Object.keys(personaCounts)]));
+              return keys
+                .map((key) => ({
+                  key,
+                  label: presetMeta[key]?.label ?? key,
+                  color: presetMeta[key]?.color ?? 'violet',
+                  icon: presetMeta[key]?.icon ?? Brain,
+                  count: personaCounts[key] || 0,
+                }))
+                .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+                .map(({ key, label, color, icon: Icon, count }) => {
+                  const percentage = Math.round((count / total) * 100);
+                  const theme = getFullTheme(color);
+                  return (
+                    <div key={key} className={`rounded-xl ${theme.bg500_5} border ${theme.border500_15} p-3.5 transition-all ${theme.hoverBg500_10} ${theme.hoverBorder500_30} group/item shadow-[inset_0_0_12px_rgba(255,255,255,0.01)]`}>
+                      <div className="flex items-center gap-2 mb-2.5">
+                        <div className={`p-1.5 ${theme.bg500_10} rounded-lg border ${theme.border500_20} group-hover/item:scale-110 transition-transform duration-500`}>
+                          <Icon className={`h-3.5 w-3.5 ${theme.text400}`} />
+                        </div>
+                        <span className={`truncate text-[9px] font-black uppercase tracking-widest ${theme.text400Muted}`} title={label}>{label}</span>
+                      </div>
+                      <div className="flex items-end justify-between">
+                        <p className="text-xl font-black text-white tracking-tighter group-hover/item:translate-x-0.5 transition-transform">{count}</p>
+                        <span className={`px-1.5 py-0.5 rounded-md ${theme.bg500_10} text-[9px] font-black ${theme.text400} border ${theme.border500_20}`}>{percentage}%</span>
+                      </div>
                     </div>
-                    <span className={`text-[9px] font-black uppercase tracking-widest ${theme.text400Muted}`}>{label}</span>
-                  </div>
-                  <div className="flex items-end justify-between">
-                    <p className="text-xl font-black text-white tracking-tighter group-hover/item:translate-x-0.5 transition-transform">{count}</p>
-                    <span className={`px-1.5 py-0.5 rounded-md ${theme.bg500_10} text-[9px] font-black ${theme.text400} border ${theme.border500_20}`}>{percentage}%</span>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                });
+            })()}
           </div>
         </div>
       </div>
