@@ -3,6 +3,7 @@ import { INSTAGRAM_REEL_UNREADABLE } from './instagram-reel';
 import { COMPARISON_RETIRED_MESSAGE } from './retired-compare';
 
 export const GUEST_DAILY_LIMIT = 'Daily guest map limit reached.';
+export const GUEST_GENERATION_UNAVAILABLE = 'Guest map generation is temporarily unavailable.';
 
 export function getCanvasLoadError(error: string, { signedIn, guest }: { signedIn: boolean; guest: boolean }) {
   const message = error.toLowerCase();
@@ -25,13 +26,13 @@ export function getCanvasLoadError(error: string, { signedIn, guest }: { signedI
   };
   if (error === GUEST_DAILY_LIMIT || message.includes('daily limit for free map generation')) return {
     ...base, canRetry: false, signIn: !signedIn, sample: true, title: 'Daily guest map limit reached',
-    description: 'Try another guest map after the daily limit resets, or explore the sample map now.',
+    description: 'Guests can generate up to 4 maps per IP every 24 hours. Try again after the limit resets, or explore the sample map now.',
   };
   if (message.includes('no recent guest map')) return {
     ...base, canRetry: false, sample: true, title: 'No recent guest map',
     description: 'Guest maps stay in the browser that created them for up to 24 hours. Try a new map or open the Canvas tour.',
   };
-  if (guest && (unavailable || credentials || quota || timeout)) return {
+  if (guest && (error === GUEST_GENERATION_UNAVAILABLE || unavailable || credentials || quota || timeout)) return {
     ...base, signIn: true, title: 'Guest map generation is temporarily unavailable',
     description: 'Try again later, or open the interactive sample map now. The sample needs no account or AI key.',
   };

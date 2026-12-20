@@ -21,7 +21,8 @@ const rateLimits: Record<string, RateLimitConfig> = {
   upload: { windowMs: 60 * 1000, maxRequests: 5 },
   analytics: { windowMs: 60 * 1000, maxRequests: 120 },
   feedback: { windowMs: 15 * 60 * 1000, maxRequests: 5 },
-  ghost: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 2 },
+  ghost: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 4 },
+  guestLocal: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 4 },
   health: { windowMs: 60 * 1000, maxRequests: 10 },
   verify: { windowMs: 60 * 1000, maxRequests: 60 },
 };
@@ -107,6 +108,7 @@ export async function checkRateLimit(
   type: keyof typeof rateLimits = 'default'
 ): Promise<RateLimitResult> {
   const config = rateLimits[type] || rateLimits.default;
+  if (type === 'guestLocal') return inMemoryLimiter.check(`${type}:${identifier}`, config);
   const windowSeconds = Math.ceil(config.windowMs / 1000);
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;

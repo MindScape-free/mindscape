@@ -14,6 +14,7 @@
 import { ModelCapability } from './pollinations-client';
 import { orchestrate } from './providers/orchestrator';
 import { StructuredOutputError } from './providers/post-processor';
+import { getAgentExecution } from '@/server/agents/agent-execution';
 
 export { StructuredOutputError };
 export type AIProvider = 'pollinations' | 'openrouter' | 'nvidia' | 'freellmapi';
@@ -75,7 +76,7 @@ export async function generateContent(options: GenerateContentOptions): Promise<
     : systemPrompt;
 
   // Do not trust any caller-provided user ID. Quotas are checked per provider attempt.
-  const verifiedUserId = process.env.AGENT_LEGACY_QUOTA_ENABLED === 'true'
+  const verifiedUserId = !getAgentExecution()?.guestMap && process.env.AGENT_LEGACY_QUOTA_ENABLED === 'true'
     ? await (await import('@/lib/require-auth')).requireAuth() : undefined;
   console.log(`🔌 AI Dispatcher → Orchestrator (provider=${options.provider || 'auto'})`);
 

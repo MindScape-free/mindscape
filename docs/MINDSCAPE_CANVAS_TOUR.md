@@ -152,3 +152,5 @@ Chat regenerate feedback review: the action shows progress and confirms completi
 Chat reply layout review: the persona icon appears beside the answer without a name label. The collapsed Thinking process control sits below the answer and above the action row. Regenerate success notices clear automatically; failures remain visible. The bundled tour stays offline.
 
 Canvas production review: guest Login links no longer prefetch the auth stylesheet from Home or Canvas. Completed generated maps keep their generation source in Canvas; Steps & Log lists successful provider/model details during generation, and a cache hit is labeled as reuse. The bundled tour does not call a provider.
+
+Guest Canvas review: guest generation uses the verified server-side Pollinations Quest-only key, with no other provider fallback. The database admits up to four guest requests per IP in 24 hours, including failed requests that were admitted; the bundled tour still needs no provider. Apply the guest quota migration before deploying this app change.
