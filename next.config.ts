@@ -19,16 +19,20 @@ const isDev = process.env.NODE_ENV === 'development';
 const lowMemoryDev = isDev && process.env.MINDSCAPE_LOW_MEMORY_DEV === '1';
 const supabaseOrigins = getSupabaseCspOrigins().join(' ');
 
+// Runtime assets loaded by the version pinned in package-lock.json.
+const voiceRuntimeOrigin = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/';
 const securityHeaders = [
   {
     key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
-      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+      `script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline' ${voiceRuntimeOrigin}${isDev ? " 'unsafe-eval'" : ''}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob: https://placehold.co https://picsum.photos https://image.pollinations.ai https://gen.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://*.googleusercontent.com https://grainy-gradients.vercel.app",
-      `connect-src 'self' ${supabaseOrigins} https://gen.pollinations.ai https://image.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://r.jina.ai`,
+      `connect-src 'self' https://huggingface.co https://cas-bridge.xethub.hf.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.hf.co https://us.aws.cdn.hf.co ${voiceRuntimeOrigin} ${supabaseOrigins} https://gen.pollinations.ai https://image.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://r.jina.ai`,
+      "worker-src 'self' blob:",
+      "media-src 'self' blob:",
       "frame-src 'self' blob: data: https:",
       "child-src 'self' blob: data: https:",
       "object-src 'none'",

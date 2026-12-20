@@ -351,10 +351,10 @@ describe('Navbar & Toolbar Heavy-Frosted Neural Glass Plate Rework', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Expand All' }));
       fireEvent.click(screen.getByRole('button', { name: 'Generate image for Linear Regression' }));
-      const studio = await screen.findByRole('dialog', { name: 'Generate image' });
+      const studio = await screen.findByRole('dialog', { name: 'Illustrate Node' });
       await waitFor(() => expect(within(studio).getByRole('button', { name: 'Generate image' })).toBeEnabled());
       fireEvent.click(within(studio).getByRole('button', { name: 'Generate image' }));
-      expect(screen.queryByRole('dialog', { name: 'Generate image' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Illustrate Node' })).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Branch View' }));
       expect(screen.getByRole('button', { name: 'Branch View' })).toHaveAttribute('aria-pressed', 'true');

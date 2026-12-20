@@ -5,9 +5,6 @@ import { CanvasActionIcon, CanvasActionLabel } from '@/components/mind-map/canva
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ChevronDown,
-} from 'lucide-react';
-import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -57,30 +54,24 @@ export function EntityActionMenu({ topic, children, onAction }: EntityActionMenu
 
   return (
     <TooltipProvider delayDuration={200}>
-      <span className="relative inline-flex items-center group">
+      <span className="relative inline group">
         <Tooltip>
           <TooltipTrigger asChild>
             <button
+              type="button"
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 setIsOpen(!isOpen);
               }}
               className={cn(
-                "inline-flex items-center gap-0.5 px-0.5 -mx-0.5 rounded-md transition-all duration-200",
-                "text-zinc-300 font-bold underline underline-offset-4 decoration-dotted decoration-zinc-600",
-                "hover:text-white hover:decoration-primary hover:bg-white/5",
-                isOpen && "text-white decoration-primary bg-white/5"
+                "inline rounded px-0.5 -mx-0.5 transition-colors duration-150",
+                "text-zinc-100 font-semibold underline underline-offset-4 decoration-dotted decoration-violet-400/50",
+                "hover:text-violet-200 hover:decoration-violet-300 hover:bg-violet-500/10",
+                isOpen && "text-violet-200 decoration-violet-300 bg-violet-500/15"
               )}
             >
               {children}
-              <ChevronDown
-                className={cn(
-                  "w-2.5 h-2.5 opacity-0 -ml-0.5 transition-all duration-200",
-                  "group-hover:opacity-60",
-                  isOpen ? "opacity-60 rotate-180" : ""
-                )}
-              />
             </button>
           </TooltipTrigger>
           {!isOpen && (
@@ -122,7 +113,7 @@ export function EntityActionMenu({ topic, children, onAction }: EntityActionMenu
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Topic + Actions in one compact row */}
-                <span className="flex items-center gap-1 p-1 block">
+                <span className="flex items-center gap-1 p-1">
                   {/* Topic pill */}
                   <span className="px-2.5 py-1.5 text-[10px] font-semibold text-zinc-300 truncate max-w-[120px] flex-shrink-0 flex items-center gap-1.5">
                     <span className="w-1 h-1 rounded-full bg-primary inline-block flex-shrink-0" />

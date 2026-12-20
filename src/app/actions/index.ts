@@ -111,16 +111,6 @@ export {
 } from './community';
 
 export {
-  // Learning actions
-  getDailyLearningPlanAction,
-  getConceptMasteryCardAction,
-  getUnifiedReviewQueueAction,
-  completeCardReviewAction,
-  verifyReviewSubmissionAction,
-  getMapMasteryOverlayAction,
-} from './learning-actions';
-
-export {
   // Knowledge search
   searchUserKnowledge as searchUserKnowledgeLegacy,
 } from './knowledge-search';

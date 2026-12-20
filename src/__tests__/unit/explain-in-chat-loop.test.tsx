@@ -520,7 +520,7 @@ describe('Explain in Chat render-loop regression', () => {
 
     // Auto-send initial Explain in Chat message -> startStream flips isStreaming = true
     act(() => {
-      jest.runAllTimers();
+      jest.runOnlyPendingTimers();
     });
     expect(mockStartStream).toHaveBeenCalledTimes(1);
     expect(onLatestResponseSpy).not.toHaveBeenCalled();
@@ -569,7 +569,7 @@ describe('Explain in Chat render-loop regression', () => {
     const question = 'Why does tunneling happen?';
     const modelPrompt = 'Give a detailed answer about the selected concept. ' + question;
     render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" initialMessage={{ content: question, modelPrompt }} initialMode="chat" />);
-    act(() => { jest.runAllTimers(); });
+    act(() => { jest.runOnlyPendingTimers(); });
     expect(screen.getByText(question, { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(modelPrompt, { exact: true })).not.toBeInTheDocument();
     expect(mockStartStream).toHaveBeenCalledWith(expect.objectContaining({ question: modelPrompt, answerLength: undefined }));
@@ -592,7 +592,7 @@ describe('Explain in Chat render-loop regression', () => {
     );
 
     act(() => {
-      jest.runAllTimers();
+      jest.runOnlyPendingTimers();
     });
     expect(mockStartStream).toHaveBeenCalledTimes(1);
     expect(onLatestResponseSpy).not.toHaveBeenCalled();

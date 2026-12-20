@@ -15,8 +15,6 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { isUUIDv4 } from './node-identity';
 import { normalizeCanonicalKey } from './concept-engine';
 import { Quiz } from '@/ai/schemas/quiz-schema';
-import { projectConceptMastery } from './mastery-engine';
-import { projectReviewSchedule } from './review-engine';
 
 export type CognitiveTier = 'remember' | 'understand' | 'apply' | 'analyze';
 
@@ -147,12 +145,6 @@ export async function recordLearningEvent(
     throw error;
   }
 
-  // Asynchronous best-effort mastery and review schedule projection triggers
-  if (data.concept_id) {
-    projectConceptMastery(supabase, data.user_id, data.concept_id).catch(() => {});
-    projectReviewSchedule(supabase, data.user_id, data.concept_id).catch(() => {});
-  }
-
   return {
     id: data.id,
     userId: data.user_id,
@@ -206,19 +198,6 @@ export async function recordBatchLearningEvents(
   if (error) {
     console.error('[learning-events] Failed to record batch events:', error);
     throw error;
-  }
-
-  // Asynchronous best-effort mastery projection for all affected concepts
-  const affectedConceptIds = Array.from(
-    new Set(
-      (data || [])
-        .map((row: any) => row.concept_id)
-        .filter((cid: any): cid is string => typeof cid === 'string' && cid.length > 0)
-    )
-  );
-  for (const cid of affectedConceptIds) {
-    projectConceptMastery(supabase, inputs[0].userId, cid).catch(() => {});
-    projectReviewSchedule(supabase, inputs[0].userId, cid).catch(() => {});
   }
 
   return (data || []).map((row: any) => ({

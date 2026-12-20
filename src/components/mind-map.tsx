@@ -43,6 +43,8 @@ import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { Button } from './ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
+import { Input } from './ui/input';
 import type { ImageSettings } from './mind-map/image-generation-dialog';
 import { buildTopicArtworkPrompt, generateStudioImage } from '@/lib/image-studio-client';
 import { deleteGalleryJob, setGalleryJob, useGalleryJobs } from '@/lib/image-studio-jobs';
@@ -141,7 +143,7 @@ interface MindMapProps {
   allSubMaps?: NestedExpansionItem[];
   hierarchyLoading?: boolean;
   onRetryHierarchy?: () => void;
-  onShare?: () => void;
+  onShare?: () => Promise<{ url: string; description: string } | void>;
   isSharing?: boolean;
   useFileAware?: boolean;
   onToggleFileAware?: () => void;
@@ -499,7 +501,6 @@ export const MindMap = React.memo(({
           }
         } catch (err) {
           console.error('Silent auto-summarization failed:', err);
-          hasAutoSummarizedRef.current = false; // allow retry on next idle
         } finally {
           setIsSummarizing(false);
         }
@@ -556,22 +557,16 @@ export const MindMap = React.memo(({
   const handleReloadSummary = useCallback(async () => {
     if (isSummarizing) return;
     setIsSummarizing(true);
-    setSummaryContent('');
 
     try {
       const { summary, error } = await summarizeTopicAction({
         mindMapData: toPlainObject(data)
       }, providerOptions);
 
-      if (error) throw new Error(error);
-      if (summary) {
-        setSummaryContent(summary);
-        if (onUpdate) onUpdate({ summary });
-        toast({
-          title: "Summary Updated",
-          description: "A fresh AI synthesis has been generated.",
-        });
-      }
+      if (error || !summary?.trim()) throw new Error(error || 'No summary was returned');
+      setSummaryContent(summary);
+      onUpdate?.({ summary });
+      toast({ title: 'Summary updated' });
     } catch (err) {
       console.error('Summary reload error:', err);
       toast({
@@ -1133,7 +1128,19 @@ export const MindMap = React.memo(({
     }
   }, [data, isDuplicating, user, supabase, toast, router, onMapCloned]);
 
-  const copyLinkToClipboard = useCallback((id: string, isPublicOrShared: boolean) => {
+  const [manualShareUrl, setManualShareUrl] = useState<string | null>(null);
+  const copyShareUrl = useCallback(async (url: string, description: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+      toast({ title: 'Link copied', description });
+    } catch {
+      setManualShareUrl(url);
+    }
+  }, [toast]);
+
+  const copyLinkToClipboard = useCallback(async (id: string, isPublicOrShared: boolean) => {
     let url = window.location.href;
     if (id) {
       const baseUrl = `${window.location.origin}${window.location.pathname}`;
@@ -1157,19 +1164,18 @@ export const MindMap = React.memo(({
       url = `${baseUrl}?${params.toString()}`;
     }
 
-    navigator.clipboard.writeText(url);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
-    toast({
-      title: "Link Copied",
-      description: isPublicOrShared
-        ? "Link copied to clipboard. Anyone with this link can view."
-        : "Private link copied. Only you can view this.",
-    });
-  }, [selectedLanguage, data, toast]);
-
+    await copyShareUrl(url, isPublicOrShared
+      ? 'Anyone with this link can view the map.'
+      : 'This private link only works for you.');
+  }, [selectedLanguage, data.isPublic, copyShareUrl]);
 
   const handleShareLink = useCallback(async () => {
+    if (onShare) {
+      const link = await onShare();
+      if (link) await copyShareUrl(link.url, link.description);
+      return;
+    }
+
     const sParams = new URLSearchParams(window.location.search);
     const effectiveId = data.id || sParams.get('mapId') || sParams.get('publicMapId');
 
@@ -1181,13 +1187,13 @@ export const MindMap = React.memo(({
     const cleanId = effectiveId.replace(/^(public_|share_)/, '');
 
     if (data.isPublic || data.isShared) {
-      copyLinkToClipboard(cleanId, true);
+      await copyLinkToClipboard(cleanId, true);
       return;
     }
 
     if (!user || !supabase) {
       // Fallback for non-logged in users (shouldn't happen for saved maps usually)
-      copyLinkToClipboard(cleanId, false);
+      await copyLinkToClipboard(cleanId, false);
       return;
     }
 
@@ -1214,8 +1220,7 @@ export const MindMap = React.memo(({
       // 2. Update local state
       if (onUpdate) onUpdate({ isShared: true });
 
-      copyLinkToClipboard(cleanId, true);
-      toast({ title: "Sharing Enabled", description: "Unlisted link generated. Share it with anyone!" });
+      await copyLinkToClipboard(cleanId, true);
 
     } catch (e: any) {
       console.error("Share failed:", e);
@@ -1223,7 +1228,7 @@ export const MindMap = React.memo(({
     } finally {
       setIsSharing(false);
     }
-  }, [data, user, supabase, onUpdate, toast, copyLinkToClipboard]);
+  }, [data, user, supabase, onUpdate, toast, copyLinkToClipboard, onShare, copyShareUrl]);
 
   const expandAll = useCallback(() => {
     if (data.mode === 'compare') {
@@ -1431,7 +1436,7 @@ export const MindMap = React.memo(({
 
   const handleOpenSummary = useCallback(async () => {
     setIsSummaryDialogOpen(true);
-    if (summaryContent) return; // Already generated for this session
+    if (summaryContent || isSummarizing) return;
 
     setIsSummarizing(true);
     try {
@@ -1458,7 +1463,7 @@ export const MindMap = React.memo(({
     } finally {
       setIsSummarizing(false);
     }
-  }, [summaryContent, data, providerOptions, refreshBalance, toast]);
+  }, [summaryContent, isSummarizing, data, providerOptions, refreshBalance, toast]);
 
   // ── Stabilized inline callbacks for memo'd children ──
   const handleOpenAiContent = useCallback(() => setIsAiContentDialogOpen(true), []);
@@ -1499,7 +1504,7 @@ export const MindMap = React.memo(({
         isAllExpanded={isAllExpanded}
         onToggleExpandAll={isAllExpanded ? collapseAll : expandAll}
         isCopied={isCopied}
-        onCopyPath={onShare || handleShareLink}
+        onCopyPath={handleShareLink}
         isSharing={propIsSharing || isSharing}
         isSaved={isSaved}
         hasUnsavedChanges={hasUnsavedChanges}
@@ -1719,12 +1724,22 @@ export const MindMap = React.memo(({
         isGlobalBusy={status !== 'idle'}
       />
 
+      <Dialog open={manualShareUrl !== null} onOpenChange={(open) => { if (!open) setManualShareUrl(null); }}>
+        <DialogContent>
+          <DialogTitle>Copy the map link</DialogTitle>
+          <DialogDescription>Your browser didn’t copy the link automatically. Select and copy it here.</DialogDescription>
+          <Input aria-label="Share link" value={manualShareUrl ?? ''} readOnly onFocus={(event) => event.currentTarget.select()} />
+        </DialogContent>
+      </Dialog>
+
       <SummaryDialog
         isOpen={isSummaryDialogOpen}
         onClose={() => setIsSummaryDialogOpen(false)}
         title={data.topic}
         summary={summaryContent}
-        isLoading={isSummarizing}
+        cacheKey={data.id || data.topic}
+        isLoading={isSummarizing && !summaryContent}
+        isRefreshing={isSummarizing && Boolean(summaryContent)}
         onReload={handleReloadSummary}
       />
 

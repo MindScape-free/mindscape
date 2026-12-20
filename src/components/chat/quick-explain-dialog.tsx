@@ -188,19 +188,14 @@ export function QuickExplainDrawer({
           exit={{ opacity: 0, x: '100%' }}
           transition={{ type: 'spring', damping: 25, stiffness: 220 }}
           style={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            right: '100%',
-            width: '380px',
-            zIndex: 50,
+            background: '#111420',
+            backdropFilter: 'none',
+            WebkitBackdropFilter: 'none',
           }}
           id="quick-explain-drawer"
-          className="clay-panel flex flex-col h-full shadow-2xl border-y-0"
+          className="absolute inset-0 z-50 flex h-full w-full flex-col border-l border-r border-white/[0.08] shadow-2xl sm:inset-auto sm:bottom-0 sm:right-full sm:top-0 sm:w-[380px]"
         >
-          <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-primary/30 via-violet-500/20 to-transparent z-20" />
-
-          <div className="p-4 border-b border-white/[0.08] flex items-center justify-between bg-zinc-950/60 backdrop-blur-xl z-10 flex-shrink-0">
+          <div className="p-3.5 border-b border-white/[0.08] flex items-center justify-between bg-[#111420] z-10 flex-shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               {activeView === 'detail' ? (
                 <Button
@@ -288,13 +283,12 @@ export function QuickExplainDrawer({
                         <p className="text-xs text-zinc-500">{error}</p>
                       </div>
                     ) : explanation ? (
-                      <div className="relative rounded-2xl bg-gradient-to-br from-zinc-900/70 to-zinc-950/80 border border-white/[0.08] p-4">
-                        <div className="absolute left-0 top-3 bottom-3 w-0.5 bg-gradient-to-b from-primary/40 via-primary/20 to-transparent rounded-full" />
-                        <div className="flex items-start gap-2.5 pl-3">
-                          <div className="p-1 rounded-lg bg-primary/10 border border-primary/20 flex-shrink-0 mt-0.5">
-                            <Lightbulb className="h-3.5 w-3.5 text-primary" />
+                      <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4">
+                        <div className="flex items-start gap-3">
+                          <div className="p-1.5 rounded-lg bg-violet-500/15 border border-violet-400/20 flex-shrink-0 mt-0.5">
+                            <Lightbulb className="h-3.5 w-3.5 text-violet-300" />
                           </div>
-                          <div className="text-[13px] text-zinc-300 leading-relaxed font-normal select-text flex-1 min-w-0 break-words space-y-6">
+                          <div className="text-[13.5px] text-zinc-200 leading-relaxed font-normal select-text flex-1 min-w-0 break-words space-y-5">
                             <MarkdownRenderer
                               content={explanation}
                               onEntityAction={onEntityAction}
@@ -388,7 +382,7 @@ export function QuickExplainDrawer({
           </ScrollArea>
 
           {(activeView === 'explain' && explanation) && (
-            <div className="p-4 border-t border-white/[0.08] bg-zinc-950/70 backdrop-blur-xl flex flex-col gap-2 flex-shrink-0">
+            <div className="p-4 border-t border-white/[0.08] bg-[#111420] flex flex-col gap-2 flex-shrink-0">
               <Button
                 onClick={() => handleAskInChat(topic || '')}
                 className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 transition-all active:scale-95 shadow-md font-sans"
@@ -404,7 +398,7 @@ export function QuickExplainDrawer({
           )}
 
           {(activeView === 'detail' && selectedHistoryItem) && (
-            <div className="p-4 border-t border-white/[0.08] bg-zinc-950/70 backdrop-blur-xl flex flex-col gap-2 flex-shrink-0">
+            <div className="p-4 border-t border-white/[0.08] bg-[#111420] flex flex-col gap-2 flex-shrink-0">
               <Button
                 onClick={() => handleAskInChat(selectedHistoryItem.topic)}
                 className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 transition-all active:scale-95 shadow-md font-sans"

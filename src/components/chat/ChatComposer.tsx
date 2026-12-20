@@ -11,6 +11,7 @@ import {
   Loader2,
   Paperclip,
   Send,
+  Square,
   X
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,8 @@ export interface ChatComposerProps {
   input: string;
   setInput: (val: string) => void;
   isLoading: boolean;
+  isStreaming?: boolean;
+  onStop?: () => void;
   attachments: Attachment[];
   removeAttachment: (index: number) => void;
   isProcessingFiles: boolean;
@@ -59,6 +62,8 @@ export function ChatComposer({
   input,
   setInput,
   isLoading,
+  isStreaming = false,
+  onStop,
   attachments,
   removeAttachment,
   isProcessingFiles,
@@ -76,8 +81,22 @@ export function ChatComposer({
   setUsePdfContext
 }: ChatComposerProps) {
   const currentLength = CHAT_ANSWER_LENGTH_OPTIONS[answerLength];
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const resetTextareaHeight = React.useCallback(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = '44px';
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!input) {
+      resetTextareaHeight();
+    }
+  }, [input, resetTextareaHeight]);
+
+  const isBusy = isLoading || isStreaming;
   return (
-    <div className="shrink-0 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 border-t border-white/5 bg-zinc-950/80 backdrop-blur-xl">
+    <div className="shrink-0 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 border-t border-white/[0.08] bg-[#0d0f18]">
       {/* File Attachments & Scraping Chips */}
       {(attachments.length > 0 || isScrapingUrl) && (
         <div className="flex flex-wrap gap-2 mb-3">
@@ -143,15 +162,15 @@ export function ChatComposer({
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (isBusy || (input.trim() === '' && attachments.length === 0)) return;
           handleSend();
+          resetTextareaHeight();
         }}
         className="flex items-end gap-1.5 sm:gap-2"
       >
         <div className="relative min-w-0 flex-1">
-          <div className="relative rounded-2xl border border-white/10 bg-zinc-900/60 shadow-2xl focus-within:border-primary/50">
-            <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
-
-            <div className="flex min-w-0 items-center gap-1 px-1.5">
+          <div className="relative rounded-2xl border border-white/[0.1] bg-zinc-900/70 backdrop-blur-md shadow-lg shadow-black/20 transition-colors focus-within:border-violet-400/50 focus-within:ring-2 focus-within:ring-violet-500/15">
+            <div className="flex min-w-0 items-center gap-1.5 px-2">
               {/* Provider Selector on the Left */}
               <div className="flex shrink-0 items-center">
                 <DropdownMenu>
@@ -164,7 +183,7 @@ export function ChatComposer({
                           variant="ghost"
                           size="sm"
                           className={cn(
-                            'h-7 px-2 rounded-lg text-xs font-bold gap-1.5 transition-all border border-white/5 shadow-none select-none',
+                            'h-8 px-2.5 rounded-lg text-xs font-semibold gap-1.5 transition-colors border border-white/10 shadow-none select-none',
                             meta.badgeClass
                           )}
                           title={`Active Provider: ${meta.label}. Click to switch.`}
@@ -202,10 +221,12 @@ export function ChatComposer({
                 ref={fileInputRef as any}
                 onChange={handleFileSelect}
                 multiple
+                aria-label="Attach files"
                 className="hidden"
                 accept=".pdf,.txt,image/*"
               />
               <textarea
+                ref={textareaRef}
                 id="chat-input"
                 value={input}
                 onChange={(e) => {
@@ -216,17 +237,17 @@ export function ChatComposer({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    if (!isLoading && (input.trim() !== '' || attachments.length > 0)) {
+                    if (!isBusy && (input.trim() !== '' || attachments.length > 0)) {
                       handleSend();
-                      e.currentTarget.style.height = '44px';
+                      resetTextareaHeight();
                     }
                   }
                 }}
                 placeholder="Ask a question..."
-                disabled={isLoading}
+                disabled={isBusy}
                 rows={1}
                 aria-label="Ask a question"
-                className="block min-w-0 flex-1 resize-none overflow-y-auto bg-transparent min-h-[44px] max-h-[120px] px-0.5 py-2.5 text-base sm:text-sm placeholder:text-zinc-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="block min-w-0 flex-1 resize-none overflow-y-auto bg-transparent min-h-[44px] max-h-[120px] px-1 py-2.5 text-base sm:text-sm text-zinc-100 placeholder:text-zinc-400/70 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 style={{ lineHeight: '1.5' }}
               />
               <div className="flex shrink-0 items-center gap-0.5">
@@ -235,7 +256,7 @@ export function ChatComposer({
                     <Button type="button" variant="ghost" size="sm"
                       aria-label={'Answer length: ' + currentLength.label}
                       title={currentLength.description}
-                      className="h-10 gap-0.5 whitespace-nowrap rounded-lg px-1.5 text-xs font-semibold text-violet-300 hover:bg-violet-500/10 hover:text-violet-100">
+                      className="h-8 gap-0.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-violet-200 hover:bg-violet-500/15 hover:text-violet-100">
                       {currentLength.label}
                       <ChevronDown aria-hidden="true" className="size-3 opacity-70" />
                     </Button>
@@ -266,10 +287,10 @@ export function ChatComposer({
                           variant="ghost"
                           size="sm"
                           className={cn(
-                            'h-9 w-8 rounded-full p-0 shadow-none',
+                            'h-8 w-8 rounded-lg p-0 shadow-none transition-colors',
                             usePdfContext
-                              ? 'bg-zinc-500/20 text-zinc-200 hover:bg-zinc-500/30'
-                              : 'text-muted-foreground hover:text-foreground hover:bg-white/10'
+                              ? 'bg-violet-500/20 text-violet-200 hover:bg-violet-500/30'
+                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/10'
                           )}
                         >
                           {sourceFileType === 'pdf' ? (
@@ -295,11 +316,11 @@ export function ChatComposer({
                         size="icon"
                         aria-label="Attach file"
                         className={cn(
-                          'h-8 w-8 rounded-full transition-all text-muted-foreground hover:text-foreground hover:bg-white/10 shadow-none',
+                          'h-8 w-8 rounded-lg transition-colors text-zinc-400 hover:text-zinc-100 hover:bg-white/10 shadow-none',
                           isProcessingFiles && 'animate-pulse'
                         )}
                         onClick={() => fileInputRef.current?.click()}
-                        disabled={isLoading || isProcessingFiles}
+                        disabled={isBusy || isProcessingFiles}
                       >
                         {isProcessingFiles ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -316,18 +337,29 @@ export function ChatComposer({
             </div>
           </div>
         </div>
-        <Button
-          type="submit"
-          aria-label="Send message"
-          disabled={isLoading || (input.trim() === '' && attachments.length === 0)}
-          className="h-11 w-11 rounded-2xl shadow-lg transition-all hover:scale-105 active:scale-95 bg-primary text-white flex-shrink-0"
-        >
-          {isLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Send className="h-4 w-4" />
-          )}
-        </Button>
+        {isStreaming && onStop ? (
+          <Button
+            type="button"
+            onClick={onStop}
+            aria-label="Stop generating"
+            className="h-11 w-11 rounded-2xl shadow-lg transition-all hover:scale-105 active:scale-95 bg-red-600/90 hover:bg-red-600 text-white flex-shrink-0"
+          >
+            <Square className="h-4 w-4 fill-current" />
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            aria-label="Send message"
+            disabled={isBusy || (input.trim() === '' && attachments.length === 0)}
+            className="h-11 w-11 rounded-2xl shadow-lg transition-all hover:scale-105 active:scale-95 bg-primary text-white flex-shrink-0"
+          >
+            {isLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+          </Button>
+        )}
       </form>
     </div>
   );

@@ -3,6 +3,12 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAIConfig } from '@/contexts/ai-config-context';
 
+interface PlaybackSettings {
+  mode?: 'browser' | 'ai';
+  browserVoice?: string;
+  rate?: number;
+}
+
 interface UseTextToSpeechOptions {
   onError?: (error: string, isFallback?: boolean, isQuota?: boolean) => void;
   onStart?: () => void;
@@ -82,6 +88,11 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
   const { config } = useAIConfig();
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const playbackId = useRef(0);
+  const rateRef = useRef(1);
+  const pendingSpeak = useRef<(() => void) | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const isStoppingRef = useRef(false);
@@ -101,12 +112,16 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
     configRef.current = config;
   });
 
+  const invalidatePlayback = useCallback(() => { playbackId.current++; }, []);
+
   // Clear any pending deferred speak and active audio on unmount so audio
   // never fires or leaks after the consuming component is gone.
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      invalidatePlayback();
+      pendingSpeak.current = null;
       isStoppingRef.current = true;
       if (speakTimeoutRef.current) {
         clearTimeout(speakTimeoutRef.current);
@@ -123,9 +138,9 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
         window.speechSynthesis.cancel();
       }
     };
-  }, []);
+  }, [invalidatePlayback]);
 
-  const playBrowserSpeech = useCallback((text: string, voice: string = 'alloy') => {
+  const playBrowserSpeech = useCallback((text: string, voice: string, browserVoice?: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
     optionsRef.current.onStart?.();
@@ -135,14 +150,16 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
       isStoppingRef.current = false;
       const synth = window.speechSynthesis;
       synth.cancel();
+      if (synth.paused) synth.resume();
       const utterance = new SpeechSynthesisUtterance(text);
       utteranceRef.current = utterance;
+      utterance.rate = rateRef.current;
 
       const applyVoice = () => {
-        if (!synth.getVoices) return;
+        if (!synth.getVoices || browserVoice === '') return;
         const voices = synth.getVoices();
         const isFemaleVoice = ['nova', 'shimmer', 'fable'].includes(voice.toLowerCase());
-        const matchedVoice = voices.find(v => {
+        const matchedVoice = voices.find(v => v.name === browserVoice) || voices.find(v => {
           const langMatch = v.lang.startsWith('en');
           if (!langMatch) return false;
           const name = v.name.toLowerCase();
@@ -167,11 +184,19 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
         if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
         speakTimeoutRef.current = setTimeout(() => {
           speakTimeoutRef.current = null;
-          synth.speak(utterance);
+          pendingSpeak.current = () => synth.speak(utterance);
+          if (!pausedRef.current) {
+            pendingSpeak.current();
+            pendingSpeak.current = null;
+          }
         }, 50);
       };
 
       utterance.onend = () => {
+        if (utteranceRef.current !== utterance) return;
+        utteranceRef.current = null;
+        pausedRef.current = false;
+        setIsPaused(false);
         setIsPlaying(false);
         optionsRef.current.onEnd?.();
         optionsRef.current.onGenerated?.();
@@ -184,11 +209,14 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
         const isBenign = errorType === 'canceled' || errorType === 'interrupted';
         // A preempted older utterance erroring is noise — the newer one owns
         // the playback state.
-        if (isBenign && utteranceRef.current !== utterance) return;
+        if (utteranceRef.current !== utterance) return;
         // stop() already reset the state itself.
         if (isBenign && isStoppingRef.current) return;
         // A real failure (or a benign error on the current utterance with
         // nothing queued) — reset so the UI never gets stuck "playing".
+        utteranceRef.current = null;
+        pausedRef.current = false;
+        setIsPaused(false);
         setIsPlaying(false);
         optionsRef.current.onEnd?.();
         if (!isBenign) console.warn('Browser SpeechSynthesis error:', errorType || err);
@@ -206,8 +234,44 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
     }
   }, []);
 
+  const playAudioBlob = useCallback(async (audioBlob: Blob, rate = rateRef.current) => {
+    const audioUrl = URL.createObjectURL(audioBlob);
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      if (audioRef.current.src) {
+        URL.revokeObjectURL(audioRef.current.src);
+      }
+    }
+
+    const audio = new Audio(audioUrl);
+    audioRef.current = audio;
+    audio.playbackRate = rate;
+
+    const finishAudio = () => {
+      if (audioRef.current !== audio) return;
+      audioRef.current = null;
+      pausedRef.current = false;
+      setIsPaused(false);
+      setIsPlaying(false);
+      optionsRef.current.onEnd?.();
+      URL.revokeObjectURL(audioUrl);
+    };
+    audio.onended = finishAudio;
+    audio.onerror = finishAudio;
+
+    setIsPlaying(true);
+    try {
+      await audio.play();
+    } catch (error) {
+      finishAudio();
+      throw error;
+    }
+  }, []);
+
   // Server-side generation fallback helper
   const generateAndPlayServer = useCallback(async (text: string, voice: string) => {
+    const id = ++playbackId.current;
     setIsGenerating(true);
     optionsRef.current.onStart?.();
 
@@ -226,35 +290,16 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
       }
 
       const audioBlob = await response.blob();
-      const audioUrl = URL.createObjectURL(audioBlob);
-
-      if (audioRef.current) {
-        audioRef.current.pause();
-        if (audioRef.current.src) {
-          URL.revokeObjectURL(audioRef.current.src);
-        }
-      }
-
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
-
-      audio.onended = () => {
-        setIsPlaying(false);
-        optionsRef.current.onEnd?.();
-        URL.revokeObjectURL(audioUrl);
-      };
-
-      audio.onerror = () => {
-        setIsPlaying(false);
-        optionsRef.current.onEnd?.();
-        URL.revokeObjectURL(audioUrl);
-      };
-
-      setIsPlaying(true);
-      await audio.play();
-
-      optionsRef.current.onGenerated?.();
+      if (id !== playbackId.current) return;
+      await playAudioBlob(audioBlob);
+      if (id === playbackId.current) optionsRef.current.onGenerated?.();
     } catch (error: any) {
+      if (id !== playbackId.current) return;
+      if (audioRef.current) {
+        URL.revokeObjectURL(audioRef.current.src);
+        audioRef.current = null;
+      }
+      setIsPlaying(false);
       console.error('Server TTS Error:', error);
       const message = error?.message || 'AI Voice service unavailable';
       const isQuota = isQuotaTtsError(message);
@@ -271,29 +316,68 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
 
       optionsRef.current.onError?.(isQuota ? TTS_QUOTA_MESSAGE : message, false, isQuota);
     } finally {
-      if (isMountedRef.current) {
-        setIsGenerating(false);
-      }
+      if (isMountedRef.current && id === playbackId.current) setIsGenerating(false);
     }
-  }, [playBrowserSpeech]);
+  }, [playBrowserSpeech, playAudioBlob]);
 
-  const generateAndPlay = useCallback(async (text: string, voice: string = 'alloy') => {
+  const generateAndPlay = useCallback(async (text: string, voice: string = 'alloy', settings: PlaybackSettings = {}) => {
     if (!text) return;
+    isStoppingRef.current = false;
+    rateRef.current = settings.rate ?? 1;
 
     // Check if we can use native browser SpeechSynthesis (completely free, zero latency, offline-capable)
     const hasBrowserSpeech = typeof window !== 'undefined' && 'speechSynthesis' in window;
     const usePremiumVoice = (configRef.current as any).usePremiumVoice === true;
 
-    if (hasBrowserSpeech && !usePremiumVoice) {
-      playBrowserSpeech(text, voice);
+    if (hasBrowserSpeech && (settings.mode === 'browser' || (!settings.mode && !usePremiumVoice))) {
+      playBrowserSpeech(text, voice, settings.browserVoice);
       return;
     }
 
-    // Fallback/Premium execution helper
+    if (settings.mode === 'browser') {
+      optionsRef.current.onError?.('This browser does not support reading aloud.');
+      return;
+    }
     generateAndPlayServer(text, voice);
   }, [generateAndPlayServer, playBrowserSpeech]);
 
+  const pause = useCallback(() => {
+    pausedRef.current = true;
+    if (audioRef.current) audioRef.current.pause();
+    else if (window.speechSynthesis?.speaking) window.speechSynthesis.pause();
+    setIsPaused(true);
+  }, []);
+
+  const resume = useCallback(async () => {
+    pausedRef.current = false;
+    if (audioRef.current) {
+      try {
+        await audioRef.current.play();
+      } catch {
+        pausedRef.current = true;
+        optionsRef.current.onError?.('Press play to try resuming audio again.');
+        return;
+      }
+    } else if (pendingSpeak.current) {
+      pendingSpeak.current();
+      pendingSpeak.current = null;
+    } else if (window.speechSynthesis?.paused) {
+      window.speechSynthesis.resume();
+    }
+    setIsPaused(false);
+  }, []);
+
+  const setPlaybackRate = useCallback((rate: number) => {
+    rateRef.current = rate;
+    if (audioRef.current) audioRef.current.playbackRate = rate;
+    if (utteranceRef.current && !window.speechSynthesis?.speaking) utteranceRef.current.rate = rate;
+  }, []);
+
   const stop = useCallback(() => {
+    invalidatePlayback();
+    pendingSpeak.current = null;
+    pausedRef.current = false;
+    utteranceRef.current = null;
     if (speakTimeoutRef.current) {
       clearTimeout(speakTimeoutRef.current);
       speakTimeoutRef.current = null;
@@ -304,11 +388,14 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
     }
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current.currentTime = 0;
+      URL.revokeObjectURL(audioRef.current.src);
+      audioRef.current = null;
     }
+    setIsPaused(false);
+    setIsGenerating(false);
     setIsPlaying(false);
     optionsRef.current.onEnd?.();
-  }, []);
+  }, [invalidatePlayback]);
 
   const downloadAudio = useCallback(async (text: string, filename: string, voice: string = 'alloy') => {
     setIsGenerating(true);
@@ -353,9 +440,14 @@ export function useTextToSpeech(options: UseTextToSpeechOptions = {}) {
 
   return {
     generateAndPlay,
+    playAudioBlob,
     stop,
     downloadAudio,
     isGenerating,
     isPlaying,
+    isPaused,
+    pause,
+    resume,
+    setPlaybackRate,
   };
 }

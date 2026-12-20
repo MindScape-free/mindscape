@@ -11,6 +11,23 @@ const GenerateAudioInputSchema = z.object({
     apiKey: z.string().max(512).optional(),
 });
 
+// Only label a provider payload as MP3 when it contains a Layer III frame.
+function hasMp3Frame(audio: ArrayBuffer): boolean {
+    const bytes = new Uint8Array(audio);
+    let offset = 0;
+    if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+        const size = bytes.subarray(6, 10);
+        if (size.length !== 4 || size.some((byte) => byte >= 128)) return false;
+        offset = 10 + size.reduce((total, byte) => total * 128 + byte, 0);
+        if (bytes[3] === 4 && (bytes[5] & 0x10)) offset += 10; // optional ID3v2.4 footer
+    }
+    if (bytes.length <= offset + 4) return false;
+    const b1 = bytes[offset + 1];
+    const b2 = bytes[offset + 2];
+    return bytes[offset] === 0xff && (b1 & 0xe6) === 0xe2
+        && (b1 & 0x18) !== 0x08 && (b2 & 0xf0) !== 0 && (b2 & 0xf0) !== 0xf0 && (b2 & 0x0c) !== 0x0c;
+}
+
 export const POST = jsonSafe(async (req: NextRequest) => {
     const auth = await verifyApiUser(req);
     if (!auth.authorized || !auth.uid) {
@@ -55,7 +72,8 @@ export const POST = jsonSafe(async (req: NextRequest) => {
             'Authorization': `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-            model: 'tts-1',
+            model: 'openai/tts-1',
+            response_format: 'mp3',
             input: text,
             voice: voice,
         }),
@@ -96,6 +114,9 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     }
 
     const audioBuffer = await response.arrayBuffer();
+    if (!hasMp3Frame(audioBuffer)) {
+        return NextResponse.json({ error: 'The voice provider did not return a playable MP3.' }, { status: 502 });
+    }
 
     return new NextResponse(audioBuffer, {
         headers: {

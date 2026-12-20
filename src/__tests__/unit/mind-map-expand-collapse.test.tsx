@@ -1,6 +1,7 @@
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { MindMap } from '@/components/mind-map';
+import { summarizeTopicAction } from '@/app/actions';
 import {
   getAccordionCategoryId,
   getAccordionSubTopicId,
@@ -34,9 +35,12 @@ jest.mock('@/hooks/use-account-map-preferences', () => ({
   useAccountMapPreferences: () => ({ defaultMapView: mockDefaultView, defaultDepth: 'auto' }),
 }));
 
+let mockSignedIn = false;
+const mockCanvasUser = { id: 'canvas-audit-user' };
+
 jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({
-    user: null,
+    user: mockSignedIn ? mockCanvasUser : null,
     supabase: null,
     session: null,
     isUserLoading: false,
@@ -68,6 +72,10 @@ jest.mock('@/contexts/ai-config-context', () => ({
     refreshBalance: jest.fn(),
   }),
   AIConfigProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+jest.mock('@/hooks/use-summary-voice-pack', () => ({
+  useSummaryVoicePack: () => ({ status: 'idle', progress: null, preload: jest.fn(), generate: jest.fn() }),
 }));
 
 jest.mock('@/hooks/use-render-timing', () => ({
@@ -312,13 +320,14 @@ function buildCompareMapWithSources(): CompareMindMapData & { id: string } {
   };
 }
 
-function mapElement(data: MindMapWithId, isStreamingPreview = false) {
+function mapElement(data: MindMapWithId, isStreamingPreview = false, onShare?: () => Promise<{ url: string; description: string }>) {
   return (
     <MindMap
       data={data}
       isStreamingPreview={isStreamingPreview}
       isSaved={true}
       onSaveMap={jest.fn()}
+      onShare={onShare}
       onExplainInChat={jest.fn()}
       onGenerateNewMap={jest.fn()}
       onStartQuiz={jest.fn()}
@@ -732,4 +741,67 @@ it('lets learners read and toggle streamed branches while withholding map action
   } finally {
     mockDefaultView = 'explore';
   }
+});
+
+describe('Canvas summary recovery', () => {
+  const summarize = jest.mocked(summarizeTopicAction);
+  afterEach(() => {
+    mockSignedIn = false;
+    summarize.mockReset();
+    summarize.mockResolvedValue({ summary: 'Test summary', error: null });
+  });
+
+  it('keeps the previous summary when regenerate fails', async () => {
+    summarize.mockResolvedValueOnce({ summary: null, error: 'Provider unavailable' });
+    renderMindMap(buildUuidSingleMap({ summary: '- This saved summary must remain readable.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Map Summary' }));
+    expect(await screen.findByText(/^This saved summary must remain readable/)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Regenerate summary' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Generate again' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate summary' })).toBeInTheDocument());
+    expect(screen.getByText(/^This saved summary must remain readable/)).toBeInTheDocument();
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not rerun automatic summary generation immediately after a thrown request', async () => {
+    mockSignedIn = true;
+    summarize.mockRejectedValueOnce(new Error('Transport error'));
+    summarize.mockImplementationOnce(() => new Promise(() => {}));
+    renderMindMap(buildUuidSingleMap({ summary: '' }));
+    await act(async () => {});
+    expect(summarize).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Canvas share feedback', () => {
+  const url = 'https://example.test/canvas?publicMapId=sample';
+  const prepareLink = jest.fn(async () => ({ url, description: 'This link is public.' }));
+  const previousClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
+  afterEach(() => {
+    if (previousClipboard) Object.defineProperty(navigator, 'clipboard', previousClipboard);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+    prepareLink.mockClear();
+  });
+
+  it('shows a copyable URL instead of claiming success when clipboard access is denied', async () => {
+    const writeText = jest.fn().mockRejectedValue(new Error('Clipboard blocked'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(mapElement(buildUuidSingleMap({ isPublic: true }), false, prepareLink));
+    fireEvent.click(screen.getByRole('button', { name: 'Share Link' }));
+    expect(await screen.findByRole('textbox', { name: 'Share link' })).toHaveValue(url);
+    expect(writeText).toHaveBeenCalledWith(url);
+    expect(prepareLink).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Link copied' })).not.toBeInTheDocument();
+  });
+
+  it('only shows the copied checkmark after clipboard success', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(mapElement(buildUuidSingleMap({ isPublic: true }), false, prepareLink));
+    fireEvent.click(screen.getByRole('button', { name: 'Share Link' }));
+    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(url);
+    expect(screen.queryByRole('textbox', { name: 'Share link' })).not.toBeInTheDocument();
+  });
 });

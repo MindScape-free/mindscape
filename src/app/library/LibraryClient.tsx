@@ -145,8 +145,6 @@ export function LibraryClient() {
   const [selectedMapForPreview, setSelectedMapForPreview] = useState<SavedMindMap | null>(null);
   const [suggestedTopics, setSuggestedTopics] = useState<string[]>([]);
   const [isSuggestingTopics, setIsSuggestingTopics] = useState(false);
-  const [, setSuggestedQuestions] = useState<string[]>([]);
-  const [, setIsSuggestingQuestions] = useState(false);
   const [isPublishingMapId, setIsPublishingMapId] = useState<string | null>(null);
   const [isUnpublishingMapId, setIsUnpublishingMapId] = useState<string | null>(null);
   const [previewMapPublishStatus, setPreviewMapPublishStatus] = useState<boolean | null>(null);
@@ -177,8 +175,6 @@ export function LibraryClient() {
     setPreviewMapPublishStatus((sanitized as any).isPublic ?? false);
     setSuggestedTopics([]);
     setIsSuggestingTopics(true);
-    setSuggestedQuestions([]);
-    setIsSuggestingQuestions(true);
     setSelectedMapFullData(null);
     setIsFullDataLoading(true);
   }, [sanitizeMapForState]);
@@ -207,25 +203,6 @@ export function LibraryClient() {
         }
       };
       fetchDynamicData();
-
-      import('@/app/actions').then(async ({ generateRelatedQuestionsAction }) => {
-        try {
-          const res = await generateRelatedQuestionsAction({
-            topic: selectedMapForPreview.topic,
-            pdfContext: selectedMapForPreview.summary
-          }, {
-            provider: config.provider,
-            userId: user?.id
-          });
-          if (isMounted && res.data?.questions) setSuggestedQuestions(res.data.questions.slice(0, 3));
-          if (isMounted) {
-            setIsSuggestingQuestions(false);
-            refreshBalance();
-          }
-        } catch {
-          if (isMounted) setIsSuggestingQuestions(false);
-        }
-      });
 
       if (user && supabase) {
         supabase

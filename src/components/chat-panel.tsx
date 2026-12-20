@@ -17,7 +17,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import {
   Loader2,
-  User,
   Bot,
   X,
   HelpCircle,
@@ -43,6 +42,7 @@ import {
 import { parsePdfContent } from '@/lib/pdf-processor';
 import { processQuizSubmission } from '@/lib/quiz-engine';
 import { ChatHistoryView } from './chat/ChatHistoryView';
+import { ThinkingStatus } from './chat/thinking-status';
 import { ChatPinsView } from './chat/ChatPinsView';
 import { PinChatView } from './chat/PinChatView';
 import { ChatComposer } from './chat/ChatComposer';
@@ -305,7 +305,7 @@ export function ChatPanel({
   const MIN_WIDTH = 600;
   const MAX_WIDTH = 900;
 
-  const [showRelatedQuestions, setShowRelatedQuestions] = useState(true);
+  const [showRelatedQuestions, setShowRelatedQuestions] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const hasSentInitialMessage = useRef(false);
@@ -347,6 +347,8 @@ export function ChatPanel({
   // STREAMING STATE
   const [streamingIds, setStreamingIds] = useState<Set<string>>(new Set());
   const streamingIdsRef = useRef<Set<string>>(new Set());
+  // Back up the previous message during regeneration so errors or empty stops restore it.
+  const regenBackupRef = useRef<Map<string, ChatMessage>>(new Map());
 
   // Keep ref in sync with streamingIds state for synchronous access in error handlers
   useEffect(() => {
@@ -422,16 +424,20 @@ export function ChatPanel({
       console.warn('[ChatPanel] Stream completed with empty content for message:', firstStreamingId);
     }
     
-    // Update the actual message with final content
+    // Update the actual message with final content (or restore backup on empty regen)
+    const regenBackup = regenBackupRef.current.get(firstStreamingId);
+    regenBackupRef.current.delete(firstStreamingId);
     const currentSession = latestSessionsRef.current.find(s => s.id === activeSessionId);
     if (currentSession) {
       const messageIndex = currentSession.messages.findIndex(m => m.id === firstStreamingId);
       if (messageIndex !== -1) {
         const updatedMessages = [...currentSession.messages];
-        updatedMessages[messageIndex] = {
-          ...updatedMessages[messageIndex],
-          content: streamText || ''
-        };
+        updatedMessages[messageIndex] = !streamText && regenBackup
+          ? regenBackup
+          : {
+              ...updatedMessages[messageIndex],
+              content: streamText || ''
+            };
         if (activeSessionId) {
           updateSession(activeSessionId, { messages: updatedMessages });
         }
@@ -562,11 +568,24 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
         const messageIndex = currentSession.messages.findIndex(m => m.id === firstStreamingId);
         if (messageIndex !== -1) {
           const updatedMessages = [...currentSession.messages];
-          updatedMessages[messageIndex] = {
-            ...updatedMessages[messageIndex],
-            content: errorMessage,
-            type: 'text'
-          };
+          const regenBackup = regenBackupRef.current.get(firstStreamingId);
+          const partialText = latestStreamTextRef.current;
+          regenBackupRef.current.delete(firstStreamingId);
+          if (regenBackup) {
+            updatedMessages[messageIndex] = regenBackup;
+          } else if (partialText) {
+            updatedMessages[messageIndex] = {
+              ...updatedMessages[messageIndex],
+              content: `${partialText}\n\n*— Response interrupted. Please try again.*`,
+              type: 'text'
+            };
+          } else {
+            updatedMessages[messageIndex] = {
+              ...updatedMessages[messageIndex],
+              content: errorMessage,
+              type: 'text'
+            };
+          }
           if (activeSessionId) {
             updateSession(activeSessionId, { messages: updatedMessages });
           }
@@ -619,6 +638,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     const newId = await createSession(newTopic, mapId, mapTitle);
     if (newId) {
        setRelatedQuestions([]);
+       setShowRelatedQuestions(false);
        setView('chat');
        quizSelectorAddedRef.current = false;
     }
@@ -653,12 +673,13 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
    * Sends a message to the AI assistant and updates the current session.
    */
   const handleSend = useCallback(async (messageToSend?: ChatLaunchMessage) => {
-    const content = (typeof messageToSend === 'object' ? messageToSend.content : messageToSend || input).trim();
+    const rawContent = (typeof messageToSend === 'object' ? messageToSend.content : messageToSend || input).trim();
+    const currentAttachments = [...attachments];
+    const content = rawContent || (currentAttachments.length > 0 ? 'Please analyze the attached file(s).' : '');
     const modelPrompt = typeof messageToSend === 'object' ? messageToSend.modelPrompt : undefined;
     if (!content || !activeSessionId || isSourceContextLoading) return;
 
     if (attachmentSendLock.current) return;
-    const currentAttachments = [...attachments];
     const newMessage: ChatMessage = { 
       id: `msg-${Date.now()}-user`,
       role: 'user', 
@@ -670,6 +691,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     };
     setAttachments([]); // Clear UI immediately
     setRelatedQuestions([]); // Clear previous questions when a new one is sent
+    setShowRelatedQuestions(false);
 
     // Update the state optimistically
     const currentMessages = activeSession?.messages ?? [];
@@ -752,7 +774,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     mindMapData,
     updateSession,
     startStream,
-    toast,
   ]);
 
   /**
@@ -839,6 +860,13 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
           description: error || "Try again later",
           variant: "destructive"
         });
+        if (messageIndex !== undefined) {
+          setHiddenSelectorMessages(prev => {
+            const next = new Set(prev);
+            next.delete(messageIndex);
+            return next;
+          });
+        }
         setQuizShowingDifficultySelector(true);
         return;
       }
@@ -859,6 +887,13 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
         description: err instanceof Error ? err.message : "Try again later",
         variant: "destructive"
       });
+      if (messageIndex !== undefined) {
+        setHiddenSelectorMessages(prev => {
+          const next = new Set(prev);
+          next.delete(messageIndex);
+          return next;
+        });
+      }
       setQuizShowingDifficultySelector(true);
     } finally {
       setIsQuizLoading(false);
@@ -1621,6 +1656,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     }
 
     setRelatedQuestions([]); // Clear when regenerating
+    setShowRelatedQuestions(false);
 
     const combinedAttachments = [...originalAttachments];
     if (usePdfContext && sourceFileContent && sourceFileType) {
@@ -1631,8 +1667,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       });
     }
 
-    // Create streaming message placeholder in-place so later turns are preserved
+    // Back up original message so failure or empty stop restores it instead of wiping history
     const streamingMessageId = `msg-${Date.now()}-ai-regen`;
+    if (messages[index]) {
+      regenBackupRef.current.set(streamingMessageId, messages[index]);
+    }
     const assistantMessagePlaceholder: ChatMessage = {
       id: streamingMessageId,
       role: 'ai',
@@ -1674,6 +1713,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   const selectSession = (sessionId: string) => {
     setActiveSessionId(sessionId);
     setRelatedQuestions([]);
+    setShowRelatedQuestions(false);
     setView('chat');
   }
 
@@ -1756,6 +1796,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     if (!activeSessionId) return;
     updateSession(activeSessionId, { messages: [] });
     setRelatedQuestions([]);
+    setShowRelatedQuestions(false);
     toast({ title: 'Chat cleared', description: 'Messages have been cleared.' });
   };
 
@@ -1932,7 +1973,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       <SheetContent
         ref={sheetRef}
         className={cn("flex flex-col p-0 [&>button]:hidden transition-none chat-panel-sheet-content", styles.sheet)}
-        style={{ width: `min(${panelWidth}px, 100vw)`, maxWidth: 'none', minWidth: 0 }}
+        style={{ width: `min(${panelWidth}px, 100vw)`, maxWidth: 'none', minWidth: 0, background: '#0d0f18', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
         onOpenAutoFocus={(event) => {
           if (window.matchMedia?.('(width < 640px)').matches) {
             event.preventDefault();
@@ -1986,7 +2027,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
             <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
           </div>
         </div>
-        <div className={cn("flex shrink-0 items-center gap-2 p-2 border-b", styles.header)}>
+        <div className={cn("flex shrink-0 items-center gap-2 px-3 py-2 border-b border-white/[0.08]", styles.header)}>
           <div className="flex items-center gap-1 min-w-0 flex-1">
             {(view === 'history' || view === 'pin-chat') && (
               <Button variant="ghost" size="icon" onClick={() => {
@@ -2267,11 +2308,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                         variant="ghost"
                         size="icon"
                         onClick={toggleQuickExplanations}
-                        className={cn('relative', (explainTopic !== null || isExplainHistoryOpen) && 'text-primary bg-white/5')}
+                        className={cn('relative', (explainTopic !== null || isExplainHistoryOpen) && 'text-violet-200 bg-violet-500/15 ring-1 ring-violet-400/30')}
                       >
                         <CanvasActionIcon.QuickExplain className="h-5 w-5" />
                         {historyExplanations.length > 0 && (
-                          <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-white">
+                          <span className="absolute top-0 right-0 flex h-3.5 min-w-3.5 px-0.5 items-center justify-center rounded-full bg-violet-500 text-[9px] font-bold text-white ring-2 ring-[#0d0f18]">
                             {historyExplanations.length}
                           </span>
                         )}
@@ -2505,45 +2546,40 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                       <div
                         className={cn(
                           'flex items-start',
-                          message.role === 'user' ? 'justify-end' : 'justify-start'
+                          message.role === 'user' ? 'justify-end' : 'justify-start gap-2.5 sm:gap-3'
                         )}
                       >
+                        {message.role === 'ai' && (
+                          <div
+                            aria-hidden="true"
+                            className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-400/25 bg-violet-500/15 text-violet-300"
+                          >
+                            <Sparkles className="size-3.5" />
+                          </div>
+                        )}
                         <div
                           className={cn(
-                            'max-w-[92%] min-w-0 transition-all duration-300 break-words overflow-wrap-anywhere group',
+                            'min-w-0 transition-colors duration-200 break-words overflow-wrap-anywhere group',
                             message.role === 'user'
-                              ? 'rounded-2xl rounded-tr-sm bg-gradient-to-br from-primary/[0.08] to-primary/[0.02] border border-primary/[0.12] shadow-sm shadow-primary/[0.03]'
-                              : 'max-sm:w-full max-sm:max-w-full relative bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-950/70 backdrop-blur-xl border border-white/[0.06] rounded-2xl rounded-tl-sm shadow-lg shadow-black/10'
+                              ? 'max-w-[82%] rounded-2xl rounded-tr-sm border border-violet-400/20 bg-violet-500/[0.12] px-3.5 py-2 text-zinc-100 shadow-sm'
+                              : 'flex-1'
                           )}
                         >
-                          {message.role === 'ai' && (
-                            <div className="absolute top-0 left-3 right-3 h-[1px] bg-gradient-to-r from-transparent via-primary/30 to-transparent rounded-full" />
-                          )}
                           {message.isPinned && (
-                            <div className="px-3 pt-2 flex items-center gap-1.5">
+                            <div className={cn('flex items-center gap-1.5', message.role === 'user' ? 'mb-1' : 'mb-1.5')}>
                               <Pin className="h-3 w-3 text-amber-400 fill-amber-400" />
-                              <span className="text-[10px] font-bold text-amber-400/80 uppercase tracking-widest">Pinned</span>
+                              <span className="text-[10px] font-semibold text-amber-400/90 uppercase tracking-widest">Pinned</span>
                             </div>
                           )}
-                          {message.role === 'ai' && (
-                            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-0 flex items-center gap-1.5">
-                              <div className="p-0.5 rounded bg-zinc-500/20">
-                                <Sparkles className="h-2.5 w-2.5 text-zinc-400" />
-                              </div>
-                              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">MindSpark AI</span>
-                            </div>
-                          )}
-                          {message.role === 'user' && (
-                            <div className="px-3 sm:px-4 pt-2.5 sm:pt-3 pb-0 flex items-center gap-1.5">
-                              <div className="p-0.5 rounded bg-zinc-500/20">
-                                <User className="h-2.5 w-2.5 text-zinc-400" />
-                              </div>
-                              <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-zinc-500">You</span>
-                            </div>
-                          )}
-                          <div className="p-3 sm:p-4">
+                          <div
+                            className={cn(
+                              message.role === 'ai' && (message.type === 'quiz' || message.type === 'quiz-result' || message.type === 'quiz-selector')
+                                ? 'rounded-2xl border border-white/[0.08] bg-zinc-900/60 p-3.5 sm:p-4'
+                                : ''
+                            )}
+                          >
                             {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
-                              <div className="flex flex-wrap gap-2 mb-3">
+                              <div className="flex flex-wrap gap-2 mb-2">
                                 {message.attachments.map((file, fIdx) => (
                                   <div key={fIdx} className="flex flex-col gap-2 max-w-[200px]">
                                     {file.type === 'image' && file.content ? (
@@ -2617,7 +2653,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                 </div>
                               </div>
                             ) : message.role === 'user' ? (
-                              <p className="text-sm text-zinc-300 leading-relaxed">{message.content}</p>
+                              <p className="text-sm text-zinc-100 leading-relaxed whitespace-pre-wrap">{message.content}</p>
                             ) : (
                               <div
                                 className="text-sm prose prose-sm max-w-none leading-relaxed prose-invert break-words"
@@ -2627,25 +2663,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                   const displayContent = activeStreamingId === message.id && streamText ? streamText : message.content;
                                   const isCurrentlyStreaming = streamingIds.has(message.id);
                                   if (isCurrentlyStreaming && !displayContent && !reasoning && toolCalls.length === 0) {
-  return (
-                                      <div className="flex items-center gap-3 py-3">
-                                        {/* Animated gradient orb */}
-                                        <div className="relative w-8 h-8 flex-shrink-0">
-                                          <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary/40 via-violet-500/30 to-cyan-400/20 animate-spin" style={{ animationDuration: '3s' }} />
-                                          <div className="absolute inset-[3px] rounded-full bg-zinc-950 flex items-center justify-center">
-                                            <BrainCircuit className="w-3.5 h-3.5 text-primary/80 animate-pulse" />
-                                          </div>
-                                        </div>
-                                        <div className="flex flex-col gap-1">
-                                          <span className="text-[11px] font-semibold text-zinc-300 tracking-wide">Reasoning</span>
-                                          <div className="flex items-center gap-1">
-                                            <span className="w-1 h-1 bg-primary/60 rounded-full animate-pulse" />
-                                            <span className="w-1 h-1 bg-primary/40 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
-                                            <span className="w-1 h-1 bg-primary/20 rounded-full animate-pulse" style={{ animationDelay: '600ms' }} />
-                                            <span className="text-[9px] text-zinc-600 ml-1 font-medium">analyzing your question</span>
-                                          </div>
-                                        </div>
-                                      </div>
+                                    return (
+                                      <ThinkingStatus label={usePdfContext ? 'Reading context…' : 'Thinking…'} />
                                     );
                                   }
   return (
@@ -2697,102 +2716,129 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                               </div>
                             )}
                           </div>
-                          {isTextMessage && (() => {
+                          {isTextMessage && message.role === 'ai' && (() => {
                             const isCurrentlyStreaming = streamingIds.has(message.id);
+                            if (isCurrentlyStreaming) return null;
                             const actionContent = activeStreamingId === message.id && streamText ? streamText : message.content;
-  return (
+                            const isLatestAiMessage = index === messages.length - 1;
+                            const hasRelatedAction = isLatestAiMessage && (isGeneratingRelated || relatedQuestions.length > 0);
+                            return (
                               <div className={cn(
-                                "flex items-center gap-0.5 px-4 pb-2 pt-0.5 transition-opacity duration-200 border-t border-white/[0.03] mt-2",
-                                isCurrentlyStreaming 
-                                  ? "opacity-100" 
-                                  : "opacity-100 sm:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                                "grid transition-[grid-template-rows,opacity] duration-200",
+                                isLatestAiMessage
+                                  ? "grid-rows-[1fr] opacity-100"
+                                  : "sm:grid-rows-[0fr] sm:opacity-0 sm:group-hover:grid-rows-[1fr] sm:group-hover:opacity-100 sm:group-focus-within:grid-rows-[1fr] sm:group-focus-within:opacity-100"
                               )}>
-                                {isCurrentlyStreaming && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" aria-label="Stop streaming" className="h-7 w-7 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 hover:text-red-300 animate-pulse" onClick={stopStream}>
-                                      <X className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">Stop streaming</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                                {!isCurrentlyStreaming && message.role === 'ai' && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
-                                      {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                                {!isCurrentlyStreaming && message.role === 'ai' && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button variant="ghost" size="icon" aria-label="Regenerate response" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
-                                      <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                                {!isCurrentlyStreaming && message.role === 'ai' && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button 
-                                      variant="ghost" 
-                                      size="icon" 
-                                      aria-label={CanvasActionLabel.CreateMap + " from message"}
-                                      className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
-                                      onClick={() => {
-                                        const userMsg = index > 0 && messages[index - 1]?.role === 'user'
-                                          ? messages[index - 1].content
-                                          : undefined;
-                                        setCreateMindmapUserMessage(userMsg || '');
-                                        setCreateMindmapContent(actionContent);
-                                        setCreateMindmapOpen(true);
-                                      }}
-                                    >
-                                      <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
-                                )}
-                                {!isCurrentlyStreaming && message.role === 'ai' && (
-                                  <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                    <Button
-                                      variant="ghost" size="icon"
-                                      aria-label={message.isPinned ? "Unpin message" : "Pin message"}
-                                      className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-500 hover:text-amber-400 hover:bg-amber-500/10")}
-                                      onClick={() => togglePinMessage(message.id)}
-                                    >
-                                      <motion.div animate={message.isPinned ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.3 }}>
-                                        <Pin className={cn("h-3.5 w-3.5", message.isPinned && "fill-current")} />
-                                      </motion.div>
-                                    </Button>
-                                  </TooltipTrigger><TooltipContent side="top">{message.isPinned ? 'Unpin' : 'Pin'}</TooltipContent></Tooltip></TooltipProvider>
-                                )}
+                                <div className="overflow-hidden">
+                                  <div className="flex items-center gap-0.5 pt-1.5">
+                                    <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                      <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
+                                        {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                                      </Button>
+                                    </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
+                                    <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                      <Button variant="ghost" size="icon" aria-label="Regenerate response" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
+                                        <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
+                                      </Button>
+                                    </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
+                                    <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                      <Button 
+                                        variant="ghost" 
+                                        size="icon" 
+                                        aria-label={CanvasActionLabel.CreateMap + " from message"}
+                                        className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
+                                        onClick={() => {
+                                          const userMsg = index > 0 && messages[index - 1]?.role === 'user'
+                                            ? messages[index - 1].content
+                                            : undefined;
+                                          setCreateMindmapUserMessage(userMsg || '');
+                                          setCreateMindmapContent(actionContent);
+                                          setCreateMindmapOpen(true);
+                                        }}
+                                      >
+                                        <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
+                                    <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                      <Button
+                                        variant="ghost" size="icon"
+                                        aria-label={message.isPinned ? "Unpin message" : "Pin message"}
+                                        className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10")}
+                                        onClick={() => togglePinMessage(message.id)}
+                                      >
+                                        <motion.div animate={message.isPinned ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.3 }}>
+                                          <Pin className={cn("h-3.5 w-3.5", message.isPinned && "fill-current")} />
+                                        </motion.div>
+                                      </Button>
+                                    </TooltipTrigger><TooltipContent side="top">{message.isPinned ? 'Unpin' : 'Pin'}</TooltipContent></Tooltip></TooltipProvider>
+                                    {hasRelatedAction && (
+                                      <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          aria-label={showRelatedQuestions ? "Hide related questions" : "Show related questions"}
+                                          aria-expanded={showRelatedQuestions}
+                                          className={cn(
+                                            "relative h-7 w-7 rounded-lg transition-all",
+                                            showRelatedQuestions
+                                              ? "text-primary bg-primary/15 hover:bg-primary/20"
+                                              : "text-zinc-400 hover:text-primary hover:bg-primary/10"
+                                          )}
+                                          onClick={() => setShowRelatedQuestions((prev) => !prev)}
+                                        >
+                                          {isGeneratingRelated ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                          ) : (
+                                            <Sparkles className="h-3.5 w-3.5" />
+                                          )}
+                                          {!isGeneratingRelated && relatedQuestions.length > 0 && (
+                                            <span
+                                              aria-hidden="true"
+                                              className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-bold leading-none text-primary-foreground"
+                                            >
+                                              {relatedQuestions.length}
+                                            </span>
+                                          )}
+                                        </Button>
+                                      </TooltipTrigger><TooltipContent side="top">
+                                        {isGeneratingRelated
+                                          ? 'Finding related questions...'
+                                          : showRelatedQuestions
+                                            ? 'Hide related questions'
+                                            : `Related questions (${relatedQuestions.length})`}
+                                      </TooltipContent></Tooltip></TooltipProvider>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
                             );
                           })()}
                         </div>
                       </div>
 
-                      {/* Related Questions Section - Only show when not streaming */}
-                      {message.role === 'ai' && index === messages.length - 1 && !streamingIds.has(message.id) && (
-                        <div className="ml-1 sm:ml-11 flex flex-col gap-3">
+                      {/* Related Questions Section - Collapsed by default, toggled from the action row */}
+                      {message.role === 'ai' && index === messages.length - 1 && !streamingIds.has(message.id) && showRelatedQuestions && (isGeneratingRelated || relatedQuestions.length > 0) && (
+                        <div className="ml-0 sm:ml-9 flex flex-col gap-3">
                           {/* Toggle Header */}
-                          {(isGeneratingRelated || relatedQuestions.length > 0) && (
-                            <div className="flex items-center justify-between">
-                              <button
-                                onClick={() => setShowRelatedQuestions(!showRelatedQuestions)}
-                                className="flex items-center gap-2 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest hover:text-primary transition-colors group"
+                          <div className="flex items-center justify-between">
+                            <button
+                              onClick={() => setShowRelatedQuestions(false)}
+                              className="flex items-center gap-2 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest hover:text-primary transition-colors group"
+                            >
+                              <Sparkles className={cn("h-3 w-3", isGeneratingRelated ? "animate-spin text-zinc-400" : "text-zinc-500 group-hover:text-zinc-300")} />
+                              <span>Related Questions</span>
+                              <motion.div
+                                animate={{ rotate: showRelatedQuestions ? 0 : -90 }}
+                                transition={{ duration: 0.2 }}
                               >
-                                <Sparkles className={cn("h-3 w-3", isGeneratingRelated ? "animate-spin text-zinc-400" : "text-zinc-500 group-hover:text-zinc-300")} />
-                                <span>Related Questions</span>
-                                <motion.div
-                                  animate={{ rotate: showRelatedQuestions ? 0 : -90 }}
-                                  transition={{ duration: 0.2 }}
-                                >
-                                  <ChevronRight className="h-3 w-3" />
-                                </motion.div>
-                              </button>
+                                <ChevronRight className="h-3 w-3" />
+                              </motion.div>
+                            </button>
 
-                              {relatedQuestions.length > 0 && !isGeneratingRelated && (
-                                <div className="h-[1px] flex-grow bg-border/30 ml-3" />
-                              )}
-                            </div>
-                          )}
+                            {relatedQuestions.length > 0 && !isGeneratingRelated && (
+                              <div className="h-[1px] flex-grow bg-border/30 ml-3" />
+                            )}
+                          </div>
 
                           {/* Content Area */}
                           <AnimatePresence mode="wait">
@@ -2807,7 +2853,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                 <Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
                                 <span>Finding relevant insights...</span>
                               </motion.div>
-                            ) : showRelatedQuestions && relatedQuestions.length > 0 && (
+                            ) : relatedQuestions.length > 0 && (
                               <motion.div
                                 key="questions"
                                 initial={{ opacity: 0, height: 0 }}
@@ -2884,21 +2930,14 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
               {/* Loading spinner - shown only for non-streaming operations (quiz generation) */}
               {isLoading && streamingIds.size === 0 && (
-                <div className="flex items-center justify-start">
-                  <div className="flex items-center gap-3 px-4 py-3 rounded-2xl rounded-tl-sm bg-gradient-to-br from-zinc-900/80 via-zinc-900/60 to-zinc-950/70 border border-white/[0.06] shadow-lg shadow-black/10">
-                    <div className="relative w-7 h-7 flex-shrink-0">
-                      <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary/40 via-violet-500/30 to-cyan-400/20 animate-spin" style={{ animationDuration: '3s' }} />
-                      <div className="absolute inset-[2px] rounded-full bg-zinc-950 flex items-center justify-center">
-                        <BrainCircuit className="w-3 h-3 text-primary/80 animate-pulse" />
-                      </div>
-                    </div>
-                    <span className="text-[11px] font-semibold text-zinc-400">Thinking</span>
-                    <div className="flex items-center gap-1">
-                      <span className="w-1 h-1 bg-primary/60 rounded-full animate-pulse" />
-                      <span className="w-1 h-1 bg-primary/40 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
-                      <span className="w-1 h-1 bg-primary/20 rounded-full animate-pulse" style={{ animationDelay: '600ms' }} />
-                    </div>
+                <div className="flex items-start gap-2.5 sm:gap-3">
+                  <div
+                    aria-hidden="true"
+                    className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-400/25 bg-violet-500/15 text-violet-300"
+                  >
+                    <Sparkles className="size-3.5" />
                   </div>
+                  <ThinkingStatus label="Thinking…" />
                 </div>
               )}
 
@@ -2911,6 +2950,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
           input={input}
           setInput={setInput}
           isLoading={isLoading || isSourceContextLoading}
+          isStreaming={isStreaming}
+          onStop={stopStream}
           attachments={attachments}
           removeAttachment={removeAttachment}
           isProcessingFiles={isProcessingFiles}

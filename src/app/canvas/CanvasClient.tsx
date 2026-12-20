@@ -1728,9 +1728,10 @@ function MindMapPageContent() {
       const cleanId = rawId.replace(/^(public_|share_)/, '');
 
       if (mindMap.isPublic) {
-        await navigator.clipboard.writeText(`${baseUrl}/canvas?publicMapId=${cleanId}`);
-        toast({ title: "Link Copied!", description: "Anyone with this link can view this public mind map." });
-        return;
+        const url = new URL('/canvas', baseUrl);
+        url.searchParams.set('publicMapId', cleanId);
+        if (params.lang && params.lang !== 'en') url.searchParams.set('lang', params.lang);
+        return { url: url.href, description: 'Anyone with this link can view this public mind map.' };
       }
 
       const shareId = `share_${cleanId}`;
@@ -1746,14 +1747,16 @@ function MindMapPageContent() {
 
       if (shareErr) throw shareErr;
 
-      await navigator.clipboard.writeText(`${baseUrl}/canvas?mapId=${shareId}`);
-      toast({ title: "Link Copied!", description: "Anyone with this link can now view this mind map." });
+      const url = new URL('/canvas', baseUrl);
+      url.searchParams.set('mapId', shareId);
+      if (params.lang && params.lang !== 'en') url.searchParams.set('lang', params.lang);
+      return { url: url.href, description: 'Anyone with this link can view this mind map.' };
     } catch (err: any) {
       toast({ variant: "destructive", title: "Sharing Failed", description: err.message || "Failed to generate share link." });
     } finally { setIsSharing(false); }
     // `supabase` intentionally omitted: it is the stable getSupabaseClient() result.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mindMap, isSharing, user, toast]);
+  }, [mindMap, isSharing, user, toast, params.lang]);
 
   const sessionInput = generationInput?.sessionId === params.sessionId ? generationInput?.preview : undefined;
   const savedTargetId = params.mapId || params.sharedMapId || params.publicMapId;
