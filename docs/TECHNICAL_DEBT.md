@@ -14,4 +14,4 @@ Use this as a source-reviewed backlog, not evidence of a production incident.
 | Medium | Library search coverage and error states | [Library](../src/app/library/LibraryClient.tsx). Page results and distinguish no maps, no matches, and fetch failure. |
 | Medium | CI runtime and coverage | [CI](../.github/workflows/ci.yml) uses Node 20 while the locked Supabase client requires 22 or newer. General Jest and ESLint do not block CI. |
 
-The current checkout includes save acknowledgement and FAQ changes. See [the persistence tests](../src/__tests__/unit/use-mind-map-persistence.test.tsx) and [FAQ tests](../src/__tests__/unit/site-faq.test.tsx). This does not indicate those edits were deployed.
+The current checkout includes save acknowledgement and FAQ changes. This does not indicate those edits were deployed.

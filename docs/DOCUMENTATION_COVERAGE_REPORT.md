@@ -11,7 +11,7 @@ This index separates guides checked against the current local source from histor
 | Product overview | [Website blueprint](blueprint.md), [product brief](PITCH_DECK.md), [Canvas tour](MINDSCAPE_CANVAS_TOUR.md), [release note audit](CHANGELOG_CONTENT_AUDIT.md) |
 | Architecture | [System architecture](ARCHITECTURE.md), [API and actions](API_REFERENCE.md), [component inventory](COMPONENT_INVENTORY.md) |
 | Storage and operations | [Database dictionary](DATABASE_DICTIONARY.md), [admin data flow](ADMIN_DATA_FLOW.md), [deployment handbook](DEPLOYMENT_HANDBOOK.md) |
-| Contribution and validation | [Coding standards](CODING_STANDARDS.md), [design system](DESIGN_SYSTEM.md), [testing guide](TESTING_GUIDE.md) |
+| Contribution and validation | [Coding standards](CODING_STANDARDS.md), [design system](DESIGN_SYSTEM.md), [quality checks](QUALITY_CHECKS.md) |
 | Open work | [Master plan](../MASTER_PLAN.md), [improvement roadmap](IMPROVEMENT_ROADMAP.md), [technical debt](TECHNICAL_DEBT.md) |
 | Source-level reviews | [Security](SECURITY_AUDIT.md) and [performance](PERFORMANCE_AUDIT.md) |
 

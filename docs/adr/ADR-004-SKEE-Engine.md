@@ -419,14 +419,14 @@ This module exists in the `knowledge-engine/` directory for organizational proxi
 
 | Test Category | What to Test | File |
 |---|---|---|
-| **Heading detection** | Each of 6 patterns with positive and negative examples | `src/__tests__/unit/` *(planned)* |
-| **Section splitting** | Correct boundary placement, preamble capture, fallback path | `src/__tests__/unit/` *(planned)* |
-| **Keyword extraction** | Frequency accuracy, stopword filtering, per-section vs global | `src/__tests__/unit/` *(planned)* |
-| **Relationship detection** | Phrase patterns, co-occurrence, deduplication, max cap | `src/__tests__/unit/` *(planned)* |
-| **Graph building** | Node/edge creation, ID stability, hierarchy levels | `src/__tests__/unit/` *(planned)* |
-| **Quality gate** | Above/below threshold for long and short docs | `src/__tests__/unit/` *(planned)* |
-| **Integration** | Full pipeline: raw text → structured context, injection in text-to-map flow | `src/__tests__/integration/` *(planned)* |
-| **Regression** | Same input across versions produces identical output | `src/__tests__/unit/` *(planned)* |
+| **Heading detection** | Each of 6 patterns with positive and negative examples | Planned validation |
+| **Section splitting** | Correct boundary placement, preamble capture, fallback path | Planned validation |
+| **Keyword extraction** | Frequency accuracy, stopword filtering, per-section vs global | Planned validation |
+| **Relationship detection** | Phrase patterns, co-occurrence, deduplication, max cap | Planned validation |
+| **Graph building** | Node/edge creation, ID stability, hierarchy levels | Planned validation |
+| **Quality gate** | Above/below threshold for long and short docs | Planned validation |
+| **Integration** | Full pipeline: raw text → structured context, injection in text-to-map flow | Planned validation |
+| **Regression** | Same input across versions produces identical output | Planned validation |
 
 ---
 

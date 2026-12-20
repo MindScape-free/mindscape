@@ -9,4 +9,4 @@ New comparison maps are no longer available. Existing comparison maps still open
 
 To generate a new map with several materials, use **Combine Sources** from Home while signed in. It creates a single map rather than a comparison.
 
-See the [saved comparison renderer](src/components/mind-map/compare-view.tsx), [Canvas route](src/app/canvas/CanvasClient.tsx), and [renderer tests](src/__tests__/unit/compare-view.test.tsx) and [retired-creation regression](src/__tests__/unit/compare-web-search.test.ts). The [original research](docs/COMPARE_TOPICS_RESEARCH.md) explains the old feature, not a current creation flow.
+See the [saved comparison renderer](src/components/mind-map/compare-view.tsx) and the [Canvas route](src/app/canvas/CanvasClient.tsx). The [original research](docs/COMPARE_TOPICS_RESEARCH.md) explains the old feature, not a current creation flow.

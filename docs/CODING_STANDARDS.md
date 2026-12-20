@@ -6,4 +6,4 @@
 - Prefer the existing typed interfaces and reusable UI primitives. Keep keyboard operation, accessible names, loading and retry behavior, and reduced motion in view.
 - Keep new edits focused. Test the user-visible entry point and regressions involving asynchronous ordering, not just the happy path.
 
-Run the [testing guide](TESTING_GUIDE.md) checks. Consult the repository's [Next.js guidance](../AGENTS.md) before changing the app framework. Documentation should distinguish running code from schema types, proposed designs, and deployment settings.
+Run the [quality guide](QUALITY_CHECKS.md) checks. Consult the repository's [Next.js guidance](../AGENTS.md) before changing the app framework. Documentation should distinguish running code from schema types, proposed designs, and deployment settings.

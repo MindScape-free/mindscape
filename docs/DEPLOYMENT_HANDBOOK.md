@@ -23,7 +23,7 @@ Without configuration, AI generation is disabled and maps still have a local cov
 
 ## Release workflow
 
-1. Run `npm run build` with TypeScript checks enabled, plus the [focused checks](TESTING_GUIDE.md) against an isolated environment. Use Node.js 22 locally to match the locked dependency requirements.
+1. Run `npm run build` with TypeScript checks enabled, plus the [quality checks](QUALITY_CHECKS.md) against an isolated environment. Use Node.js 22 locally to match the locked dependency requirements.
 2. Compare the target database's applied migrations with [the repository history](../supabase/migrations). Test migrations and recovery in staging. Apply them to the intended project only after reviewing the target and backup plan.
 3. Deploy the reviewed revision. [vercel.json](../vercel.json) declares `/api/admin-sync` at `0 0 * * *`. Verify its actual presence, authorization, and run results in deployment logs. Database-side cron definitions are separate; check the target before relying on their schedules.
 4. Smoke-test guest creation, signed-in create/save/reopen, a provider-backed request, share vs publish visibility, and owner-only access using test data.

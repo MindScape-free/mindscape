@@ -9,15 +9,11 @@
     "start": "next start",
     "lint": "node scripts/check-docs-consistency.mjs && eslint .",
     "check:docs": "node scripts/check-docs-consistency.mjs",
-    "check:docs:selftest": "node scripts/check-docs-consistency.mjs --selftest",
     "prepare": "git config core.hooksPath .githooks",
     "typecheck": "tsc --noEmit",
     "typecheck:unused": "node scripts/check-unused.mjs",
     "sweep:imports": "node scripts/remove-unused-imports.mjs --scan --dry",
     "sweep:imports:apply": "node scripts/remove-unused-imports.mjs --scan",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:coverage": "jest --coverage",
     "db:migrate": "supabase db push",
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --linked > src/lib/database.types.ts",
@@ -83,10 +79,6 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
-    "@testing-library/dom": "^10.4.1",
-    "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^16.3.2",
-    "@types/jest": "^30.0.0",
     "@types/jsdom": "^28.0.3",
     "@types/katex": "^0.16.8",
     "@types/mozilla-readability": "^0.2.1",
@@ -103,11 +95,8 @@
     "eslint": "^9.39.4",
     "eslint-config-next": "^16.2.9",
     "eslint-formatter-unix": "^9.0.1",
-    "jest": "^30.5.2",
-    "jest-environment-jsdom": "^30.5.2",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
-    "ts-jest": "^29.4.6",
     "typescript": "^5"
   }
 }

@@ -4,7 +4,7 @@
 2. Run `npm ci` in the repository. The `prepare` script configures the local Git hook path.
 3. Create `.env.local` with the two variables shown below. Use a development Supabase project or a local Supabase instance. Set the public URL and publishable key to that same project. Add only the server settings needed for the features you intend to test.
 4. Run `npm run dev`. Open the URL printed by Next.js. Try Home and Canvas with a disposable account and nonsensitive source text.
-5. Run `npm run typecheck` and `npm run check:docs`, then use the [offline test entry points](TESTING_GUIDE.md) before broader checks.
+5. Run `npm run typecheck` and `npm run check:docs`, then use the [quality checks](QUALITY_CHECKS.md) before broader checks.
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=your-development-project-url

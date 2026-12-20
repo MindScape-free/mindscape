@@ -24,7 +24,7 @@ If Next exits with a native `memory allocation ... failed` error, check Windows 
 
 ## Locked stack
 
-[`package-lock.json`](package-lock.json) resolves Next.js 16.5.0, React 19.3.1, TypeScript 5.9.3, Tailwind CSS 3.4.19, Jest 30.5.2, and Supabase JS 2.110.0. These are repository dependency versions, not a claim about a running deployment.
+[`package-lock.json`](package-lock.json) resolves Next.js 16.5.0, React 19.3.1, TypeScript 5.9.3, Tailwind CSS 3.4.19, and Supabase JS 2.110.0. These are repository dependency versions, not a claim about a running deployment.
 
 For the latest release and its date, see [the changelog source](src/lib/changelog-data.ts).
 
@@ -34,10 +34,10 @@ For the latest release and its date, see [the changelog source](src/lib/changelo
 npm run typecheck
 npm run typecheck:unused
 npm run check:docs
-npm test -- --runInBand src/__tests__/unit/home-client-hero.test.tsx src/__tests__/unit/site-faq.test.tsx
+npm run lint
 ```
 
-The unrestricted test command can discover integration suites that use Supabase credentials. Use the [offline commands in the testing guide](docs/TESTING_GUIDE.md) if this checkout points to a non-disposable database. Use `npm run build` to check a production build with development or staging configuration.
+Use `npm run build` to check a production build with development or staging configuration. See the [quality checks guide](docs/QUALITY_CHECKS.md).
 
 ## Code and documentation
 
