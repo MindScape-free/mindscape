@@ -1788,7 +1788,7 @@ function MindMapPageContent() {
         completedStages={completedStages}
         events={generationEvents}
         partial={generationPartial}
-        docked={!streamingPreviewMap || Boolean(streamingPreviewMap.subTopics?.length)}
+        compact={!streamingPreviewMap || Boolean(streamingPreviewMap.subTopics?.length)}
         topic={streamingPreviewMap && loadingTitle !== 'Opening saved map' ? loadingTitle : undefined}
         isOpeningSavedMap={isOpeningSavedMap}
         onStop={handleStopGeneration}
@@ -1817,11 +1817,11 @@ function MindMapPageContent() {
                 status="generating"
                 isStreamingPreview
                 isOpeningSavedMap={isOpeningSavedMap}
-                streamingProgress={progress}
               />
             </div>
           </div>
-        ) : progress}
+        ) : null}
+        {progress}
       </>
     );
   }

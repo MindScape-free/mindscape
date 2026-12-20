@@ -156,7 +156,6 @@ interface MindMapProps {
   zoomToNodeRef?: React.MutableRefObject<((nodeName: string) => void) | null>;
   resonanceNodes?: string[];
   isStreamingPreview?: boolean;
-  streamingProgress?: React.ReactNode;
   isOpeningSavedMap?: boolean;
   isReadOnlyPublicView?: boolean;
   onMapPublished?: () => void;
@@ -215,7 +214,6 @@ export const MindMap = React.memo(({
   zoomToNodeRef,
   resonanceNodes = [],
   isStreamingPreview = false,
-  streamingProgress,
   isOpeningSavedMap,
   isReadOnlyPublicView = false,
   onMapPublished,
@@ -1590,7 +1588,6 @@ export const MindMap = React.memo(({
               allSubMaps={allSubMaps}
             />
 
-            {isStreamingPreview && streamingProgress}
             {(!data.subTopics || data.subTopics.length === 0) ? (!isStreamingPreview && (
               <div className="flex flex-col items-center justify-center p-20 text-center space-y-4">
                 <ZapOff className="h-12 w-12 text-zinc-700" />
