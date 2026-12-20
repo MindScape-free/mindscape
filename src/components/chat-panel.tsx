@@ -411,7 +411,17 @@ export function ChatPanel({
   type PendingReply = { sessionId: string; messageId: string; regenerating: boolean; agentId: string | null; usesSource: boolean };
   const pendingReplyRef = useRef<PendingReply | null>(null);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
-  const [regenerationNotice, setRegenerationNotice] = useState<{ sessionId: string; messageId: string; text: string } | null>(null);
+  const [regenerationNotice, setRegenerationNotice] = useState<{
+    sessionId: string; messageId: string; text: string; temporary?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!regenerationNotice?.temporary) return;
+    const timer = window.setTimeout(() => {
+      setRegenerationNotice(current => current === regenerationNotice ? null : current);
+    }, 4200);
+    return () => window.clearTimeout(timer);
+  }, [regenerationNotice]);
   const [agentChoices, setAgentChoices] = useState<Record<string, string | null>>({});
   const [chatAgents, setChatAgents] = useState<ChatAgentOption[]>([]);
   const personaIcons = useMemo(() => new Map(chatAgents.map(agent => [agent.id, agent.icon])), [chatAgents]);
@@ -525,7 +535,7 @@ export function ChatPanel({
           ? 'The model returned no answer.' : explainRegenerationError(streamError || '');
         text = `${reason} The previous reply is unchanged.`;
       }
-      setRegenerationNotice({ sessionId: reply.sessionId, messageId: reply.messageId, text });
+      setRegenerationNotice({ sessionId: reply.sessionId, messageId: reply.messageId, text, temporary: succeeded });
     }
     const isActive = latestActiveSessionIdRef.current === reply.sessionId;
     if (failure && isActive && !reply.regenerating) {
@@ -2441,7 +2451,7 @@ export function ChatPanel({
                         const isRegeneratingReply = isPendingReply && pendingReply?.regenerating;
                         const isWaitingForReply = isStreaming && isPendingReply && !streamText.trim() && !reasoning && !toolCalls.length;
                         const replyNotice = regenerationNotice?.sessionId === activeSessionId &&
-                          regenerationNotice?.messageId === message.id ? regenerationNotice?.text : undefined;
+                          regenerationNotice?.messageId === message.id ? regenerationNotice : undefined;
                         return (
                           <motion.div
                             key={`${activeSessionId}-${message.id}`}
@@ -2590,14 +2600,7 @@ export function ChatPanel({
                                           );
                                         }
                                         return (
-                                          <div className="markdown-container space-y-4 min-w-0 w-full">
-                                            {/* Reasoning & Thought Chain (Persistent or Streaming) */}
-                                            <ThoughtTrace
-                                              reasoning={isCurrentlyStreaming ? reasoning : message.reasoning}
-                                              thoughtChain={message.thoughtChain}
-                                              initiallyExpanded={isCurrentlyStreaming}
-                                            />
-
+                                          <div className="markdown-container space-y-2 min-w-0 w-full">
                                             {/* Tool Calls Block */}
                                             {isCurrentlyStreaming && toolCalls.length > 0 && (
                                               <div className="flex flex-col gap-2 mb-4">
@@ -2630,8 +2633,13 @@ export function ChatPanel({
                                               onQuizSubmit={handleInlineQuizSubmit}
                                             />
                                             {isCurrentlyStreaming && displayContent && (
-                                              <span className="inline-block w-0.5 h-4 bg-zinc-400 ml-0.5 animate-pulse align-middle" />
+                                              <span className="inline-block w-0.5 h-4 bg-zinc-400 ml-0.5 motion-safe:animate-pulse align-middle" />
                                             )}
+                                            <ThoughtTrace
+                                              key={isCurrentlyStreaming ? 'live' : 'saved'}
+                                              reasoning={isCurrentlyStreaming ? reasoning : message.reasoning}
+                                              thoughtChain={isCurrentlyStreaming ? undefined : message.thoughtChain}
+                                            />
                                           </div>
                                         );
                                       })()}
@@ -2643,7 +2651,8 @@ export function ChatPanel({
                                   const actionContent = message.content;
                                   return (
                                     <div>
-                                      {replyNotice && <p role="status" className="mt-2 text-xs text-muted-foreground">{replyNotice}</p>}
+                                      {replyNotice && <p role="status" className={cn("mt-2 text-xs text-muted-foreground",
+                                        replyNotice.temporary && styles.regenerationConfirmation)}>{replyNotice.text}</p>}
                                       <div className="flex flex-wrap items-center gap-0.5 pt-1.5">
                                         <TooltipProvider><Tooltip><TooltipTrigger asChild>
                                           <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>

@@ -13,7 +13,6 @@ interface ThoughtChainItem {
 interface ThoughtTraceProps {
   reasoning?: string;
   thoughtChain?: ThoughtChainItem[];
-  initiallyExpanded?: boolean;
 }
 
 const ICONS = {
@@ -30,22 +29,24 @@ const COLORS = {
   tool: 'text-emerald-400',
 };
 
-export function ThoughtTrace({ reasoning, thoughtChain, initiallyExpanded = false }: ThoughtTraceProps) {
-  const [isExpanded, setIsExpanded] = useState(initiallyExpanded);
+export function ThoughtTrace({ reasoning, thoughtChain }: ThoughtTraceProps) {
+  const [isExpanded, setIsExpanded] = useState(false);
 
   if (!reasoning && (!thoughtChain || thoughtChain.length === 0)) return null;
 
   return (
-    <div className="mb-4 text-left">
+    <div className="text-left">
       <button
+        type="button"
+        aria-expanded={isExpanded}
         onClick={() => setIsExpanded(!isExpanded)}
-        className="inline-flex items-center gap-1.5 py-1 text-zinc-500 hover:text-zinc-300 font-sans text-xs font-semibold cursor-pointer transition-all select-none group"
+        className="group inline-flex min-h-8 items-center gap-1.5 rounded-sm py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
         <div className="relative w-3.5 h-3.5 flex items-center justify-center">
           <Brain className="w-3.5 h-3.5 text-zinc-500 group-hover:text-primary transition-colors" />
         </div>
         <span className="tracking-wide">
-          {isExpanded ? 'Thinking Process' : 'View Thinking Process'}
+          Thinking process
         </span>
         <ChevronRight className={cn("w-3 h-3 text-zinc-500/80 transition-transform duration-200", isExpanded && "rotate-90")} />
       </button>

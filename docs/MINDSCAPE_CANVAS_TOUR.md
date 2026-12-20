@@ -148,3 +148,5 @@ Chat loading review: Live Chat briefly shows the persona icon, or a chat or sour
 Chat avatar review: persona replies show the icon for the persona that answered, even after switching personas. Standard Chat retains the default icon. The bundled tour remains a prewritten preview.
 
 Chat regenerate feedback review: the action shows progress and confirms completion even when a model returns identical wording. An unsuccessful retry leaves the previous answer in place and explains why when known. The bundled tour stays offline.
+
+Chat reply layout review: the persona icon appears beside the answer without a name label. The collapsed Thinking process control sits below the answer and above the action row. Regenerate success notices clear automatically; failures remain visible. The bundled tour stays offline.
