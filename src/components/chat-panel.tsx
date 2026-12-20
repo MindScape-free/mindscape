@@ -2805,7 +2805,7 @@ export function ChatPanel({
               {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
               {!user ? (
                 <p className="border-t border-white/10 p-4 text-sm text-muted-foreground">
-                  <Link href="/login" className="font-semibold text-primary underline underline-offset-4">Sign in</Link> to start and save a chat.
+                  <Link prefetch={false} href="/login" className="font-semibold text-primary underline underline-offset-4">Sign in</Link> to start and save a chat.
                 </p>
               ) : needsLinkedMap ? (
                 <div className="space-y-2 border-t border-white/10 p-4 text-sm text-muted-foreground">

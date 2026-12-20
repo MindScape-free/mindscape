@@ -150,3 +150,5 @@ Chat avatar review: persona replies show the icon for the persona that answered,
 Chat regenerate feedback review: the action shows progress and confirms completion even when a model returns identical wording. An unsuccessful retry leaves the previous answer in place and explains why when known. The bundled tour stays offline.
 
 Chat reply layout review: the persona icon appears beside the answer without a name label. The collapsed Thinking process control sits below the answer and above the action row. Regenerate success notices clear automatically; failures remain visible. The bundled tour stays offline.
+
+Canvas production review: guest Login links no longer prefetch the auth stylesheet from Home or Canvas. Completed generated maps keep their generation source in Canvas; Steps & Log lists successful provider/model details during generation, and a cache hit is labeled as reuse. The bundled tour does not call a provider.

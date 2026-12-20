@@ -118,6 +118,7 @@ export class NvidiaAdapter implements IAIProvider {
 
       const decoder = new TextDecoder();
       let fullText = '';
+      let actualModel = model;
       let buffer = '';
       let emittedDone = false;
 
@@ -128,15 +129,16 @@ export class NvidiaAdapter implements IAIProvider {
         const data = trimmed.slice(6).trim();
         if (data === '[DONE]') {
           emittedDone = true;
-          onChunk({ text: '', done: true, model });
+          onChunk({ text: '', done: true, model: actualModel });
           return true;
         }
         try {
           const parsed = JSON.parse(data);
+          if (typeof parsed.model === 'string' && parsed.model.trim()) actualModel = parsed.model;
           const delta = parsed.choices?.[0]?.delta?.content || '';
           if (delta) {
             fullText += delta;
-            onChunk({ text: delta, done: false, model });
+            onChunk({ text: delta, done: false, model: actualModel });
           }
         } catch { /* skip */ }
         return false;
@@ -161,7 +163,7 @@ export class NvidiaAdapter implements IAIProvider {
         processLine(buffer);
       }
       if (!emittedDone) {
-        onChunk({ text: '', done: true, model });
+        onChunk({ text: '', done: true, model: actualModel });
       }
 
       const latencyMs = Date.now() - startTime;
@@ -173,7 +175,7 @@ export class NvidiaAdapter implements IAIProvider {
         content: fullText,
         raw: fullText,
         provider: this.name,
-        model,
+        model: actualModel,
         latencyMs,
         repairApplied: false,
         salvaged: false,

@@ -3,6 +3,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, Circle, Clock, Loader2 } from 'lucide-react';
 import {
+  generationModelLabel,
+  generationProviderLabel,
   mapGenerationStages,
   type MapGenerationLogEvent,
   type MapGenerationPartial,
@@ -81,7 +83,7 @@ export function NeuralLoader({
     if (events.length === 0) return false;
     const lastFailureIdx = events.findLastIndex(e => e.kind === 'provider_failed');
     if (lastFailureIdx === -1) return false;
-    const lastSuccessIdx = events.findLastIndex(e => e.kind === 'provider_success');
+    const lastSuccessIdx = events.findLastIndex(e => e.kind === 'provider_success' || e.kind === 'cache_hit');
     return lastFailureIdx > lastSuccessIdx;
   }, [events]);
 
@@ -196,7 +198,9 @@ export function NeuralLoader({
                     {events.map(evt => (
                       <li key={evt.id} className="flex items-baseline justify-between gap-2">
                         <span className={evt.kind === 'provider_failed' ? 'break-words text-amber-300' : evt.kind === 'provider_success' ? 'break-words text-emerald-300' : 'break-words text-zinc-300'}>
-                          {evt.message}
+                          {evt.kind === 'provider_success' && generationProviderLabel(evt.provider)
+                            ? `${generationProviderLabel(evt.provider)} succeeded · ${generationModelLabel(evt.model) || 'Model not reported'}`
+                            : evt.message}
                           {evt.durationMs != null ? ` · ${(evt.durationMs / 1000).toFixed(1)}s` : ''}
                         </span>
                         <span className="shrink-0 tabular-nums text-zinc-400">{formatOffset(evt.timestamp, logOrigin)}</span>

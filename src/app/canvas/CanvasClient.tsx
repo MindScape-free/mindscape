@@ -62,6 +62,7 @@ import {
   mapToMindMapData,
 } from '@/app/actions';
 import { requestMapGeneration } from '@/lib/map-generation-client';
+import { describeMapGenerationSource } from '@/lib/map-generation-progress';
 import type {
   MapGenerationLogEvent,
   MapGenerationPartial,
@@ -1862,7 +1863,7 @@ function MindMapPageContent() {
           </Button>}
           {(signIn || aiLab) && (
             <Button asChild size="lg" variant="secondary" className="rounded-xl gap-2 font-semibold px-6">
-              <Link href={aiLab ? "/profile?tab=lab" : `/login?redirect=${encodeURIComponent(typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/canvas')}`}>
+              <Link prefetch={false} href={aiLab ? "/profile?tab=lab" : `/login?redirect=${encodeURIComponent(typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/canvas')}`}>
                 <Key className="h-4 w-4" aria-hidden="true" /> {aiLab ? "Open AI Lab" : "Sign in"}
               </Link>
             </Button>
@@ -1917,6 +1918,11 @@ function MindMapPageContent() {
       {activeFeedback && <FirstMapFeedback key={activeFeedback.userId + ':' + activeFeedback.id + ':' + activeFeedback.cycle} mapId={activeFeedback.id} context={activeFeedback.context}
         paused={isChatOpen || isSourceFileModalOpen || isRegenDialogOpen || Boolean(mapSwitchNotice)} />}
       <h2 className="sr-only">{mindMap.topic} Mind Map</h2>
+      {mindMap.generationSource && (
+        <p className="mx-auto mb-2 w-fit max-w-[90%] break-words rounded-full border border-border bg-card px-3 py-1 text-center text-xs text-muted-foreground">
+          {describeMapGenerationSource(mindMap.generationSource)}
+        </p>
+      )}
       {Array.isArray(mindMap.videoSourceCoverage) && mindMap.videoSourceCoverage.length > 0 && (
         <p className="mx-auto mb-2 w-fit max-w-[90%] rounded-full border border-border bg-card px-3 py-1 text-center text-xs text-muted-foreground">
           Video sources: {mindMap.videoSourceCoverage.join(' · ')}

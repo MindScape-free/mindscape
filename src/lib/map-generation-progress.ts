@@ -13,10 +13,37 @@ export const mapGenerationStages = {
 
 export type MapGenerationStage = keyof typeof mapGenerationStages;
 
+const providerLabels: Record<string, string> = {
+  pollinations: 'Pollinations', openrouter: 'OpenRouter', nvidia: 'NVIDIA', freellmapi: 'FreeLLMAPI',
+};
+
+export type MapGenerationSource =
+  | { kind: 'provider'; provider: string; model?: string }
+  | { kind: 'cache' }
+  | { kind: 'unknown' };
+
+export function generationProviderLabel(provider?: string) {
+  return provider && Object.hasOwn(providerLabels, provider) ? providerLabels[provider] : undefined;
+}
+
+export function generationModelLabel(value?: string) {
+  const model = typeof value === 'string' ? value.trim() : undefined;
+  if (!model || model.includes('://') || !/^[a-z0-9][a-z0-9._:/-]{0,119}$/i.test(model) ||
+    /^(?:auto|free|default|unknown|openrouter[/](?:auto|free))$/i.test(model) ||
+    /^(?:sk|pk|nvapi|key|token)[_-]/i.test(model)) return undefined;
+  return model;
+}
+
+export function describeMapGenerationSource(source: MapGenerationSource) {
+  if (source.kind === 'cache') return 'Reused cached map · No new model call';
+  if (source.kind === 'unknown') return 'Generation source not recorded';
+  return `Generated with ${generationProviderLabel(source.provider) || 'AI'} · ${generationModelLabel(source.model) || 'Model not reported'}`;
+}
+
 export type MapGenerationLogEvent = {
   id: string;
   timestamp: number;
-  kind: 'stage' | 'provider_start' | 'provider_failed' | 'provider_success';
+  kind: 'stage' | 'provider_start' | 'provider_failed' | 'provider_success' | 'cache_hit';
   message: string;
   stage?: MapGenerationStage;
   provider?: string;
@@ -68,7 +95,7 @@ export type MapGenerationPartial = {
   previewMap?: MapGenerationPartialPreviewMap;
 };
 
-const LOG_KINDS = new Set(['stage', 'provider_start', 'provider_failed', 'provider_success']);
+const LOG_KINDS = new Set(['stage', 'provider_start', 'provider_failed', 'provider_success', 'cache_hit']);
 
 export function isMapGenerationStage(value: unknown): value is MapGenerationStage {
   return typeof value === 'string' && Object.hasOwn(mapGenerationStages, value);

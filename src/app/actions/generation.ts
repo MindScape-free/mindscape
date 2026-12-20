@@ -1,6 +1,6 @@
 'use server';
 
-import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import { reportMapGenerationEvent, reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { getAgentExecution } from '@/server/agents/agent-execution';
 import { hasVideoEvidence, videoSourceCoverage } from '@/lib/video-link';
 
@@ -80,6 +80,7 @@ export async function generateMindMapAction(
     if (cacheable) reportMapGenerationStage('cache');
     const cached = cacheable ? apiCache.get(cacheKey) as MindMapData | undefined : undefined;
     if (cached) {
+      reportMapGenerationEvent({ kind: 'cache_hit', message: 'Reused a cached map. No new model call.' });
       return { data: cached, error: null };
     }
 
@@ -110,6 +111,7 @@ export async function generateMindMapAction(
         if (isFresh) {
           console.log(`⚡ [DB Cache Hit] Found persistent mind map for topic: "${topic}"`);
           apiCache.set(cacheKey, cachedDbMap.content as MindMapData);
+          reportMapGenerationEvent({ kind: 'cache_hit', message: 'Reused a cached map. No new model call.' });
           return { data: cachedDbMap.content as MindMapData, error: null };
         }
       }

@@ -1,4 +1,5 @@
 import { PinnedMessage } from './chat';
+import type { MapGenerationSource } from '@/lib/map-generation-progress';
 
 export interface SubCategory {
   id?: string;
@@ -217,6 +218,7 @@ export interface BaseMindMapData {
   nodeCount?: number;
   categoriesCount?: number;
   aiPersona?: string;
+  generationSource?: MapGenerationSource;
   mapAgentId?: string;
   sourcesCount?: number;
   mode?: 'single' | 'compare' | 'multi';

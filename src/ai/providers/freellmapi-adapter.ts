@@ -181,6 +181,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
 
       const decoder = new TextDecoder();
       let fullText = '';
+      let actualModel = model;
       let buffer = '';
       let emittedDone = false;
 
@@ -191,11 +192,12 @@ export class FreeLlmApiAdapter implements IAIProvider {
         const data = trimmed.slice(6).trim();
         if (data === '[DONE]') {
           emittedDone = true;
-          onChunk({ text: '', done: true, model });
+          onChunk({ text: '', done: true, model: actualModel });
           return;
         }
         try {
           const parsed = JSON.parse(data);
+          if (typeof parsed.model === 'string' && parsed.model.trim()) actualModel = parsed.model;
           const deltaObj = parsed.choices?.[0]?.delta;
           const delta = deltaObj?.content || '';
           const reasoningDelta =
@@ -206,7 +208,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
               text: delta,
               reasoning: reasoningDelta || undefined,
               done: false,
-              model: parsed.model || model,
+              model: actualModel,
             });
           }
         } catch {
@@ -234,7 +236,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
       }
       if (!fullText.trim()) throw new Error('FreeLLMAPI returned an empty content stream.');
       if (!emittedDone) {
-        onChunk({ text: '', done: true, model });
+        onChunk({ text: '', done: true, model: actualModel });
       }
 
       const latencyMs = Date.now() - startTime;
@@ -244,7 +246,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
         content: fullText,
         raw: fullText,
         provider: this.name,
-        model,
+        model: actualModel,
         latencyMs,
         repairApplied: false,
         salvaged: false,

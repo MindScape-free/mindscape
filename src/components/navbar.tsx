@@ -119,7 +119,7 @@ export function Navbar() {
     if (pathname === '/login') return null;
     return (
       <Button asChild className="rounded-xl clay-btn-primary px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm text-white shrink-0">
-        <Link href="/login">Login</Link>
+        <Link prefetch={false} href="/login">Login</Link>
       </Button>
     );
   };

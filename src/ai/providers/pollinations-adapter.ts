@@ -146,6 +146,7 @@ export class PollinationsAdapter implements IAIProvider {
 
       const decoder = new TextDecoder();
       let fullText = '';
+      let actualModel = model;
       let buffer = '';
       let emittedDone = false;
 
@@ -156,16 +157,17 @@ export class PollinationsAdapter implements IAIProvider {
         const data = trimmed.slice(6).trim();
         if (data === '[DONE]') {
           emittedDone = true;
-          onChunk({ text: '', done: true, model });
+          onChunk({ text: '', done: true, model: actualModel });
           return true;
         }
         try {
           const parsed = JSON.parse(data);
+          if (typeof parsed.model === 'string' && parsed.model.trim()) actualModel = parsed.model;
           const delta = parsed.choices?.[0]?.delta?.content || '';
           const reasoningDelta = parsed.choices?.[0]?.delta?.reasoning_content || '';
           if (delta || reasoningDelta) {
             fullText += delta;
-            onChunk({ text: delta, reasoning: reasoningDelta, done: false, model });
+            onChunk({ text: delta, reasoning: reasoningDelta, done: false, model: actualModel });
           }
         } catch { /* skip unparseable chunks */ }
         return false;
@@ -191,7 +193,7 @@ export class PollinationsAdapter implements IAIProvider {
         processLine(buffer);
       }
       if (!emittedDone) {
-        onChunk({ text: '', done: true, model });
+        onChunk({ text: '', done: true, model: actualModel });
       }
 
       const latencyMs = Date.now() - startTime;
@@ -203,7 +205,7 @@ export class PollinationsAdapter implements IAIProvider {
         content: fullText,
         raw: fullText,
         provider: this.name,
-        model,
+        model: actualModel,
         latencyMs,
         repairApplied: false,
         salvaged: false,

@@ -136,16 +136,16 @@ export class OpenRouterAdapter implements IAIProvider {
         const data = trimmed.slice(6).trim();
         if (data === '[DONE]') {
           emittedDone = true;
-          onChunk({ text: '', done: true, model });
+          onChunk({ text: '', done: true, model: actualModel });
           return true;
         }
         try {
           const parsed = JSON.parse(data);
-          if (request.exactModel && typeof parsed.model === 'string') actualModel = parsed.model;
+          if (typeof parsed.model === 'string' && parsed.model.trim()) actualModel = parsed.model;
           const delta = parsed.choices?.[0]?.delta?.content || '';
           if (delta) {
             fullText += delta;
-            onChunk({ text: delta, done: false, model });
+            onChunk({ text: delta, done: false, model: actualModel });
           }
         } catch { /* skip unparseable chunks */ }
         return false;
@@ -171,7 +171,7 @@ export class OpenRouterAdapter implements IAIProvider {
         processLine(buffer);
       }
       if (!emittedDone) {
-        onChunk({ text: '', done: true, model });
+        onChunk({ text: '', done: true, model: actualModel });
       }
 
       const latencyMs = Date.now() - startTime;

@@ -8,7 +8,7 @@ import {
   ghostGenerateFromImage, ghostGenerateFromWebsite, ghostGenerateFromYouTube,
 } from '@/app/ghost-actions';
 import { withMapGenerationProgress } from '@/lib/map-generation-progress-server';
-import type { MapGenerationStage } from '@/lib/map-generation-progress';
+import { generationModelLabel, generationProviderLabel, type MapGenerationLogEvent, type MapGenerationSource, type MapGenerationStage } from '@/lib/map-generation-progress';
 import { verifyApiUser } from '@/lib/supabase-server';
 import { runWithVerifiedUserId } from '@/lib/require-auth';
 import { resolveActiveAgent } from '@/server/agents/resolve-agent';
@@ -144,16 +144,26 @@ export async function POST(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let last: MapGenerationStage | undefined;
+      let source: MapGenerationSource = { kind: 'unknown' };
       const send = (event: object) => {
         if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
       };
       const report = (stage: MapGenerationStage) => {
+        if (stage === 'drafting') source = { kind: 'unknown' };
         if (last === stage) return;
         last = stage;
         send({ type: 'stage', stage });
       };
-      const sendEvent = (event: unknown) => {
-        send({ type: 'event', event });
+      const sendEvent = (event: MapGenerationLogEvent) => {
+        if (event.kind === 'cache_hit') source = { kind: 'cache' };
+        // Ignore auxiliary calls (such as auto depth) outside the map drafting stage.
+        if (last === 'drafting') {
+          if (event.kind === 'provider_start') source = { kind: 'unknown' };
+          if (event.kind === 'provider_success' && event.provider && generationProviderLabel(event.provider)) {
+            source = { kind: 'provider', provider: event.provider, model: generationModelLabel(event.model) };
+          }
+        }
+        send({ type: 'event', event: { ...event, model: generationModelLabel(event.model) } });
       };
       const sendPartial = (partial: unknown) => {
         send({ type: 'partial', partial });
@@ -169,7 +179,7 @@ export async function POST(request: Request) {
         report('preparing');
         try {
           const { data, error } = await runJob();
-          const map = data && agent ? { ...data, aiPersona: agent.name, mapAgentId: agent.id } : data;
+          const map = data ? { ...data, generationSource: source, ...(agent ? { aiPersona: agent.name, mapAgentId: agent.id } : {}) } : null;
           send({ type: 'result', result: { data: map, error } });
         } catch {
           send({ type: 'result', result: { data: null, error: agent ? 'The selected Map Builder Agent could not generate the map. Retry or choose another Agent.' : 'Could not generate the mind map. Try again.' } });

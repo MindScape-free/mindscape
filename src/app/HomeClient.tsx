@@ -647,7 +647,7 @@ function Hero({
               <Link href="/canvas?guestMapId=latest" className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition-colors">
                 Open latest map
               </Link>
-              <Link href="/login?saveGuestMaps=1&redirect=%2Flibrary" className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-foreground text-xs font-medium border border-white/15 transition-colors">
+              <Link prefetch={false} href="/login?saveGuestMaps=1&redirect=%2Flibrary" className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-foreground text-xs font-medium border border-white/15 transition-colors">
                 Sign in to save
               </Link>
               <button
@@ -741,7 +741,7 @@ function Hero({
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button asChild>
-                      <Link href="/login?redirect=%2F%3Fmode%3Dmulti">Sign in to combine sources</Link>
+                      <Link prefetch={false} href="/login?redirect=%2F%3Fmode%3Dmulti">Sign in to combine sources</Link>
                     </Button>
                     <Button type="button" variant="ghost" onClick={() => handleModeChange('single')}>
                       Back to Create Map
