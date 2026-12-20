@@ -34,7 +34,7 @@ const SourceFileModal = dynamic(() => import('@/components/canvas/SourceFileModa
 
 import { Button } from '@/components/ui/button';
 import {
-  Scale, RefreshCw, Sparkles, ZapOff, List, UserRound, Zap as ZapIcon, Globe, Palette, Brain, FileText, Image as ImageIcon, Video, Key, HelpCircle
+  Scale, RefreshCw, Sparkles, ZapOff, List, UserRound, Zap as ZapIcon, Globe, Palette, Brain, FileText, Image as ImageIcon, Video, Key
 } from 'lucide-react';
 import {
   Dialog,
@@ -54,12 +54,6 @@ import {
 import {
   TooltipProvider,
 } from '@/components/ui/tooltip';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
 
 import { useUser } from '@/lib/auth-context';
 import { getSupabaseClient } from '@/lib/supabase-db';
@@ -1978,21 +1972,7 @@ function MindMapPageContent() {
               timestamp={mindMap.searchTimestamp}
             />
           )}
-          <div className="mx-auto w-full max-w-4xl px-4 py-8 mb-16">
-            <Accordion type="single" collapsible className="w-full rounded-xl border border-white/10 bg-background">
-              <AccordionItem value="canvas-faq" className="border-none">
-                <AccordionTrigger className="gap-3 rounded-xl px-5 py-4 hover:bg-white/5 hover:no-underline sm:px-6">
-                  <span className="flex items-center gap-2.5 text-base font-semibold">
-                    <HelpCircle className="size-5 shrink-0 text-primary" aria-hidden="true" />
-                    Canvas FAQ
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent>
-                  <FAQSection title="Help using Canvas" items={CANVAS_FAQS} showSearch={false} className="!py-4" />
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
-          </div>
+          <FAQSection title="Canvas FAQ" items={CANVAS_FAQS} showSearch={false} className="mb-16" />
         </div>
       </div>
 

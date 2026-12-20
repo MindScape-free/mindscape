@@ -182,6 +182,19 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
     const now = new Date().toISOString();
     const publishedAt = existingPub?.published_at || now;
 
+    // Ensure published maps always get categorized even if a caller passes empty categories.
+    let publicCategories: string[] = Array.isArray(publicData.publicCategories)
+      ? publicData.publicCategories.filter((c: unknown): c is string => typeof c === 'string' && c.trim().length > 0)
+      : [];
+    if (publicCategories.length === 0) {
+      try {
+        const auto = await categorizeMindMapAction({ topic, summary: typeof summary === 'string' ? summary : undefined }, { userId: targetAuthorId });
+        if (auto.categories?.length) publicCategories = auto.categories;
+      } catch {
+        // Best-effort auto-categorization should never block publishing.
+      }
+    }
+
     // Upsert public_mindmaps FIRST using only the 12 real columns
     const { error: upsertErr } = await supabase.from('public_mindmaps').upsert({
       id: mapId,
@@ -190,7 +203,7 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
       topic,
       summary,
       content: sanitizedContent,
-      public_categories: publicData.publicCategories || [],
+      public_categories: publicCategories,
       is_public: true,
       published_at: publishedAt,
       updated_at: now,

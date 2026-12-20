@@ -6,6 +6,7 @@ import { Feedback } from '@/types/feedback';
 import { AdminActivityLogEntry } from '@/ai/schemas/feedback-schema';
 import { FeedbackBadge } from './FeedbackBadge';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { 
@@ -331,19 +332,19 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div role="status" aria-label="Loading feedback" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {[...Array(6)].map((_, i) => (
-          <div key={i} className="rounded-2xl p-5 bg-zinc-900/40 border border-white/5 animate-pulse">
+          <div key={i} className="rounded-2xl border border-border bg-card p-5">
             <div className="flex items-start gap-3 mb-4">
-              <div className="h-10 w-10 rounded-xl bg-zinc-800" />
+              <Skeleton className="size-10 shrink-0" />
               <div className="flex-1 space-y-2">
-                <div className="h-4 bg-zinc-800 rounded w-3/4" />
-                <div className="h-3 bg-zinc-800 rounded w-1/2" />
+                <Skeleton className="h-4 w-3/4 rounded" />
+                <Skeleton className="h-3 w-1/2 rounded" />
               </div>
             </div>
             <div className="space-y-2">
-              <div className="h-3 bg-zinc-800 rounded w-full" />
-              <div className="h-3 bg-zinc-800 rounded w-2/3" />
+              <Skeleton className="h-3 w-full rounded" />
+              <Skeleton className="h-3 w-2/3 rounded" />
             </div>
           </div>
         ))}

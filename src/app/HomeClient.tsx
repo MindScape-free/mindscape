@@ -41,7 +41,6 @@ import {
 import { languages } from '@/lib/languages';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { useAccountMapPreferences } from '@/hooks/use-account-map-preferences';
 import { normalizeMapDepth, normalizeMapPersona, resolveSelectedDepth, type MapDepth, type MapDepthPreference, type MapPersona } from '@/lib/map-preferences';
 import { useAuth } from '@/lib/auth-context';
@@ -576,11 +575,6 @@ function Hero({
         transition={{ duration: 0.3 }}
         className="flex flex-col items-center text-center"
       >
-        <Badge variant="outline" className="mb-5 px-4 py-1.5 border-primary/30 bg-primary/10 text-violet-200 backdrop-blur-md">
-          <Sparkles className="w-3.5 h-3.5 mr-2 text-accent" aria-hidden="true" />
-          AI Visual Learning Engine
-        </Badge>
-
         <h1 className="grid text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-4 sm:mb-6 min-h-[120px] sm:min-h-[112px] md:min-h-[140px] lg:min-h-[164px] w-full items-center justify-center">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div

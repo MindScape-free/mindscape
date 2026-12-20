@@ -117,6 +117,11 @@ export const CommunityCard = ({ map, onClick, onRemoved, view }: CommunityCardPr
                             <Sparkles className={cn('text-violet-300/70', gallery ? 'size-7' : 'size-4')} />
                         </div>
                     )}
+                    {gallery && map.publicCategories?.[0] && (
+                        <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 max-w-[calc(100%-1.25rem)] truncate rounded-full bg-black/55 backdrop-blur-md border border-white/15 px-2.5 py-0.5 text-[10px] font-medium tracking-wider uppercase text-zinc-100">
+                            {map.publicCategories[0]}
+                        </span>
+                    )}
                 </div>
 
                 <MapCollectionCardBody
@@ -145,7 +150,7 @@ export const CommunityCard = ({ map, onClick, onRemoved, view }: CommunityCardPr
                           <span className="truncate">{map.authorName || 'MindScaper'}</span>
                       </span>
                       <DepthBadge depth={map.depth} className="px-1.5 text-zinc-300 shadow-none ring-0" />
-                      {map.publicCategories?.[0] && (
+                      {!gallery && map.publicCategories?.[0] && (
                           <span className="max-w-full truncate rounded-full border border-white/15 px-1.5 py-0.5 text-[10px]">{map.publicCategories[0]}</span>
                       )}
                     </>

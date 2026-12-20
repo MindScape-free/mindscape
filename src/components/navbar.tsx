@@ -62,7 +62,7 @@ export function Navbar() {
 
   const renderUserAuth = () => {
     if (isUserLoading) {
-      return <Skeleton className="h-10 w-10 rounded-full bg-secondary" />;
+      return <Skeleton className="h-10 w-10 rounded-full" />;
     }
 
     if (user) {
@@ -203,7 +203,7 @@ export function Navbar() {
                   >
                     <span aria-hidden="true" className="text-base group-hover:scale-110 transition-transform inline-block">🍄</span>
                     {isBalanceLoading ? (
-                      <div className="h-4 w-10 bg-violet-500/20 animate-pulse rounded" />
+                      <Skeleton className="h-4 w-10 rounded" />
                     ) : pollenBalance !== null ? (
                       <span className="text-xs font-black tracking-wider font-orbitron">
                         {pollenBalance.toLocaleString()}

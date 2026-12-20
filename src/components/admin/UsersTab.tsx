@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface DirectoryUser {
   id: string;
@@ -213,7 +214,19 @@ const UsersTabInner = ({
       {isLoading ? (
         <div aria-busy="true" aria-label="Loading users" role="status" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }, (_, index) => (
-            <div key={index} className="h-52 rounded-2xl border border-border bg-card motion-safe:animate-pulse" />
+            <div key={index} aria-hidden="true" className="space-y-4 rounded-2xl border border-border bg-card p-4">
+              <div className="flex items-center gap-3">
+                <Skeleton className="size-12 shrink-0 rounded-xl" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-4 w-2/3 rounded-md" />
+                  <Skeleton className="h-3 w-4/5 rounded-md" />
+                </div>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {Array.from({ length: 4 }, (_, metric) => <Skeleton key={metric} className="h-11 rounded-lg" />)}
+              </div>
+              <Skeleton className="h-3 w-3/4 rounded-md" />
+            </div>
           ))}
         </div>
       ) : total === 0 ? (

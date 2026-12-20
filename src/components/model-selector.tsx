@@ -1,5 +1,6 @@
 'use client';
 
+import { Skeleton } from '@/components/ui/skeleton';
 import { useState, useEffect } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sparkles, Zap, Monitor, Cloud, Brain, BrainCircuit, List } from 'lucide-react';
@@ -99,7 +100,7 @@ export function CompactModelSelector({ value, onChange, className, freeOnly = fa
     const models = freeOnly 
       ? availableModels.filter(m => m.isFree) 
       : availableModels;
-    if (isLoading && models.length === 0) return <div className={cn("h-9 w-24 bg-white/5 animate-pulse rounded-lg", className)} />;
+    if (isLoading && models.length === 0) return <Skeleton className={cn("h-9 w-24 rounded-lg", className)} />;
     
     const selectedModel = models.find(m => m.value === value);
     if (!models.length) return <span role="status" className="text-xs text-muted-foreground">No compatible models available</span>;

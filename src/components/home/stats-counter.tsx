@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { Skeleton } from '@/components/ui/skeleton';
 import { usePrefersReducedMotion } from '@/components/ui/use-reduced-motion';
 
 interface StatItem {
@@ -36,13 +36,9 @@ function StatCard({ value, label, suffix }: StatItem) {
 
 function SkeletonCard() {
   return (
-    <div className="clay-card p-6 md:p-7 rounded-[2rem] text-center motion-safe:animate-pulse" aria-hidden="true">
-      <div className="flex justify-center">
-        <div className="h-9 md:h-[2.25rem] w-24 rounded-xl shimmer bg-zinc-800/60" />
-      </div>
-      <div className="flex justify-center mt-2">
-        <div className="h-[12px] w-28 rounded-lg shimmer bg-zinc-800/40" />
-      </div>
+    <div className="clay-card flex flex-col items-center gap-2 rounded-[2rem] p-6 md:p-7" aria-hidden="true">
+      <Skeleton className="h-9 w-24" />
+      <Skeleton className="h-3 w-28 max-w-full rounded-lg" />
     </div>
   );
 }
@@ -132,44 +128,12 @@ export function StatsCounter() {
 
   return (
     <section ref={sectionRef} className="py-10 md:py-14 relative overflow-hidden">
-      <style jsx>{`
-        @media (prefers-reduced-motion: no-preference) {
-          @keyframes shimmer {
-            0% { background-position: -200% 0; }
-            100% { background-position: 200% 0; }
-          }
-          .shimmer {
-            background: linear-gradient(
-              90deg,
-              rgb(39 39 42) 25%,
-              rgb(63 63 70) 50%,
-              rgb(39 39 42) 75%
-            );
-            background-size: 200% 100%;
-            animation: shimmer 1.5s ease-in-out infinite;
-          }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .shimmer {
-            background: rgb(39 39 42);
-          }
-        }
-      `}</style>
       <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-transparent to-purple-500/5" />
       <div className="mx-auto max-w-5xl px-6 relative">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-8">
           {loading ? (
             <>
-              {[0, 1, 2, 3].map((i) => (
-                <motion.div
-                  key={i}
-                  initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={shouldReduceMotion ? { duration: 0 } : { delay: i * 0.1 }}
-                >
-                  <SkeletonCard />
-                </motion.div>
-              ))}
+              {[0, 1, 2, 3].map((i) => <SkeletonCard key={i} />)}
             </>
           ) : unavailable ? (
             <p className="col-span-full text-center text-sm text-muted-foreground">Site stats are temporarily unavailable.</p>

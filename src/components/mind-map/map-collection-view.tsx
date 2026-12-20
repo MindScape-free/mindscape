@@ -7,8 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/u
 import { cn } from '@/lib/utils';
 
 const MAP_COLLECTION_VIEWS = [
-  { value: 'gallery', label: 'Gallery', icon: LayoutGrid, grid: 'gap-4 sm:grid-cols-2 xl:grid-cols-3', skeleton: 'h-60' },
-  { value: 'compact', label: 'Compact', icon: PanelsTopLeft, grid: 'gap-3 lg:grid-cols-2', skeleton: 'h-28' },
+  { value: 'gallery', label: 'Gallery', icon: LayoutGrid, grid: 'gap-4 sm:grid-cols-2 xl:grid-cols-3' },
+  { value: 'compact', label: 'Compact', icon: PanelsTopLeft, grid: 'gap-3 lg:grid-cols-2' },
 ] as const;
 export type MapCollectionView = (typeof MAP_COLLECTION_VIEWS)[number]['value'];
 

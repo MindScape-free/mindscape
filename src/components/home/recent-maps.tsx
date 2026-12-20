@@ -89,8 +89,8 @@ export function RecentMaps() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             {[1, 2, 3, 4].map(i => (
               <div key={i} className="clay-card rounded-2xl p-4 space-y-2">
-                <Skeleton className="h-4 w-3/4 bg-white/5" />
-                <Skeleton className="h-3 w-1/2 bg-white/5" />
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-3 w-1/2" />
               </div>
             ))}
           </div>

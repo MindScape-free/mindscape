@@ -6,12 +6,12 @@ import { useAuth } from '@/lib/auth-context';
 import {
   ShieldAlert,
   Loader2,
-  BrainCircuit,
   RefreshCw,
   ChevronDown,
   Clock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import AdminLoading from './loading';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -369,20 +369,8 @@ export default function AdminDashboard() {
     );
   }
 
-  // 2. Loading State with Timeout Fallback
-  if (isDashboardLoading && !dashboardData) {
-    return (
-      <div role="status" aria-live="polite" className="min-h-screen bg-background flex flex-col items-center justify-center gap-4">
-        <div className="relative">
-          <div className="h-20 w-20 rounded-full border-2 border-primary/25 border-t-primary animate-spin" />
-          <div className="absolute inset-0 flex items-center justify-center">
-            <BrainCircuit className="h-7 w-7 text-accent" aria-hidden="true" />
-          </div>
-        </div>
-        <p className="text-muted-foreground font-semibold uppercase tracking-[0.2em] text-xs">Loading admin dashboard...</p>
-      </div>
-    );
-  }
+  // Reuse the route fallback while dashboard data first loads.
+  if (isDashboardLoading && !dashboardData) return <AdminLoading />;
 
   // 3. Main Render
   return (

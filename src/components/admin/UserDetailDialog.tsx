@@ -9,6 +9,8 @@ import { adminDeleteUserAction } from '@/app/actions';
 import { adminGetUserLoginDatesAction } from '@/app/actions/admin';
 import { formatAdminUserLoginDates, type AdminUserLoginDates } from '@/lib/admin-user-login-dates';
 import { format } from 'date-fns';
+import { Skeleton } from '@/components/ui/skeleton';
+import { AnalyticsCardSkeleton } from './AdminSkeletons';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { MindMapData } from '@/types/mind-map';
 import { getStatCardTheme } from '@/components/admin/lib/admin-color-themes';
@@ -233,7 +235,7 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
                     </div>
                     <div className="flex items-end justify-between gap-1.5">
                       {stat.isLoading ? (
-                        <div className="h-5 w-14 bg-white/10 rounded-md animate-pulse" />
+                        <Skeleton className="h-5 w-14 rounded-md" />
                       ) : (
                         <p className="text-xl font-black text-white tracking-tighter leading-none group-hover:scale-[1.02] origin-left transition-transform">
                           {stat.value}
@@ -322,13 +324,13 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
                   </div>
                   <div>
                     <h2 className="text-xl font-black text-white tracking-tight">Mindmap Analytics</h2>
-                    <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">
+                    <div className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">
                       {isLoadingMaps ? (
-                        <span className="inline-block h-3 w-32 bg-white/5 rounded animate-pulse mt-1" />
+                        <Skeleton className="mt-1 inline-block h-3 w-32 rounded" />
                       ) : analyticsView === 'current' 
                         ? `${userMaps.length} Current Maps`
                         : `${stats.totalMapsCreated || 0} Total Created`}
-                    </p>
+                    </div>
                   </div>
                 </div>
                 {!isLoadingMaps && (
@@ -359,61 +361,12 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
                 )}
               </div>
               {isLoadingMaps ? (
-                <div className="space-y-6">
-                  {/* Row 1: Mode & Depth */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    {/* Map Generation Modes Skeleton */}
-                    <div className="relative overflow-hidden rounded-[2rem] bg-white/5 border border-white/10 p-8 shadow-xl animate-pulse">
-                      <div className="flex items-center gap-3 mb-6">
-                        <div className="h-10 w-10 bg-white/5 rounded-xl" />
-                        <div className="h-4 w-32 bg-white/5 rounded-md" />
-                      </div>
-                      <div className="grid grid-cols-3 gap-4">
-                        {[1, 2, 3].map((i) => (
-                          <div key={i} className="rounded-[1.5rem] bg-white/[0.03] border border-white/5 p-5">
-                            <div className="h-3 w-16 bg-white/5 rounded-md mb-3" />
-                            <div className="h-8 w-12 bg-white/10 rounded-md" />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Structural Depth Skeleton */}
-                    <div className="relative overflow-hidden rounded-[2rem] bg-white/5 border border-white/10 p-8 shadow-xl animate-pulse">
-                      <div className="flex items-center gap-3 mb-6">
-                        <div className="h-10 w-10 bg-white/5 rounded-xl" />
-                        <div className="h-4 w-32 bg-white/5 rounded-md" />
-                      </div>
-                      <div className="grid grid-cols-3 gap-4">
-                        {[1, 2, 3].map((i) => (
-                          <div key={i} className="rounded-[1.5rem] bg-white/[0.03] border border-white/5 p-5">
-                            <div className="h-3 w-16 bg-white/5 rounded-md mb-3" />
-                            <div className="h-8 w-12 bg-white/10 rounded-md" />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                <div role="status" aria-label="Loading map analytics" className="space-y-4">
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <AnalyticsCardSkeleton variant="mode" />
+                    <AnalyticsCardSkeleton variant="depth" />
                   </div>
-
-                  {/* Row 2: Source Breakdown Skeleton */}
-                  <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-zinc-900/60 to-zinc-900/40 border border-white/5 p-6 animate-pulse">
-                    <div className="flex items-center gap-2 mb-6">
-                      <div className="h-8 w-8 bg-white/5 rounded-xl" />
-                      <div className="space-y-1.5">
-                        <div className="h-3.5 w-36 bg-white/10 rounded-md" />
-                        <div className="h-2 w-28 bg-white/5 rounded-md" />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                      {[1, 2, 3, 4, 5, 6].map((i) => (
-                        <div key={i} className="rounded-[1.25rem] bg-white/[0.03] border border-white/5 p-4">
-                          <div className="h-6 w-6 bg-white/5 rounded-xl mb-3" />
-                          <div className="h-3 w-12 bg-white/5 rounded-md mb-2" />
-                          <div className="h-6 w-10 bg-white/10 rounded-md" />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <AnalyticsCardSkeleton variant="source" />
                 </div>
               ) : analyticsView === 'current' ? (
                 <UserMapAnalytics userMaps={userMaps} />

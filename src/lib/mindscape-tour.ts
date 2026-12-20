@@ -63,7 +63,7 @@ export const MINDSCAPE_TOUR_MAP: SingleMindMapData = {
       group('settings-help', 'Pick your setup', 'You do not need a provider to use this tour.', [
         node('map-settings', 'Depth, language, and persona', 'When signed in, choose the output language in Home’s map settings before generating. You can also pick how much detail to request and the teaching style there. Profile preferences set the starting choices.', 'sliders-horizontal'),
         node('ai-lab', 'AI Lab and provider limits', 'Open Profile > AI Lab to configure your provider. Model availability and usage limits depend on that provider.', 'settings'),
-        node('help', 'FAQ and feedback', 'FAQ answers questions about sources, accounts, and map tools. Changelog highlights the latest release and keeps earlier release notes. Try a linked feature, then return to the same note. Use Feedback to report a problem or suggest an improvement.', 'circle-help'),
+        node('help', 'FAQ and feedback', 'Expand an FAQ section to find answers about sources, accounts, and map tools. Changelog highlights the latest release and keeps earlier release notes. Try a linked feature, then return to the same note. Use Feedback to report a problem or suggest an improvement.', 'circle-help'),
       ]),
     ]),
   ],

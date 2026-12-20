@@ -11,7 +11,7 @@ import { GUEST_MAPS_IMPORTED } from '@/lib/guest-map-import';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { LogIn, Search, Share2, Trash2, Loader2, Clock, Rocket, Info, ExternalLink, ChevronRight, Sparkles, Check, Database, Plus, Globe, BarChart3, Binary, Layers, Image as ImageIcon, MoreVertical, EyeOff } from 'lucide-react';
+import { LogIn, Search, Share2, Trash2, Loader2, Clock, Rocket, Info, ExternalLink, ChevronRight, Sparkles, Check, Database, Plus, Globe, BarChart3, Binary, Layers, Image as ImageIcon, MoreVertical, EyeOff, LayoutGrid, PanelsTopLeft } from 'lucide-react';
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -61,24 +61,9 @@ import { DepthBadge } from '@/components/mind-map/depth-badge';
 import { SourceBadge } from '@/components/mind-map/source-badge';
 import { ImageGenerationDialog, ImageSettings } from '@/components/mind-map/image-generation-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { MapCollectionCardSkeleton, MapCollectionLoading } from '@/components/mind-map/map-collection-loading';
 import { useMindMapPersistence } from '@/hooks/use-mind-map-persistence';
-import { MapCollectionCardBody, MapCollectionViewPicker, useMapCollectionView, mapCollectionCardClasses, mapCollectionCoverClasses, mapCollectionImageClasses, MAP_COLLECTION_TOOLBAR } from '@/components/mind-map/map-collection-view';
-
-function DashboardLoadingSkeleton() {
-  return (
-    <div className="container mx-auto p-4 sm:p-8">
-      <div className="text-center mb-12">
-        <Skeleton className="h-10 w-1/2 mx-auto mb-4" />
-        <Skeleton className="h-5 w-3/4 mx-auto" />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-        {[...Array(8)].map((_, i) => (
-          <Skeleton key={i} className="h-64 rounded-2xl" />
-        ))}
-      </div>
-    </div>
-  );
-}
+import { MapCollectionCardBody, useMapCollectionView, mapCollectionCardClasses, mapCollectionCoverClasses, mapCollectionImageClasses } from '@/components/mind-map/map-collection-view';
 
 type SavedMindMap = GenerateMindMapOutput & {
   id: string;
@@ -914,37 +899,22 @@ export function LibraryClient() {
   };
 
   if (isUserLoading) {
-    return <DashboardLoadingSkeleton />;
+    return <MapCollectionLoading label="Loading Library" view={selectedView.value} />;
   }
 
   if (!user) {
     return <NotLoggedIn />;
   }
 
-  const mapCount = !isMindMapsLoading && (
-    <span
-      role="status"
-      aria-live="polite"
-      className="inline-flex items-center gap-1.5 border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 rounded-full whitespace-nowrap tabular-nums"
-    >
-      {searchQuery
-        ? `${filteredAndSortedMaps.length} of ${totalMapsCount}${isStreamingMoreMaps ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}`
-        : `${totalMapsCount}${isStreamingMoreMaps ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}`}
-      {!searchQuery && isStreamingMoreMaps && (
-        <span className="text-zinc-500">· loading…</span>
-      )}
-    </span>
-  );
+  const mapCountLabel = searchQuery
+    ? `${filteredAndSortedMaps.length} of ${totalMapsCount}${isStreamingMoreMaps ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : ''}`
+    : `${totalMapsCount}${isStreamingMoreMaps ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : ''}`;
 
   return (
     <TooltipProvider delayDuration={0}>
       <div className="min-h-screen bg-background text-foreground">
-        <div className="relative overflow-hidden pt-20 sm:pt-24 pb-12 sm:pb-16">
+        <div className="relative overflow-hidden pt-10 pb-5 sm:pt-14 sm:pb-7">
           <div className="container mx-auto px-4 relative z-10 text-center">
-            <Badge variant="outline" className="mb-4 border-primary/30 bg-primary/10 text-accent gap-1.5 py-1 px-3">
-              <Database className="h-3 w-3" aria-hidden="true" />
-              Personal Library
-            </Badge>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-2">Your Saved Mind Maps</h1>
             <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
               Find, organize, export, and share your mind maps.
@@ -952,10 +922,10 @@ export function LibraryClient() {
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-          <div role="group" aria-label="Library controls" className={MAP_COLLECTION_TOOLBAR}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-10 pt-4">
+          <div role="group" aria-label="Library controls" className="sticky top-[4.75rem] z-30 -mx-4 px-4 py-3 sm:-mx-6 sm:px-6 bg-background/90 backdrop-blur-md border-b border-white/[0.06] flex flex-col md:flex-row gap-3 mb-8 items-stretch md:items-center justify-between">
             <div className="relative w-full md:max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-zinc-500 pointer-events-none" aria-hidden="true" />
               <label htmlFor="library-search" className="sr-only">Search your mind maps</label>
               <input
                 id="library-search"
@@ -963,14 +933,39 @@ export function LibraryClient() {
                 placeholder="Search your mind maps..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full flex pl-10 pr-4 h-11 rounded-full clay-field text-foreground placeholder:text-muted-foreground font-medium"
+                className={cn(
+                  "h-10 w-full rounded-xl bg-[#0f111c]/90 border border-white/[0.08] pl-10 text-sm font-normal text-zinc-100 placeholder:text-zinc-500 transition-colors hover:border-white/[0.14] focus-visible:outline-none focus-visible:border-violet-400/45 focus-visible:ring-2 focus-visible:ring-violet-500/15",
+                  !isMindMapsLoading ? "pr-24" : "pr-4"
+                )}
               />
+              {!isMindMapsLoading && (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  aria-label={mapCountLabel}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-zinc-500 select-none"
+                >
+                  {isStreamingMoreMaps && (
+                    <span className="size-1.5 rounded-full bg-violet-400 motion-safe:animate-pulse" aria-hidden="true" />
+                  )}
+                  {searchQuery ? (
+                    <>
+                      <span className="text-zinc-300">{filteredAndSortedMaps.length}</span>
+                      <span className="text-zinc-600">/ {totalMapsCount}{isStreamingMoreMaps ? '+' : ''}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-zinc-300">{totalMapsCount}{isStreamingMoreMaps ? '+' : ''}</span>
+                      <span className="text-zinc-600">{totalMapsCount === 1 ? 'map' : 'maps'}</span>
+                    </>
+                  )}
+                </span>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto md:justify-end">
-              {mapCount && <div className="hidden md:block">{mapCount}</div>}
+            <div className="flex flex-wrap items-center gap-2.5">
               <Select value={sortOption} onValueChange={(value) => setSortOption(value as SortOption)}>
-                <SelectTrigger aria-label="Sort saved mind maps" className="h-11 min-w-0 flex-1 rounded-xl clay-btn md:w-36 md:flex-none">
+                <SelectTrigger aria-label="Sort saved mind maps" className="h-10 w-full sm:w-[168px] rounded-xl bg-[#0f111c]/90 border border-white/[0.08] px-3 text-sm font-medium text-zinc-200 transition-colors hover:border-white/[0.14] focus-visible:ring-2 focus-visible:ring-violet-500/15">
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -993,10 +988,30 @@ export function LibraryClient() {
                   ))}
                 </SelectContent>
               </Select>
-              <MapCollectionViewPicker label="Library view" view={libraryView} onChange={setPreferredView} />
+              <div role="group" aria-label="Library view" className="inline-flex h-10 items-center rounded-xl bg-[#0f111c]/90 border border-white/[0.08] p-1 gap-0.5">
+                {([
+                  { value: 'gallery', label: 'Gallery', icon: LayoutGrid },
+                  { value: 'compact', label: 'Compact', icon: PanelsTopLeft },
+                ] as const).map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={libraryView === value}
+                    onClick={() => setPreferredView(value)}
+                    className={cn(
+                      'inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/30',
+                      libraryView === value
+                        ? 'bg-violet-500/20 text-violet-200 border border-violet-400/25'
+                        : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]',
+                    )}
+                  >
+                    <Icon className="size-3.5" aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-          {mapCount && <div className="mb-3 md:hidden">{mapCount}</div>}
 
           {mapLoadError && (
             <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -1008,7 +1023,7 @@ export function LibraryClient() {
           {isMindMapsLoading ? (
             <div className={libraryGrid} role="status" aria-label="Loading saved mind maps">
               {[...Array(4)].map((_, i) => (
-                <Skeleton key={i} className={cn(selectedView.skeleton, "rounded-2xl")} />
+                <MapCollectionCardSkeleton key={i} view={selectedView.value} />
               ))}
             </div>
           ) : (
@@ -1246,7 +1261,7 @@ export function LibraryClient() {
               </AnimatePresence>
               {isStreamingMoreMaps &&
                 [...Array(4)].map((_, i) => (
-                  <Skeleton key={`streaming-skeleton-${i}`} className={cn(selectedView.skeleton, "rounded-2xl")} />
+                  <MapCollectionCardSkeleton key={`streaming-skeleton-${i}`} view={selectedView.value} />
                 ))}
             </div>
           )}
@@ -1492,7 +1507,7 @@ export function LibraryClient() {
                     <div className="grid gap-3">
                       {isSuggestingTopics ? (
                         Array(3).fill(0).map((_, i) => (
-                          <div key={i} className="h-16 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />
+                          <Skeleton key={i} className="h-16 rounded-2xl" />
                         ))
                       ) : (
                         (suggestedTopics.length > 0 ? suggestedTopics : [

@@ -1,5 +1,6 @@
 'use client';
 
+import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/hooks/use-toast';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
 import { normalizeMisconceptions } from '@/lib/misconceptions';
@@ -122,9 +123,9 @@ function SectionDivider({ icon: Icon, title, isOpen, onToggle }: { icon: React.C
 
 function SkeletonCard({ lines = 2 }: { lines?: number }) {
     return (
-        <div className="animate-pulse bg-white/[0.03] border border-white/8 rounded-xl p-3 space-y-2">
+        <div className="space-y-2 rounded-xl border border-border bg-card p-3">
             {[...Array(lines)].map((_, i) => (
-                <div key={i} className={cn("h-2 bg-white/5 rounded", i === 0 ? "w-3/4" : "w-1/2")} />
+                <Skeleton key={i} className={cn("h-2 rounded", i === 0 ? "w-3/4" : "w-1/2")} />
             ))}
         </div>
     );

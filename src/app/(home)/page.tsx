@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import Home from './HomeClient';
+import Home from '../HomeClient';
 import Link from 'next/link';
 import { ArrowUpRight, LogIn, MessageSquareText, Network, ShieldCheck } from 'lucide-react';
 

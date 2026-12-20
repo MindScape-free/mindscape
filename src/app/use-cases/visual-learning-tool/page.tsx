@@ -1,8 +1,7 @@
 import { Metadata } from 'next';
-import { BookOpen, GraduationCap, Lightbulb, CheckCircle2, ArrowRight, Sparkles, Layout, MousePointer2, Network } from 'lucide-react';
+import { BookOpen, Lightbulb, CheckCircle2, ArrowRight, Sparkles, Layout, MousePointer2, Network } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { StructuredData } from '@/components/seo/structured-data';
 
 export const metadata: Metadata = {
@@ -24,11 +23,6 @@ export default function VisualLearningTool() {
 
       {/* Hero Section */}
       <section className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-24 sm:pt-32 pb-16 sm:pb-24 text-center overflow-hidden">
-        <Badge variant="outline" className="mb-6 border-emerald-500/30 bg-emerald-500/10 text-emerald-300 py-1 px-4">
-          <GraduationCap className="w-4 h-4 mr-2" aria-hidden="true" />
-          Built for Visual Learners
-        </Badge>
-
         <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.1] mb-6 sm:mb-8 bg-clip-text text-transparent bg-gradient-to-b from-foreground to-foreground/75">
           Learn Any Subject <br />
           <span className="text-emerald-400">Visually with AI.</span>
@@ -88,7 +82,6 @@ export default function VisualLearningTool() {
       {/* Methods Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24 bg-white/[0.01]">
         <div className="text-center mb-12 sm:mb-16">
-          <Badge variant="secondary" className="mb-4">Study Methods</Badge>
           <h2 className="text-2xl sm:text-3xl md:text-5xl font-black">Learn Smarter, Not Harder.</h2>
         </div>
         <div className="grid md:grid-cols-3 gap-6 sm:gap-8">

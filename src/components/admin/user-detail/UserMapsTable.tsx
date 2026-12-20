@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { format } from 'date-fns';
 import { toDate } from '@/types/chat';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Map as MapIcon,
   Eye,
@@ -49,30 +50,30 @@ export default function UserMapsTable({ userMaps, isLoading, userId }: UserMapsT
               </thead>
               <tbody>
                 {Array.from({ length: 3 }).map((_, idx) => (
-                  <tr key={idx} className="animate-pulse">
-                    <td className="py-2.5 pl-4 bg-white/[0.02] rounded-l-2xl border-y border-l border-white/5">
+                  <tr key={idx} aria-hidden="true">
+                    <td className="py-2.5 pl-4 bg-card rounded-l-2xl border-y border-l border-border">
                       <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 rounded-xl bg-white/5 border border-white/10" />
+                        <Skeleton className="h-9 w-9 rounded-xl" />
                         <div className="space-y-1.5">
-                          <div className="h-3 w-32 bg-white/10 rounded" />
-                          <div className="h-2.5 w-16 bg-white/5 rounded" />
+                          <Skeleton className="h-3 w-32 rounded" />
+                          <Skeleton className="h-2.5 w-16 rounded" />
                         </div>
                       </div>
                     </td>
-                    <td className="py-2.5 bg-white/[0.02] border-y border-white/5">
-                      <div className="h-3 w-20 bg-white/5 rounded mx-auto" />
+                    <td className="py-2.5 bg-card border-y border-border">
+                      <Skeleton className="h-3 w-20 rounded mx-auto" />
                     </td>
-                    <td className="py-2.5 bg-white/[0.02] border-y border-white/5">
-                      <div className="h-4.5 w-8 bg-white/5 rounded-full mx-auto" />
+                    <td className="py-2.5 bg-card border-y border-border">
+                      <Skeleton className="h-4.5 w-8 rounded-full mx-auto" />
                     </td>
-                    <td className="py-2.5 bg-white/[0.02] border-y border-white/5">
-                      <div className="h-3 w-10 bg-white/5 rounded mx-auto" />
+                    <td className="py-2.5 bg-card border-y border-border">
+                      <Skeleton className="h-3 w-10 rounded mx-auto" />
                     </td>
-                    <td className="py-2.5 bg-white/[0.02] border-y border-white/5">
-                      <div className="h-5 w-12 bg-white/5 rounded-lg mx-auto" />
+                    <td className="py-2.5 bg-card border-y border-border">
+                      <Skeleton className="h-5 w-12 rounded-lg mx-auto" />
                     </td>
-                    <td className="py-2.5 pr-4 bg-white/[0.02] rounded-r-2xl border-y border-r border-white/5">
-                      <div className="h-8 w-8 bg-white/5 rounded-lg ml-auto" />
+                    <td className="py-2.5 pr-4 bg-card rounded-r-2xl border-y border-r border-border">
+                      <Skeleton className="h-8 w-8 rounded-lg ml-auto" />
                     </td>
                   </tr>
                 ))}

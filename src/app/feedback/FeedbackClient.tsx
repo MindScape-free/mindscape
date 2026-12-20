@@ -4,8 +4,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { FeedbackForm } from '@/components/feedback/FeedbackForm';
 import { FeedbackCards } from '@/components/feedback/FeedbackCards';
 import { useAuth } from '@/lib/auth-context';
-import { MessageSquare } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Feedback } from '@/types/feedback';
 import { FAQSection } from '@/components/faq-section';
@@ -68,10 +66,6 @@ export function FeedbackClient() {
       <div className="relative z-10 pt-20 sm:pt-24 pb-24">
         <div className="container mx-auto px-4 sm:px-8">
           <div className="flex flex-col items-center mb-14 sm:mb-20 text-center">
-            <Badge variant="outline" className="mb-4 border-primary/30 bg-primary/10 text-accent gap-1.5 py-1 px-3">
-              <MessageSquare className="h-3 w-3" aria-hidden="true" />
-              Feedback Center
-            </Badge>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-3">
               Help Us Improve
             </h1>

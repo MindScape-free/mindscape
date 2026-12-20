@@ -2,6 +2,7 @@
 
 import { memo, useState } from 'react';
 import { Check, ChevronDown, Copy, UserRound } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ACTIVITY_CONFIG, type AdminActivityLogEntry } from '@/lib/admin-utils';
 
 const eventTime = new Intl.DateTimeFormat(undefined, {
@@ -109,12 +110,12 @@ export function ActivityLogSkeleton({ count = 5 }: { count?: number }) {
   return (
     <div aria-hidden="true" className="space-y-2">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-xl border border-border bg-card p-3 motion-safe:animate-pulse sm:gap-4 sm:px-4">
-          <div className="size-9 rounded-lg bg-muted" />
+        <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-xl border border-border bg-card p-3 sm:gap-4 sm:px-4">
+          <Skeleton className="size-9 rounded-lg" />
           <div className="min-w-0 space-y-2 py-1">
-            <div className="h-3.5 w-1/3 rounded bg-muted" />
-            <div className="h-3 w-3/4 rounded bg-muted" />
-            <div className="h-3 w-1/4 rounded bg-muted" />
+            <Skeleton className="h-3.5 w-1/3 rounded" />
+            <Skeleton className="h-3 w-3/4 rounded" />
+            <Skeleton className="h-3 w-1/4 rounded" />
           </div>
         </div>
       ))}
