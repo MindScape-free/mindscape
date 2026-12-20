@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
 
-import { useState, useMemo, useEffect, useCallback, useSyncExternalStore } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import { useAuth } from '@/lib/auth-context';
 import { ghostGetMapCount } from '@/lib/ghost-storage';
@@ -52,7 +52,7 @@ import { buildLibraryCoverPrompt, DEFAULT_MAP_COVER, generateStudioImage, getMap
 import { coverJobKey, finishCoverJob, LIBRARY_COVER_SAVED, startCoverJob, useCoverJobs } from '@/lib/image-studio-jobs';
 import { Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { getLibraryLoadFailure } from '@/lib/library-load-failure';
+import { createLibraryScan, getLibraryLoadFailure, readLibraryPage } from '@/lib/library-feed';
 import { mapMindMapRow } from '@/lib/map-mappers';
 import { FAQSection } from '@/components/faq-section';
 import { LIBRARY_FAQS } from '@/data/faq';
@@ -73,6 +73,10 @@ type SavedMindMap = GenerateMindMapOutput & {
   thumbnailUrl?: string;
   thumbnailPrompt?: string;
   isSubMap?: boolean;
+  parentMapId?: string | null;
+  isShared?: boolean;
+  isPublic?: boolean;
+  publicCategories?: string[];
 };
 
 type SortOption = 'recent' | 'alphabetical' | 'oldest';
@@ -117,8 +121,16 @@ function NotLoggedIn() {
 }
 
 export function LibraryClient() {
+  const { user, supabase, isUserLoading } = useAuth();
+  if (isUserLoading) return <MapCollectionLoading label="Loading Library" />;
+  if (!user) return <NotLoggedIn />;
+  // Discard maps, preview state and old callbacks when the signed-in owner changes.
+  return <SignedInLibrary key={user.id} user={user} supabase={supabase} />;
+}
+
+type LibraryAuth = ReturnType<typeof useAuth>;
+function SignedInLibrary({ user, supabase }: { user: NonNullable<LibraryAuth['user']>; supabase: LibraryAuth['supabase'] }) {
   const router = useRouter();
-  const { user, isUserLoading, supabase } = useAuth();
   const { toast } = useToast();
   const { config, refreshBalance } = useAIConfig();
   const { saveMap: persistMindMap } = useMindMapPersistence();
@@ -339,6 +351,7 @@ export function LibraryClient() {
           const savedId = await persistMindMap(mindMapToSave as any, undefined, true);
 
           if (!savedId) throw new Error("Failed to save map properly.");
+          feed.current.refresh();
 
           updateNotification(notifId, {
             message: `Map Ready: ${data.shortTitle}`,
@@ -417,9 +430,7 @@ export function LibraryClient() {
         throw new Error(res.error || 'Failed to publish mind map.');
       }
 
-      setSavedMaps(prev => prev.map(m =>
-        m.id === map.id ? { ...m, isPublic: true, publicCategories: categories } : m
-      ));
+      feed.current.patch(map.id, { isPublic: true, publicCategories: categories });
 
       if (selectedMapForPreview && selectedMapForPreview.id === map.id) {
         setPreviewMapPublishStatus(true);
@@ -463,9 +474,7 @@ export function LibraryClient() {
         throw new Error(res.error || 'Failed to unpublish mind map.');
       }
 
-      setSavedMaps(prev => prev.map(m =>
-        m.id === map.id ? { ...m, isPublic: false } : m
-      ));
+      feed.current.patch(map.id, { isPublic: false });
 
       if (selectedMapForPreview && selectedMapForPreview.id === map.id) {
         setPreviewMapPublishStatus(false);
@@ -546,7 +555,7 @@ export function LibraryClient() {
 
       if (!shareRes.success) throw new Error(shareRes.error || 'Failed to generate share link.');
 
-      setSavedMaps(prev => prev.map(m => m.id === map.id ? { ...m, isShared: true } : m));
+      feed.current.patch(map.id, { isShared: true });
 
       const shareUrl = `${window.location.origin}/canvas?mapId=${shareId}`;
       const copied = await tryCopyShareLink(shareUrl);
@@ -568,101 +577,121 @@ export function LibraryClient() {
     }
   };
 
-  const [savedMaps, setSavedMaps] = useState<any[]>([]);
+  const [savedMaps, setSavedMaps] = useState<SavedMindMap[]>([]);
   const [isMindMapsLoading, setIsMindMapsLoading] = useState(true);
   const [isStreamingMoreMaps, setIsStreamingMoreMaps] = useState(false);
   const [mapLoadError, setMapLoadError] = useState<string | null>(null);
-  const [libraryReload, setLibraryReload] = useState(0);
-  const libraryUserId = user?.id;
+  const feed = useRef({
+    retry: () => {},
+    refresh: () => {},
+    patch: (_id: string, _patch: Partial<SavedMindMap> | null) => {},
+  });
+  const libraryUserId = user.id;
 
   useEffect(() => {
-    if (!libraryUserId || !supabase) return;
-    const sb = supabase;
-    const ownerId = libraryUserId;
-    let request: AbortController | undefined;
-    async function fetchMaps() {
-      request?.abort();
-      const currentRequest = new AbortController();
-      request = currentRequest;
-      setMapLoadError(null);
-      setIsStreamingMoreMaps(false);
-      const deadline = AbortSignal.timeout(30000);
-      const signal = AbortSignal.any([currentRequest.signal, deadline]);
-      try {
-        const mapsById = new Map<string, Record<string, unknown>>();
-        let offset = 0;
-        let hasRenderedFirstPage = false;
-        while (!currentRequest.signal.aborted) {
-          const size = offset === 0 ? 12 : 24;
-          const { data, error } = await sb.from('mindmaps')
-            .select('id, user_id, topic, summary, mode, depth, is_public, is_sub_map, parent_map_id, source_file_type, thumbnail_url, created_at, updated_at, saved_title:content->>shortTitle, legacy_parent:content->>parentMapId, legacy_thumbnail:content->>thumbnailUrl')
-            .eq('user_id', ownerId)
-            .is('parent_map_id', null)
-            .or('is_sub_map.is.null,is_sub_map.eq.false')
-            .order('updated_at', { ascending: false, nullsFirst: false })
-            .order('id', { ascending: true })
-            .range(offset, offset + size - 1)
-            .abortSignal(signal);
-          if (error) throw error;
-          if (currentRequest.signal.aborted) return;
-          if (!data?.length) break;
-          for (const row of data) {
-            if (row.legacy_parent) continue;
-            const mapped = mapMindMapRow({
-              ...row,
-              short_title: row.saved_title,
-              thumbnail_url: row.thumbnail_url || row.legacy_thumbnail,
-            });
-            if (mapped && row.id != null) mapsById.set(String(row.id), mapped);
-          }
-          const hasMore = data.length === size;
-          setMapLoadError(null);
-          setSavedMaps(Array.from(mapsById.values()));
-          if (!hasRenderedFirstPage) {
-            hasRenderedFirstPage = true;
-            setIsMindMapsLoading(false);
-          }
-          setIsStreamingMoreMaps(hasMore);
-          if (data.length < size) break;
-          offset += data.length;
+    if (!supabase) {
+      let active = true;
+      queueMicrotask(() => {
+        if (active) {
+          setIsMindMapsLoading(false);
+          setMapLoadError('Library connection unavailable. Reload this page to try again.');
         }
-        if (currentRequest.signal.aborted) return;
-        setMapLoadError(null);
-        setSavedMaps(Array.from(mapsById.values()));
+      });
+      return () => { active = false; };
+    }
+    const lifetime = new AbortController();
+    const reader = readLibraryPage(supabase, libraryUserId);
+    let scan = createLibraryScan(reader);
+    const changes = new Map<string, Partial<SavedMindMap> | null>();
+    let running = false;
+    let refreshQueued = false;
+    let hasVisibleBatch = false;
+    // Refreshes leave the previous list in place until the next full snapshot is ready.
+    let replaceOnComplete = false;
+
+    function applyChanges(maps: SavedMindMap[]) {
+      return maps.flatMap(map => {
+        const change = changes.get(map.id);
+        return change === null ? [] : [change ? { ...map, ...change } : map];
+      });
+    }
+
+    async function run() {
+      if (running || lifetime.signal.aborted) return;
+      running = true;
+      setMapLoadError(null);
+      setIsMindMapsLoading(!hasVisibleBatch);
+      setIsStreamingMoreMaps(hasVisibleBatch);
+      let finished = false;
+      try {
+        await scan(lifetime.signal, (rows, complete) => {
+          if (complete || !replaceOnComplete) {
+            const next = applyChanges(rows.flatMap(row => {
+              if (row.legacy_parent) return [];
+              const mapped = mapMindMapRow({
+                ...row,
+                topic: row.topic?.trim() || row.saved_title?.trim() || 'Untitled Map',
+                short_title: row.saved_title,
+                thumbnail_url: row.thumbnail_url || row.legacy_thumbnail,
+              });
+              return mapped ? [mapped as SavedMindMap] : [];
+            }));
+            setSavedMaps(previous => {
+              const shared = new Set(previous.filter(map => map.isShared).map(map => map.id));
+              return next.map(map => shared.has(map.id) ? { ...map, isShared: true } : map);
+            });
+          }
+          hasVisibleBatch = true;
+          setIsMindMapsLoading(false);
+          setIsStreamingMoreMaps(!complete);
+        });
+        finished = true;
       } catch (error) {
-        const failure = getLibraryLoadFailure(error, currentRequest.signal, deadline);
-        if (failure) setMapLoadError(failure);
+        if (!lifetime.signal.aborted) setMapLoadError(getLibraryLoadFailure(error));
       } finally {
-        if (!currentRequest.signal.aborted) {
+        running = false;
+        if (!lifetime.signal.aborted) {
           setIsMindMapsLoading(false);
           setIsStreamingMoreMaps(false);
+          if (finished && refreshQueued) refresh();
         }
       }
     }
-    let active = true;
-    void Promise.resolve().then(() => {
-      if (!active) return;
-      setSavedMaps([]);
-      setIsMindMapsLoading(true);
-      setIsStreamingMoreMaps(false);
-      void fetchMaps();
-    });
-    window.addEventListener(GUEST_MAPS_IMPORTED, fetchMaps);
-    function onCoverSaved(event: Event) {
-      const { ownerId: eventOwnerId, mapId, imageUrl } = (event as CustomEvent<{ ownerId: string; mapId: string; imageUrl: string }>).detail;
-      if (eventOwnerId !== ownerId) return;
-      setSavedMaps(prev => prev.map(map => map.id === mapId ? { ...map, thumbnailUrl: imageUrl } : map));
-      setSelectedMapForPreview(prev => prev?.id === mapId ? { ...prev, thumbnailUrl: imageUrl } : prev);
-      void fetchMaps();
+
+    function refresh() {
+      if (running) {
+        refreshQueued = true;
+        return;
+      }
+      refreshQueued = false;
+      changes.clear();
+      replaceOnComplete = hasVisibleBatch;
+      scan = createLibraryScan(reader);
+      void run();
     }
+
+    function patch(id: string, update: Partial<SavedMindMap> | null) {
+      if (lifetime.signal.aborted || (update !== null && changes.get(id) === null)) return;
+      changes.set(id, update === null ? null : { ...changes.get(id), ...update });
+      setSavedMaps(previous => previous.flatMap(map => map.id !== id ? [map] : update ? [{ ...map, ...update }] : []));
+    }
+
+    feed.current = { retry: () => { void run(); }, refresh, patch };
+    function onCoverSaved(event: Event) {
+      const detail = (event as CustomEvent<{ ownerId: string; mapId: string; imageUrl: string; updatedAt?: string }>).detail;
+      if (detail?.ownerId !== libraryUserId) return;
+      patch(detail.mapId, { thumbnailUrl: detail.imageUrl, ...(detail.updatedAt ? { updatedAt: detail.updatedAt } : {}) });
+    }
+
+    window.addEventListener(GUEST_MAPS_IMPORTED, refresh);
     window.addEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
+    queueMicrotask(() => { void run(); });
     return () => {
-      active = false;
-      request?.abort();
-      window.removeEventListener(GUEST_MAPS_IMPORTED, fetchMaps);
+      lifetime.abort();
+      window.removeEventListener(GUEST_MAPS_IMPORTED, refresh);
       window.removeEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
     };
-  }, [libraryUserId, supabase, libraryReload]);
+  }, [libraryUserId, supabase]);
 
   const totalMapsCount = useMemo(() => {
     return (savedMaps || []).filter(map => {
@@ -680,9 +709,8 @@ export function LibraryClient() {
       return true;
     });
 
-    if (searchQuery) {
-      maps = maps.filter((map) => map.topic.toLowerCase().includes(searchQuery.toLowerCase()));
-    }
+    const query = searchQuery.trim().toLowerCase();
+    if (query) maps = maps.filter(map => map.topic.toLowerCase().includes(query) || map.shortTitle?.toLowerCase().includes(query));
 
     switch (sortOption) {
       case 'alphabetical':
@@ -705,9 +733,7 @@ export function LibraryClient() {
         break;
     }
 
-    return maps
-      .filter(map => !deletingMapIds.has(map.id))
-      .map(({ nodes, edges, subTopics, ...meta }: any) => meta);
+    return maps.filter(map => !deletingMapIds.has(map.id));
   }, [savedMaps, searchQuery, sortOption, deletingMapIds]);
 
   const handleMindMapClick = (mapId: string) => {
@@ -756,6 +782,7 @@ export function LibraryClient() {
         }
       }
     }
+    return nowIso;
   };
 
   const queueThumbnail = (map: SavedMindMap, settings: ImageRenderSettings) => {
@@ -773,8 +800,8 @@ export function LibraryClient() {
     void (async () => {
       try {
         const image = await generateStudioImage(settings);
-        await persistMapThumbnail(mapId, image.imageUrl, (map as SavedMindMap & { isPublic?: boolean }).isPublic);
-        window.dispatchEvent(new CustomEvent(LIBRARY_COVER_SAVED, { detail: { ownerId, mapId, imageUrl: image.imageUrl } }));
+        const updatedAt = await persistMapThumbnail(mapId, image.imageUrl, map.isPublic);
+        window.dispatchEvent(new CustomEvent(LIBRARY_COVER_SAVED, { detail: { ownerId, mapId, imageUrl: image.imageUrl, updatedAt } }));
         toast({ title: 'Thumbnail ready', description: map.topic });
       } catch (error) {
         toast({
@@ -828,7 +855,7 @@ export function LibraryClient() {
         if (deleteErr) throw deleteErr;
       }
 
-      setSavedMaps(prev => prev.filter(m => m.id !== idToRemove));
+      feed.current.patch(idToRemove, null);
       if (selectedMapForPreview?.id === idToRemove) {
         setSelectedMapForPreview(null);
       }
@@ -898,17 +925,11 @@ export function LibraryClient() {
     }
   };
 
-  if (isUserLoading) {
-    return <MapCollectionLoading label="Loading Library" view={selectedView.value} />;
-  }
 
-  if (!user) {
-    return <NotLoggedIn />;
-  }
-
+  const isLibraryIncomplete = isStreamingMoreMaps || !!mapLoadError;
   const mapCountLabel = searchQuery
-    ? `${filteredAndSortedMaps.length} of ${totalMapsCount}${isStreamingMoreMaps ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : ''}`
-    : `${totalMapsCount}${isStreamingMoreMaps ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : ''}`;
+    ? `${filteredAndSortedMaps.length} of ${totalMapsCount}${isLibraryIncomplete ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : mapLoadError ? ', incomplete' : ''}`
+    : `${totalMapsCount}${isLibraryIncomplete ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : mapLoadError ? ', incomplete' : ''}`;
 
   return (
     <TooltipProvider delayDuration={0}>
@@ -938,7 +959,7 @@ export function LibraryClient() {
                   !isMindMapsLoading ? "pr-24" : "pr-4"
                 )}
               />
-              {!isMindMapsLoading && (
+              {!isMindMapsLoading && (!mapLoadError || totalMapsCount > 0) && (
                 <span
                   role="status"
                   aria-live="polite"
@@ -951,11 +972,11 @@ export function LibraryClient() {
                   {searchQuery ? (
                     <>
                       <span className="text-zinc-300">{filteredAndSortedMaps.length}</span>
-                      <span className="text-zinc-600">/ {totalMapsCount}{isStreamingMoreMaps ? '+' : ''}</span>
+                      <span className="text-zinc-600">/ {totalMapsCount}{isLibraryIncomplete ? '+' : ''}</span>
                     </>
                   ) : (
                     <>
-                      <span className="text-zinc-300">{totalMapsCount}{isStreamingMoreMaps ? '+' : ''}</span>
+                      <span className="text-zinc-300">{totalMapsCount}{isLibraryIncomplete ? '+' : ''}</span>
                       <span className="text-zinc-600">{totalMapsCount === 1 ? 'map' : 'maps'}</span>
                     </>
                   )}
@@ -1015,8 +1036,8 @@ export function LibraryClient() {
 
           {mapLoadError && (
             <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-              {mapLoadError}
-              <Button variant="outline" size="sm" onClick={() => setLibraryReload(value => value + 1)}>Retry</Button>
+              {mapLoadError}{totalMapsCount > 0 && ' Showing maps already loaded.'}
+              <Button variant="outline" size="sm" onClick={() => supabase ? feed.current.retry() : window.location.reload()}>Retry</Button>
             </div>
           )}
 
@@ -1353,7 +1374,7 @@ export function LibraryClient() {
 
                   <div className="relative group/preview w-full aspect-video rounded-2xl overflow-hidden bg-background border border-border shadow-xl">
                     <Image
-                      src={getMapCover(selectedMapForPreview.thumbnailUrl)}
+                      src={getMapCover(savedMaps.find(map => map.id === selectedMapForPreview.id)?.thumbnailUrl ?? selectedMapForPreview.thumbnailUrl)}
                       alt={selectedMapForPreview.topic}
                       fill
                       unoptimized

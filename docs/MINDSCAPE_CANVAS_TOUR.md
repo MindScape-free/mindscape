@@ -120,3 +120,5 @@ Live generation review. The bundled Canvas tour still opens its ready-made map i
 Live Canvas motion review. The bundled tour still opens a completed sample. In a live generation, the shared Canvas header shows the requested topic and source while the bottom dock tracks progress, newly streamed branches and categories open by default, and manual scrolling pauses auto-follow until the next run.
 
 Canvas tour review (2026-12-19). The tour opens a bundled, completed map; it does not show the live generation card or award XP. Live Canvas starts with Steps & Log expanded below the topic header, then docks it when the first branches appear. Map at a glance still shows the current counts, and the hero no longer displays a source row. The live Canvas and Chat changes also remove XP awards; the tour continues to demonstrate navigation, node actions, and its prewritten Chat examples.
+
+Library loading review: saved-map batches can be retried without clearing the cards already shown. The Canvas tour still links to Library and does not use the account feed.
