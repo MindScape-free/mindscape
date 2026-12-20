@@ -33,6 +33,8 @@ export interface GenerateContentOptions {
   strict?: boolean;
   freeOnly?: boolean;
   maxTokens?: number;
+  timeout?: number;
+  signal?: AbortSignal;
   options?: {
     model?: string;
     capability?: ModelCapability;
@@ -87,6 +89,8 @@ export async function generateContent(options: GenerateContentOptions): Promise<
       capability: effectiveCapability as any,
       strict: strict ?? false,
       maxTokens: options.maxTokens,
+      timeout: options.timeout,
+      signal: options.signal,
       apiKey,
       baseUrl: options.baseUrl,
     },

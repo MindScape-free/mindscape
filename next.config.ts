@@ -29,7 +29,7 @@ const securityHeaders = [
       `script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline' ${voiceRuntimeOrigin}${isDev ? " 'unsafe-eval'" : ''}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
-      "img-src 'self' data: blob: https://placehold.co https://picsum.photos https://image.pollinations.ai https://gen.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://*.googleusercontent.com https://grainy-gradients.vercel.app",
+      "img-src 'self' data: blob: https://*.supabase.co https://placehold.co https://picsum.photos https://image.pollinations.ai https://gen.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://*.googleusercontent.com https://grainy-gradients.vercel.app",
       `connect-src 'self' https://huggingface.co https://cas-bridge.xethub.hf.co https://cdn-lfs.huggingface.co https://cdn-lfs-us-1.hf.co https://us.aws.cdn.hf.co ${voiceRuntimeOrigin} ${supabaseOrigins} https://gen.pollinations.ai https://image.pollinations.ai https://pollinations.ai https://*.pollinations.ai https://r.jina.ai`,
       "worker-src 'self' blob:",
       "media-src 'self' blob:",
@@ -91,6 +91,10 @@ const nextConfig: NextConfig = {
 
   images: {
     remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: '*.supabase.co',
+      },
       {
         protocol: 'https',
         hostname: 'placehold.co',

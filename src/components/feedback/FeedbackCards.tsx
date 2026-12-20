@@ -353,6 +353,7 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
 
   return (
     <>
+      {data.length > 0 && (
       <div className={adminLayout ? 'mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4' : 'mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center'}>
         <div className="relative min-w-[12rem] max-w-md flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-500" />
@@ -398,15 +399,16 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
           </div>
         </div>
       </div>
+      )}
 
       {filteredData.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 px-6 rounded-2xl bg-zinc-900/20 border border-white/5">
-          <div className="relative mb-6">
-            <div className="w-20 h-20 rounded-full bg-zinc-800/50 flex items-center justify-center">
-              <MessageSquare className="h-10 w-10 text-zinc-700" />
+        <div className="flex flex-col items-center justify-center py-20 px-6 rounded-2xl bg-zinc-900/20 border border-white/5">
+          <div className="relative mb-5">
+            <div className="w-16 h-16 rounded-full bg-zinc-800/50 flex items-center justify-center">
+              <MessageSquare className="h-8 w-8 text-zinc-500" aria-hidden="true" />
             </div>
           </div>
-          <p className="text-lg font-bold text-zinc-400 mb-2">
+          <p className="text-lg font-bold text-zinc-200 mb-2">
             {data.length === 0 ? 'No feedback yet' : 'No matching feedback'}
           </p>
           <p className="text-sm text-zinc-400 text-center max-w-md">
@@ -414,6 +416,17 @@ export const FeedbackCards: React.FC<FeedbackCardsProps> = ({ data, onRefresh, a
               ? 'Be the first to share an idea, suggestion, or bug report.'
               : 'Try adjusting your filters or search terms.'}
           </p>
+          {data.length === 0 && !adminLayout && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-5"
+              onClick={() => document.getElementById('feedback-form')?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              Share feedback
+            </Button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

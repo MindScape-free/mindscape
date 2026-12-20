@@ -225,8 +225,12 @@ export class OpenRouterAdapter implements IAIProvider {
           ...(request.schema ? { response_format: { type: 'json_object' }, provider: { require_parameters: true } } : {}),
         };
         try {
+          const timeoutSignal = AbortSignal.timeout(timeout);
+          const requestSignal = request.signal
+            ? AbortSignal.any([timeoutSignal, request.signal])
+            : timeoutSignal;
           const response = await fetch('https://openrouter.ai/api/v1/chat/completions',
-            this.buildFetchOptions(body, apiKey, AbortSignal.timeout(timeout)));
+            this.buildFetchOptions(body, apiKey, requestSignal));
           if (!response.ok) {
             const detail = await response.json().catch(() => null);
             const error = new Error('OpenRouter request failed (' + response.status + '): ' + (detail?.error?.message || response.statusText));

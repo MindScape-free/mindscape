@@ -78,6 +78,7 @@ Return only the rewritten prompt in at most ${maxWords} words.`;
     const userPrompt = `Concept: "${input.prompt}"${styleCtx}${compCtx}${moodCtx}${colorCtx}${lightCtx}\n\nCreate a professional-grade prompt.`;
 
     const ENHANCE_PROMPT_TIMEOUT_MS = 10_000;
+    const controller = new AbortController();
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
         const generationPromise = generateContent({
@@ -88,10 +89,15 @@ Return only the rewritten prompt in at most ${maxWords} words.`;
             taskType: 'enhance-image-prompt',
             systemPrompt,
             userPrompt,
+            timeout: ENHANCE_PROMPT_TIMEOUT_MS,
+            signal: controller.signal,
         });
         const timeoutPromise = new Promise<never>((_, reject) => {
             timeoutId = setTimeout(
-                () => reject(new Error(`enhanceImagePrompt timed out after ${ENHANCE_PROMPT_TIMEOUT_MS}ms`)),
+                () => {
+                    controller.abort();
+                    reject(new Error(`enhanceImagePrompt timed out after ${ENHANCE_PROMPT_TIMEOUT_MS}ms`));
+                },
                 ENHANCE_PROMPT_TIMEOUT_MS
             );
         });
@@ -151,6 +157,9 @@ Topic: ${input.nodeName}
 Context: ${input.nodeDescription || 'None'}
 Style preference: ${input.style && input.style !== 'none' ? input.style : 'Auto'}`;
 
+    const IDEATE_TIMEOUT_MS = 10_000;
+    const controller = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
         const result = await Promise.race([
             generateContent({
@@ -161,8 +170,15 @@ Style preference: ${input.style && input.style !== 'none' ? input.style : 'Auto'
                 taskType: 'enhance-image-prompt',
                 systemPrompt,
                 userPrompt,
+                timeout: IDEATE_TIMEOUT_MS,
+                signal: controller.signal,
             }),
-            new Promise<never>((_, reject) => setTimeout(() => reject(new Error('ideateImageConcepts timed out')), 10_000)),
+            new Promise<never>((_, reject) => {
+                timeoutId = setTimeout(() => {
+                    controller.abort();
+                    reject(new Error('ideateImageConcepts timed out'));
+                }, IDEATE_TIMEOUT_MS);
+            }),
         ]);
 
         const raw = typeof result === 'string' ? JSON.parse(result) : result;
@@ -182,5 +198,7 @@ Style preference: ${input.style && input.style !== 'none' ? input.style : 'Auto'
         return { concepts: valid.length > 0 ? valid : buildFallbackConcepts(input) };
     } catch {
         return { concepts: buildFallbackConcepts(input) };
+    } finally {
+        if (timeoutId !== undefined) clearTimeout(timeoutId);
     }
 }

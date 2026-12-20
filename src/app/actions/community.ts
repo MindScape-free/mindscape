@@ -6,6 +6,7 @@ import { suggestRelatedTopics } from '@/ai/flows/suggest-related-topics';
 import { resolveApiKey } from './core-actions';
 import { requireAuth } from '@/lib/require-auth';
 import { getSupabaseAdmin, isUserAdminServer, logActivityAdmin } from '@/lib/supabase-server';
+import { uploadCommunityThumbnailIfDataUrl } from '@/server/images/community-thumbnail-storage';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -152,7 +153,12 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
       .filter(field => Object.hasOwn(baseContent, field))
       .map(field => [field, baseContent[field]]));
 
-    const thumbnailUrl = publicData.thumbnailUrl || baseContent.thumbnailUrl || sourceMap.thumbnail_url || undefined;
+    const rawThumbnailUrl = publicData.thumbnailUrl || baseContent.thumbnailUrl || sourceMap.thumbnail_url || undefined;
+    const thumbnailUrl = await uploadCommunityThumbnailIfDataUrl(
+      supabase,
+      mapId,
+      typeof rawThumbnailUrl === 'string' ? rawThumbnailUrl : undefined
+    );
     const shortTitle = publicData.shortTitle || baseContent.shortTitle || undefined;
     const depth = publicData.depth || baseContent.depth || sourceMap.depth || undefined;
     const mode = publicData.mode || baseContent.mode || sourceMap.mode || undefined;

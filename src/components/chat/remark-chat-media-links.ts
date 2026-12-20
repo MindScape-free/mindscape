@@ -11,13 +11,27 @@ function externalHttpUrl(value: string) {
   }
 }
 
-/** Preserve ordinary links; open legacy YouTube embeds on the normal watch page. */
+/** Preserve safe links; open legacy YouTube embeds on the normal watch page. */
 export function getChatLinkHref(href?: string) {
   if (!href) return undefined;
-  const url = externalHttpUrl(href);
-  if (!url || !YOUTUBE_EMBED_HOSTS.has(url.hostname)) return href;
+  const trimmed = href.trim();
+  if (!trimmed) return undefined;
+  // Allow same-page anchors and relative paths (reject protocol-relative // and backslashes)
+  if (trimmed.startsWith('#') || (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\'))) {
+    return trimmed;
+  }
+  const url = externalHttpUrl(trimmed);
+  if (!url) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'mailto:' ? trimmed : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  if (!YOUTUBE_EMBED_HOSTS.has(url.hostname)) return trimmed;
   const match = /^\/embed\/([A-Za-z0-9_-]{11})\/?$/.exec(url.pathname);
-  if (!match) return href;
+  if (!match) return trimmed;
   const watch = new URL('https://www.youtube.com/watch');
   watch.searchParams.set('v', match[1]);
   const start = url.searchParams.get('start') || url.searchParams.get('t');

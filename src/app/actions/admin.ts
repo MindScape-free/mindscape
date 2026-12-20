@@ -60,52 +60,23 @@ export async function adminDeleteUserAction(targetUserId: string): Promise<{ suc
 
     const supabase = getSupabaseAdmin();
 
-    // Delete related data in dependency order (child tables first)
-    // to avoid FK violations from triggers or RESTRICT constraints
-    await supabase.from('chat_sessions').delete().eq('user_id', targetUserId);
+    // Use the shared transactional deletion RPC so self-service and admin deletion leave identical DB state.
+    const { data: deleted, error: rpcError } = await supabase.rpc('delete_account_and_record_exit', {
+      p_account_id: targetUserId,
+      p_reason: 'other',
+    });
+    if (rpcError) throw rpcError;
+    if (!deleted) {
+      return { success: false, error: 'User account not found.' };
+    }
 
-    // Cognitive retention & telemetry tables
-    await supabase.from('review_schedules').delete().eq('user_id', targetUserId);
-    await supabase.from('user_mastery').delete().eq('user_id', targetUserId);
-    await supabase.from('learning_events').delete().eq('user_id', targetUserId);
-
-    // Knowledge graph & source tables
-    await supabase.from('map_concepts').delete().eq('user_id', targetUserId);
-    await supabase.from('map_sources').delete().eq('user_id', targetUserId);
-
-    // RULE-18 & Decision #3: Anonymize public community maps rather than deleting them
-    // Set author name to "Former MindScape Scholar"
-    await supabase.from('public_mindmaps').update({
-      author_name: 'Former MindScape Scholar',
-    }).eq('original_author_id', targetUserId);
-
-    // shared_mindmaps is author-keyed (original_author_id FK -> users.id)
-    await supabase.from('shared_mindmaps').delete().eq('original_author_id', targetUserId);
-    await supabase.from('ai_calls').delete().eq('user_id', targetUserId);
-    await supabase.from('analytics_events').delete().eq('user_id', targetUserId);
-
-    // Delete mindmaps (their before-delete trigger will insert map_deleted events into user_events)
-    await supabase.from('mindmaps').delete().eq('user_id', targetUserId);
-    await supabase.from('user_settings').delete().eq('user_id', targetUserId);
-    await supabase.from('user_profiles').delete().eq('user_id', targetUserId);
-    // Delete user_events last to clean up any events the mindmap trigger inserted
-    await supabase.from('user_events').delete().eq('user_id', targetUserId);
-
-    // Detach shared concepts & anonymize feedback PII before deleting user
-    await supabase.from('concepts').update({ user_id: null }).eq('user_id', targetUserId);
-    await supabase.from('feedback').update({ user_email: null, user_name: null, user_id: null }).eq('user_id', targetUserId);
-
-    // 1. Delete auth user first so a failure doesn't leave an orphaned auth account without public.users
+    // Ensure auth account is removed (no-op when the RPC already deleted auth.users).
     const { error: authError } = await supabase.auth.admin.deleteUser(targetUserId);
     if (authError && !authError.message?.toLowerCase().includes('not found')) {
       throw authError;
     }
 
-    // 2. Delete from public.users
-    const { error: userError } = await supabase.from('users').delete().eq('id', targetUserId);
-    if (userError) throw userError;
-
-    // 2. Log the admin activity
+    // Log the admin activity
     try {
       await logActivityAdmin({
         type: 'USER_DELETED',

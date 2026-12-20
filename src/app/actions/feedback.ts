@@ -49,6 +49,75 @@ async function getFeedbackClientIdentifier(userId: string | null): Promise<strin
   }
 }
 
+const ALLOWED_FEEDBACK_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'application/pdf',
+  'text/plain',
+]);
+const MAX_FEEDBACK_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const SIGNED_ATTACHMENT_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+
+export async function uploadFeedbackAttachmentAction(
+  formData: FormData
+): Promise<{ success: boolean; url?: string; path?: string; error?: string }> {
+  try {
+    const file = formData.get('file');
+    const folderIdRaw = formData.get('folderId');
+    if (!(file instanceof File)) {
+      return { success: false, error: 'A valid file is required.' };
+    }
+    if (file.size <= 0 || file.size > MAX_FEEDBACK_FILE_BYTES) {
+      return { success: false, error: 'Attachment must be 5 MB or smaller.' };
+    }
+    if (file.type && !ALLOWED_FEEDBACK_MIME_TYPES.has(file.type)) {
+      return { success: false, error: 'Unsupported attachment file type.' };
+    }
+
+    const sessionUser = await getOptionalAuthUser().catch(() => null);
+    const identifier = await getFeedbackClientIdentifier(sessionUser?.userId ?? null);
+    const limitResult = await checkRateLimit(identifier, 'feedback');
+    if (!limitResult.success) {
+      return { success: false, error: 'Too many uploads. Please try again later.' };
+    }
+
+    const folderId = typeof folderIdRaw === 'string' && /^[0-9a-f-]{36}$/i.test(folderIdRaw)
+      ? folderIdRaw
+      : crypto.randomUUID();
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'attachment';
+    const filePath = `${folderId}/${crypto.randomUUID()}_${safeName}`;
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    const supabase = getSupabaseAdmin();
+    const { error: uploadError } = await supabase.storage
+      .from('feedback-attachments')
+      .upload(filePath, buffer, {
+        contentType: file.type || 'application/octet-stream',
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error('Feedback attachment upload error:', uploadError);
+      return { success: false, error: 'Could not upload attachment.' };
+    }
+
+    const { data: signedData } = await supabase.storage
+      .from('feedback-attachments')
+      .createSignedUrl(filePath, SIGNED_ATTACHMENT_TTL_SECONDS);
+
+    return {
+      success: true,
+      path: filePath,
+      url: signedData?.signedUrl || filePath,
+    };
+  } catch (error) {
+    console.error('Error uploading feedback attachment:', error);
+    return { success: false, error: 'Could not upload attachment.' };
+  }
+}
+
 export async function submitFeedbackAction(input: FeedbackInput) {
   try {
     const validated = FeedbackSchema.parse(input);

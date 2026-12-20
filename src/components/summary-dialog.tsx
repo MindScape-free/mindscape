@@ -26,8 +26,9 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { useTextToSpeech } from '@/hooks/use-text-to-speech';
 import { useSummaryVoicePack } from '@/hooks/use-summary-voice-pack';
-import { PACK_VOICES, splitSummaryIntoSpeechChunks, type PackVoice } from '@/lib/summary-voice-pack';
+import { PACK_VOICES, type PackVoice } from '@/lib/summary-voice-pack';
 import { getCachedSummary, setCachedSummary } from '@/lib/summary-cache';
+import { getPreferredPackVoice, setPreferredPackVoice } from '@/lib/summary-voice-pack-manager';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -113,13 +114,12 @@ export function SummaryDialog({
   const { toast } = useToast();
   const [viewMode, setViewMode] = useState<'paragraph' | 'bullets'>('bullets');
   const [speechRate, setSpeechRate] = useState(1);
-  const [selectedVoice, setSelectedVoice] = useState<PackVoice>('af_heart');
+  const [selectedVoice, setSelectedVoice] = useState<PackVoice>(() => getPreferredPackVoice());
   const [isDownloading, setIsDownloading] = useState(false);
   const [browserOnly, setBrowserOnly] = useState(false);
   const [isPreparingLocal, setIsPreparingLocal] = useState(false);
   const [cachedSummaryText, setCachedSummaryText] = useState('');
   const narrationRequest = useRef(0);
-  const onChunkEndRef = useRef<(() => void) | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedNativeVoice, setSelectedNativeVoice] = useState('');
   const pack = useSummaryVoicePack(isOpen);
@@ -128,13 +128,11 @@ export function SummaryDialog({
   const displaySummary = summary.trim() ? summary : cachedSummaryText;
 
   const { generateAndPlay, playAudioBlob, stop, isPlaying, isPaused, pause, resume, setPlaybackRate } = useTextToSpeech({
-    onEnd: () => onChunkEndRef.current?.(),
     onError: (error) => toast({ variant: 'destructive', title: 'Audio unavailable', description: error }),
   });
 
   const stopNarration = useCallback(() => {
     narrationRequest.current++;
-    onChunkEndRef.current = null;
     stop();
   }, [stop]);
 
@@ -198,49 +196,12 @@ export function SummaryDialog({
       return generateAndPlay(cleanSummary, undefined, { mode: 'browser', browserVoice: selectedNativeVoice, rate: speechRate });
     }
     const id = ++narrationRequest.current;
-    onChunkEndRef.current = null;
     setIsPreparingLocal(true);
     try {
-      if (typeof pack.generateChunk !== 'function') {
-        const blob = await pack.generate(cleanSummary, selectedVoice);
-        if (id === narrationRequest.current) await playAudioBlob(blob, speechRate);
-        return;
-      }
-      const chunks = splitSummaryIntoSpeechChunks(cleanSummary);
-      if (chunks.length === 0) return;
-
-      const playFromIndex = async (index: number) => {
-        if (id !== narrationRequest.current || index >= chunks.length) {
-          onChunkEndRef.current = null;
-          return;
-        }
-        if (index === 0) setIsPreparingLocal(true);
-        const blob = await pack.generateChunk(cleanSummary, selectedVoice, index, chunks[index], chunks.length);
-        if (id !== narrationRequest.current) return;
-        if (index === 0) setIsPreparingLocal(false);
-
-        // Pre-warm the next chunk in the background while the current chunk plays.
-        if (index + 1 < chunks.length) {
-          void pack.generateChunk(cleanSummary, selectedVoice, index + 1, chunks[index + 1], chunks.length).catch(() => {});
-          onChunkEndRef.current = () => {
-            if (id !== narrationRequest.current) return;
-            void playFromIndex(index + 1).catch(() => {
-              if (id === narrationRequest.current) {
-                onChunkEndRef.current = null;
-                toast({ variant: 'destructive', title: 'Free voice could not play', description: 'Try again or choose Browser voice in the Voice menu.' });
-              }
-            });
-          };
-        } else {
-          onChunkEndRef.current = null;
-        }
-        await playAudioBlob(blob, speechRate);
-      };
-
-      await playFromIndex(0);
+      const blob = await pack.generate(cleanSummary, selectedVoice);
+      if (id === narrationRequest.current) await playAudioBlob(blob, speechRate);
     } catch {
       if (id === narrationRequest.current) {
-        onChunkEndRef.current = null;
         toast({ variant: 'destructive', title: 'Free voice could not play', description: 'Try again or choose Browser voice in the Voice menu.' });
       }
     } finally {
@@ -254,22 +215,9 @@ export function SummaryDialog({
     setIsDownloading(true);
     const id = narrationRequest.current;
     try {
-      let blob: Blob;
-      if (format === 'mp3') {
-        if (typeof pack.generateChunk === 'function') {
-          const chunks = splitSummaryIntoSpeechChunks(cleanSummary);
-          const ordered: Blob[] = [];
-          for (let i = 0; i < chunks.length; i++) {
-            ordered.push(await pack.generateChunk(cleanSummary, selectedVoice, i, chunks[i], chunks.length));
-            if (id !== narrationRequest.current) return;
-          }
-          blob = new Blob(ordered, { type: 'audio/mpeg' });
-        } else {
-          blob = await pack.generate(cleanSummary, selectedVoice);
-        }
-      } else {
-        blob = new Blob([displaySummary], { type: 'text/plain' });
-      }
+      const blob = format === 'mp3'
+        ? await pack.generate(cleanSummary, selectedVoice)
+        : new Blob([displaySummary], { type: 'text/plain' });
       if (id !== narrationRequest.current) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -416,7 +364,9 @@ export function SummaryDialog({
                         value={selectedVoice}
                         onValueChange={(value) => {
                           stopNarration();
-                          setSelectedVoice(value as PackVoice);
+                          const next = value as PackVoice;
+                          setSelectedVoice(next);
+                          setPreferredPackVoice(next);
                         }}
                         aria-label="English pack voices"
                       >

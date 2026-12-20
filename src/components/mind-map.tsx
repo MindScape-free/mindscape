@@ -14,6 +14,7 @@ import {
   explainWithExampleAction,
   summarizeTopicAction,
   generateRelatedQuestionsAction,
+  shareMindMapAction,
 } from '@/app/actions';
 
 import {
@@ -101,6 +102,8 @@ import { useAccountMapPreferences } from '@/hooks/use-account-map-preferences';
 import { useAuth } from '@/lib/auth-context';
 import { useRouter } from 'next/navigation';
 import { trackImageGenerated } from '@/lib/tracker';
+import { setCachedSummary } from '@/lib/summary-cache';
+import { autoCacheSummary } from '@/lib/summary-voice-pack-manager';
 
 
 
@@ -498,6 +501,8 @@ export const MindMap = React.memo(({
           if (summary && !error) {
             setSummaryContent(summary);
             if (onUpdate) onUpdate({ summary });
+            void setCachedSummary(data.id || data.topic, summary);
+            void autoCacheSummary(summary.replace(/\*\*|\*|_|#/g, ''));
           }
         } catch (err) {
           console.error('Silent auto-summarization failed:', err);
@@ -566,6 +571,8 @@ export const MindMap = React.memo(({
       if (error || !summary?.trim()) throw new Error(error || 'No summary was returned');
       setSummaryContent(summary);
       onUpdate?.({ summary });
+      void setCachedSummary(data.id || data.topic, summary);
+      void autoCacheSummary(summary.replace(/\*\*|\*|_|#/g, ''));
       toast({ title: 'Summary updated' });
     } catch (err) {
       console.error('Summary reload error:', err);
@@ -1201,21 +1208,13 @@ export const MindMap = React.memo(({
     try {
       // 1. Create shared entry (Unlisted)
       const shareId = `share_${cleanId}`;
-      const sharedData = {
-        content: toPlainObject(data),
+      const shareRes = await shareMindMapAction({
         id: shareId,
-        original_map_id: cleanId,
-        original_author_id: user.id,
-        is_shared: true,
-        shared_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
+        originalMapId: cleanId,
+        content: toPlainObject(data) as unknown as Record<string, unknown>,
+      });
 
-      const { error: shareErr } = await supabase
-        .from('shared_mindmaps')
-        .upsert(sharedData, { onConflict: 'id' });
-
-      if (shareErr) throw shareErr;
+      if (!shareRes.success) throw new Error(shareRes.error || 'Failed to generate share link.');
 
       // 2. Update local state
       if (onUpdate) onUpdate({ isShared: true });
@@ -1452,6 +1451,8 @@ export const MindMap = React.memo(({
       }
 
       setSummaryContent(summary);
+      void setCachedSummary(data.id || data.topic, summary);
+      void autoCacheSummary(summary.replace(/\*\*|\*|_|#/g, ''));
     } catch (err) {
       console.error('Summary error:', err);
       toast({

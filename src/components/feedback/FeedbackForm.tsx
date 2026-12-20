@@ -1,6 +1,5 @@
 'use client';
 
-import { getSupabaseClient } from '@/lib/supabase-db';
 import React, { useState, useRef } from 'react';
 import { useForm, useWatch, SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -29,7 +28,7 @@ import {
 
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
-import { submitFeedbackAction } from '@/app/actions/feedback';
+import { submitFeedbackAction, uploadFeedbackAttachmentAction } from '@/app/actions/feedback';
 
 type Step = 'CATEGORY' | 'DETAILS' | 'REVIEW';
 
@@ -41,7 +40,6 @@ const CATEGORIES = [
 
 export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEmail?: string }> = ({ userId, userName, userEmail }) => {
     const { toast } = useToast();
-    const supabase = getSupabaseClient();
     const [step, setStep] = useState<Step>('CATEGORY');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submittedId, setSubmittedId] = useState<string | null>(null);
@@ -93,30 +91,25 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
 
     const uploadFiles = async (feedbackId: string): Promise<string[]> => {
         if (files.length === 0) return [];
-        
+
         const urls: string[] = [];
         for (const file of files) {
-            const fileName = `${feedbackId}/${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-            const { data, error } = await supabase.storage
-                .from('feedback-attachments')
-                .upload(fileName, file);
-            
-            if (error) {
-                console.error('Upload error:', error);
+            const formData = new FormData();
+            formData.append('folderId', feedbackId);
+            formData.append('file', file);
+            const uploadResult = await uploadFeedbackAttachmentAction(formData);
+
+            if (!uploadResult.success || !uploadResult.url) {
+                console.error('Upload error:', uploadResult.error);
                 toast({
                     title: 'Attachment upload skipped',
-                    description: `${file.name} could not be uploaded.`,
+                    description: uploadResult.error || `${file.name} could not be uploaded.`,
                     variant: 'destructive',
                 });
                 continue;
             }
 
-            if (data) {
-                const { data: { publicUrl } } = supabase.storage
-                    .from('feedback-attachments')
-                    .getPublicUrl(fileName);
-                urls.push(publicUrl);
-            }
+            urls.push(uploadResult.url);
         }
         return urls;
     };

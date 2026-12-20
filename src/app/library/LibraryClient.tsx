@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { GenerateMindMapOutput } from '@/ai/flows/generate-mind-map';
-import { generateMindMapAction } from '@/app/actions';
+import { generateMindMapAction, shareMindMapAction } from '@/app/actions';
 
 import { MindMapData } from '@/types/mind-map';
 import { useToast } from '@/hooks/use-toast';
@@ -549,21 +549,13 @@ export function LibraryClient() {
       if (fetchError || !fullData) throw new Error('Mind map not found.');
 
       const shareId = `share_${map.id}`;
-
-      const sharedData = {
-        content: fullData.content || {},
+      const shareRes = await shareMindMapAction({
         id: shareId,
-        original_map_id: map.id,
-        original_author_id: user.id,
-        is_shared: true,
-        shared_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      const { error: shareErr } = await supabase
-        .from('shared_mindmaps')
-        .upsert(sharedData, { onConflict: 'id' });
+        originalMapId: map.id,
+        content: (fullData.content || {}) as Record<string, unknown>,
+      });
 
-      if (shareErr) throw shareErr;
+      if (!shareRes.success) throw new Error(shareRes.error || 'Failed to generate share link.');
 
       setSavedMaps(prev => prev.map(m => m.id === map.id ? { ...m, isShared: true } : m));
 

@@ -149,10 +149,17 @@ function CanvasPreview() {
 }
 
 function getSafeRedirect(value: string | null): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\') || /[\x00-\x1F\x7F]/.test(value)) {
     return '/';
   }
-  return value;
+  try {
+    const base = typeof window !== 'undefined' ? window.location.origin : 'https://mindscape.local';
+    const resolved = new URL(value, base);
+    if (resolved.origin !== base) return '/';
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return '/';
+  }
 }
 
 function SessionStatus({ children }: { children: string }) {

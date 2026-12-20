@@ -80,6 +80,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
   let invalidOutput: StructuredOutputError | undefined;
 
   for (const [index, route] of routes.entries()) {
+    if (request.signal?.aborted) break;
     if (deadline !== undefined && deadline - Date.now() <= 500) break;
     const model = mapModel(route.name, route.ownModel);
     const started = Date.now();
@@ -145,6 +146,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
       void recordTelemetry(request, task, route.name, model || 'auto', undefined, reason, durationMs);
       // Never append a second provider's answer after streaming part of the first.
       if (emitted) throw new Error('The response stopped before it finished. Try again.');
+      if (request.signal?.aborted) break;
     }
   }
 

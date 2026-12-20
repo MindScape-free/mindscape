@@ -20,6 +20,7 @@ export interface AIRequest {
   model?: string;                        // Provider-specific model override
   maxTokens?: number;                    // Maximum tokens to generate
   timeout?: number;                      // ms, default 30_000 (from AI_PROVIDER_TIMEOUT env var)
+  signal?: AbortSignal;                  // Optional caller abort signal
   attempt?: number;                      // For model rotation within adapter
   apiKey?: string;                       // Per-call key override
   baseUrl?: string;                      // Per-call base URL override (e.g. local FreeLLMAPI)

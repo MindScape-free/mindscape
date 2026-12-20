@@ -59,6 +59,7 @@ export function StatsCounter() {
   const [unavailable, setUnavailable] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const [visibleAt, setVisibleAt] = useState<number | null>(null);
+  const [alreadyVisible, setAlreadyVisible] = useState(false);
   const [responseAt, setResponseAt] = useState<number | null>(null);
   const settledBeforeData = visibleAt !== null && responseAt !== null && responseAt - visibleAt >= COUNT_UP_MS;
   const [progress, setProgress] = useState(0);
@@ -66,8 +67,10 @@ export function StatsCounter() {
   useEffect(() => {
     const section = sectionRef.current;
     if (!section || shouldReduceMotion) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      const frame = requestAnimationFrame(setVisibleAt);
+    const rect = section.getBoundingClientRect();
+    const inViewportOnLoad = rect.top < window.innerHeight && rect.bottom > 0;
+    if (inViewportOnLoad || typeof IntersectionObserver === 'undefined') {
+      const frame = requestAnimationFrame(() => setAlreadyVisible(true));
       return () => cancelAnimationFrame(frame);
     }
     const observer = new IntersectionObserver(([entry]) => {
@@ -80,7 +83,7 @@ export function StatsCounter() {
   }, [shouldReduceMotion]);
 
   useEffect(() => {
-    if (loading || shouldReduceMotion || visibleAt === null || settledBeforeData) return;
+    if (loading || shouldReduceMotion || alreadyVisible || visibleAt === null || settledBeforeData) return;
     const remaining = COUNT_UP_MS - (performance.now() - visibleAt);
     let frame = 0;
     const animate = (time: number) => {
@@ -97,7 +100,7 @@ export function StatsCounter() {
       cancelAnimationFrame(frame);
       window.clearTimeout(deadline);
     };
-  }, [loading, shouldReduceMotion, visibleAt, settledBeforeData]);
+  }, [loading, shouldReduceMotion, alreadyVisible, visibleAt, settledBeforeData]);
 
 
   useEffect(() => {
@@ -175,7 +178,7 @@ export function StatsCounter() {
               <StatCard
                 key={stat.label}
                 {...stat}
-                value={shouldReduceMotion || settledBeforeData ? stat.value : Math.floor(stat.value * progress)}
+                value={shouldReduceMotion || settledBeforeData || alreadyVisible ? stat.value : Math.floor(stat.value * progress)}
               />
             ))
           )}

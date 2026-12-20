@@ -218,13 +218,14 @@ export class NvidiaAdapter implements IAIProvider {
         max_tokens: request.maxTokens || 4096,
       };
 
+      const timeoutSignal = AbortSignal.timeout(
+        request.timeout ||
+        (await import('@/lib/env')).getEnv().aiProviderTimeout ||
+        120000
+      );
       const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
         ...this.buildFetchOptions(body, apiKey),
-        signal: AbortSignal.timeout(
-          request.timeout || 
-          (await import('@/lib/env')).getEnv().aiProviderTimeout || 
-          120000
-        ),
+        signal: request.signal ? AbortSignal.any([timeoutSignal, request.signal]) : timeoutSignal,
       });
 
       if (!response.ok) {

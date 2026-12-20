@@ -61,17 +61,25 @@ export async function generateYouTubeMindMap(
     };
     const density = densityMap[depth] || densityMap.medium;
 
+    const hasTranscript = Boolean(truncatedTranscript.trim());
+    const hasMetadata = Boolean(metadata?.title?.trim() || metadata?.description?.trim());
+    if (!hasTranscript && !hasMetadata) {
+      return {
+        data: null,
+        error: 'We could not read this video transcript or metadata. Please paste the transcript or notes instead.',
+      };
+    }
+
     const videoTitle = metadata?.title || 'YouTube Video';
     const videoCreator = metadata?.author_name || 'YouTube Channel';
-    const videoDesc = metadata?.description ? metadata.description.substring(0, 1000) : 'Visual and educational content analysis.';
+    const videoDesc = metadata?.description ? metadata.description.substring(0, 1000) : '';
 
     const contextSource = `VIDEO CONTENT:
 Title: ${videoTitle}
-Creator: ${videoCreator}
-Description: ${videoDesc}
+Creator: ${videoCreator}${videoDesc ? `\nDescription: ${videoDesc}` : ''}
 
 CONTENT & TRANSCRIPT:
-${truncatedTranscript.trim() ? truncatedTranscript : `Key topics and summary of "${videoTitle}" by ${videoCreator}.\nOverview: ${videoDesc}`}`;
+${hasTranscript ? truncatedTranscript : `Key topics and summary of "${videoTitle}" by ${videoCreator}.${videoDesc ? `\nOverview: ${videoDesc}` : ''}`}`;
 
     const systemPrompt = `${SYSTEM_GUARANTEES}
 

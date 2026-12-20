@@ -281,7 +281,10 @@ export class FreeLlmApiAdapter implements IAIProvider {
       (await import('@/lib/env')).getEnv().aiProviderTimeout ||
       120_000;
 
-    const requestSignal = AbortSignal.timeout(timeout);
+    const timeoutSignal = AbortSignal.timeout(timeout);
+    const requestSignal = request.signal
+      ? AbortSignal.any([timeoutSignal, request.signal])
+      : timeoutSignal;
     const sendRequest = async (useResponseFormat: boolean): Promise<Response> => {
       const body: any = {
         model,

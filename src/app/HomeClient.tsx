@@ -23,6 +23,7 @@ import {
   ArrowRight,
   UploadCloud,
   SlidersHorizontal,
+  PenLine,
 } from 'lucide-react';
 import Link from 'next/link';
 import { classifySingleMapFile, MULTI_MAP_FILE_ACCEPT, SINGLE_MAP_FILE_ACCEPT } from '@/lib/home-map-files';
@@ -174,7 +175,8 @@ function Hero({
   onGenerate: (
     topic: string,
     fileInfo?: { name: string; type: string; content: string; originalContent?: string; originalPdf?: File },
-    urlInfo?: { name: string; type: 'youtube' | 'website'; url: string } | null
+    urlInfo?: { name: string; type: 'youtube' | 'website'; url: string } | null,
+    forceTextSource?: boolean
   ) => void;
   onMultiGenerate: (mergedContent: string, sourceCount: number) => void;
   lang: string;
@@ -233,6 +235,8 @@ function Hero({
   const shouldReduceMotion = useReducedMotion();
   const mounted = useSyncExternalStore(subscribeNoop, getClientMounted, getServerMounted);
   const topicInputRef = useRef<HTMLInputElement>(null);
+  const notesInputRef = useRef<HTMLTextAreaElement>(null);
+  const [notesMode, setNotesMode] = useState(false);
   const [uploadedUrl, setUploadedUrl] = useState<{ name: string; type: 'youtube' | 'website'; url: string } | null>(null);
   const [uploadedFile, setUploadedFile] = useState<any>(null);
   const [, setPdfProgress] = useState<any>(null);
@@ -261,30 +265,36 @@ function Hero({
     const scrollTimer = setTimeout(() => {
       if (type === 'pdf') {
         setActiveMode('single');
+        setNotesMode(false);
         setTimeout(() => {
           fileInputRef.current?.click();
         }, 50);
       } else if (type === 'image') {
         setActiveMode('single');
+        setNotesMode(false);
         setTimeout(() => {
           fileInputRef.current?.click();
         }, 50);
       } else if (type === 'youtube') {
         setActiveMode('single');
+        setNotesMode(false);
         setTimeout(() => {
           topicInputRef.current?.focus();
         }, 50);
       } else if (type === 'website') {
         setActiveMode('single');
+        setNotesMode(false);
         setTimeout(() => {
           topicInputRef.current?.focus();
         }, 50);
       } else if (type === 'text') {
         setActiveMode('single');
+        setNotesMode(true);
         setTimeout(() => {
-          topicInputRef.current?.focus();
+          notesInputRef.current?.focus();
         }, 50);
       } else if (type === 'multi') {
+        setNotesMode(false);
         setActiveMode('multi');
       }
     }, 600);
@@ -330,7 +340,7 @@ function Hero({
       );
     }
     if (isGenerating || (!topic.trim() && !uploadedFile && !uploadedUrl)) return;
-    onGenerate(topic, uploadedFile, uploadedUrl);
+    onGenerate(topic, uploadedFile, uploadedUrl, notesMode);
   };
 
   const handleCombinedSubmit = async (draft: string) => {
@@ -571,7 +581,7 @@ function Hero({
           AI Visual Learning Engine
         </Badge>
 
-        <h1 className="grid text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-4 sm:mb-6 min-h-[100px] md:min-h-[140px] w-full items-center justify-center">
+        <h1 className="grid text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-4 sm:mb-6 min-h-[120px] sm:min-h-[112px] md:min-h-[140px] lg:min-h-[164px] w-full items-center justify-center">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`headline-${contentIndex}`}
@@ -590,7 +600,7 @@ function Hero({
           </AnimatePresence>
         </h1>
 
-        <div className="grid min-h-[60px] mb-8 sm:mb-12 max-w-2xl mx-auto w-full items-center justify-center">
+        <div className="grid min-h-[84px] sm:min-h-[64px] md:min-h-[72px] mb-8 sm:mb-12 max-w-2xl mx-auto w-full items-center justify-center">
           <AnimatePresence mode="wait" initial={false}>
             <motion.p
               key={`subhead-${contentIndex}`}
@@ -752,20 +762,69 @@ function Hero({
               ) : (
                 <div className="relative">
                     <div className={COMPOSER_WELL_CLASS}>
-                      <label htmlFor="hero-topic-input" className="sr-only">
-                        Enter a topic, PDF, or URL
+                      <label htmlFor={notesMode ? 'hero-notes-input' : 'hero-topic-input'} className="sr-only">
+                        {notesMode ? 'Type or paste your raw notes' : 'Enter a topic, PDF, or URL'}
                       </label>
-                      <p aria-hidden="true" className="mb-2 pl-0.5 text-left text-sm font-semibold text-foreground sm:hidden">Topic or link</p>
-                      <AnimatedComposerInput
-                        id="hero-topic-input"
-                        ref={topicInputRef}
-                        examples={CREATE_EXAMPLES}
-                        mobileExamples={MOBILE_CREATE_EXAMPLES}
-                        value={topic}
-                        onChange={(e) => setTopic(e.target.value)}
-                        className={COMPOSER_FIELD_CLASS}
-                        onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleInternalSubmit()}
-                      />
+                      {notesMode ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 px-0.5">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-200">
+                              <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                              Raw Notes
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotesMode(false);
+                                setTimeout(() => topicInputRef.current?.focus(), 0);
+                              }}
+                              className="text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                              Switch to topic
+                            </button>
+                          </div>
+                          <textarea
+                            id="hero-notes-input"
+                            ref={notesInputRef}
+                            rows={4}
+                            value={topic}
+                            onChange={(e) => setTopic(e.target.value)}
+                            placeholder="Type or paste your brainstorm notes, bullet points, or a short paragraph…"
+                            className={cn(COMPOSER_FIELD_CLASS, 'block min-h-[112px] h-auto py-3 resize-y leading-relaxed')}
+                            onKeyDown={(e) => {
+                              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                handleInternalSubmit();
+                              }
+                            }}
+                          />
+                          <p className="px-0.5 text-left text-[11px] text-muted-foreground">
+                            Notes are structured directly as source text. Press Ctrl/Cmd + Enter to generate.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
+                          <p aria-hidden="true" className="mb-2 pl-0.5 text-left text-sm font-semibold text-foreground sm:hidden">Topic or link</p>
+                          <AnimatedComposerInput
+                            id="hero-topic-input"
+                            ref={topicInputRef}
+                            examples={CREATE_EXAMPLES}
+                            mobileExamples={MOBILE_CREATE_EXAMPLES}
+                            value={topic}
+                            onChange={(e) => setTopic(e.target.value)}
+                            onPaste={(e) => {
+                              const pasted = e.clipboardData.getData('text/plain');
+                              if (!pasted.includes('\n') || detectInputType(pasted.trim()) !== 'text') return;
+                              e.preventDefault();
+                              setTopic(topic ? `${topic}\n${pasted}` : pasted);
+                              setNotesMode(true);
+                              setTimeout(() => notesInputRef.current?.focus(), 0);
+                            }}
+                            className={COMPOSER_FIELD_CLASS}
+                            onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleInternalSubmit()}
+                          />
+                        </>
+                      )}
                       <div className="mt-2 flex flex-wrap items-center gap-1.5 max-sm:gap-x-2 max-sm:gap-y-1">
                         <button
                           type="button"
@@ -775,6 +834,23 @@ function Hero({
                         >
                           <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
                           Add file
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={notesMode}
+                          onClick={() => {
+                            const next = !notesMode;
+                            setNotesMode(next);
+                            setTimeout(() => (next ? notesInputRef.current : topicInputRef.current)?.focus(), 0);
+                          }}
+                          title="Switch to multi-line raw notes input"
+                          className={cn(
+                            COMPOSER_CONTROL_CLASS,
+                            notesMode && 'bg-primary/20 text-violet-100 ring-1 ring-inset ring-primary/35'
+                          )}
+                        >
+                          <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                          Notes
                         </button>
                         {uploadedFile && (
                           <span className={COMPOSER_CHIP_CLASS}>
@@ -919,7 +995,7 @@ export default function Home() {
     return false;
   };
 
-  const handleGenerate = async (topic: string, fileInfo?: any, urlInfo?: any) => {
+  const handleGenerate = async (topic: string, fileInfo?: any, urlInfo?: any, forceTextSource?: boolean) => {
     setIsGenerating(true);
     // Ghost mode: force quick depth, concise persona
     const isGhost = !user;
@@ -984,6 +1060,7 @@ export default function Home() {
         description: 'Direct image URLs cannot be fetched here. Upload or drag-and-drop the image file.',
         variant: 'destructive',
       });
+      setIsGenerating(false);
       return;
     }
 
@@ -1042,7 +1119,7 @@ export default function Home() {
       userId: user?.id
     });
 
-    if (trimmed.length > 200 || trimmed.includes('\n')) {
+    if (forceTextSource || trimmed.length > 200 || trimmed.includes('\n')) {
       if (!writeSourceSession(genId, 'text', { file: trimmed, text: '' })) return;
       router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
       return;

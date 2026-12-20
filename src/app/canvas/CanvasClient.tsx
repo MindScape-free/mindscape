@@ -14,6 +14,7 @@ import type { FirstMapContext } from '@/lib/first-map-feedback';
 import { MindMapData, NestedExpansionItem, MindMapWithId } from '@/types/mind-map';
 import { COMPARISON_RETIRED_MESSAGE } from '@/lib/retired-compare';
 import { getCanvasLoadError } from '@/lib/canvas-load-error';
+import { shareMindMapAction } from '@/app/actions/share';
 import type { ChatLaunchMessage } from '@/types/chat';
 import { FAQSection } from '@/components/faq-section';
 import { CANVAS_FAQS } from '@/data/faq';
@@ -1735,17 +1736,13 @@ function MindMapPageContent() {
       }
 
       const shareId = `share_${cleanId}`;
-      const { error: shareErr } = await supabase.from('shared_mindmaps').upsert({
+      const shareRes = await shareMindMapAction({
         id: shareId,
-        original_map_id: cleanId,
-        original_author_id: user?.id ?? null,
+        originalMapId: cleanId,
         content: toPlainObject(withoutMapSourceFiles(mindMap)),
-        is_shared: true,
-        shared_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'id' });
+      });
 
-      if (shareErr) throw shareErr;
+      if (!shareRes.success) throw new Error(shareRes.error || 'Failed to generate share link.');
 
       const url = new URL('/canvas', baseUrl);
       url.searchParams.set('mapId', shareId);

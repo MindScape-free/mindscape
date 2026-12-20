@@ -58,8 +58,21 @@ export function isPrivateIp(ip: string): boolean {
     }
     if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // fc00::/7 ULA
     if (/^fe[89ab]/.test(lower)) return true; // fe80::/10 link-local
+    if (lower.startsWith('64:ff9b:')) return true; // NAT64 well-known prefix 64:ff9b::/96
+    if (lower.startsWith('2002:')) return true; // 6to4 prefix 2002::/16
+    if (/^2001:(0{0,4}):/.test(lower)) return true; // Teredo prefix 2001::/32
     if (lower.startsWith('::ffff:')) {
-      return isPrivateIp(lower.slice(7)); // IPv4-mapped
+      const rest = lower.slice(7);
+      if (net.isIPv4(rest)) return isPrivateIp(rest);
+      // Node WHATWG URL normalizes [::ffff:127.0.0.1] to ::ffff:7f00:1
+      const hexMatch = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
+      if (hexMatch) {
+        const hi = parseInt(hexMatch[1], 16);
+        const lo = parseInt(hexMatch[2], 16);
+        const mappedV4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+        return isPrivateIp(mappedV4);
+      }
+      return true;
     }
     if (lower.startsWith('::') && net.isIPv4(lower.slice(2))) {
       return isPrivateIp(lower.slice(2)); // IPv4-compatible

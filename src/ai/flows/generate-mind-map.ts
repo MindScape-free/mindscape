@@ -14,6 +14,7 @@ export interface GenerateMindMapInput {
   depth?: 'quick' | 'balanced' | 'detailed';
   capability?: 'fast' | 'creative' | 'reasoning' | 'coding';
   context?: string;
+  timeout?: number;
 }
 export type GenerateMindMapOutput = z.infer<typeof AIGeneratedMindMapSchema>;
 
@@ -199,6 +200,7 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
             model,
             capability,
             apiKey,
+            timeout: input.timeout,
             taskType: 'generate-mind-map',
           },
           chunk => {
@@ -248,6 +250,7 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
         baseUrl: input.baseUrl,
         baseUrls: input.baseUrls,
         apiKeys: input.apiKeys,
+        timeout: input.timeout,
         taskType: 'generate-mind-map',
         options: { model: attempt === 0 ? model : undefined, capability },
       });

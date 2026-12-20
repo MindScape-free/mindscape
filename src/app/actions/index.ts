@@ -114,3 +114,9 @@ export {
   // Knowledge search
   searchUserKnowledge as searchUserKnowledgeLegacy,
 } from './knowledge-search';
+
+export {
+  // Sharing
+  shareMindMapAction,
+} from './share';
+export type { ShareMindMapInput, ShareMindMapResult } from './share';

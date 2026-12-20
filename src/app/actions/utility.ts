@@ -1,6 +1,7 @@
 'use server';
 
 import { getSupabaseAdmin, logActivityAdmin } from '@/lib/supabase-server';
+import { uploadCommunityThumbnailIfDataUrl } from '@/server/images/community-thumbnail-storage';
 import { requireAuth } from '@/lib/require-auth';
 import { resolveApiKey } from './core-actions';
 import { categorizeMindMap } from '@/ai/flows/categorize-mind-map';
@@ -146,7 +147,12 @@ export async function publishMindMapAction(mapId: string, publicData: any, userI
 
     const { sourceFileContent: _sfc, originalPdfFileContent: _opfc, ...restContent } = baseContent as Record<string, any>;
 
-    const thumbnailUrl = publicData.thumbnailUrl || restContent.thumbnailUrl || sourceMap.thumbnail_url || undefined;
+    const rawThumbnailUrl = publicData.thumbnailUrl || restContent.thumbnailUrl || sourceMap.thumbnail_url || undefined;
+    const thumbnailUrl = await uploadCommunityThumbnailIfDataUrl(
+      supabase,
+      mapId,
+      typeof rawThumbnailUrl === 'string' ? rawThumbnailUrl : undefined
+    );
     const shortTitle = publicData.shortTitle || restContent.shortTitle || undefined;
     const depth = publicData.depth || restContent.depth || sourceMap.depth || undefined;
     const mode = publicData.mode || restContent.mode || sourceMap.mode || undefined;

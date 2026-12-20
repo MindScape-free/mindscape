@@ -20,7 +20,7 @@ import { hasVideoEvidence, videoSourceCoverage } from '@/lib/video-link';
  */
 
 import { headers } from 'next/headers';
-import { rateLimit, refundRateLimit } from '@/lib/rate-limit';
+import { getClientIdentifierFromHeaders, rateLimit, refundRateLimit } from '@/lib/rate-limit';
 import { GUEST_DAILY_LIMIT } from '@/lib/canvas-load-error';
 import { toSafeActionError } from '@/app/actions/core';
 import {
@@ -51,13 +51,7 @@ const GHOST_IMAGE_DATA_URI_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,
 
 async function getClientIP(): Promise<string> {
   const headersList = await headers();
-  const vercelIp = headersList.get('x-vercel-forwarded-for');
-  const realIp = headersList.get('x-real-ip');
-  const forwarded = headersList.get('x-forwarded-for');
-  if (vercelIp) return vercelIp.split(',')[0].trim();
-  if (realIp) return realIp.trim();
-  if (forwarded) return forwarded.split(',').pop()?.trim() || 'unknown';
-  return 'unknown';
+  return getClientIdentifierFromHeaders(headersList);
 }
 
 // ── Rate Limit Check ────────────────────────────────────────────────
@@ -120,6 +114,11 @@ export async function ghostGenerateMindMap(
   input: { topic: string }
 ): Promise<GhostGenerationResult> {
   let refundQuota: (() => Promise<void>) | undefined;
+  const refundOnce = async () => {
+    const fn = refundQuota;
+    refundQuota = undefined;
+    await fn?.();
+  };
   try {
     const topic = sanitizeTopic(input.topic);
     if (!topic || topic.length < 1) {
@@ -128,7 +127,9 @@ export async function ghostGenerateMindMap(
 
     // Rate limit check
     const limit = await checkGhostRateLimit();
-    
+    if (!limit.allowed) {
+      return { data: null, error: limit.error ?? GUEST_DAILY_LIMIT, remaining: 0, isGhost: true };
+    }
     refundQuota = limit.refund;
 
     // Let the shared AI router choose an available server provider
@@ -137,11 +138,12 @@ export async function ghostGenerateMindMap(
       depth: GHOST_DEPTH_LABEL,
       persona: GHOST_PERSONA,
       capability: 'fast',
+      timeout: 45_000,
     } as GenerateMindMapInput & Record<string, any>);
 
     if (!generationResult) {
-      await refundQuota?.();
-      
+      await refundOnce();
+      return { data: null, error: 'Failed to generate mind map. Please try again.', remaining: limit.remaining + 1, isGhost: true };
     }
 
     reportMapGenerationStage('formatting');
@@ -150,7 +152,7 @@ export async function ghostGenerateMindMap(
 
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
-    await refundQuota?.();
+    await refundOnce();
     console.error('[Ghost] Error in ghostGenerateMindMap:', error);
     return { data: null, error: toSafeActionError(error, 'Failed to generate mind map. Please try again.'), remaining: -1, isGhost: true };
   }
@@ -162,6 +164,11 @@ export async function ghostGenerateFromText(
   input: { text: string; topic?: string }
 ): Promise<GhostGenerationResult> {
   let refundQuota: (() => Promise<void>) | undefined;
+  const refundOnce = async () => {
+    const fn = refundQuota;
+    refundQuota = undefined;
+    await fn?.();
+  };
   try {
     const text = sanitizeText(input.text);
     if (!text || text.length < 10) {
@@ -169,7 +176,9 @@ export async function ghostGenerateFromText(
     }
 
     const limit = await checkGhostRateLimit();
-    
+    if (!limit.allowed) {
+      return { data: null, error: limit.error ?? GUEST_DAILY_LIMIT, remaining: 0, isGhost: true };
+    }
     refundQuota = limit.refund;
 
     const result = await generateMindMapFromText({
@@ -181,8 +190,8 @@ export async function ghostGenerateFromText(
     } as GenerateMindMapFromTextInput & Record<string, any>);
 
     if (!result) {
-      await refundQuota?.();
-      
+      await refundOnce();
+      return { data: null, error: 'Failed to generate from text. Please try again.', remaining: limit.remaining + 1, isGhost: true };
     }
 
     reportMapGenerationStage('formatting');
@@ -190,7 +199,7 @@ export async function ghostGenerateFromText(
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
-    await refundQuota?.();
+    await refundOnce();
     console.error('[Ghost] Error in ghostGenerateFromText:', error);
     return { data: null, error: toSafeActionError(error, 'Failed to generate from text. Please try again.'), remaining: -1, isGhost: true };
   }
@@ -202,6 +211,11 @@ export async function ghostGenerateFromPdf(
   input: { text: string; topic?: string }
 ): Promise<GhostGenerationResult> {
   let refundQuota: (() => Promise<void>) | undefined;
+  const refundOnce = async () => {
+    const fn = refundQuota;
+    refundQuota = undefined;
+    await fn?.();
+  };
   try {
     const text = sanitizeText(input.text);
     if (!text || text.length < 10) {
@@ -209,7 +223,9 @@ export async function ghostGenerateFromPdf(
     }
 
     const limit = await checkGhostRateLimit();
-    
+    if (!limit.allowed) {
+      return { data: null, error: limit.error ?? GUEST_DAILY_LIMIT, remaining: 0, isGhost: true };
+    }
     refundQuota = limit.refund;
 
     const result = await generateMindMapFromPdf({
@@ -221,8 +237,8 @@ export async function ghostGenerateFromPdf(
     } as GenerateMindMapFromTextInput & Record<string, any>);
 
     if (!result) {
-      await refundQuota?.();
-      
+      await refundOnce();
+      return { data: null, error: 'Failed to generate from PDF. Please try again.', remaining: limit.remaining + 1, isGhost: true };
     }
 
     reportMapGenerationStage('formatting');
@@ -230,7 +246,7 @@ export async function ghostGenerateFromPdf(
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
-    await refundQuota?.();
+    await refundOnce();
     console.error('[Ghost] Error in ghostGenerateFromPdf:', error);
     return { data: null, error: toSafeActionError(error, 'Failed to generate from PDF. Please try again.'), remaining: -1, isGhost: true };
   }
@@ -242,6 +258,11 @@ export async function ghostGenerateFromImage(
   input: { imageDataUri: string; topic?: string }
 ): Promise<GhostGenerationResult> {
   let refundQuota: (() => Promise<void>) | undefined;
+  const refundOnce = async () => {
+    const fn = refundQuota;
+    refundQuota = undefined;
+    await fn?.();
+  };
   try {
     if (!input.imageDataUri || typeof input.imageDataUri !== 'string') {
       return { data: null, error: 'Image data is required.', remaining: -1, isGhost: true };
@@ -254,7 +275,9 @@ export async function ghostGenerateFromImage(
     }
 
     const limit = await checkGhostRateLimit();
-    
+    if (!limit.allowed) {
+      return { data: null, error: limit.error ?? GUEST_DAILY_LIMIT, remaining: 0, isGhost: true };
+    }
     refundQuota = limit.refund;
 
     const result = await generateMindMapFromImage({
@@ -266,8 +289,8 @@ export async function ghostGenerateFromImage(
     } as any);
 
     if (!result) {
-      await refundQuota?.();
-      
+      await refundOnce();
+      return { data: null, error: 'Failed to generate from image. Please try again.', remaining: limit.remaining + 1, isGhost: true };
     }
 
     reportMapGenerationStage('formatting');
@@ -275,7 +298,7 @@ export async function ghostGenerateFromImage(
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
-    await refundQuota?.();
+    await refundOnce();
     console.error('[Ghost] Error in ghostGenerateFromImage:', error);
     return { data: null, error: toSafeActionError(error, 'Failed to generate from image. Please try again.'), remaining: -1, isGhost: true };
   }
@@ -287,13 +310,20 @@ export async function ghostGenerateFromYouTube(
   input: { url: string; topic?: string }
 ): Promise<GhostGenerationResult> {
   let refundQuota: (() => Promise<void>) | undefined;
+  const refundOnce = async () => {
+    const fn = refundQuota;
+    refundQuota = undefined;
+    await fn?.();
+  };
   try {
     if (!input.url || typeof input.url !== 'string' || input.url.length > 2048) {
       return { data: null, error: 'Valid YouTube URL is required.', remaining: -1, isGhost: true };
     }
 
     const limit = await checkGhostRateLimit();
-    
+    if (!limit.allowed) {
+      return { data: null, error: limit.error ?? GUEST_DAILY_LIMIT, remaining: 0, isGhost: true };
+    }
     refundQuota = limit.refund;
 
     const result = await generateYouTubeMindMap(
@@ -307,8 +337,13 @@ export async function ghostGenerateFromYouTube(
 
     // YouTube flow returns { data, error } directly
     if (result.error || !result.data) {
-      await refundQuota?.();
-      
+      await refundOnce();
+      return {
+        data: null,
+        error: result.error || 'Failed to generate from YouTube. Please try again.',
+        remaining: limit.remaining + 1,
+        isGhost: true,
+      };
     }
 
     reportMapGenerationStage('formatting');
@@ -316,7 +351,7 @@ export async function ghostGenerateFromYouTube(
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
-    await refundQuota?.();
+    await refundOnce();
     console.error('[Ghost] Error in ghostGenerateFromYouTube:', error);
     return { data: null, error: toSafeActionError(error, 'Failed to generate from YouTube. Please try again.'), remaining: -1, isGhost: true };
   }
@@ -328,6 +363,11 @@ export async function ghostGenerateFromWebsite(
   input: { url: string; topic?: string }
 ): Promise<GhostGenerationResult> {
   let refundQuota: (() => Promise<void>) | undefined;
+  const refundOnce = async () => {
+    const fn = refundQuota;
+    refundQuota = undefined;
+    await fn?.();
+  };
   try {
     if (!input.url || typeof input.url !== 'string' || input.url.length > 2048) {
       return { data: null, error: 'Valid website URL is required.', remaining: -1, isGhost: true };
@@ -344,14 +384,21 @@ export async function ghostGenerateFromWebsite(
     }
 
     const limit = await checkGhostRateLimit();
-    
+    if (!limit.allowed) {
+      return { data: null, error: limit.error ?? GUEST_DAILY_LIMIT, remaining: 0, isGhost: true };
+    }
     refundQuota = limit.refund;
 
     reportMapGenerationStage('link');
     const extracted = await extractWebsiteContent(targetUrl);
     if (!extracted.success || !extracted.textContent || extracted.isFallback) {
-      await refundQuota?.();
-      
+      await refundOnce();
+      return {
+        data: null,
+        error: 'Could not extract readable content from this website. Please paste the text instead.',
+        remaining: limit.remaining + 1,
+        isGhost: true,
+      };
     }
     const result = await generateMindMapFromWebsite({
       url: extracted.url || targetUrl,
@@ -363,8 +410,8 @@ export async function ghostGenerateFromWebsite(
     });
 
     if (!result) {
-      await refundQuota?.();
-      
+      await refundOnce();
+      return { data: null, error: 'Failed to generate from website. Please try again.', remaining: limit.remaining + 1, isGhost: true };
     }
 
     reportMapGenerationStage('formatting');
@@ -374,7 +421,7 @@ export async function ghostGenerateFromWebsite(
     sanitized.aiPersona = GHOST_PERSONA;
     return { data: sanitized, error: null, remaining: limit.remaining, isGhost: true };
   } catch (error) {
-    await refundQuota?.();
+    await refundOnce();
     console.error('[Ghost] Error in ghostGenerateFromWebsite:', error);
     return { data: null, error: 'Failed to generate from website. Please try again.', remaining: -1, isGhost: true };
   }

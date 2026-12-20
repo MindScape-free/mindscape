@@ -234,11 +234,15 @@ export function createRateLimitResponse(result: RateLimitResult): Response | nul
   return null;
 }
 
-export function getClientIdentifier(request: Request): string {
-  const vercelIp = request.headers.get('x-vercel-forwarded-for');
-  const realIp = request.headers.get('x-real-ip');
-  const forwarded = request.headers.get('x-forwarded-for');
+export function getClientIdentifierFromHeaders(headers: Pick<Headers, 'get'>): string {
+  const vercelIp = process.env.VERCEL ? headers.get('x-vercel-forwarded-for') : null;
+  const realIp = headers.get('x-real-ip');
+  const forwarded = headers.get('x-forwarded-for');
   const lastForwarded = forwarded ? forwarded.split(',').pop()?.trim() : undefined;
   const raw = vercelIp?.split(',')[0]?.trim() || realIp?.trim() || lastForwarded || 'unknown';
   return raw.slice(0, 128) || 'unknown';
+}
+
+export function getClientIdentifier(request: Request): string {
+  return getClientIdentifierFromHeaders(request.headers);
 }
