@@ -1,6 +1,7 @@
 
 'use server';
 
+import { getAgentExecution } from '@/server/agents/agent-execution';
 import { AIGeneratedMindMapSchema, AIGeneratedMindMap } from '@/ai/mind-map-schema';
 import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
@@ -97,14 +98,15 @@ RULES:
   let images: { inlineData: { mimeType: string; data: string } }[] | undefined;
   if (matches) images = [{ inlineData: { mimeType: matches[1], data: matches[2] } }];
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  const attempts = getAgentExecution()?.category === 'mindmap' ? 1 : 2;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       reportMapGenerationStage('drafting');
       return await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
 provider, apiKey, model, systemPrompt, userPrompt, images, schema: AIGeneratedMindMapSchema, strict: strict ?? true });
     } catch (e: any) {
       console.error(`❌ Image-to-map attempt ${attempt} failed:`, e.message);
-      if (attempt === 2) throw e;
+      if (attempt === attempts) throw e;
       await new Promise(r => setTimeout(r, 1000));
     }
   }

@@ -152,7 +152,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
         model,
         messages: this.buildMessages(request),
         stream: true,
-        temperature: 0.7,
+        temperature: request.temperature ?? 0.7,
         max_tokens: request.maxTokens || 4096,
       };
 
@@ -162,7 +162,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
 
       const response = await fetch(
         `${baseUrl}/chat/completions`,
-        this.buildFetchOptions(body, apiKey, controller.signal)
+        this.buildFetchOptions(body, apiKey, request.signal ? AbortSignal.any([controller.signal, request.signal]) : controller.signal)
       );
 
       if (!response.ok) {
@@ -289,7 +289,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
       const body: any = {
         model,
         messages: this.buildMessages(request),
-        temperature: 0.7,
+        temperature: request.temperature ?? 0.7,
         max_tokens: request.maxTokens || 4096,
       };
 
@@ -311,6 +311,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
 
         // Some routed models reject response_format; retry once without it
         if (
+          !request.exactModel &&
           response.status === 400 &&
           request.schema &&
           /response_format|json_object/i.test(errDetails)

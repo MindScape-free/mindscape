@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Bot, Cpu, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
@@ -43,7 +43,7 @@ export default function AgentManagement() {
           </div>
           <h3 className="text-lg font-semibold">Agent List</h3>
           <p className="text-sm text-muted-foreground">
-            Manage agents, system prompts, categories, assigned models, and metadata.
+            Manage Persona instructions, job categories, and automatic model routing through trusted providers.
           </p>
           {agentCount !== null && (
             <p className="text-xs text-muted-foreground pt-1">{agentCount} configured</p>

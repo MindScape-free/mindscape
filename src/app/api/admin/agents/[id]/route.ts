@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/supabase-server';
 import { deleteAgent, getAgentById, updateAgent } from '@/server/agents/agent-store';
+import { agentUpdateInput, isAutoAgentCategory, validateAgentIdentity } from '@/server/agents/agent-input';
 
 export const runtime = 'nodejs';
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -46,17 +47,26 @@ export async function PATCH(
 
   try {
     const { id } = await context.params;
-    const body = await req.json();
-    const updated = await updateAgent(id, {
-      name: body.name,
-      icon: body.icon,
-      description: body.description,
-      systemPrompt: body.systemPrompt,
-      modelId: body.modelId,
-      category: body.category,
-      isActive: body.isActive,
-      metadata: body.metadata,
-    });
+    const parsed = agentUpdateInput.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid Agent settings.' }, { status: 400, headers: NO_STORE });
+    }
+    const current = await getAgentById(id);
+    if (!current) return NextResponse.json({ error: 'Agent not found' }, { status: 404, headers: NO_STORE });
+    if (!isAutoAgentCategory(current.category)) {
+      return NextResponse.json({ error: 'This legacy Agent is read-only here.' }, { status: 409, headers: NO_STORE });
+    }
+    if (parsed.data.category && parsed.data.category !== current.category) {
+      return NextResponse.json({ error: 'Create a new Agent to use a different category.' }, { status: 409, headers: NO_STORE });
+    }
+
+    const identityError = validateAgentIdentity(parsed.data, current);
+    if (identityError) return NextResponse.json({ error: identityError }, { status: 422, headers: NO_STORE });
+
+    // Keep the exact stored representation when a legacy icon has not changed.
+    const changes = { ...parsed.data };
+    if (changes.icon === current.icon?.trim()) delete changes.icon;
+    const updated = await updateAgent(id, changes);
     return NextResponse.json({ agent: updated }, { headers: NO_STORE });
   } catch (error) {
     return NextResponse.json(
@@ -80,6 +90,12 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
+    const current = await getAgentById(id);
+    if (!current) return NextResponse.json({ error: 'Agent not found' }, { status: 404, headers: NO_STORE });
+    if (!isAutoAgentCategory(current.category)) {
+      return NextResponse.json({ error: 'This legacy Agent is read-only here.' }, { status: 409, headers: NO_STORE });
+    }
+    // Keep the original Agent and any history available for lookup.
     await deleteAgent(id);
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (error) {

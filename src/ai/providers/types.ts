@@ -13,6 +13,7 @@ export type AIProviderCapability = 'fast' | 'creative' | 'reasoning' | 'coding';
 
 export interface AIRequest {
   systemPrompt: string;
+  temperature?: number;                  // Optional agent sampling override, otherwise use the adapter default
   userPrompt: string;
   images?: { inlineData: { mimeType: string; data: string } }[];
   schema?: any;                          // Zod schema for validation (null = plain text)
@@ -26,6 +27,7 @@ export interface AIRequest {
   baseUrl?: string;                      // Per-call base URL override (e.g. local FreeLLMAPI)
   strict?: boolean;                      // Strict schema enforcement
   freeOnly?: boolean;                    // Restrict to strict zero-cost models only
+  exactModel?: boolean;                  // Server-resolved Agent route: bypass adapter defaults/fallbacks
   taskType?: string;                     // For telemetry (e.g. 'generate-mind-map')
   stream?: boolean;                      // Request streaming response
   userId?: string;                       // For telemetry (user who initiated the call)

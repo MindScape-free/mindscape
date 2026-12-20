@@ -44,6 +44,7 @@ import { Button } from '@/components/ui/button';
 import { useAccountMapPreferences } from '@/hooks/use-account-map-preferences';
 import { normalizeMapDepth, normalizeMapPersona, resolveSelectedDepth, type MapDepth, type MapDepthPreference, type MapPersona } from '@/lib/map-preferences';
 import { useAuth } from '@/lib/auth-context';
+import { CategoryAgentPicker } from '@/components/agents/CategoryAgentPicker';
 import { useAIConfig } from '@/contexts/ai-config-context';
 import { AI_PROVIDER_META, AI_PROVIDER_ORDER, getProviderMeta, resolveActiveProviderApiKey, resolveActiveProviderTextModel } from '@/lib/ai-provider-helpers';
 import {
@@ -166,6 +167,7 @@ function Hero({
   setDepth,
   persona,
   setPersona,
+  mapAgent,
   topic,
   setTopic,
   selectedSource,
@@ -186,6 +188,7 @@ function Hero({
   setDepth: (depth: string) => void;
   persona: string;
   setPersona: (persona: string) => void;
+  mapAgent?: { id?: string; select: (id: string | undefined) => void };
   topic: string;
   setTopic: (topic: string) => void;
   selectedSource: { type: string; timestamp: number } | null;
@@ -367,6 +370,10 @@ function Hero({
         toast({ variant: 'destructive', title: 'Sources are too long', description: 'Remove a source or paste shorter excerpts.' });
         return Boolean(added);
       }
+      if (mapAgent?.id && ready.some(source => source.type === 'image')) {
+        toast({ title: 'Image preparation uses Standard mode', description: 'Remove the combined image or switch to Standard. For one image, use Create Map with a vision-capable provider.', variant: 'destructive' });
+        return false;
+      }
       onMultiGenerate(payload, ready.length);
       return Boolean(added);
     } finally {
@@ -384,7 +391,13 @@ function Hero({
   const processFiles = async (fileList: File[]) => {
     if (isGenerating || preparingSourcesRef.current || !fileList.length || (!user && activeMode !== 'single')) return;
     if (activeMode === 'multi') {
-      fileList.forEach(f => addFile(f));
+      for (const file of fileList) {
+        if (mapAgent?.id && file.type.startsWith('image/')) {
+          toast({ title: 'Image preparation uses Standard mode', description: 'Switch to Standard for combined images, or use Create Map with a vision-capable provider.', variant: 'destructive' });
+          continue;
+        }
+        void addFile(file);
+      }
       onScrollToInput?.();
       return;
     }
@@ -517,7 +530,8 @@ function Hero({
       </Select>
 
       <span className="text-left text-xs font-semibold text-muted-foreground sm:hidden">Persona</span>
-      <Select value={persona} onValueChange={setPersona}>
+      {mapAgent && <CategoryAgentPicker category="mindmap" value={mapAgent.id} onChange={mapAgent.select} />}
+      {!mapAgent?.id && <Select value={persona} onValueChange={setPersona}>
         <SelectTrigger aria-label="Select AI persona" className="w-auto max-w-full h-10 sm:h-8 pointer-coarse:min-h-11 gap-1.5 border-0 bg-transparent text-[11px] font-semibold text-muted-foreground rounded-lg hover:bg-white/[0.06] hover:text-foreground px-2 transition-colors focus:ring-1 focus:ring-primary/50 max-sm:h-11 max-sm:w-full max-sm:border max-sm:border-white/10 max-sm:bg-white/[0.035] max-sm:text-foreground max-sm:[&>svg:first-child]:hidden max-sm:[&>span]:min-w-0 max-sm:[&>span]:flex-1 max-sm:[&>span]:text-left">
           <Bot className="w-3.5 h-3.5 mr-2 text-muted-foreground" aria-hidden="true" />
           <span>{PERSONAS.find(p => p.id === persona)?.label || 'Persona'}</span>
@@ -527,7 +541,7 @@ function Hero({
             <SelectItem key={p.id} value={p.id} className="text-xs font-medium py-2.5">{p.label}</SelectItem>
           ))}
         </SelectContent>
-      </Select>
+      </Select>}
 
       <span className="text-left text-xs font-semibold text-muted-foreground sm:hidden">Language</span>
       <Select value={lang} onValueChange={setLang}>
@@ -740,6 +754,7 @@ function Hero({
                       onGenerate={handleCombinedSubmit}
                       onAttachFile={handleFileIconClick}
                       mobileSettingsControl={mobileSettingsControl}
+                      agentManaged={Boolean(mapAgent?.id)}
                       readyCount={sources.filter(source => source.status === 'ready').length}
                       sourceCount={sources.length}
                       isProcessing={sources.some(source => source.status === 'loading')}
@@ -862,7 +877,7 @@ function Hero({
                             </button>
                           </span>
                         )}
-                        {user && (
+                        {user && !mapAgent?.id && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               {(() => {
@@ -956,6 +971,11 @@ export default function Home() {
   const [personaOverride, setPersonaOverride] = useState<{ account?: string; value: MapPersona }>();
   const persona = personaOverride && personaOverride.account === user?.id ? personaOverride.value : defaultAIPersona;
   const setPersona = (value: string) => setPersonaOverride({ account: user?.id, value: normalizeMapPersona(value) });
+  const [agentChoice, setAgentChoice] = useState<{ account: string; id?: string }>();
+  const agentEnabled = process.env.NEXT_PUBLIC_MINDSCAPE_MAP_AGENTS_ENABLED === 'true' && !!user;
+  const agentId = agentEnabled && agentChoice?.account === user?.id ? agentChoice?.id : undefined;
+  const agentParam = agentId ? '&mapAgentId=' + encodeURIComponent(agentId) : '';
+  const mapAgent = agentEnabled && user ? { id: agentId, select: (id: string | undefined) => setAgentChoice({ account: user.id, id }) } : undefined;
   const [depthOverride, setDepthOverride] = useState<{ account?: string; value: MapDepthPreference }>();
   const depth = depthOverride && depthOverride.account === user?.id ? depthOverride.value : defaultDepth;
   const setDepth = (value: string) => setDepthOverride({ account: user?.id, value: normalizeMapDepth(value) });
@@ -1015,7 +1035,7 @@ export default function Home() {
           userId: user?.id
         });
         if (!writeSourceSession(sessionId, 'youtube', { file: urlInfo.url, text: topic })) return;
-        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
         return;
       }
       if (urlInfo.type === 'website') {
@@ -1028,7 +1048,7 @@ export default function Home() {
           userId: user?.id
         });
         if (!writeSourceSession(sessionId, 'website', { file: urlInfo.url, text: topic })) return;
-        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
         return;
       }
     }
@@ -1044,7 +1064,7 @@ export default function Home() {
         userId: user?.id
       });
       if (!writeSourceSession(sessionId, 'youtube', { file: normalizedYt, text: '' })) return;
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
       return;
     }
 
@@ -1069,7 +1089,7 @@ export default function Home() {
         userId: user?.id
       });
       if (!writeSourceSession(sessionId, 'website', { file: normalizedWeb, text: '' })) return;
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
       return;
     }
 
@@ -1100,7 +1120,7 @@ export default function Home() {
         if (pdfDraft) void import('@/lib/pdf-upload-draft').then(module => module.removePdfUpload(sessionId)).catch(console.warn);
         return;
       }
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
       return;
     }
 
@@ -1115,11 +1135,11 @@ export default function Home() {
 
     if (forceTextSource || trimmed.length > 200 || trimmed.includes('\n')) {
       if (!writeSourceSession(genId, 'text', { file: trimmed, text: '' })) return;
-      router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+      router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
       return;
     }
 
-    router.push(`/canvas?topic=${encodeURIComponent(trimmed)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}`);
+    router.push(`/canvas?topic=${encodeURIComponent(trimmed)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
   };
 
   const handleMultiGenerate = (merged: string, sourceCount: number) => {
@@ -1135,7 +1155,7 @@ export default function Home() {
       userId: user?.id
     });
     if (!writeSourceSession(sessionId, 'multi', { file: merged, text: '' })) return;
-    router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}`);
+    router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${persona}${agentParam}`);
   };
 
   return (
@@ -1144,7 +1164,7 @@ export default function Home() {
         onGenerate={handleGenerate} 
         onMultiGenerate={handleMultiGenerate}
         lang={lang} setLang={setLang} depth={depth} setDepth={setDepth}
-        persona={persona} setPersona={setPersona} isGenerating={isGenerating}
+        persona={persona} setPersona={setPersona} mapAgent={mapAgent} isGenerating={isGenerating}
         fileInputRef={fileInputRef}
         topic={topic} setTopic={setTopic}
         selectedSource={selectedSource}

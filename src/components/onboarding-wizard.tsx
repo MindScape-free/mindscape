@@ -18,6 +18,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { useUser } from '@/lib/auth-context';
 import { useAIConfig } from '@/contexts/ai-config-context';
+import { PollinationsKeySetup } from '@/components/pollinations-key-setup';
 import { useRouter, usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
@@ -111,13 +112,6 @@ export function OnboardingWizard() {
         router.push('/login');
     };
 
-    const handleConnectPollinations = () => {
-        localStorage.setItem('mindscape-onboarding-dismissed', 'true');
-        const redirectUrl = encodeURIComponent(window.location.origin + '/profile');
-        // Standardized BYOP URL with profile, balance, usage and our core rotating models
-        const authUrl = `https://enter.pollinations.ai/authorize?redirect_url=${redirectUrl}&permissions=profile,balance,usage,keys,models&scope=profile,balance,usage,keys,models&budget=1000`;
-        window.location.href = authUrl;
-    };
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => {
@@ -286,12 +280,7 @@ export function OnboardingWizard() {
                                                     <ShieldCheck className="mr-2 w-5 h-5" /> Pollinations Connected
                                                 </div>
                                             ) : (
-                                                <Button
-                                                    onClick={handleConnectPollinations}
-                                                    className="w-full h-14 bg-gradient-to-r from-violet-600 via-purple-600 to-accent hover:brightness-110 text-white rounded-2xl font-black text-sm transition-all shadow-[0_0_20px_rgba(139,92,246,0.3)] group active:scale-[0.98]"
-                                                >
-                                                    Connect Pollinations <Zap className="ml-2 w-4 h-4 text-amber-300 animate-pulse" />
-                                                </Button>
+                                                <PollinationsKeySetup inOnboarding />
                                             )}
                                             
                                             {config.openrouterApiKey ? (

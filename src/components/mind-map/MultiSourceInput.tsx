@@ -43,6 +43,7 @@ interface MultiSourceInputProps {
   isProcessing: boolean;
   hasErrors: boolean;
   mobileSettingsControl?: ReactNode;
+  agentManaged?: boolean;
 }
 
 export function MultiSourceInput({
@@ -50,7 +51,7 @@ export function MultiSourceInput({
   onAttachFile,
   onGenerate,
   isGenerating,
-  readyCount, sourceCount, isProcessing, hasErrors, mobileSettingsControl,
+  readyCount, sourceCount, isProcessing, hasErrors, mobileSettingsControl, agentManaged,
 }: MultiSourceInputProps) {
   const { config, updateConfig } = useAIConfig();
   const [value, setValue] = useState('');
@@ -133,7 +134,7 @@ export function MultiSourceInput({
           Add file
         </button>
 
-        <DropdownMenu>
+        {!agentManaged && <DropdownMenu>
           <DropdownMenuTrigger asChild>
             {(() => {
               const meta = getProviderMeta(config.provider);
@@ -169,7 +170,7 @@ export function MultiSourceInput({
               );
             })}
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
         {mobileSettingsControl}
 
         <div className="ml-auto flex w-full items-center gap-1.5 sm:w-auto">

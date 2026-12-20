@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bot } from 'lucide-react';
 
 export interface PublicAgentOption {
@@ -9,6 +9,7 @@ export interface PublicAgentOption {
   icon?: string;
   description?: string;
   category: string;
+  provider?: string | null;
   metadata: Record<string, unknown>;
   model: {
     id: string;
@@ -32,44 +33,38 @@ export function CategoryAgentPicker({
   onChange,
   className = '',
 }: CategoryAgentPickerProps) {
-  const [agents, setAgents] = useState<PublicAgentOption[]>([]);
-
+  const [catalog, setCatalog] = useState<{ category: string; agents: PublicAgentOption[]; failed: boolean }>();
   useEffect(() => {
-    let active = true;
-    fetch(`/api/agents?category=${encodeURIComponent(category)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !Array.isArray(data?.agents)) return;
-        setAgents(data.agents);
-        if (!value && data.agents.length > 0) {
-          onChange(data.agents[0].id);
-        }
+    const controller = new AbortController();
+    fetch('/api/agents?category=' + encodeURIComponent(category), { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('Could not load agents');
+        const data = await response.json();
+        if (!Array.isArray(data.agents)) throw new Error('Invalid agent list');
+        if (!controller.signal.aborted) setCatalog({ category, agents: data.agents.filter((agent: PublicAgentOption) => agent?.category === category && agent.id && agent.name), failed: false });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalog({ category, agents: [], failed: true });
+      });
+    return () => controller.abort();
+  }, [category]);
 
-    return () => {
-      active = false;
-    };
-  }, [category]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (agents.length === 0) return null;
-
+  const agents = catalog?.category === category ? catalog.agents : [];
+  const status = catalog?.category !== category ? 'Loading Agents…' : catalog.failed ? 'Agents unavailable' : agents.length ? '' : 'No published Agents';
   return (
-    <div className={`inline-flex items-center gap-1.5 ${className}`}>
-      <Bot className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+    <div className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}>
+      <Bot className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <select
         value={value || ''}
         onChange={(e) => onChange(e.target.value || undefined)}
         aria-label={`Select ${category} agent`}
-        className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+        className="min-h-10 min-w-0 rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {agents.map((agent) => (
-          <option key={agent.id} value={agent.id}>
-            {agent.name}
-            {agent.model ? ` (${agent.model.name})` : ''}
-          </option>
-        ))}
+        <option value="">Standard · no Agent</option>
+        {value && !agents.some(agent => agent.id === value) && <option value={value}>Selected Agent · unavailable</option>}
+        {agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
       </select>
+      {status && <span className="text-xs text-muted-foreground" role="status">{status}</span>}
     </div>
   );
 }

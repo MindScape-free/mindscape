@@ -70,7 +70,7 @@ export class PollinationsAdapter implements IAIProvider {
   async generate(request: AIRequest): Promise<AIResponse> {
     const startTime = Date.now();
     const attempt = request.attempt || 0;
-    const model = await discoverFreePollinationsModel(request);
+    const model = request.exactModel && request.model ? request.model : await discoverFreePollinationsModel(request);
 
     try {
       const raw = await this.callAPI(request, model, attempt);
@@ -108,11 +108,16 @@ export class PollinationsAdapter implements IAIProvider {
 
   async generateStream(request: AIRequest, onChunk: AIStreamCallback): Promise<AIResponse> {
     const startTime = Date.now();
-    const model = await discoverFreePollinationsModel(request, true);
+    const model = request.exactModel && request.model ? request.model : await discoverFreePollinationsModel(request, true);
     const apiKey = request.apiKey;
 
     const messages = this.buildMessages(request);
-    const body: any = { messages, model: model.trim().replace(/\s+/g, '-').toLowerCase(), stream: true };
+    const body: any = { messages, model: request.exactModel ? model : model.trim().replace(/\s+/g, '-').toLowerCase(), stream: true };
+    if (request.exactModel) {
+      body.max_tokens = request.maxTokens || 2048;
+      if (request.temperature !== undefined) body.temperature = request.temperature;
+      if (request.schema) body.response_format = { type: 'json_object' };
+    }
 
     const controller = new AbortController();
     const { getEnv } = await import('@/lib/env');
@@ -131,7 +136,7 @@ export class PollinationsAdapter implements IAIProvider {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal: request.signal ? AbortSignal.any([controller.signal, request.signal]) : controller.signal,
       });
 
       if (!response.ok) await this.handleErrorResponse(response);
@@ -227,7 +232,7 @@ export class PollinationsAdapter implements IAIProvider {
 
     const body: any = {
       messages,
-      model: model.trim().replace(/\s+/g, '-').toLowerCase(),
+      model: request.exactModel ? model : model.trim().replace(/\s+/g, '-').toLowerCase(),
       stream: false,
     };
 
@@ -237,6 +242,7 @@ export class PollinationsAdapter implements IAIProvider {
     }
 
     body.max_tokens = request.maxTokens || 8192;
+    if (request.temperature !== undefined) body.temperature = request.temperature;
 
     const controller = new AbortController();
     const { getEnv } = await import('@/lib/env');
@@ -253,6 +259,7 @@ export class PollinationsAdapter implements IAIProvider {
     try {
       const response = await fetch(this.BASE_URL, {
         method: 'POST',
+        redirect: request.exactModel ? 'error' : undefined,
         headers,
         body: JSON.stringify(body),
         signal: request.signal ? AbortSignal.any([controller.signal, request.signal]) : controller.signal,

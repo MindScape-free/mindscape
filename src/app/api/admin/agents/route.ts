@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/supabase-server';
 import { createAgent, listAgents } from '@/server/agents/agent-store';
+import { agentDraftInput } from '@/server/agents/agent-input';
 
 export const runtime = 'nodejs';
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -38,24 +39,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    if (!body?.name?.trim()) {
-      return NextResponse.json(
-        { error: 'name is required' },
-        { status: 400, headers: NO_STORE }
-      );
+    const parsed = agentDraftInput.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Enter an agent name, enter a valid icon, and select a valid job.' }, { status: 400, headers: NO_STORE });
     }
-
-    const agent = await createAgent({
-      name: body.name,
-      icon: body.icon,
-      description: body.description,
-      systemPrompt: body.systemPrompt,
-      modelId: body.modelId,
-      category: body.category,
-      isActive: body.isActive,
-      metadata: body.metadata,
-    });
+    const agent = await createAgent(parsed.data);
 
     return NextResponse.json({ agent }, { status: 201, headers: NO_STORE });
   } catch (error) {

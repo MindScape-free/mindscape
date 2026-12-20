@@ -217,6 +217,7 @@ export interface BaseMindMapData {
   nodeCount?: number;
   categoriesCount?: number;
   aiPersona?: string;
+  mapAgentId?: string;
   sourcesCount?: number;
   mode?: 'single' | 'compare' | 'multi';
   compareData?: CompareData;

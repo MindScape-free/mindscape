@@ -95,13 +95,13 @@ export class NvidiaAdapter implements IAIProvider {
         model,
         messages,
         stream: true,
-        temperature: .7,
+        temperature: request.temperature ?? 0.7,
         max_tokens: request.maxTokens || 4096,
       };
 
       const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
         ...this.buildFetchOptions(body, apiKey),
-        signal: controller.signal,
+        signal: request.signal ? AbortSignal.any([controller.signal, request.signal]) : controller.signal,
       });
 
       if (!response.ok) {
@@ -214,7 +214,7 @@ export class NvidiaAdapter implements IAIProvider {
       const body: any = {
         model,
         messages,
-        temperature: .7,
+        temperature: request.temperature ?? 0.7,
         max_tokens: request.maxTokens || 4096,
       };
 

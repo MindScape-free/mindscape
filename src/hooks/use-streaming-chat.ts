@@ -27,13 +27,11 @@ interface StreamInput {
   answerLength?: ChatAnswerLength;
   topic: string;
   history?: { role: 'user' | 'assistant'; content: string }[];
-  persona?: string;
   attachments?: { type: 'text' | 'pdf' | 'image'; name: string; content: string }[];
   pdfContext?: { summary: string; concepts: { title: string; description: string }[] };
   usePdfContext?: boolean;
   sessionId?: string;
   agentId?: string;
-  agentSessionId?: string;
   model?: string;
   apiKey?: string;
   baseUrl?: string;
@@ -45,6 +43,25 @@ interface StreamInput {
    * A compact structural summary is built from this on the server side.
    */
   mindMapData?: unknown;
+}
+
+/** Serialize standard settings only when the request has no Agent. */
+export async function requestChatStream(input: StreamInput, signal: AbortSignal) {
+  const { token, apiKey, baseUrl, provider, model, ...payload } = input;
+  const headers: HeadersInit = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const response = await fetch('/api/chat/stream', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload.agentId ? payload : { ...payload, apiKey, baseUrl, provider, model }),
+    signal,
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    throw new Error(typeof errorData?.error === 'string' ? errorData.error : `HTTP ${response.status}`);
+  }
+  if (!response.body) throw new Error('No response body');
+  return response.body;
 }
 
 export function useStreamingChat(options: StreamingChatOptions = {}): StreamingChatResult {
@@ -87,33 +104,11 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
     const isCurrentStream = () =>
       abortControllerRef.current === controller && !controller.signal.aborted;
 
-    // Separate auth concerns: token goes in Authorization header (Supabase JWT),
-    // apiKey stays in the request body (Pollinations API key for AI calls).
-    const headers: HeadersInit = { 'Content-Type': 'application/json' };
-    if (input.token) {
-      headers['Authorization'] = `Bearer ${input.token}`;
-    }
-
-    // Remove token from body so it's not sent twice; keep apiKey in body
-    const { token: _token, agentSessionId: _agentSessionId, ...bodyPayload } = input;
-
-    fetch('/api/chat/stream', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(bodyPayload),
-      signal: controller.signal,
-    })
-    .then(async (response) => {
+    requestChatStream(input, controller.signal).then(async (body) => {
       if (!isCurrentStream()) return;
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Stream failed' }));
-        throw new Error(errorData.error || `HTTP ${response.status}`);
-      }
-
-      if (!response.body) throw new Error('No response body');
 
       let accumulatedText = '';
-      await readChatStream(response.body, {
+      await readChatStream(body, {
         onText: (delta) => {
           accumulatedText += delta;
           fullTextRef.current = accumulatedText;

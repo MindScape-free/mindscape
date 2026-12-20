@@ -1,6 +1,7 @@
 'use server';
 
 import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import { getAgentExecution } from '@/server/agents/agent-execution';
 import { hasVideoEvidence, videoSourceCoverage } from '@/lib/video-link';
 
 import crypto from 'crypto';
@@ -74,7 +75,8 @@ export async function generateMindMapAction(
     const providerTag = options.provider || 'auto';
     const modelTag = options.model || 'auto';
     const cacheKey = `map-v${MAP_PROMPT_VERSION}-${topic}-${rawDepth}-${input.persona || 'teacher'}-${input.targetLang || 'en'}-${providerTag}-${modelTag}-${keyTag}`;
-    const cacheable = !input.context && !input.useSearch;
+    const agentRun = getAgentExecution()?.category === 'mindmap';
+    const cacheable = !agentRun && !input.context && !input.useSearch;
     if (cacheable) reportMapGenerationStage('cache');
     const cached = cacheable ? apiCache.get(cacheKey) as MindMapData | undefined : undefined;
     if (cached) {
@@ -127,7 +129,7 @@ export async function generateMindMapAction(
     }
 
     let searchContext = null;
-    if (input.useSearch) {
+    if (input.useSearch && !agentRun) {
       const searchKey = options.apiKeys?.pollinations || (options.provider === 'pollinations' ? effectiveApiKey : undefined) || process.env.POLLINATIONS_API_KEY;
       if (searchKey) {
         try {

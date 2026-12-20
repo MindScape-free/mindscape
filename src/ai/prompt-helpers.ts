@@ -1,3 +1,4 @@
+import { getAgentExecution } from '@/server/agents/agent-execution';
 /**
  * Shared prompt building blocks for AI flows.
  */
@@ -24,6 +25,7 @@ export const COMPACT_SYSTEM_GUARANTEES = `SYSTEM GUARANTEES:
 export const NODE_DESCRIPTION_RULE = 'Write each concept description as two short, distinct sentences in one string (about 30 words total). First state the key fact or definition; then add a relevant example, consequence, or concrete detail. If the supplied material supports only one statement, keep it accurate and do not pad or invent a second.';
 
 export function buildPersonaInstruction(persona?: string): string {
+  if (getAgentExecution()?.category === 'mindmap') return '';
   const p = (persona || 'teacher').toLowerCase().trim();
   if (p === 'concise') return 'PERSONA: Concise — use plain wording and keep both concept sentences brief.';
   if (p === 'creative') return 'PERSONA: Creative — allow metaphors and non-obvious angles.';

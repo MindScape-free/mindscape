@@ -1,15 +1,19 @@
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import type { AgentInput, AgentRecord, ModelType } from '@/types/agents';
+import { AGENT_PROVIDERS, readAgentTemperature, type AgentInput, type AgentProvider, type AgentRecord, type ModelType } from '@/types/agents';
 
 function mapAgentRow(row: Record<string, unknown>): AgentRecord {
   const joinedModel = row.app_models as Record<string, unknown> | null | undefined;
+  const metadata = (row.metadata as Record<string, unknown>) || {};
+  const rawProvider = row.provider ?? metadata.provider;
   return {
     id: String(row.id),
     name: String(row.name ?? ''),
     icon: row.icon ? String(row.icon) : '',
     description: row.description ? String(row.description) : '',
     systemPrompt: String(row.system_prompt ?? ''),
+    temperature: readAgentTemperature(metadata.temperature),
     modelId: row.model_id ? String(row.model_id) : null,
+    provider: AGENT_PROVIDERS.includes(rawProvider as AgentProvider) ? rawProvider as AgentProvider : null,
     model: joinedModel
       ? {
           id: String(joinedModel.id),
@@ -22,7 +26,7 @@ function mapAgentRow(row: Record<string, unknown>): AgentRecord {
       : null,
     category: String(row.category ?? 'general'),
     isActive: row.is_active !== false,
-    metadata: (row.metadata as Record<string, unknown>) || {},
+    metadata,
     createdAt: row.created_at ? String(row.created_at) : new Date().toISOString(),
     updatedAt: row.updated_at ? String(row.updated_at) : new Date().toISOString(),
   };
@@ -68,15 +72,22 @@ export async function getAgentById(id: string): Promise<AgentRecord | null> {
 
 export async function createAgent(input: AgentInput): Promise<AgentRecord> {
   const supabase = getSupabaseAdmin();
+  const category = (input.category ?? 'chat').trim() || 'chat';
+  const metadata: Record<string, unknown> = { ...(input.metadata ?? {}) };
+  if (input.provider !== undefined) {
+    metadata.provider = input.provider;
+  }
+  if (input.temperature != null) metadata.temperature = input.temperature;
   const payload = {
+    id: crypto.randomUUID(),
     name: input.name.trim(),
     icon: (input.icon ?? '').trim(),
     description: (input.description ?? '').trim(),
     system_prompt: input.systemPrompt ?? '',
-    model_id: input.modelId || null,
-    category: (input.category ?? 'general').trim() || 'general',
-    is_active: input.isActive ?? true,
-    metadata: input.metadata ?? {},
+    model_id: null,
+    category,
+    is_active: input.isActive ?? false,
+    metadata,
   };
 
   const { data, error } = await supabase
@@ -101,10 +112,20 @@ export async function updateAgent(id: string, input: Partial<AgentInput>): Promi
   if (input.icon !== undefined) updates.icon = input.icon.trim();
   if (input.description !== undefined) updates.description = input.description.trim();
   if (input.systemPrompt !== undefined) updates.system_prompt = input.systemPrompt;
-  if (input.modelId !== undefined) updates.model_id = input.modelId || null;
-  if (input.category !== undefined) updates.category = input.category.trim() || 'general';
+  if (input.category !== undefined) {
+    updates.category = input.category;
+  }
   if (input.isActive !== undefined) updates.is_active = input.isActive;
-  if (input.metadata !== undefined) updates.metadata = input.metadata;
+  if (input.metadata !== undefined || input.provider !== undefined || input.temperature !== undefined) {
+    const existing = input.metadata !== undefined ? input.metadata : (await getAgentById(id))?.metadata ?? {};
+    const nextMetadata: Record<string, unknown> = { ...existing };
+    if (input.provider !== undefined) {
+      nextMetadata.provider = input.provider;
+    }
+    if (input.temperature === null) delete nextMetadata.temperature;
+    else if (input.temperature !== undefined) nextMetadata.temperature = input.temperature;
+    updates.metadata = nextMetadata;
+  }
 
   const { data, error } = await supabase
     .from('app_agents' as never)
@@ -123,7 +144,7 @@ export async function deleteAgent(id: string): Promise<void> {
   const supabase = getSupabaseAdmin();
   const { error } = await supabase
     .from('app_agents' as never)
-    .delete()
+    .update({ is_active: false, updated_at: new Date().toISOString() } as never)
     .eq('id', id);
 
   if (error) {

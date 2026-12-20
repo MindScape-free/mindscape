@@ -1,6 +1,7 @@
 'use server';
 
 import { AIProvider } from '@/ai/client-dispatcher';
+import { getAgentExecution } from '@/server/agents/agent-execution';
 import {
   balanceCache,
 } from './core';
@@ -62,6 +63,9 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
     const retrySeconds = Math.ceil((limiterResult.reset - Date.now()) / 1000);
     throw new Error(`Rate limit reached for AI generation. Please wait ${retrySeconds}s before trying again.`);
   }
+
+  // Agent credentials are supplied by the verified route, not the legacy resolver.
+  if (getAgentExecution()?.category === 'mindmap') return undefined;
 
   const explicitKey = options.apiKey?.trim();
   const names: AIProvider[] = ['freellmapi', 'openrouter', 'nvidia', 'pollinations'];

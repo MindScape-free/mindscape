@@ -1,6 +1,7 @@
 
 'use server';
 
+import { getAgentExecution } from '@/server/agents/agent-execution';
 import { cleanPDFText } from '@/lib/text-cleaner';
 import { chunkText } from '@/lib/text-chunker';
 import { extractConceptsParallel } from '@/ai/flows/summarize-chunk';
@@ -149,9 +150,10 @@ RULES:
     const userPrompt = `DOCUMENT CONTENT:\n---\n${contentForGeneration}\n---${conceptSection}`;
 
     let lastError: any = null;
-    for (let attempt = 0; attempt < MAX_GENERATION_RETRIES; attempt++) {
+    const attempts = getAgentExecution()?.category === 'mindmap' ? 1 : MAX_GENERATION_RETRIES;
+    for (let attempt = 0; attempt < attempts; attempt++) {
         try {
-            console.log(`📄 PMG Pipeline: Generation attempt ${attempt + 1}/${MAX_GENERATION_RETRIES}...`);
+            console.log(`📄 PMG Pipeline: Generation attempt ${attempt + 1}/${attempts}...`);
             const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
             reportMapGenerationStage('drafting');
             const result = await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
@@ -183,7 +185,7 @@ provider, apiKey, model, systemPrompt, userPrompt,
             console.warn(`⚠️ PMG attempt ${attempt + 1} failed:`, err.message);
             lastError = err;
         }
-        if (attempt < MAX_GENERATION_RETRIES - 1) await new Promise(r => setTimeout(r, 1500));
+        if (attempt < attempts - 1) await new Promise(r => setTimeout(r, 1500));
     }
 
     throw lastError || new Error('PDF mind map generation failed after all retries.');

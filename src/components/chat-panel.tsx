@@ -1,7 +1,7 @@
 'use client';
 
 import { CanvasActionIcon, CanvasActionLabel, buildDeepDivePrompt } from '@/components/mind-map/canvas-action-icons';
-import type { PublicAgentOption } from '@/components/agents/CategoryAgentPicker';
+import { readChatStream } from '@/lib/stream-parser';
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import Image from 'next/image';
@@ -30,8 +30,6 @@ import {
   RefreshCw,
   Sparkles,
   GraduationCap,
-  Zap,
-  Palette,
   Download,
   Eraser,
   ChevronRight,
@@ -48,8 +46,9 @@ import { ThinkingStatus } from './chat/thinking-status';
 import { ChatPinsView } from './chat/ChatPinsView';
 import { PinChatView } from './chat/PinChatView';
 import { ChatComposer } from './chat/ChatComposer';
+import { ChatPersonaPicker, STANDARD_CHAT_AGENT, type ChatAgentOption } from './chat/ChatPersonaPicker';
 import styles from './chat/chat-panel.module.css';
-import { chatAction, summarizeChatAction, generateRelatedQuestionsAction, generateQuizAction } from '@/app/actions';
+import { summarizeChatAction, generateRelatedQuestionsAction, generateQuizAction } from '@/app/actions';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn, cleanCitations } from '@/lib/utils';
 import { resizeImage } from '@/lib/image-processor';
@@ -88,12 +87,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAIConfig } from '@/contexts/ai-config-context';
@@ -102,9 +96,29 @@ import { useAIConfig } from '@/contexts/ai-config-context';
 
 import { useLocalStorage } from '@/hooks/use-local-storage';
 import { useChatPersistence } from '@/hooks/use-chat-persistence';
-import { useStreamingChat } from '@/hooks/use-streaming-chat';
+import { requestChatStream, useStreamingChat } from '@/hooks/use-streaming-chat';
 import { DEFAULT_CHAT_ANSWER_LENGTH, type ChatAnswerLength } from '@/lib/chat-answer-length';
 
+
+const CHAT_AGENT_UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function isChatAgentOption(value: unknown): value is ChatAgentOption {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Partial<ChatAgentOption>;
+  return typeof row.id === 'string' && CHAT_AGENT_UUID.test(row.id) &&
+    typeof row.name === 'string' && row.category === 'chat' &&
+    (row.icon === undefined || typeof row.icon === 'string') &&
+    (row.description === undefined || typeof row.description === 'string');
+}
+
+function getLastChatAgent(messages: readonly ChatMessage[] | undefined): string | null {
+  if (!messages) return null;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i];
+    if (message.role === 'user' && message.agentId !== undefined) return message.agentId;
+  }
+  return null;
+}
 
 export interface Attachment {
   type: 'text' | 'pdf' | 'image';
@@ -266,7 +280,6 @@ export function ChatPanel({
   const pinChatEndRef = useRef<HTMLDivElement>(null);
   const pinChatInitializedRef = useRef(false);
   const cleanupResizeRef = useRef<(() => void) | null>(null);
-  const [persona, setPersona] = useState<Persona>('Teacher');
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [createMindmapOpen, setCreateMindmapOpen] = useState(false);
   const [createMindmapContent, setCreateMindmapContent] = useState('');
@@ -386,23 +399,47 @@ export function ChatPanel({
   type PendingReply = { sessionId: string; messageId: string; regenerating: boolean };
   const pendingReplyRef = useRef<PendingReply | null>(null);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
-  const [selectedAgentId, setSelectedAgentId] = useState<string | undefined>(undefined);
-  const [chatAgents, setChatAgents] = useState<PublicAgentOption[]>([]);
+  const [agentChoices, setAgentChoices] = useState<Record<string, string | null>>({});
+  const [chatAgents, setChatAgents] = useState<ChatAgentOption[]>([]);
+  const [agentCatalogStatus, setAgentCatalogStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const choiceKey = user?.id && activeSessionId ? `${user.id}:${activeSessionId}` : null;
+  const savedAgentId = getLastChatAgent(activeSession?.messages);
+  const selectedAgentId = choiceKey && Object.prototype.hasOwnProperty.call(agentChoices, choiceKey)
+    ? agentChoices[choiceKey]
+    : savedAgentId;
+  const selectAgent = (value: string) => {
+    if (!choiceKey || needsLinkedMap) return;
+    if (value !== STANDARD_CHAT_AGENT && !chatAgents.some(agent => agent.id === value)) return;
+    setAgentChoices(previous => ({ ...previous, [choiceKey]: value === STANDARD_CHAT_AGENT ? null : value }));
+  };
+  const standardRouting = useMemo(() => ({
+    apiKey: providerOptions.apiKey,
+    baseUrl: providerOptions.baseUrl,
+    provider: providerOptionsConfig.provider,
+    model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || 'openai',
+  }), [providerOptions.apiKey, providerOptions.baseUrl, providerOptionsConfig.provider, providerOptionsConfig.textModel, providerOptionsConfig.pollinationsModel]);
 
   useEffect(() => {
+    if (!isOpen) return;
     let active = true;
-    fetch('/api/agents?category=chat')
+    const request = new AbortController();
+    fetch('/api/agents?category=chat', { signal: request.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!active || !Array.isArray(data?.agents)) return;
-        setChatAgents(data.agents);
-        setSelectedAgentId((prev) => prev || data.agents[0]?.id);
+        if (!active) return;
+        if (!Array.isArray(data?.agents)) {
+          setAgentCatalogStatus('unavailable');
+          return;
+        }
+        setChatAgents(data.agents.filter(isChatAgentOption));
+        setAgentCatalogStatus('ready');
       })
-      .catch(() => { });
+      .catch(() => { if (active) setAgentCatalogStatus('unavailable'); });
     return () => {
       active = false;
+      request.abort();
     };
-  }, []);
+  }, [isOpen]);
   const relatedRequestRef = useRef(0);
   const { startStream, stopStream, text: streamText, isStreaming, error: streamError, reasoning, toolCalls } = useStreamingChat();
   const activeStreamingId = pendingReply && pendingReply.sessionId === activeSessionId ? pendingReply.messageId : undefined;
@@ -424,13 +461,13 @@ export function ChatPanel({
     setRelatedQuestions([]);
     setShowRelatedQuestions(false);
     setIsGeneratingRelated(false);
-  }, []);
+  }, [setRelatedQuestions, setShowRelatedQuestions, setIsGeneratingRelated]);
 
   const beginReply = useCallback((reply: PendingReply) => {
     pendingReplyRef.current = reply;
     setPendingReply(reply);
     resetRelatedQuestions();
-  }, [resetRelatedQuestions]);
+  }, [resetRelatedQuestions, setPendingReply]);
 
   const finishReply = useCallback((outcome: 'complete' | 'error' | 'stopped') => {
     const reply = pendingReplyRef.current;
@@ -490,7 +527,7 @@ export function ChatPanel({
     }).catch(() => { }).finally(() => {
       if (isCurrent()) setIsGeneratingRelated(false);
     });
-  }, [isCurrentMapChat, mindMapData, streamError, streamText, toast, updateSession, usePdfContext]);
+  }, [isCurrentMapChat, mindMapData, streamError, streamText, toast, updateSession, usePdfContext, setPendingReply, setIsGeneratingRelated, setRelatedQuestions]);
 
   useEffect(() => {
     if (!isStreaming) finishReply(streamError ? 'error' : 'complete');
@@ -543,7 +580,7 @@ export function ChatPanel({
     setIsProcessingFiles(false);
     setIsScrapingUrl(false);
     resetRelatedQuestions();
-  }, [resetRelatedQuestions]);
+  }, [resetRelatedQuestions, setInput, setAttachments, setIsProcessingFiles, setIsScrapingUrl]);
 
   const startNewChat = useCallback(async () => {
     const mapTitle = canvasMap?.topic || topic;
@@ -553,7 +590,7 @@ export function ChatPanel({
       setView('chat');
       quizSelectorAddedRef.current = false;
     }
-  }, [canvasChatId, canvasMap?.topic, createSession, resetChatDraft, topic]);
+  }, [canvasChatId, canvasMap?.topic, createSession, resetChatDraft, topic, setView]);
 
   // Handle initialMode to trigger quiz selector
   useEffect(() => {
@@ -592,6 +629,7 @@ export function ChatPanel({
       role: 'user',
       content,
       ...(modelPrompt ? { modelPrompt } : {}),
+      agentId: selectedAgentId,
       type: 'text',
       attachments: currentAttachments.map(a => ({ name: a.name, type: a.type, ...(a.storageFileId ? { storageFileId: a.storageFileId } : { content: a.content }) })),
       timestamp: Date.now()
@@ -640,18 +678,12 @@ export function ChatPanel({
       answerLength: modelPrompt ? undefined : answerLength,
       topic: activeSession?.title || topic,
       history: buildChatHistory(currentMessages),
-      persona,
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
       sessionId: activeSessionId,
-      agentId: selectedAgentId,
-      agentSessionId: activeSessionId,
+      ...(selectedAgentId ? { agentId: selectedAgentId } : standardRouting),
       attachments: combinedAttachments.map(a => ({ type: a.type, name: a.name, content: a.content })),
-      apiKey: providerOptions.apiKey,
-      baseUrl: providerOptions.baseUrl,
-      provider: providerOptionsConfig.provider,
       token: session?.access_token,
-      model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || 'openai',
       mindMapData: mindMapData ? toPlainObject(withoutMapSourceFiles(mindMapData)) : undefined,
     });
 
@@ -663,11 +695,8 @@ export function ChatPanel({
     activeSession?.messages,
     activeSession?.title,
     topic,
-    persona,
-    providerOptions,
-    providerOptionsConfig.provider,
-    providerOptionsConfig.textModel,
-    providerOptionsConfig.pollinationsModel,
+    selectedAgentId,
+    standardRouting,
     session,
     needsLinkedMap,
     sourceFileContent,
@@ -677,7 +706,7 @@ export function ChatPanel({
     mindMapData,
     updateSession,
     startStream,
-    beginReply,
+    beginReply, setAttachments, setInput, setIsLoading,
   ]);
 
   /**
@@ -804,7 +833,7 @@ export function ChatPanel({
     } finally {
       setIsQuizLoading(false);
     }
-  }, [activeSessionId, activeSession, topic, isCurrentMapChat, needsLinkedMap, mindMapData, usePdfContext, providerOptions, updateSession, toast]);
+  }, [activeSessionId, activeSession, topic, isCurrentMapChat, needsLinkedMap, mindMapData, usePdfContext, providerOptions, updateSession, toast, setHiddenSelectorMessages, setIsQuizLoading, setQuizShowingDifficultySelector]);
 
   /**
    * Handles quiz submission and results calculation
@@ -899,41 +928,6 @@ export function ChatPanel({
 
 
 
-  // Load persona preference from user profile
-  useEffect(() => {
-    const loadPreferences = async () => {
-      if (!user) return;
-
-      try {
-        const { data } = await supabase
-          .from('users')
-          .select('preferences')
-          .eq('id', user.id)
-          .single();
-
-        const rawPersona = data?.preferences?.default_ai_persona || data?.preferences?.defaultAIPersona;
-        if (rawPersona) {
-          const lower = String(rawPersona).toLowerCase().trim();
-          let savedPersona: Persona | null = null;
-          if (lower === 'teacher' || lower === 'standard') savedPersona = 'Teacher';
-          else if (lower === 'concise') savedPersona = 'Concise';
-          else if (lower === 'creative') savedPersona = 'Creative';
-          else if (lower === 'sage' || lower.includes('sage')) savedPersona = 'Sage';
-
-          if (savedPersona) {
-            setPersona(savedPersona);
-          }
-        }
-      } catch (error) {
-        console.error('Error loading preferences:', error);
-      }
-    };
-
-    if (isOpen) {
-      loadPreferences();
-    }
-  }, [isOpen, user, supabase]);
-
   // Global listener for code block buttons (Copy/Run)
   useEffect(() => {
     const handleGlobalClick = async (e: MouseEvent) => {
@@ -1013,7 +1007,7 @@ export function ChatPanel({
         setExplainContext(mindMapData?.topic || activeSession?.title || topic);
         break;
     }
-  }, [handleSend, isCurrentMapChat, mindMapData?.topic, activeSession?.title, toast, onTopicClick]);
+  }, [handleSend, isCurrentMapChat, mindMapData?.topic, activeSession?.title, toast, onTopicClick, setExplainTopic, setExplainContext]);
 
   const handleExplanationGenerated = useCallback((explainTopic: string, explanationText: string) => {
     if (!activeSessionId) return;
@@ -1076,7 +1070,7 @@ export function ChatPanel({
     } finally {
       if (revision === chatDraftRevision.current) setIsScrapingUrl(false);
     }
-  }, [activeSessionId, needsLinkedMap, toast]);
+  }, [activeSessionId, needsLinkedMap, toast, setIsScrapingUrl, setAttachments]);
 
   // URL AUTO-SCRAPE DETECTION
   useEffect(() => {
@@ -1227,7 +1221,7 @@ export function ChatPanel({
     } else {
       void startNewChat();
     }
-  }, [canvasChatId, draftChatId, resetChatDraft, setActiveSessionId, startNewChat]);
+  }, [canvasChatId, draftChatId, resetChatDraft, setActiveSessionId, startNewChat, setView]);
 
   const savedCanvasId = canvasMap?.id;
   useEffect(() => {
@@ -1546,6 +1540,7 @@ export function ChatPanel({
 
     const originalReply = messages[index];
     if (!originalReply) return;
+    const originalAgentId = messages[userMessageIndex].agentId === undefined ? selectedAgentId : messages[userMessageIndex].agentId;
     beginReply({ sessionId: activeSessionId, messageId: originalReply.id, regenerating: true });
 
     // Start streaming
@@ -1554,18 +1549,12 @@ export function ChatPanel({
       answerLength: messages[userMessageIndex].modelPrompt ? undefined : answerLength,
       topic: activeSession.title,
       history: buildChatHistory(messages.slice(0, userMessageIndex)),
-      persona,
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
       sessionId: activeSessionId,
-      agentId: selectedAgentId,
-      agentSessionId: activeSessionId,
+      ...(originalAgentId ? { agentId: originalAgentId } : standardRouting),
       attachments: combinedAttachments.map(a => ({ type: a.type, name: a.name, content: a.content })),
-      apiKey: providerOptions.apiKey,
-      baseUrl: providerOptions.baseUrl,
-      provider: providerOptionsConfig.provider,
       token: session?.access_token,
-      model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || 'openai',
       mindMapData: mindMapData ? toPlainObject(withoutMapSourceFiles(mindMapData)) : undefined,
     });
   };
@@ -1678,10 +1667,15 @@ export function ChatPanel({
 
 
   const pinChatRequestRef = useRef(0);
+  const pinChatAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => pinChatAbortRef.current?.abort(), [isOpen, view, user?.id]);
   const handlePinChatSend = useCallback(async (messageToSend?: string) => {
     const content = (messageToSend || pinChatInput).trim();
     if (!content || isPinChatLoading || !activeChatPin) return;
     const request = ++pinChatRequestRef.current;
+    pinChatAbortRef.current?.abort();
+    const controller = new AbortController();
+    pinChatAbortRef.current = controller;
 
     setPinChatInput('');
     const userMsg = { role: 'user' as const, content };
@@ -1690,27 +1684,36 @@ export function ChatPanel({
     setIsPinChatLoading(true);
 
     // Build history from all messages so far (pinned Q&A is already in pinChatMessages)
-    const history: { role: 'user' | 'assistant'; content: string }[] = updatedMessages.map(m => ({
+    const history: { role: 'user' | 'assistant'; content: string }[] = pinChatMessages.map(m => ({
       role: m.role === 'ai' ? 'assistant' : 'user',
       content: m.content,
     }));
 
     try {
-      const { response, error } = await chatAction(
-        { question: content, topic: activeChatPin.question?.content?.substring(0, 100) || 'Pinned Message', history, persona: 'Teacher' },
-        providerOptions
-      );
-      if (pinChatRequestRef.current !== request) return;
-      const answer = error ? 'Could not complete this follow-up. Please try again.' : response?.answer || 'No response received.';
-      setPinChatMessages(prev => [...prev, { role: 'ai', content: answer }]);
+      const originalSession = sessions.find(item => item.id === activeChatPin.sessionId);
+      const anchorId = activeChatPin.question?.messageId ?? activeChatPin.soloMessage?.messageId;
+      const anchorIndex = originalSession?.messages.findIndex(message => message.id === anchorId) ?? -1;
+      const originalContext = anchorIndex < 0 ? undefined : originalSession?.messages.slice(0, anchorIndex + 1);
+      const pinAgentId = getLastChatAgent(originalContext);
+      const body = await requestChatStream({
+        question: content,
+        topic: activeChatPin.question?.content?.substring(0, 100) || 'Pinned Message',
+        history,
+        ...(pinAgentId ? { agentId: pinAgentId } : standardRouting),
+        token: session?.access_token,
+      }, controller.signal);
+      let answer = '';
+      await readChatStream(body, { onText: delta => { answer += delta; } }, controller.signal);
+      if (pinChatRequestRef.current !== request || controller.signal.aborted) return;
+      setPinChatMessages(prev => [...prev, { role: 'ai', content: answer.trim() || 'No response received.' }]);
     } catch {
-      if (pinChatRequestRef.current === request) {
+      if (pinChatRequestRef.current === request && !controller.signal.aborted) {
         setPinChatMessages(prev => [...prev, { role: 'ai', content: 'Could not complete this follow-up. Please try again.' }]);
       }
     } finally {
       if (pinChatRequestRef.current === request) setIsPinChatLoading(false);
     }
-  }, [pinChatInput, isPinChatLoading, activeChatPin, pinChatMessages, providerOptions]);
+  }, [pinChatInput, isPinChatLoading, activeChatPin, pinChatMessages, sessions, session, standardRouting, setPinChatInput, setPinChatMessages, setIsPinChatLoading]);
 
   useEffect(() => {
     if (view !== 'pin-chat') return;
@@ -1745,6 +1748,7 @@ export function ChatPanel({
     const aiContent = pin.response?.content || pin.soloMessage?.content || '';
     const userContent = pin.question?.content || '';
     pinChatRequestRef.current += 1;
+    pinChatAbortRef.current?.abort();
     setIsPinChatLoading(false);
     setActiveChatPin(pin);
     setPinChatInput('');
@@ -1754,7 +1758,7 @@ export function ChatPanel({
     setPinChatMessages(initial);
     pinChatInitializedRef.current = false;
     setView('pin-chat');
-  }, [setActiveChatPin, setPinChatInput, setPinChatMessages, setView]);
+  }, [setActiveChatPin, setPinChatInput, setPinChatMessages, setView, setIsPinChatLoading]);
 
   const handleOpenCreateMindmap = useCallback((userContent: string, aiContent: string) => {
     setCreateMindmapUserMessage(userContent);
@@ -2047,6 +2051,14 @@ export function ChatPanel({
             <div className='flex items-center gap-1 flex-shrink-0'>
               {view === 'chat' && (
                 <>
+                  <ChatPersonaPicker
+                    panelRef={sheetRef}
+                    agents={chatAgents}
+                    selectedId={selectedAgentId}
+                    onSelect={selectAgent}
+                    catalogStatus={agentCatalogStatus}
+                    disabled={!choiceKey || needsLinkedMap}
+                  />
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button type="button" variant="ghost" size="icon" className="size-11 sm:hidden" aria-label="More chat actions">
@@ -2054,21 +2066,6 @@ export function ChatPanel({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" sideOffset={7} className="z-[210] w-56 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
-                      <DropdownMenuSub>
-                        <DropdownMenuSubTrigger className="min-h-11">
-                          <Sparkles /> AI Agent
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent className="z-[211]">
-                          <DropdownMenuRadioGroup value={selectedAgentId || ''} onValueChange={(id) => setSelectedAgentId(id)}>
-                            {chatAgents.map((agent) => (
-                              <DropdownMenuRadioItem key={agent.id} value={agent.id} className="min-h-11">
-                                <span className="mr-1.5">{agent.icon || '🤖'}</span>
-                                {agent.name}
-                              </DropdownMenuRadioItem>
-                            ))}
-                          </DropdownMenuRadioGroup>
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
                       <DropdownMenuItem className="min-h-11" onSelect={() => setView('history')}>
                         <History /> Chat History
                       </DropdownMenuItem>
@@ -2095,44 +2092,6 @@ export function ChatPanel({
                     </DropdownMenuContent>
                   </DropdownMenu>
                   <div className="hidden sm:flex items-center gap-1">
-                    {/* Persona Selector */}
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button type="button" variant="ghost" size="icon" aria-label="Select AI agent">
-                          {(() => {
-                            const selectedAgent = chatAgents.find((a) => a.id === selectedAgentId) || chatAgents[0];
-                            return <span className="text-base leading-none">{selectedAgent?.icon || '🤖'}</span>;
-                          })()}
-                        </Button>
-                      </DropdownMenuTrigger>                   <DropdownMenuContent align="end" className="w-[300px] p-2 z-[210]">
-                        <div className="px-2 py-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1">
-                          AI Agent
-                        </div>
-                        {chatAgents.map((agent) => (
-                          <DropdownMenuItem
-                            key={agent.id}
-                            onClick={() => setSelectedAgentId(agent.id)}
-                            className={cn(
-                              "flex flex-col items-start gap-1.5 p-3 cursor-pointer w-full rounded-xl transition-all mb-1 last:mb-0 border",
-                              selectedAgentId === agent.id
-                                ? "bg-primary/10 border-primary/50 shadow-[0_0_15px_rgba(139,92,246,0.15)]"
-                                : "border-transparent hover:bg-white/5 focus:bg-white/5"
-                            )}
-                          >
-                            <div className="flex items-center gap-2 w-full">
-                              <span className="text-sm leading-none">{agent.icon || '🤖'}</span>
-                              <span className="font-bold text-[13px]">{agent.name}</span>
-                            </div>
-                            {agent.description && (
-                              <p className="text-[11px] text-zinc-400 whitespace-normal leading-relaxed text-left">
-                                {agent.description}
-                              </p>
-                            )}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-
                     {/* PDF Export Button */}
                     <TooltipProvider>
                       <Tooltip>

@@ -47,19 +47,6 @@ function mapAgentRow(row: Record<string, unknown>): AppAgentRecord {
   };
 }
 
-function mapHistoryRow(row: Record<string, unknown>): AppAgentHistoryEntry {
-  return {
-    id: String(row.id),
-    agentId: String(row.agent_id),
-    revision: Number(row.revision || 1),
-    action: row.action as AppAgentHistoryEntry['action'],
-    config: (row.config as AnyAgentConfig) || ({} as AnyAgentConfig),
-    routing: (row.routing as AgentRoutingConfig) || { destinations: [], access: 'authenticated', isDefault: false },
-    actor: row.actor ? String(row.actor) : null,
-    createdAt: row.created_at ? String(row.created_at) : new Date().toISOString(),
-  };
-}
-
 export async function listAppAgents(): Promise<{ agents: AppAgentRecord[]; persisted: boolean }> {
   try {
     const supabase = getSupabaseAdmin();
@@ -102,15 +89,11 @@ export async function getAppAgentById(
 ): Promise<{ agent: AppAgentRecord | null; history: AppAgentHistoryEntry[]; persisted: boolean }> {
   try {
     const supabase = getSupabaseAdmin();
-    const [{ data: agentRow, error: agentErr }, { data: historyRows }] = await Promise.all([
-      supabase.from('app_agents' as never).select('*').eq('id', id).maybeSingle(),
-      supabase
-        .from('app_agent_history' as never)
-        .select('*')
-        .eq('agent_id', id)
-        .order('created_at', { ascending: false })
-        .limit(20),
-    ]);
+    const { data: agentRow, error: agentErr } = await supabase
+      .from('app_agents' as never)
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
 
     if (agentErr) {
       const fallback = DEFAULT_BUILTIN_AGENTS.find(a => a.id === id) || null;
@@ -119,7 +102,7 @@ export async function getAppAgentById(
     if (!agentRow) return { agent: null, history: [], persisted: true };
     return {
       agent: mapAgentRow(agentRow as Record<string, unknown>),
-      history: Array.isArray(historyRows) ? historyRows.map(r => mapHistoryRow(r as Record<string, unknown>)) : [],
+      history: [],
       persisted: true,
     };
   } catch {

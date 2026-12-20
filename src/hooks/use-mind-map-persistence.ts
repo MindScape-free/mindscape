@@ -165,6 +165,7 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
 
       const contentToSave = {
         ...(mapToSave.sourceNodeId ? { sourceNodeId: mapToSave.sourceNodeId } : {}),
+        ...(mapToSave.mapAgentId ? { mapAgentId: mapToSave.mapAgentId } : {}),
         ...(mapToSave.nodeTreeVersion ? { nodeTreeVersion: mapToSave.nodeTreeVersion } : {}),
         ...(mapToSave.videoSourceCoverage?.length ? { videoSourceCoverage: mapToSave.videoSourceCoverage } : {}),
         subTopics: subTopics || [],

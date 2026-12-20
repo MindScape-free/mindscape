@@ -78,10 +78,13 @@ export default function AdminModelsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [session?.access_token]);
 
   useEffect(() => {
-    void loadModels();
+    const timer = setTimeout(() => {
+      void loadModels();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadModels]);
 
   const handleSaveModel = async (e: React.FormEvent) => {

@@ -77,12 +77,13 @@ export async function requestMapGeneration<K extends keyof Inputs>(
   signal?: AbortSignal,
   onEvent?: (event: MapGenerationLogEvent) => void,
   onPartial?: (partial: MapGenerationPartial) => void,
+  agentId?: string,
 ): Promise<Result> {
   onStage('preparing');
   const response = await fetch('/api/map-generation', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, input, options }),
+    body: JSON.stringify({ kind, input, ...(agentId ? { agentId } : { options }) }),
     signal,
   });
   return readMapGeneration(response, onStage, onEvent, onPartial);

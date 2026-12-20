@@ -16,6 +16,8 @@ export interface ChatMessage {
   content: string;
   /** Instructions for this turn only; never used as visible chat text. */
   modelPrompt?: string;
+  /** Agent used for this user turn; null means explicitly Standard Chat. */
+  agentId?: string | null;
   type: 'text' | 'quiz' | 'quiz-result' | 'quiz-selector' | 'file' | 'quick-explain';
   timestamp: string | number | Date;
   topic?: string;

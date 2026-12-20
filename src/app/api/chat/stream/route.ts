@@ -12,6 +12,9 @@ import { jsonSafe } from '@/lib/api-wrapper';
 import { CHAT_ANSWER_LENGTHS, chatAnswerLengthInstruction } from '@/lib/chat-answer-length';
 import { assertSafeFreeLlmBaseUrl } from '@/lib/ssrf-guard';
 import { resolveActiveAgent } from '@/server/agents/resolve-agent';
+import { withAgentExecution } from '@/server/agents/agent-execution';
+import { readAgentPersonalConnection } from '@/server/agents/agent-personal-connection';
+import { AgentRoutingError } from '@/server/agents/model-catalog';
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024; // 12 MB cap
 
@@ -29,7 +32,6 @@ const ChatStreamInputSchema = z.object({
     role: z.enum(['user', 'assistant', 'ai', 'system']), 
     content: z.string().max(15_000) 
   })).max(50).optional(),
-  persona: z.string().max(64).optional().default('Teacher'),
   attachments: z.array(ChatAttachmentSchema).max(10).optional(),
   pdfContext: z.object({ 
     summary: z.string().max(20_000), 
@@ -69,7 +71,8 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     }
     const input = parsedInput.data;
     console.log('✅ [ChatStream] Input validated');
-    const { apiKey: effectiveApiKey, baseUrl: requestedBaseUrl, provider, topic, persona, history, question, attachments, pdfContext, model: requestedModel, mindMapData } = input;
+    const { topic, history, question, attachments, pdfContext, mindMapData } = input;
+    const { apiKey: effectiveApiKey, baseUrl: requestedBaseUrl, provider, model: requestedModel } = input.agentId ? {} : input;
 
     // Authenticate user
     let currentUserId: string | undefined;
@@ -101,7 +104,14 @@ export const POST = jsonSafe(async (req: NextRequest) => {
       return NextResponse.json({ error: 'Authorization header required.' }, { status: 401 });
     }
 
-    // Resolve user's stored API keys from database for provider failover
+    const agent = input.agentId ? await resolveActiveAgent('chat', input.agentId) : null;
+    if (input.agentId && !agent) {
+      return NextResponse.json({ error: 'The selected Chat Agent is unavailable. Choose another Agent or Standard.' }, { status: 409 });
+    }
+
+    const personalConnection = agent && currentUserId ? await readAgentPersonalConnection(currentUserId) : null;
+
+    // Keep existing provider settings handling for explicit Standard Chat.
     let apiKeys: Record<string, string> = {
       freellmapi: '',
       pollinations: '',
@@ -110,7 +120,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     };
     let freellmapiBaseUrl = requestedBaseUrl || '';
     
-    if (currentUserId) {
+    if (currentUserId && !agent) {
       try {
         const { getUserImageSettingsAdmin } = await import('@/lib/supabase-server');
         const userSettings = await getUserImageSettingsAdmin(currentUserId);
@@ -158,15 +168,17 @@ export const POST = jsonSafe(async (req: NextRequest) => {
       freellmapiBaseUrl = '';
     }
 
-    // Apply environment variable fallbacks
-    if (!apiKeys.freellmapi) apiKeys.freellmapi = process.env.FREELLMAPI_API_KEY || '';
-    if (!apiKeys.pollinations) apiKeys.pollinations = process.env.POLLINATIONS_API_KEY || '';
-    if (!apiKeys.openrouter) apiKeys.openrouter = process.env.OPENROUTER_API_KEY || '';
-    if (!apiKeys.nvidia) apiKeys.nvidia = process.env.NVIDIA_API_KEY || '';
+    // Standard Chat keeps its existing server defaults. Agent fallback is owned by withAgentExecution.
+    if (!agent) {
+      if (!apiKeys.freellmapi) apiKeys.freellmapi = process.env.FREELLMAPI_API_KEY || '';
+      if (!apiKeys.pollinations) apiKeys.pollinations = process.env.POLLINATIONS_API_KEY || '';
+      if (!apiKeys.openrouter) apiKeys.openrouter = process.env.OPENROUTER_API_KEY || '';
+      if (!apiKeys.nvidia) apiKeys.nvidia = process.env.NVIDIA_API_KEY || '';
+    }
 
-    const searchApiKey = apiKeys.pollinations || process.env.POLLINATIONS_API_KEY || '';
+    const searchApiKey = agent ? '' : apiKeys.pollinations || process.env.POLLINATIONS_API_KEY || '';
 
-    if (!searchApiKey && !apiKeys.openrouter && !apiKeys.freellmapi && !apiKeys.nvidia) {
+    if (!agent && !searchApiKey && !apiKeys.openrouter && !apiKeys.freellmapi && !apiKeys.nvidia) {
       return NextResponse.json({ error: 'API key required' }, { status: 401 });
     }
 
@@ -212,7 +224,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
 - Canvas: Interactive mind map visualization with accordion and radial views
 - Toolbar: Practice (Quiz), Summary, Data View, Nested Maps, Image Gallery, Share, Save, Publish
 - Navbar: Home, About, Library, Community, Feedback
-- AI Chat: Contextual assistant with multiple personas (Teacher, Concise, Creative, Sage)
+- AI Chat: Contextual assistant with optional Agents
 - File Support: PDF, images, text files, YouTube videos, websites
 - Export: PDF export, image generation, public sharing
 
@@ -299,8 +311,6 @@ Reference attached file content in your response.` : ''}`;
 
     const systemPrompt = `${basePrompt}
 
-${!isUserGuideMode ? `PERSONA: ${persona}` : ''}
-
 ${historyText ? `## CONVERSATION HISTORY (Read carefully for context)
 ${historyText}
 ---` : ''}
@@ -313,7 +323,6 @@ ${historyText}
 - Maintain conversation continuity - refer to previous exchanges when relevant.
 - NO HALLUCINATION: If unsure → say "Not in current context" rather than guessing.
 - Answer directly without asking clarifying questions unless absolutely necessary.
-${!isUserGuideMode ? `- Adjust style for persona: ${persona}` : ''}
 
 Provide your response as plain text (no JSON wrapper). Stream the response word by word.
 
@@ -338,23 +347,16 @@ ${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
           console.log('🌊 [ChatStream] Starting Orchestrator mode...');
 
           const { aiProviderTimeout } = getEnv();
-          const chatAgent = await resolveActiveAgent('chat', parsedInput.data.agentId);
-          const effectiveSystemPrompt = chatAgent?.systemPrompt
-            ? `${chatAgent.systemPrompt}\n\n${systemPrompt}`
-            : systemPrompt;
-          const effectiveModel = requestedModel || chatAgent?.model?.model || undefined;
-          const effectiveAgentApiKey = effectiveApiKey || chatAgent?.model?.apiKey || undefined;
-          const effectiveBaseUrl = freellmapiBaseUrl || chatAgent?.model?.url || undefined;
-
-          await orchestrateStream(
+          const runChat = () => orchestrateStream(
             {
-              systemPrompt: effectiveSystemPrompt,
+              systemPrompt,
               userPrompt,
               images: images && images.length > 0 ? images : undefined,
               capability: 'creative',
-              model: effectiveModel,
-              apiKey: effectiveAgentApiKey,
-              baseUrl: effectiveBaseUrl,
+              model: requestedModel,
+              apiKey: effectiveApiKey,
+              baseUrl: freellmapiBaseUrl || undefined,
+              signal: req.signal,
               stream: true,
               timeout: aiProviderTimeout,
               userId: currentUserId,
@@ -376,12 +378,14 @@ ${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
               providerOverride: provider || undefined,
             }
           );
+          if (agent) await withAgentExecution(agent.provider, 'chat', agent.systemPrompt, runChat, personalConnection, agent.temperature);
+          else await runChat();
 
           if (!canceled) controller.enqueue(encodeChatStreamEvent(encoder, { type: 'done' }));
         } catch (error) {
           if (canceled) return;
           console.error('Stream error:', error);
-          const message = error instanceof LegacyQuotaError ? error.message : process.env.NODE_ENV === 'development' && error instanceof Error && error.message
+          const message = error instanceof LegacyQuotaError || error instanceof AgentRoutingError ? error.message : process.env.NODE_ENV === 'development' && error instanceof Error && error.message
             ? error.message
             : 'Unable to complete response. Please try again.';
           controller.enqueue(encodeChatStreamEvent(encoder, { type: 'error', message }));

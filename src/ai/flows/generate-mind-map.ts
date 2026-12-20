@@ -25,6 +25,7 @@ import {
 } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
 import { orchestrateStream } from '@/ai/providers/orchestrator';
+import { getAgentExecution } from '@/server/agents/agent-execution';
 import { extractPartialMindMap } from '@/lib/partial-mind-map';
 import { jsonrepair } from 'jsonrepair';
 
@@ -40,6 +41,7 @@ GLOBAL RULES:
 - Optional fields (thought, tags, timestamp): omit if not adding value — never fabricate`;
 
 function buildPersona(persona: string): string {
+  if (getAgentExecution()?.category === 'mindmap') return '';
   const p = persona.toLowerCase().trim();
   if (p === 'concise') return 'PERSONA: Concise. Use direct wording and short descriptions without reducing the requested map coverage.';
   if (p === 'creative') return 'PERSONA: Creative. Use helpful analogies and non-obvious connections while preserving factual accuracy.';
@@ -173,7 +175,8 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
   let capability: any = input.capability || 'fast';
 
   const TEMPLATE_MARKERS = ['Subtopic Name', 'Category Name', 'Subcategory Name', 'One sentence explanation', 'Specific Dimension Name', 'Reasoning about this'];
-  const MAX_RETRIES = 2;
+  const agentRun = getAgentExecution()?.category === 'mindmap';
+  const MAX_RETRIES = agentRun ? 1 : 2;
   const schema = AIGeneratedMindMapSchema.extend({ subTopics: AIGeneratedMindMapSchema.shape.subTopics.min(minBranches) });
   let lastError: any = null;
 
@@ -233,7 +236,9 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
         if (validated.success) {
           result = validated.data;
         }
+        if (agentRun && !result) throw new Error('The selected Agent returned an invalid map. Retry or select another Agent.');
       } catch (streamErr) {
+        if (agentRun) throw streamErr;
         console.warn('[generateMindMap] Progressive stream fallback to standard call:', streamErr instanceof Error ? streamErr.message : 'unknown');
       }
     }
@@ -261,7 +266,7 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
     if (hits.length >= 2) {
       console.warn(`⚠️ Attempt ${attempt + 1}: template echo detected (${hits.join(', ')}). Retrying...`);
       lastError = new Error(`Template echo on attempt ${attempt + 1}: ${hits.join(', ')}`);
-      await new Promise(r => setTimeout(r, 1500));
+      if (attempt + 1 < MAX_RETRIES) await new Promise(r => setTimeout(r, 1500));
       continue;
     }
 

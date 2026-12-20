@@ -260,10 +260,10 @@ function MindMapPageContent() {
 
   // Sync URL persona with persistence on mount
   useEffect(() => {
-    if (params.persona && params.persona.toLowerCase() !== aiPersona.toLowerCase()) {
+    if (!params.mapAgentId && params.persona && params.persona.toLowerCase() !== aiPersona.toLowerCase()) {
       handlePersonaChange(params.persona);
     }
-  }, [params.persona, handlePersonaChange, aiPersona]);
+  }, [params.persona, params.mapAgentId, handlePersonaChange, aiPersona]);
 
   // 1. ADAPTERS
   const expansionAdapter = useMemo(() => ({
@@ -507,7 +507,7 @@ function MindMapPageContent() {
           return next;
         });
       };
-      const generate = <K extends Parameters<typeof requestMapGeneration>[0]>(kind: K, input: Parameters<typeof requestMapGeneration<K>>[1], options?: Parameters<typeof requestMapGeneration<K>>[2]) =>
+      const generate = <K extends Parameters<typeof requestMapGeneration>[0]>(kind: K, input: Parameters<typeof requestMapGeneration<K>>[1], options?: Parameters<typeof requestMapGeneration<K>>[2], savedAgentId?: string) =>
         requestMapGeneration(
           kind,
           input,
@@ -523,7 +523,8 @@ function MindMapPageContent() {
             if (lastFetchedParamsRef.current === currentParamsKey) {
               setGenerationPartial(partial);
             }
-          }
+          },
+          savedAgentId || params.mapAgentId || undefined,
         );
 
       let result: { data: MindMapData | null; error: string | null } = { data: null, error: null };
@@ -587,7 +588,7 @@ function MindMapPageContent() {
             currentMode = 'saved';
             const cleanRegenId = effectiveMapId.replace(/^public_/, '');
             let topicToRegen = params.topic || (mindMapsRef.current.find((m: any) => m.id === cleanRegenId)?.topic);
-            let ownedMapRow: { topic?: string; is_public?: boolean; mode?: string; is_sub_map?: boolean; parent_map_id?: string | null; content?: { parentMapId?: string; sourceNodeId?: string; nodeTreeVersion?: string } } | null = null;
+            let ownedMapRow: { topic?: string; is_public?: boolean; mode?: string; is_sub_map?: boolean; parent_map_id?: string | null; content?: { parentMapId?: string; sourceNodeId?: string; nodeTreeVersion?: string; mapAgentId?: string } } | null = null;
             if (user && !params.sharedMapId && !params.mapId?.startsWith('share_')) {
               const { data: mapRow } = await supabase
                 .from('mindmaps')
@@ -624,7 +625,7 @@ function MindMapPageContent() {
               apiKey: resolveActiveProviderApiKey(config),
               model: resolveActiveProviderTextModel(config),
               userId: user?.id,
-            });
+            }, ownedMapRow?.content?.mapAgentId);
 
             if (result.data && ownedMapRow && user) {
               const mapWithOwnership = {
@@ -1550,12 +1551,18 @@ function MindMapPageContent() {
     setIsRegenDialogOpen(false);
 
     const newParams = new URLSearchParams(window.location.search);
-    newParams.set('persona', tempPersona);
+    const savedAgentId = mindMapRef.current?.mapAgentId || params.mapAgentId;
+    if (savedAgentId) {
+      newParams.set('mapAgentId', savedAgentId);
+      newParams.delete('persona');
+    } else {
+      newParams.set('persona', tempPersona);
+    }
     newParams.set('depth', tempDepth);
     newParams.set('_r', Date.now().toString());
 
     router.replace(`/canvas?${newParams.toString()}`);
-  }, [router, tempPersona, tempDepth, setIsRegenDialogOpen]);
+  }, [router, params.mapAgentId, tempPersona, tempDepth, setIsRegenDialogOpen]);
 
 
 
@@ -1993,7 +2000,9 @@ function MindMapPageContent() {
           </DialogHeader>
 
           <div className="grid gap-6 py-6">
-            <div className="space-y-3">
+            {(mindMap?.mapAgentId || params.mapAgentId) ? (
+              <p className="text-sm text-muted-foreground">Uses the saved map Agent and tries your connected provider first.</p>
+            ) : <div className="space-y-3">
               <label htmlFor="regen-persona" className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1 font-orbitron">AI Persona</label>
               <Select value={tempPersona} onValueChange={setTempPersona}>
                 <SelectTrigger id="regen-persona" aria-label="Select AI persona" className="w-full h-12 border border-border bg-background/80 text-xs font-bold uppercase tracking-wider text-foreground rounded-2xl px-4 font-orbitron flex items-center justify-between">
@@ -2025,7 +2034,7 @@ function MindMapPageContent() {
                   </SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
 
             <div className="space-y-3">
               <label htmlFor="regen-depth" className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-1 font-orbitron">Map Depth</label>

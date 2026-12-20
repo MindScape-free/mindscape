@@ -11,6 +11,9 @@ import { withMapGenerationProgress } from '@/lib/map-generation-progress-server'
 import type { MapGenerationStage } from '@/lib/map-generation-progress';
 import { verifyApiUser } from '@/lib/supabase-server';
 import { runWithVerifiedUserId } from '@/lib/require-auth';
+import { resolveActiveAgent } from '@/server/agents/resolve-agent';
+import { withAgentExecution } from '@/server/agents/agent-execution';
+import { readAgentPersonalConnection } from '@/server/agents/agent-personal-connection';
 
 export const runtime = 'nodejs';
 export const maxDuration = 180;
@@ -38,18 +41,18 @@ const link = common.extend({ url: z.string().max(2048), depth });
 const guest = z.object({ topic: z.string().max(2000).optional() });
 
 const schema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('topic'), input: topic, options: optionsSchema }),
-  z.object({ kind: z.literal('text'), input: text, options: optionsSchema }),
-  z.object({ kind: z.literal('pdf'), input: text, options: optionsSchema }),
-  z.object({ kind: z.literal('image'), input: image, options: optionsSchema }),
-  z.object({ kind: z.literal('website'), input: link, options: optionsSchema }),
-  z.object({ kind: z.literal('youtube'), input: link, options: optionsSchema }),
-  z.object({ kind: z.literal('guest-topic'), input: z.object({ topic: z.string().max(2000) }) }),
-  z.object({ kind: z.literal('guest-text'), input: guest.extend({ text: z.string().max(1_000_000) }) }),
-  z.object({ kind: z.literal('guest-pdf'), input: guest.extend({ text: z.string().max(1_000_000) }) }),
-  z.object({ kind: z.literal('guest-image'), input: guest.extend({ imageDataUri: z.string().max(15 * 1024 * 1024) }) }),
-  z.object({ kind: z.literal('guest-website'), input: guest.extend({ url: z.string().max(2048) }) }),
-  z.object({ kind: z.literal('guest-youtube'), input: guest.extend({ url: z.string().max(2048) }) }),
+  z.object({ kind: z.literal('topic'), input: topic, options: optionsSchema, agentId: z.string().uuid().optional() }),
+  z.object({ kind: z.literal('text'), input: text, options: optionsSchema, agentId: z.string().uuid().optional() }),
+  z.object({ kind: z.literal('pdf'), input: text, options: optionsSchema, agentId: z.string().uuid().optional() }),
+  z.object({ kind: z.literal('image'), input: image, options: optionsSchema, agentId: z.string().uuid().optional() }),
+  z.object({ kind: z.literal('website'), input: link, options: optionsSchema, agentId: z.string().uuid().optional() }),
+  z.object({ kind: z.literal('youtube'), input: link, options: optionsSchema, agentId: z.string().uuid().optional() }),
+  z.object({ kind: z.literal('guest-topic'), input: z.object({ topic: z.string().max(2000) }), agentId: z.never().optional() }),
+  z.object({ kind: z.literal('guest-text'), input: guest.extend({ text: z.string().max(1_000_000) }), agentId: z.never().optional() }),
+  z.object({ kind: z.literal('guest-pdf'), input: guest.extend({ text: z.string().max(1_000_000) }), agentId: z.never().optional() }),
+  z.object({ kind: z.literal('guest-image'), input: guest.extend({ imageDataUri: z.string().max(15 * 1024 * 1024) }), agentId: z.never().optional() }),
+  z.object({ kind: z.literal('guest-website'), input: guest.extend({ url: z.string().max(2048) }), agentId: z.never().optional() }),
+  z.object({ kind: z.literal('guest-youtube'), input: guest.extend({ url: z.string().max(2048) }), agentId: z.never().optional() }),
 ]);
 
 function generate(job: z.infer<typeof schema>) {
@@ -113,6 +116,32 @@ export async function POST(request: Request) {
     verifiedUserId = auth.uid;
   }
 
+  const agentId = 'agentId' in job.data ? job.data.agentId : undefined;
+  if (agentId && process.env.NEXT_PUBLIC_MINDSCAPE_MAP_AGENTS_ENABLED !== 'true') {
+    return Response.json({ error: 'Map Agents are not enabled. Return Home and choose Standard mode.' }, { status: 409 });
+  }
+  let agent;
+  try {
+    agent = agentId ? await resolveActiveAgent('mindmap', agentId) : null;
+  } catch {
+    return Response.json({ error: 'Map Agents are temporarily unavailable. Try again shortly.' }, { status: 503 });
+  }
+  if (agentId && (!agent?.provider || agent.category !== 'mindmap')) {
+    return Response.json({ error: 'This map Agent is unavailable. Choose another Map Builder Agent.' }, { status: 422 });
+  }
+  const agentProvider = agent?.provider;
+  let personalConnection: Awaited<ReturnType<typeof readAgentPersonalConnection>> = null;
+  if (agent && verifiedUserId) {
+    try {
+      personalConnection = await readAgentPersonalConnection(verifiedUserId);
+    } catch {
+      return Response.json({ error: 'Your connected AI provider could not be loaded. Try again shortly.' }, { status: 503 });
+    }
+    if (!personalConnection) {
+      return Response.json({ error: 'Connect a personal provider key in Profile → AI Lab before using an Agent.' }, { status: 422 });
+    }
+  }
+
   let cancelled = false;
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -132,16 +161,21 @@ export async function POST(request: Request) {
       const sendPartial = (partial: unknown) => {
         send({ type: 'partial', partial });
       };
-      const runJob = () => (verifiedUserId
-        ? runWithVerifiedUserId(verifiedUserId, () => generate(job.data))
-        : generate(job.data));
+      const runJob = () => {
+        const run = () => generate(agent && 'options' in job.data ? { ...job.data, options: undefined } : job.data);
+        if (!verifiedUserId) return run();
+        return runWithVerifiedUserId(verifiedUserId, () => agent && agentProvider
+          ? withAgentExecution(agentProvider, 'mindmap', agent.systemPrompt, run, personalConnection, agent.temperature)
+          : run());
+      };
       void withMapGenerationProgress(report, async () => {
         report('preparing');
         try {
           const { data, error } = await runJob();
-          send({ type: 'result', result: { data, error } });
+          const map = data && agent ? { ...data, aiPersona: agent.name, mapAgentId: agent.id } : data;
+          send({ type: 'result', result: { data: map, error } });
         } catch {
-          send({ type: 'result', result: { data: null, error: 'Could not generate the mind map. Try again.' } });
+          send({ type: 'result', result: { data: null, error: agent ? 'The selected Map Builder Agent could not generate the map. Retry or choose another Agent.' : 'Could not generate the mind map. Try again.' } });
         } finally {
           if (!cancelled) controller.close();
         }

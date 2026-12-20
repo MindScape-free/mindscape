@@ -45,6 +45,7 @@ import { CompactModelSelector } from '@/components/model-selector';
 import { Eye, EyeOff } from 'lucide-react';
 import { getUserImageSettings, saveUserApiKey, deleteUserApiKey, saveUserOpenRouterKey, deleteUserOpenRouterKey, saveUserNvidiaKey, deleteUserNvidiaKey, saveUserFreeLlmApiConfig, deleteUserFreeLlmApiConfig, saveUserProvider, saveUserTextModel } from '@/lib/supabase-db';
 import { useAIConfig } from '@/contexts/ai-config-context';
+import { PollinationsKeySetup } from '@/components/pollinations-key-setup';
 import { AIProvider } from '@/ai/client-dispatcher';
 import { normalizeProfileTab, normalizeProfileBaseUrl, DEFAULT_FREE_LLM_BASE_URL, profileSourceLink, saveProfileDisplayName } from '@/lib/profile-settings';
 
@@ -52,7 +53,7 @@ const AI_LAB_PROVIDERS: Record<AIProvider, { name: string; icon: typeof Map; det
     freellmapi: { name: 'FreeLLMAPI', icon: Zap, details: 'Use a personal endpoint and key, or the shared server connection when available. The connection test checks the shared setup only.' },
     nvidia: { name: 'NVIDIA NIM', icon: Brain, details: 'Add a personal key to use your NVIDIA account. Available models and limits depend on that account.', keyLink: 'https://build.nvidia.com/settings/api-keys' },
     openrouter: { name: 'OpenRouter', icon: BrainCircuit, details: 'Use a personal OpenRouter key or the shared setup when available. Model access and limits depend on the provider.', keyLink: 'https://openrouter.ai/keys' },
-    pollinations: { name: 'Pollinations', icon: Sparkles, details: 'Connect your Pollinations account or verify and save a personal key. A saved key lets MindScape check your Pollen balance.' },
+    pollinations: { name: 'Pollinations', icon: Sparkles, details: 'Create or verify a personal Pollinations key. A saved key lets MindScape check your Pollen balance.' },
 };
 
 type AiLabKey = {
@@ -89,11 +90,6 @@ function AiLabKeyField({ value, visible, saved, placeholder, onChange, onToggle,
     );
 }
 
-function openPollinationsAuthorization() {
-    const destination = new URL('/profile?tab=lab', window.location.origin);
-    const params = new URLSearchParams({ redirect_uri: destination.href, scope: 'usage', models: 'text' });
-    window.location.assign('https://enter.pollinations.ai/authorize?' + params.toString());
-}
 
 interface UserProfile {
     uid?: string;
@@ -1423,11 +1419,7 @@ function ProfileContent() {
                                                 </div>
                                             )}
                                             <AiLabKeyField {...labKey} disabled={isSavingKey || labError} busy={isSavingKey} />
-                                            {!labKey.saved && !labError && config.provider === 'pollinations' && (
-                                                <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={openPollinationsAuthorization} disabled={isSavingKey}>
-                                                    Connect to Pollinations <ExternalLink className="size-3.5" aria-hidden="true" />
-                                                </Button>
-                                            )}
+                                            {!labKey.saved && !labError && config.provider === 'pollinations' && <PollinationsKeySetup />}
                                             {!labKey.saved && !labError && labProvider.keyLink && (
                                                 <a href={labProvider.keyLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
                                                     Get a {labProvider.name} API key <ExternalLink className="size-3.5" aria-hidden="true" />

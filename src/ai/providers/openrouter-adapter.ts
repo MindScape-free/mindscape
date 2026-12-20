@@ -35,7 +35,23 @@ export class OpenRouterAdapter implements IAIProvider {
   }
 
   private resolveModel(request: AIRequest): string {
+    if (request.exactModel && request.model) return request.model;
     return mapModel(this.name, request.images?.length || request.schema ? undefined : request.model) || 'openrouter/free';
+  }
+
+  private messages(request: AIRequest) {
+    const content = request.exactModel && request.images?.length
+      ? [{ type: 'text', text: request.userPrompt }, ...request.images.map(image => ({
+          type: 'image_url',
+          image_url: { url: `data:${image.inlineData.mimeType};base64,${image.inlineData.data}` },
+        }))]
+      : request.userPrompt;
+    return [{ role: 'system', content: request.systemPrompt }, { role: 'user', content }];
+  }
+
+  private routing(request: AIRequest) {
+    if (request.exactModel) return { provider: { require_parameters: true, max_price: { prompt: 0, completion: 0, request: 0, image: 0 } } };
+    return request.schema ? { provider: { require_parameters: true } } : {};
   }
 
   /**
@@ -51,6 +67,7 @@ export class OpenRouterAdapter implements IAIProvider {
         'X-Title': 'MindScape',
       },
       body: JSON.stringify(body),
+      redirect: 'error',
       signal,
     };
   }
@@ -69,10 +86,7 @@ export class OpenRouterAdapter implements IAIProvider {
       throw new Error(errMsg);
     }
 
-    const messages = [
-      { role: 'system', content: request.systemPrompt },
-      { role: 'user', content: request.userPrompt }
-    ];
+    const messages = this.messages(request);
 
     const controller = new AbortController();
     const timeout = request.timeout || 120_000;
@@ -86,18 +100,16 @@ export class OpenRouterAdapter implements IAIProvider {
         model: modelToUse,
         messages,
         stream: true,
-        temperature: 0.7,
+        temperature: request.temperature ?? 0.7,
         max_tokens: request.maxTokens || 2048,
       };
 
-      if (request.schema) {
-        body.response_format = { type: 'json_object' };
-        body.provider = { require_parameters: true };
-      }
+      if (request.schema) body.response_format = { type: 'json_object' };
+      Object.assign(body, this.routing(request));
 
       return fetch('https://openrouter.ai/api/v1/chat/completions', {
         ...this.buildFetchOptions(body, apiKey),
-        signal: controller.signal,
+        signal: request.signal ? AbortSignal.any([controller.signal, request.signal]) : controller.signal,
       });
     };
 
@@ -113,6 +125,7 @@ export class OpenRouterAdapter implements IAIProvider {
 
       const decoder = new TextDecoder();
       let fullText = '';
+      let actualModel = model;
       let buffer = '';
       let emittedDone = false;
 
@@ -128,6 +141,7 @@ export class OpenRouterAdapter implements IAIProvider {
         }
         try {
           const parsed = JSON.parse(data);
+          if (request.exactModel && typeof parsed.model === 'string') actualModel = parsed.model;
           const delta = parsed.choices?.[0]?.delta?.content || '';
           if (delta) {
             fullText += delta;
@@ -171,7 +185,7 @@ export class OpenRouterAdapter implements IAIProvider {
         content: fullText,
         raw: fullText,
         provider: this.name,
-        model,
+        model: actualModel,
         latencyMs,
         repairApplied: false,
         salvaged: false,
@@ -200,17 +214,14 @@ export class OpenRouterAdapter implements IAIProvider {
 
     const isMap = Boolean(request.strict && request.schema && !request.images?.length
       && STRUCTURED_MAP_TASKS.has(request.taskType || ''));
-    const models = isMap ? [MAP_PRIMARY_MODEL, FREE_ROUTER] : [this.resolveModel(request)];
+    const models = isMap && !request.exactModel ? [MAP_PRIMARY_MODEL, FREE_ROUTER] : [this.resolveModel(request)];
     const apiKey = request.apiKey || process.env.OPENROUTER_API_KEY || '';
     if (!apiKey) {
       this.healthStatus.status = 'degraded';
       throw new Error('Authentication failed: OpenRouter API key missing. Please configure OPENROUTER_API_KEY in environment variables.');
     }
     const deadline = startTime + (request.timeout || (await import('@/lib/env')).getEnv().aiProviderTimeout || 120_000);
-    const messages = [
-      { role: 'system', content: request.systemPrompt },
-      { role: 'user', content: request.userPrompt },
-    ];
+    const messages = this.messages(request);
     let failure: unknown;
     try {
       for (const [index, model] of models.entries()) {
@@ -218,11 +229,12 @@ export class OpenRouterAdapter implements IAIProvider {
         if (remaining < 500) break;
         const timeout = index === 0 && models.length > 1 ? Math.ceil(remaining * 0.7) : remaining;
         const body = {
-          model, messages, temperature: isMap ? 0.2 : 0.7,
+          model, messages, temperature: request.temperature ?? (isMap ? 0.2 : 0.7),
           max_tokens: request.maxTokens || (isMap ? 4096 : 2048),
           // Keep the completion budget for the map JSON itself, not hidden reasoning.
-          ...(isMap ? { reasoning: { effort: 'none', exclude: true } } : {}),
-          ...(request.schema ? { response_format: { type: 'json_object' }, provider: { require_parameters: true } } : {}),
+          ...(isMap && !request.exactModel ? { reasoning: { effort: 'none', exclude: true } } : {}),
+          ...(request.schema ? { response_format: { type: 'json_object' } } : {}),
+          ...this.routing(request),
         };
         try {
           const timeoutSignal = AbortSignal.timeout(timeout);

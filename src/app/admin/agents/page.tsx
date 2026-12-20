@@ -1,789 +1,433 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { ArrowLeft, Bot, Cpu, Pencil, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { AgentIcon, AGENT_ICON_CHOICES } from '@/components/agents/agent-icon';
+import { hasAgentIcon, isValidAgentIcon } from '@/lib/agent-icons';
 import { useAuth } from '@/lib/auth-context';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import {
-  Bot,
-  Cpu,
-  Plus,
-  Pencil,
-  Trash2,
-  ArrowLeft,
-  Check,
-  X,
-  KeyRound,
-  RefreshCw,
-} from 'lucide-react';
-import {
-  AGENT_CATEGORIES,
-  MODEL_PROVIDERS,
-  MODEL_TYPES,
+  AGENT_AUTO_CATEGORIES,
+  AGENT_PROVIDERS,
+  type AgentModelCatalog,
+  type AgentProvider,
   type AgentRecord,
-  type ModelRecord,
-  type ModelType,
+  type AutoAgentCategory,
 } from '@/types/agents';
 
-type ActiveTab = 'agents' | 'models';
+const CATEGORY_NAMES: Record<AutoAgentCategory, string> = { chat: 'Chat', mindmap: 'Map Builder' };
+const PROVIDER_NAMES: Record<AgentProvider, string> = { openrouter: 'OpenRouter', pollinations: 'Pollinations' };
+const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const isEditable = (agent: AgentRecord) => AGENT_AUTO_CATEGORIES.some(category => category === agent.category);
 
-interface AgentFormState {
-  id?: string;
+type AgentDraft = {
   name: string;
   icon: string;
   description: string;
-  category: string;
-  modelId: string;
+  temperature: number | null;
+  category: AutoAgentCategory;
+  provider: AgentProvider;
   systemPrompt: string;
   isActive: boolean;
-  metadataText: string;
-}
-
-interface ModelFormState {
-  id?: string;
-  name: string;
-  model: string;
-  url: string;
-  apiKey: string;
-  provider: string;
-  type: ModelType;
-  isActive: boolean;
-  metadataText: string;
-}
-
-const EMPTY_AGENT_FORM: AgentFormState = {
-  name: '',
-  icon: '',
-  description: '',
-  category: 'general',
-  modelId: '',
-  systemPrompt: '',
-  isActive: true,
-  metadataText: '{}',
 };
 
-const EMPTY_MODEL_FORM: ModelFormState = {
-  name: '',
-  model: '',
-  url: '',
-  apiKey: '',
-  provider: 'openai-compatible',
-  type: 'text',
-  isActive: true,
-  metadataText: '{}',
-};
+function createDraft(agent?: AgentRecord): AgentDraft {
+  return {
+    name: agent?.name ?? '',
+    icon: agent?.icon ?? '',
+    description: agent?.description ?? '',
+    temperature: agent?.temperature ?? null,
+    category: agent?.category === 'mindmap' ? 'mindmap' : 'chat',
+    provider: agent?.provider ?? 'pollinations',
+    systemPrompt: agent?.systemPrompt ?? '',
+    isActive: Boolean(agent?.isActive),
+  };
+}
 
-export default function AdminAgentsPage() {
-  const { session } = useAuth();
-  const [tab, setTab] = useState<ActiveTab>('agents');
-  const [agents, setAgents] = useState<AgentRecord[]>([]);
-  const [models, setModels] = useState<ModelRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+function AgentEditor({ agent, opener, token, close, onSaved }: {
+  agent?: AgentRecord;
+  opener: HTMLButtonElement;
+  token: string;
+  close: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(() => createDraft(agent));
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const iconTrigger = useRef<HTMLInputElement>(null);
+  const validIcon = isValidAgentIcon(draft.icon) || Boolean(agent?.icon?.trim() === draft.icon.trim() && hasAgentIcon(agent?.icon));
+  const invalidIcon = Boolean(draft.icon.trim() && !validIcon);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [brief, setBrief] = useState('');
+  const [running, setRunning] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [suggestion, setSuggestion] = useState<Pick<AgentDraft, 'name' | 'systemPrompt' | 'description'>>();
+  const aiRequest = useRef<AbortController | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [result, setResult] = useState<{ key: string; catalog: AgentModelCatalog }>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { category } = draft;
+  const [provider, setDraftingProvider] = useState<AgentProvider | ''>('');
+  const key = provider + ':' + category + ':' + refresh;
+  const catalog = result?.key === key ? result.catalog : undefined;
+  const checking = !!provider && !catalog;
+  const eligible = Boolean(catalog && !catalog.error && (catalog.nativeAuto || catalog.models.length));
 
-  const [agentForm, setAgentForm] = useState<AgentFormState | null>(null);
-  const [modelForm, setModelForm] = useState<ModelFormState | null>(null);
+  useEffect(() => {
+    if (!provider) return;
+    const request = new AbortController();
+    const query = new URLSearchParams({ provider, category });
+    if (refresh) query.set('refresh', '1');
+    const timeout = window.setTimeout(() => {
+      request.abort();
+      setResult({ key, catalog: { models: [], nativeAuto: false, fetchedAt: null, error: 'Model discovery timed out. Try Refresh.' } });
+    }, 15_000);
+    void fetch('/api/admin/agents/provider-catalog?' + query, {
+      headers: { Authorization: 'Bearer ' + token },
+      cache: 'no-store',
+      signal: request.signal,
+    })
+      .then(async response => {
+        const payload = await response.json() as AgentModelCatalog;
+        if (!response.ok || !Array.isArray(payload.models)) {
+          throw new Error(payload.error || 'Could not check the provider.');
+        }
+        if (!request.signal.aborted) setResult({ key, catalog: payload });
+      })
+      .catch((err: unknown) => {
+        if (!request.signal.aborted) {
+          setResult({ key, catalog: { models: [], nativeAuto: false, fetchedAt: null, error: err instanceof Error ? err.message : 'Could not check the provider.' } });
+        }
+      })
+      .finally(() => window.clearTimeout(timeout));
 
-  const loadAll = useCallback(async () => {
-    const token = session?.access_token;
+    return () => {
+      window.clearTimeout(timeout);
+      request.abort();
+    };
+  }, [provider, category, key, refresh, token]);
+
+  useEffect(() => () => aiRequest.current?.abort(), []);
+
+  function resetSuggestion() {
+    aiRequest.current?.abort();
+    setRunning(false);
+    setAiError('');
+    setSuggestion(undefined);
+  }
+
+  async function generate() {
+    if (!provider || !eligible || !brief.trim() || running) return;
+    resetSuggestion();
+    const request = new AbortController();
+    const timeout = AbortSignal.timeout(45_000);
+    aiRequest.current = request;
+    setRunning(true);
+    try {
+      const response = await fetch('/api/admin/agents/draft', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        signal: AbortSignal.any([request.signal, timeout]),
+        body: JSON.stringify({ category, provider, brief: brief.trim() }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.draft) throw new Error(payload.error || 'Could not generate a draft.');
+      const { name, systemPrompt, description } = payload.draft;
+      if (typeof name !== 'string' || typeof systemPrompt !== 'string' || typeof description !== 'string') throw new Error('The suggestion was incomplete.');
+      if (!request.signal.aborted) setSuggestion({ name, systemPrompt, description });
+    } catch (err) {
+      if (!request.signal.aborted) setAiError(timeout.aborted ? 'Generation timed out. Your brief is still here.' : err instanceof Error ? err.message : 'Could not generate a draft.');
+    } finally {
+      if (!request.signal.aborted) setRunning(false);
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft.name.trim() || !validIcon) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(agent ? '/api/admin/agents/' + encodeURIComponent(agent.id) : '/api/admin/agents', {
+        method: agent ? 'PATCH' : 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...draft, icon: agent?.icon === draft.icon ? undefined : draft.icon }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || 'Could not save Agent.');
+      }
+      await onSaved();
+      close();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save Agent.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Sheet open onOpenChange={open => { if (!open && !saving) close(); }}>
+      <SheetContent side="right" onEscapeKeyDown={event => { if (iconPickerOpen) { event.preventDefault(); setIconPickerOpen(false); iconTrigger.current?.focus(); } }} onCloseAutoFocus={event => { event.preventDefault(); opener.focus(); }} className="flex h-dvh w-full flex-col gap-0 overflow-hidden rounded-none bg-background p-0 sm:max-w-[480px] motion-reduce:animate-none">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <header className="shrink-0 space-y-4 border-b border-border bg-card px-5 pb-4 pt-5 sm:px-6">
+            <div className="space-y-1 pr-8">
+              <SheetTitle>{agent ? 'Edit Agent' : 'Add Agent'}</SheetTitle>
+              <SheetDescription>Choose what your agent does and how it teaches.</SheetDescription>
+            </div>
+          </header>
+          <form id="agent-form" onSubmit={submit} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <div className="space-y-2">
+              <Label htmlFor="agent-name">Agent name <span aria-hidden="true">*</span></Label>
+              <Input id="agent-name" autoComplete="off" required maxLength={120} placeholder="e.g. Biology Tutor" value={draft.name} disabled={saving} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="agent-icon">Icon <span aria-hidden="true">*</span></Label>
+              <div className="relative">
+                {validIcon && <AgentIcon icon={draft.icon} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />}
+                <Input id="agent-icon" ref={iconTrigger} autoComplete="off" spellCheck={false} required maxLength={80} placeholder="e.g. 📚 or BT" value={draft.icon} disabled={saving} aria-invalid={invalidIcon || undefined} aria-describedby="agent-icon-hint" className={validIcon ? 'pr-9' : undefined} onChange={e => setDraft({ ...draft, icon: e.target.value })} />
+              </div>
+              <p id="agent-icon-hint" className={invalidIcon ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{invalidIcon ? 'Enter one emoji or a short text icon, not a link or image.' : 'Paste an emoji, a symbol, or up to three letters or numbers.'}</p>
+              <Button type="button" variant="ghost" size="sm" className="h-7 px-1" aria-expanded={iconPickerOpen} aria-controls={iconPickerOpen ? 'agent-icon-choices' : undefined} disabled={saving} onClick={() => setIconPickerOpen(open => !open)}>
+                {iconPickerOpen ? 'Hide suggestions' : 'Suggested icons'}
+              </Button>
+            </div>
+            {iconPickerOpen && (
+              <fieldset id="agent-icon-choices" className="rounded-lg border border-border bg-card px-3 pb-3 pt-1">
+                <legend className="px-1.5 text-xs font-medium">Choose an icon</legend>
+                <div className="grid grid-cols-4 gap-1 sm:grid-cols-6">
+                  {AGENT_ICON_CHOICES.map(({ id, label }) => (
+                    <Button key={id} type="button" variant={draft.icon === id ? 'secondary' : 'ghost'} size="icon" aria-label={label} title={label} aria-pressed={draft.icon === id} className="mx-auto" onClick={() => {
+                      setDraft({ ...draft, icon: id }); setIconPickerOpen(false); iconTrigger.current?.focus();
+                    }}>
+                      <AgentIcon icon={id} className="size-4" />
+                    </Button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            <div className="space-y-2">
+              <div className="space-y-2">
+                <Label htmlFor="agent-category">Job</Label>
+                <select id="agent-category" className={selectClass} value={category} disabled={Boolean(agent) || saving} onChange={e => { resetSuggestion(); setResult(undefined); setDraft({ ...draft, category: e.target.value as AutoAgentCategory }); }}>
+                  {AGENT_AUTO_CATEGORIES.map(item => <option key={item} value={item}>{CATEGORY_NAMES[item]}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-border pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="agent-style">Persona instructions</Label>
+                {!agent && <Button type="button" variant="ghost" size="sm" aria-expanded={aiOpen} aria-controls={aiOpen ? 'agent-ai-draft' : undefined} disabled={saving} onClick={() => setAiOpen(open => !open)}>
+                  <Sparkles className="mr-1.5 size-3.5" aria-hidden="true" /> {aiOpen ? 'Hide AI drafting' : 'Draft with AI'}
+                </Button>}
+              </div>
+              <Textarea id="agent-style" rows={4} maxLength={8000} placeholder="e.g. Explain in plain language and use short examples." disabled={saving} value={draft.systemPrompt} onChange={e => setDraft({ ...draft, systemPrompt: e.target.value })} />
+              {aiOpen && !agent && (
+                <div id="agent-ai-draft" className="space-y-3 rounded-lg border border-border bg-card p-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="agent-provider">Drafting provider</Label>
+                    <select id="agent-provider" className={selectClass} disabled={saving} value={provider} onChange={e => { resetSuggestion(); setResult(undefined); setDraftingProvider(e.target.value as AgentProvider | ''); }}>
+                      <option value="">Select a provider</option>
+                      {AGENT_PROVIDERS.map(item => <option key={item} value={item}>{PROVIDER_NAMES[item]}</option>)}
+                    </select>
+                  </div>
+                  {provider && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <p role="status">{checking ? 'Checking the connection.' : catalog?.error || (eligible ? 'Ready to draft.' : 'No eligible drafting model. You can still write the instructions yourself.')}</p>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setRefresh(value => value + 1)} disabled={checking || saving}>
+                        <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" /> Refresh
+                      </Button>
+                    </div>
+                  )}
+                  <Label htmlFor="agent-brief">What should this agent do?</Label>
+                  <Textarea id="agent-brief" rows={3} maxLength={1000} placeholder="e.g. Help beginners understand biology through everyday examples." value={brief} aria-describedby="agent-brief-hint" onChange={e => { resetSuggestion(); setBrief(e.target.value); }} />
+                  <p id="agent-brief-hint" className="text-xs text-muted-foreground">
+                    {provider === 'pollinations' ? 'Uses eligible Quest Pollen only.' : provider === 'openrouter' ? 'Uses an eligible zero-cost OpenRouter model.' : 'Choose a provider first.'}
+                  </p>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void generate()} disabled={!eligible || !brief.trim() || running}>
+                    {running ? 'Generating…' : 'Generate draft'}
+                  </Button>
+                  {running && <p className="text-xs text-muted-foreground" role="status">Creating a suggestion. Nothing will be saved.</p>}
+                  {aiError && <p role="alert" className="text-sm text-destructive">{aiError}</p>}
+                  {suggestion && (
+                    <div className="space-y-2 rounded-lg border border-border bg-muted/25 p-3">
+                      <p className="text-sm font-medium" role="status">Suggestion ready</p>
+                      <p className="text-xs text-muted-foreground">Using this suggestion replaces your name, persona and description. The job, icon and temperature stay the same.</p>
+                      <p className="break-words text-sm">{suggestion.name}</p>
+                      <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">{suggestion.systemPrompt}</p>
+                      {suggestion.description && <p className="break-words text-xs text-muted-foreground">{suggestion.description}</p>}
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" size="sm" onClick={() => { setDraft(current => ({ ...current, ...suggestion })); setSuggestion(undefined); setAiOpen(false); }}>Use suggestion</Button>
+                        <Button type="button" size="sm" variant="ghost" onClick={() => setSuggestion(undefined)}>Keep my edits</Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <details className="space-y-4 rounded-lg border border-border px-3 py-2.5 text-sm">
+              <summary className="cursor-pointer rounded-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring">Optional settings</summary>
+              <div className="space-y-2">
+                <Label htmlFor="agent-description">Description</Label>
+                <Input id="agent-description" maxLength={600} value={draft.description} disabled={saving} placeholder="A short note about this agent" onChange={e => setDraft({ ...draft, description: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="agent-temperature-mode">Temperature</Label>
+                <select id="agent-temperature-mode" className={selectClass} disabled={saving} aria-describedby="agent-temperature-hint" value={draft.temperature === null ? 'auto' : 'custom'} onChange={e => setDraft({ ...draft, temperature: e.target.value === 'auto' ? null : 0.5 })}>
+                  <option value="auto">Auto</option>
+                  <option value="custom">Custom</option>
+                </select>
+                <p id="agent-temperature-hint" className="text-xs text-muted-foreground">Auto uses the model’s default. Lower values are more consistent; higher values vary more.</p>
+                {draft.temperature !== null && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="agent-temperature">Custom temperature</Label>
+                      <output htmlFor="agent-temperature" className="tabular-nums text-muted-foreground">{draft.temperature.toFixed(1)}</output>
+                    </div>
+                    <input id="agent-temperature" type="range" min={0} max={1} step={0.1} value={draft.temperature} disabled={saving} onChange={e => setDraft({ ...draft, temperature: e.currentTarget.valueAsNumber })} className="block w-full accent-primary" />
+                    <div aria-hidden="true" className="flex justify-between text-xs text-muted-foreground"><span>0.0</span><span>1.0</span></div>
+                  </div>
+                )}
+              </div>
+            </details>
+          </form>
+          <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-card px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">
+            <Button type="button" variant="outline" onClick={close} disabled={saving}>Cancel</Button>
+            <Button type="submit" form="agent-form" disabled={saving || !draft.name.trim() || !validIcon}>
+              {saving ? 'Saving…' : draft.isActive ? 'Save changes' : 'Save draft'}
+            </Button>
+          </footer>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+export default function AdminAgentsPage() {
+  const { session, isUserLoading } = useAuth();
+  const token = session?.access_token;
+  const [agents, setAgents] = useState<AgentRecord[]>([]);
+  const [query, setQuery] = useState('');
+  const [job, setJob] = useState<AutoAgentCategory | ''>('');
+  const search = query.trim().toLocaleLowerCase();
+  const visibleAgents = agents.filter(agent => (!job || agent.category === job) && (!search || [agent.name, agent.description].some(value => value?.toLocaleLowerCase().includes(search))));
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [pendingAgent, setPendingAgent] = useState<string | null>(null);
+  const [editor, setEditor] = useState<{ agent?: AgentRecord; opener: HTMLButtonElement } | null>(null);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const headers = { Authorization: `Bearer ${token}` };
-      const [agentsRes, modelsRes] = await Promise.all([
-        fetch('/api/admin/agents', { cache: 'no-store', headers }),
-        fetch('/api/admin/models', { cache: 'no-store', headers }),
-      ]);
-
-      if (!agentsRes.ok) {
-        const data = await agentsRes.json().catch(() => ({}));
-        throw new Error(data.error || `Failed to load agents (${agentsRes.status})`);
-      }
-      if (!modelsRes.ok) {
-        const data = await modelsRes.json().catch(() => ({}));
-        throw new Error(data.error || `Failed to load models (${modelsRes.status})`);
-      }
-
-      const agentsData = await agentsRes.json();
-      const modelsData = await modelsRes.json();
-      setAgents(Array.isArray(agentsData.agents) ? agentsData.agents : []);
-      setModels(Array.isArray(modelsData.models) ? modelsData.models : []);
+      const response = await fetch('/api/admin/agents', { cache: 'no-store', signal, headers: { Authorization: 'Bearer ' + token } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not load Agents.');
+      if (!signal?.aborted) setAgents(Array.isArray(data.agents) ? data.agents : []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load data');
+      if (!signal?.aborted) setError(err instanceof Error ? err.message : 'Could not load Agents.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    const request = new AbortController();
+    queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal); });
+    return () => request.abort();
+  }, [load]);
 
-  const handleSaveAgent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!agentForm) return;
-    setSaving(true);
-    setError(null);
-
-    try {
-      let metadata: Record<string, unknown> = {};
-      if (agentForm.metadataText.trim()) {
-        metadata = JSON.parse(agentForm.metadataText);
-      }
-
-      const payload = {
-        name: agentForm.name,
-        icon: agentForm.icon,
-        description: agentForm.description,
-        category: agentForm.category,
-        modelId: agentForm.modelId || null,
-        systemPrompt: agentForm.systemPrompt,
-        isActive: agentForm.isActive,
-        metadata,
-      };
-
-      const res = await fetch(
-        agentForm.id ? `/api/admin/agents/${agentForm.id}` : '/api/admin/agents',
-        {
-          method: agentForm.id ? 'PATCH' : 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-          },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to save agent');
-      }
-
-      setAgentForm(null);
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save agent');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteAgent = async (id: string) => {
-    if (!confirm('Delete this agent?')) return;
+  async function setVisibility(agent: AgentRecord) {
+    if (!token || pendingAgent) return;
+    setPendingAgent(agent.id);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/agents/${id}`, {
-        method: 'DELETE',
-        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      const response = await fetch('/api/admin/agents/' + encodeURIComponent(agent.id), {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !agent.isActive }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to delete agent');
-      }
-      await loadAll();
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.agent) throw new Error(payload.error || 'Could not update Agent availability.');
+      setAgents(current => current.map(item => item.id === agent.id ? payload.agent : item));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete agent');
-    }
-  };
-
-  const handleSaveModel = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!modelForm) return;
-    setSaving(true);
-    setError(null);
-
-    try {
-      let metadata: Record<string, unknown> = {};
-      if (modelForm.metadataText.trim()) {
-        metadata = JSON.parse(modelForm.metadataText);
-      }
-
-      const payload = {
-        name: modelForm.name,
-        model: modelForm.model,
-        url: modelForm.url,
-        apiKey: modelForm.apiKey,
-        provider: modelForm.provider,
-        type: modelForm.type,
-        isActive: modelForm.isActive,
-        metadata,
-      };
-
-      const res = await fetch(
-        modelForm.id ? `/api/admin/models/${modelForm.id}` : '/api/admin/models',
-        {
-          method: modelForm.id ? 'PATCH' : 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
-          },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to save model');
-      }
-
-      setModelForm(null);
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save model');
+      setError(err instanceof Error ? err.message : 'Could not update Agent availability.');
     } finally {
-      setSaving(false);
+      setPendingAgent(null);
     }
-  };
-
-  const handleDeleteModel = async (id: string) => {
-    if (!confirm('Delete this model? Agents using it will have their model cleared.')) return;
-    setError(null);
-    try {
-      const res = await fetch(`/api/admin/models/${id}`, {
-        method: 'DELETE',
-        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Failed to delete model');
-      }
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete model');
-    }
-  };
+  }
 
   return (
-    <div className="min-h-screen bg-background text-foreground p-6 max-w-6xl mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/admin"
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Admin
-          </Link>
-          <h1 className="text-2xl font-semibold flex items-center gap-2">
-            <Bot className="h-6 w-6" />
-            Agents
-          </h1>
+    <main className="mx-auto min-h-screen max-w-6xl space-y-6 p-4 sm:p-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <Link href="/admin" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Admin</Link>
+          <h1 className="mt-2 flex items-center gap-2 text-2xl font-semibold"><Bot className="size-6" /> Agents</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Manage agent personas and provider connections.</p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/admin/models"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted"
-          >
-            <Cpu className="h-4 w-4" />
-            Models
-          </Link>
-          <button
-            type="button"
-            onClick={() => void loadAll()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          {tab === 'agents' ? (
-            <button
-              type="button"
-              onClick={() => setAgentForm({ ...EMPTY_AGENT_FORM })}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90"
-            >
-              <Plus className="h-4 w-4" />
-              New Agent
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setModelForm({ ...EMPTY_MODEL_FORM })}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90"
-            >
-              <Plus className="h-4 w-4" />
-              New Model
-            </button>
-          )}
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline"><Link href="/admin/models"><Cpu className="mr-2 size-4" /> Legacy models</Link></Button>
+          <Button type="button" variant="outline" onClick={() => void load()} disabled={!token || loading}><RefreshCw className="mr-2 size-4" /> Refresh</Button>
+          <Button type="button" onClick={event => setEditor({ opener: event.currentTarget })} disabled={!token}><Plus className="mr-2 size-4" /> Add Agent</Button>
         </div>
-      </div>
-
-      {error && (
-        <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
-          {error}
+      </header>
+      {error && <p className="rounded-md border border-destructive/30 p-3 text-sm text-destructive" role="alert">{error}</p>}
+      {token && !!agents.length && (
+        <div className="grid gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-center">
+          <Input type="search" aria-label="Search agents" placeholder="Search agents" value={query} onChange={event => setQuery(event.target.value)} />
+          <select className={selectClass} aria-label="Filter by job" value={job} onChange={event => setJob(event.target.value as AutoAgentCategory | '')}>
+            <option value="">All jobs</option>
+            {AGENT_AUTO_CATEGORIES.map(category => <option key={category} value={category}>{CATEGORY_NAMES[category]}</option>)}
+          </select>
+          <p className="px-1 text-xs text-muted-foreground" aria-live="polite">{visibleAgents.length} of {agents.length} agents</p>
         </div>
       )}
-
-      {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-border mb-6">
-        <button
-          type="button"
-          onClick={() => setTab('agents')}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-            tab === 'agents'
-              ? 'border-primary text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <Bot className="h-4 w-4" />
-          Agents ({agents.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('models')}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-            tab === 'models'
-              ? 'border-primary text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <Cpu className="h-4 w-4" />
-          Models ({models.length})
-        </button>
-      </div>
-
-      {/* Agents Tab */}
-      {tab === 'agents' && (
-        <div className="space-y-3">
-          {loading ? (
-            <p className="text-sm text-muted-foreground">Loading agents...</p>
-          ) : agents.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              No agents configured yet. Click &ldquo;New Agent&rdquo; to create one.
-            </div>
-          ) : (
-            agents.map((agent) => (
-              <div
-                key={agent.id}
-                className="rounded-lg border border-border bg-card p-4 flex flex-wrap items-start justify-between gap-4"
-              >
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {agent.icon && <span className="text-base">{agent.icon}</span>}
-                    <span className="font-medium">{agent.name}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                      {agent.category}
-                    </span>
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full ${
-                        agent.isActive
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-muted text-muted-foreground'
-                      }`}
-                    >
-                      {agent.isActive ? 'Active' : 'Inactive'}
-                    </span>
+      {isUserLoading || (token && loading) ? <p className="text-sm text-muted-foreground" role="status">Loading Agents…</p>
+        : !token ? <p className="text-sm text-muted-foreground">Sign in as an admin to manage Agents.</p>
+        : !agents.length ? <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No Agents configured.</p>
+        : !visibleAgents.length ? <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No agents match your filters.</p>
+        : <div className="divide-y divide-border rounded-xl border border-border bg-card">
+          {visibleAgents.map(agent => {
+            const editable = isEditable(agent);
+            const active = agent.isActive;
+            const needsIcon = !hasAgentIcon(agent.icon);
+            return (
+              <article key={agent.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1.8fr)_minmax(5rem,.75fr)_minmax(6rem,1fr)_auto_auto] md:items-center">
+                <div className="col-start-1 flex min-w-0 items-center gap-3">
+                  <div className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-muted">
+                    <AgentIcon icon={agent.icon} className="size-4 text-foreground" />
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Model:{' '}
-                    {agent.model ? `${agent.model.name} (${agent.model.model})` : 'Unassigned'}
-                  </p>
-                  {agent.description && (
-                    <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                      {agent.description}
-                    </p>
-                  )}
-                  {agent.systemPrompt && (
-                    <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                      {agent.systemPrompt}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAgentForm({
-                        id: agent.id,
-                        name: agent.name,
-                        icon: agent.icon || '',
-                        description: agent.description || '',
-                        category: agent.category,
-                        modelId: agent.modelId || '',
-                        systemPrompt: agent.systemPrompt,
-                        isActive: agent.isActive,
-                        metadataText: JSON.stringify(agent.metadata || {}, null, 2),
-                      })
-                    }
-                    className="p-2 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
-                    title="Edit agent"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteAgent(agent.id)}
-                    className="p-2 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
-                    title="Delete agent"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-
-      {/* Models Tab */}
-      {tab === 'models' && (
-        <div className="space-y-3">
-          {loading ? (
-            <p className="text-sm text-muted-foreground">Loading models...</p>
-          ) : models.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              No models configured yet. Click &ldquo;New Model&rdquo; to add one.
-            </div>
-          ) : (
-            models.map((m) => (
-              <div
-                key={m.id}
-                className="rounded-lg border border-border bg-card p-4 flex flex-wrap items-start justify-between gap-4"
-              >
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium">{m.name}</span>
-                    <code className="text-xs px-2 py-0.5 rounded bg-muted">{m.model}</code>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                      {m.provider}
-                    </span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                      {m.type}
-                    </span>
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full ${
-                        m.isActive
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-muted text-muted-foreground'
-                      }`}
-                    >
-                      {m.isActive ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-4 text-xs text-muted-foreground flex-wrap">
-                    <span>URL: {m.url || '—'}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <KeyRound className="h-3 w-3" />
-                      {m.hasApiKey ? m.apiKeyMasked : 'No API key'}
-                    </span>
+                  <div className="min-w-0">
+                    <h2 className="break-words text-sm font-semibold">{agent.name || 'Unnamed agent'}</h2>
+                    {agent.description && <p className="line-clamp-1 text-xs text-muted-foreground">{agent.description}</p>}
                   </div>
                 </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setModelForm({
-                        id: m.id,
-                        name: m.name,
-                        model: m.model,
-                        url: m.url,
-                        apiKey: m.apiKeyMasked,
-                        provider: m.provider,
-                        type: m.type,
-                        isActive: m.isActive,
-                        metadataText: JSON.stringify(m.metadata || {}, null, 2),
-                      })
-                    }
-                    className="p-2 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground"
-                    title="Edit model"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteModel(m.id)}
-                    className="p-2 rounded-md hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
-                    title="Delete model"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-
-      {/* Agent Modal */}
-      {agentForm && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveAgent}
-            className="w-full max-w-lg rounded-lg border border-border bg-card p-6 space-y-4 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">
-                {agentForm.id ? 'Edit Agent' : 'New Agent'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setAgentForm(null)}
-                className="p-1 rounded hover:bg-muted"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Name</label>
-              <input
-                required
-                value={agentForm.name}
-                onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value })}
-                placeholder="e.g. Mindmap Tutor"
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Icon (optional)</label>
-                <input
-                  value={agentForm.icon}
-                  onChange={(e) => setAgentForm({ ...agentForm, icon: e.target.value })}
-                  placeholder="e.g. 🤖 or icon name"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Description (optional)</label>
-                <input
-                  value={agentForm.description}
-                  onChange={(e) => setAgentForm({ ...agentForm, description: e.target.value })}
-                  placeholder="Short description..."
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Category</label>
-                <select
-                  value={agentForm.category}
-                  onChange={(e) => setAgentForm({ ...agentForm, category: e.target.value })}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                >
-                  {AGENT_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Model</label>
-                <select
-                  value={agentForm.modelId}
-                  onChange={(e) => setAgentForm({ ...agentForm, modelId: e.target.value })}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                >
-                  <option value="">Unassigned</option>
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.model})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">System Prompt</label>
-              <textarea
-                rows={4}
-                value={agentForm.systemPrompt}
-                onChange={(e) => setAgentForm({ ...agentForm, systemPrompt: e.target.value })}
-                placeholder="System instructions for this agent..."
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Metadata (JSON)</label>
-              <textarea
-                rows={3}
-                value={agentForm.metadataText}
-                onChange={(e) => setAgentForm({ ...agentForm, metadataText: e.target.value })}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono"
-              />
-            </div>
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={agentForm.isActive}
-                onChange={(e) => setAgentForm({ ...agentForm, isActive: e.target.checked })}
-              />
-              Active
-            </label>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setAgentForm(null)}
-                className="px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-50"
-              >
-                <Check className="h-4 w-4" />
-                {saving ? 'Saving...' : 'Save'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Model Modal */}
-      {modelForm && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveModel}
-            className="w-full max-w-lg rounded-lg border border-border bg-card p-6 space-y-4 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">
-                {modelForm.id ? 'Edit Model' : 'New Model'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModelForm(null)}
-                className="p-1 rounded hover:bg-muted"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Name</label>
-                <input
-                  required
-                  value={modelForm.name}
-                  onChange={(e) => setModelForm({ ...modelForm, name: e.target.value })}
-                  placeholder="e.g. GPT-4o Mini"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Model ID</label>
-                <input
-                  required
-                  value={modelForm.model}
-                  onChange={(e) => setModelForm({ ...modelForm, model: e.target.value })}
-                  placeholder="e.g. openai/gpt-4o-mini"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Provider</label>
-                <select
-                  value={modelForm.provider}
-                  onChange={(e) => setModelForm({ ...modelForm, provider: e.target.value })}
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                >
-                  {MODEL_PROVIDERS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Type</label>
-                <select
-                  value={modelForm.type}
-                  onChange={(e) =>
-                    setModelForm({ ...modelForm, type: e.target.value as ModelType })
-                  }
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                >
-                  {MODEL_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Base URL</label>
-              <input
-                value={modelForm.url}
-                onChange={(e) => setModelForm({ ...modelForm, url: e.target.value })}
-                placeholder="https://openrouter.ai/api/v1"
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">
-                API Key {modelForm.id ? '(leave masked to keep existing)' : ''}
-              </label>
-              <input
-                type="password"
-                value={modelForm.apiKey}
-                onChange={(e) => setModelForm({ ...modelForm, apiKey: e.target.value })}
-                placeholder="sk-..."
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Metadata (JSON)</label>
-              <textarea
-                rows={3}
-                value={modelForm.metadataText}
-                onChange={(e) => setModelForm({ ...modelForm, metadataText: e.target.value })}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono"
-              />
-            </div>
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={modelForm.isActive}
-                onChange={(e) => setModelForm({ ...modelForm, isActive: e.target.checked })}
-              />
-              Active
-            </label>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModelForm(null)}
-                className="px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-50"
-              >
-                <Check className="h-4 w-4" />
-                {saving ? 'Saving...' : 'Save'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
+                <p className="col-start-1 row-start-2 truncate pl-12 text-xs text-muted-foreground md:col-start-2 md:row-start-1 md:pl-0">{editable ? CATEGORY_NAMES[agent.category as AutoAgentCategory] : agent.category === 'image' ? 'Image Studio' : agent.category}</p>
+                <p className="col-start-1 row-start-3 truncate pl-12 text-xs text-muted-foreground md:col-start-3 md:row-start-1 md:pl-0">{editable ? 'Personal key + Quest backup' : agent.model?.name || 'Legacy routing'}</p>
+                <span className={active ? 'col-start-2 row-start-1 justify-self-end rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-700 dark:text-emerald-300 md:col-start-4' : 'col-start-2 row-start-1 justify-self-end rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground md:col-start-4'}>{active ? 'Active' : 'Draft'}</span>
+                {editable ? (
+                  <div className="col-start-2 row-span-2 row-start-2 flex flex-col items-end justify-end gap-1 md:col-start-5 md:row-span-1 md:row-start-1 md:flex-row md:items-center">
+                    <Button type="button" variant="ghost" size="sm" title={'Edit ' + agent.name} onClick={event => setEditor({ agent, opener: event.currentTarget })} disabled={Boolean(pendingAgent)}><Pencil className="mr-1 size-3.5" aria-hidden="true" /> Edit</Button>
+                    <Button type="button" variant="outline" size="sm" disabled={Boolean(pendingAgent)} onClick={event => {
+                      if (!agent.isActive && needsIcon) setEditor({ agent, opener: event.currentTarget });
+                      else void setVisibility(agent);
+                    }} title={!agent.isActive && needsIcon ? 'Choose an icon before activation' : undefined}>{pendingAgent === agent.id ? 'Updating.' : agent.isActive ? 'Deactivate' : 'Activate'}</Button>
+                  </div>
+                ) : <span className="col-start-2 row-start-2 justify-self-end text-xs text-muted-foreground md:col-start-5 md:row-start-1">Legacy</span>}
+              </article>
+            );
+          })}
+        </div>}
+      {editor && token && <AgentEditor agent={editor.agent} opener={editor.opener} token={token} close={() => setEditor(null)} onSaved={load} />}
+    </main>
   );
 }

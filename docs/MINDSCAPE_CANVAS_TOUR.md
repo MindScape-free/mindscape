@@ -122,3 +122,19 @@ Live Canvas motion review. The bundled tour still opens a completed sample. In a
 Canvas tour review (2026-12-19). The tour opens a bundled, completed map; it does not show the live generation card or award XP. Live Canvas starts with Steps & Log expanded below the topic header, then docks it when the first branches appear. Map at a glance still shows the current counts, and the hero no longer displays a source row. The live Canvas and Chat changes also remove XP awards; the tour continues to demonstrate navigation, node actions, and its prewritten Chat examples.
 
 Library loading review: saved-map batches can be retried without clearing the cards already shown. The Canvas tour still links to Library and does not use the account feed.
+
+Agent routing review: the Canvas tour remains a local sample and never calls an Agent or provider. Live Chat Agents discover eligible models within their configured provider. Pollinations may use Quest Pollen only when the provider verifies a Quest-only server key; Paid Pollen is never a fallback. Map Builder Agent selection is staged behind NEXT_PUBLIC_MINDSCAPE_MAP_AGENTS_ENABLED; existing Persona behavior remains available in Standard mode. This does not change guest tour or generation limits.
+
+Admin Agent drafting review: the redesigned Add Agent sheet and optional AI-generated persona drafts do not change the local Canvas tour. Drafting never publishes an Agent or changes live Canvas behavior.
+
+Pollinations setup review: onboarding and AI Lab guide users to the provider's manual Quest-only key form. The Canvas tour still works with its bundled sample and does not require a provider key.
+
+Pollinations catalog review: Admin Agents use the verified Quest-only key for model discovery and routing. A public model preview never enables generation. The Canvas tour remains a bundled sample and needs no API key.
+
+Chat Persona and Agents review: the persona picker keeps the choice on the current conversation and identifies its connection. The sample tour uses prewritten Chat content. The Admin Agent editor requires the name and icon for new saves and separates saving a draft from activation.
+
+Chat Persona layout review: the chooser now opens below the persona control inside Chat without an extra overlay. The bundled sample tour and its prewritten responses are unchanged.
+
+Agent routing and identity review: Chat and Map Builder personas use the signed-in user's AI Lab connection first. A failed personal generation can retry once with the Quest-only Pollinations backup before any output. The Add Agent sheet accepts pasteable text icons. The bundled sample tour remains offline.
+
+Agent settings review: Add/Edit Agent keeps Temperature under optional settings. Auto leaves current provider defaults untouched. The bundled Canvas sample and Standard Chat use their existing behavior.

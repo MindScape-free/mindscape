@@ -1,4 +1,4 @@
--- Replace legacy image-only app_agents with general-purpose app_models and app_agents
+-- Add the model catalog and agent metadata without replacing Image Studio agents or history.
 
 -- 1. Model List table
 CREATE TABLE IF NOT EXISTS public.app_models (
@@ -29,21 +29,21 @@ CREATE POLICY "app_models_service_all"
   USING (true)
   WITH CHECK (true);
 
--- 2. Replace app_agents table
-DROP TABLE IF EXISTS public.app_agent_history CASCADE;
-DROP TABLE IF EXISTS public.app_agents CASCADE;
-
-CREATE TABLE public.app_agents (
+-- 2. Extend the existing Agent workspace in place. An upgraded legacy workspace
+-- has text IDs and Image Studio lifecycle fields that must remain untouched.
+CREATE TABLE IF NOT EXISTS public.app_agents (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
-  system_prompt TEXT NOT NULL DEFAULT '',
-  model_id UUID REFERENCES public.app_models(id) ON DELETE SET NULL,
-  category TEXT NOT NULL DEFAULT 'general',
-  is_active BOOLEAN NOT NULL DEFAULT true,
-  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.app_agents
+  ADD COLUMN IF NOT EXISTS system_prompt TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS model_id UUID REFERENCES public.app_models(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'general',
+  ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_app_agents_category ON public.app_agents (category);
 CREATE INDEX IF NOT EXISTS idx_app_agents_active ON public.app_agents (is_active);
