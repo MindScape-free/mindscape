@@ -1,14 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAdminRequest, getSupabaseAdmin } from '@/lib/supabase-server';
-import {
-  defaultConfigForCapability,
-  type AgentCapability,
-} from '@/lib/agent-workspace';
-import { getConnectedProviders, listAppAgents } from '@/server/agents/agent-workspace-store';
+import { verifyAdminRequest } from '@/lib/supabase-server';
+import { createAgent, listAgents } from '@/server/agents/agent-store';
 
 export const runtime = 'nodejs';
 const NO_STORE = { 'Cache-Control': 'no-store' };
-const VALID_CAPABILITIES = new Set<AgentCapability>(['image_studio']);
 
 export async function GET(req: NextRequest) {
   const auth = await verifyAdminRequest(req);
@@ -19,15 +14,18 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const { agents, persisted } = await listAppAgents();
-  return NextResponse.json(
-    {
-      agents,
-      persisted,
-      connectedProviders: getConnectedProviders(),
-    },
-    { headers: NO_STORE }
-  );
+  try {
+    const { searchParams } = new URL(req.url);
+    const category = searchParams.get('category') || undefined;
+    const activeOnly = searchParams.get('active') === 'true';
+    const agents = await listAgents({ category, activeOnly });
+    return NextResponse.json({ agents }, { headers: NO_STORE });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to list agents' },
+      { status: 500, headers: NO_STORE }
+    );
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -39,59 +37,31 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { name?: unknown; capability?: unknown };
   try {
-    body = (await req.json()) as { name?: unknown; capability?: unknown };
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400, headers: NO_STORE });
-  }
-
-  const name = typeof body.name === 'string' ? body.name.trim().slice(0, 64) : '';
-  const capability = body.capability as AgentCapability;
-  if (!name) {
-    return NextResponse.json({ error: 'Agent name is required.' }, { status: 400, headers: NO_STORE });
-  }
-  if (!VALID_CAPABILITIES.has(capability)) {
-    return NextResponse.json({ error: 'Unsupported agent capability.' }, { status: 400, headers: NO_STORE });
-  }
-
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 32);
-  const id = `agent-${slug || 'custom'}-${Date.now().toString(36)}`;
-  const draftConfig = defaultConfigForCapability(capability);
-
-  try {
-    const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from('app_agents' as never)
-      .insert({
-        id,
-        name,
-        capability,
-        status: 'draft',
-        is_builtin: false,
-        draft_config: draftConfig,
-        draft_revision: 1,
-        routing: { destinations: [], access: 'authenticated', isDefault: false },
-      } as never)
-      .select('*')
-      .single();
-
-    if (error || !data) {
+    const body = await req.json();
+    if (!body?.name?.trim()) {
       return NextResponse.json(
-        { error: 'Database agent tables are not available yet. Run pending Supabase migrations first.' },
-        { status: 503, headers: NO_STORE }
+        { error: 'name is required' },
+        { status: 400, headers: NO_STORE }
       );
     }
 
-    return NextResponse.json({ id, agent: data }, { status: 201, headers: NO_STORE });
-  } catch {
+    const agent = await createAgent({
+      name: body.name,
+      icon: body.icon,
+      description: body.description,
+      systemPrompt: body.systemPrompt,
+      modelId: body.modelId,
+      category: body.category,
+      isActive: body.isActive,
+      metadata: body.metadata,
+    });
+
+    return NextResponse.json({ agent }, { status: 201, headers: NO_STORE });
+  } catch (error) {
     return NextResponse.json(
-      { error: 'Could not reach database to create draft agent.' },
-      { status: 503, headers: NO_STORE }
+      { error: error instanceof Error ? error.message : 'Failed to create agent' },
+      { status: 500, headers: NO_STORE }
     );
   }
 }

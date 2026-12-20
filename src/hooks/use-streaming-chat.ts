@@ -32,6 +32,7 @@ interface StreamInput {
   pdfContext?: { summary: string; concepts: { title: string; description: string }[] };
   usePdfContext?: boolean;
   sessionId?: string;
+  agentId?: string;
   agentSessionId?: string;
   model?: string;
   apiKey?: string;

@@ -1,6 +1,7 @@
 'use client';
 
 import { CanvasActionIcon, CanvasActionLabel, buildDeepDivePrompt } from '@/components/mind-map/canvas-action-icons';
+import type { PublicAgentOption } from '@/components/agents/CategoryAgentPicker';
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import Image from 'next/image';
@@ -113,15 +114,6 @@ export interface Attachment {
   storageFileId?: string;
 }
 
-type Persona = 'Teacher' | 'Concise' | 'Creative' | 'Sage';
-
-const personas: { id: Persona; label: string; icon: any; color: string; description: string }[] = [
-  { id: 'Teacher', label: 'Teacher', icon: GraduationCap, color: 'text-yellow-400', description: 'Explains concepts with detailed examples and educational step-by-step guidance.' },
-  { id: 'Concise', label: 'Concise', icon: Zap, color: 'text-orange-400', description: 'Provides direct, short, and to-the-point answers without fluff.' },
-  { id: 'Creative', label: 'Creative', icon: Palette, color: 'text-pink-400', description: 'Uses imaginative and out-of-the-box thinking for brainstorming.' },
-  { id: 'Sage', label: 'Cognitive Sage', icon: Sparkles, color: 'text-purple-400', description: 'Deep, philosophical, and analytical thinker for complex problems.' },
-];
-
 /**
  * Props for the ChatPanel component.
  */
@@ -226,10 +218,10 @@ export function ChatPanel({
   }), [providerOptionsConfig.provider, providerOptionsConfig.apiKey, providerOptionsConfig.openrouterApiKey, providerOptionsConfig.pollinationsApiKey, providerOptionsConfig.nvidiaApiKey, providerOptionsConfig.freellmapiApiKey, providerOptionsConfig.freellmapiBaseUrl, providerOptionsConfig.textModel, providerOptionsConfig.pollinationsModel, user?.id]);
 
   // 1. MIGRATION & PERSISTENCE
-  const { 
-    sessions, 
-    activeSessionId, 
-    setActiveSessionId, 
+  const {
+    sessions,
+    activeSessionId,
+    setActiveSessionId,
     updateSession,
     createSession,
     deleteSession: deleteSessionFromDb,
@@ -317,7 +309,7 @@ export function ChatPanel({
     };
     document.addEventListener('focusin', update);
     document.addEventListener('focusout', resetOnComposerBlur);
-  return () => {
+    return () => {
       viewport.removeEventListener('resize', update);
       viewport.removeEventListener('scroll', update);
       document.removeEventListener('focusin', update);
@@ -329,12 +321,12 @@ export function ChatPanel({
   const [isResizing, setIsResizing] = useState(false);
 
   // REMEMBER LAST VIEW
-  
+
   // ENTITY ACTION MENU STATE
   const [explainTopic, setExplainTopic] = useState<string | null>(null);
   const [explainContext, setExplainContext] = useState<string>('');
   const [isExplainHistoryOpen, setIsExplainHistoryOpen] = useState(false);
-  
+
   // TEXT SELECTION ACTION MENU STATE
   const [selectedText, setSelectedText] = useState('');
   const [selectionPosition, setSelectionPosition] = useState<{ x: number; y: number } | null>(null);
@@ -394,6 +386,23 @@ export function ChatPanel({
   type PendingReply = { sessionId: string; messageId: string; regenerating: boolean };
   const pendingReplyRef = useRef<PendingReply | null>(null);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
+  const [selectedAgentId, setSelectedAgentId] = useState<string | undefined>(undefined);
+  const [chatAgents, setChatAgents] = useState<PublicAgentOption[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/agents?category=chat')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !Array.isArray(data?.agents)) return;
+        setChatAgents(data.agents);
+        setSelectedAgentId((prev) => prev || data.agents[0]?.id);
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, []);
   const relatedRequestRef = useRef(0);
   const { startStream, stopStream, text: streamText, isStreaming, error: streamError, reasoning, toolCalls } = useStreamingChat();
   const activeStreamingId = pendingReply && pendingReply.sessionId === activeSessionId ? pendingReply.messageId : undefined;
@@ -453,8 +462,10 @@ export function ChatPanel({
 
     if (latestActiveSessionIdRef.current !== reply.sessionId) return;
     if (failure) {
-      toast({ variant: 'destructive', title: failure.toastTitle,
-        description: failure.isAuthError ? 'Sign out and sign back in to continue.' : 'Could not complete that response. Please try again.' });
+      toast({
+        variant: 'destructive', title: failure.toastTitle,
+        description: failure.isAuthError ? 'Sign out and sign back in to continue.' : 'Could not complete that response. Please try again.'
+      });
     } else if (outcome === 'complete' && !hasText) {
       toast({ variant: 'destructive', title: 'No response received', description: noAnswer });
     }
@@ -476,7 +487,7 @@ export function ChatPanel({
       pdfContext: usePdfContext && mindMapData?.pdfContext ? JSON.stringify(mindMapData.pdfContext) : undefined,
     }, latestProviderOptionsRef.current).then(({ data }) => {
       if (isCurrent() && data?.questions) setRelatedQuestions(data.questions);
-    }).catch(() => {}).finally(() => {
+    }).catch(() => { }).finally(() => {
       if (isCurrent()) setIsGeneratingRelated(false);
     });
   }, [isCurrentMapChat, mindMapData, streamError, streamText, toast, updateSession, usePdfContext]);
@@ -576,13 +587,13 @@ export function ChatPanel({
     if (!content || !activeSessionId || needsLinkedMap || isSourceContextLoading) return;
 
     if (attachmentSendLock.current || pendingReplyRef.current) return;
-    const newMessage: ChatMessage = { 
+    const newMessage: ChatMessage = {
       id: `msg-${Date.now()}-user`,
-      role: 'user', 
+      role: 'user',
       content,
       ...(modelPrompt ? { modelPrompt } : {}),
       type: 'text',
-      attachments: currentAttachments.map(a => ({ name: a.name, type: a.type, ...(a.storageFileId ? {storageFileId:a.storageFileId} : {content:a.content}) })),
+      attachments: currentAttachments.map(a => ({ name: a.name, type: a.type, ...(a.storageFileId ? { storageFileId: a.storageFileId } : { content: a.content }) })),
       timestamp: Date.now()
     };
     setAttachments([]); // Clear UI immediately
@@ -633,8 +644,9 @@ export function ChatPanel({
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
       sessionId: activeSessionId,
+      agentId: selectedAgentId,
       agentSessionId: activeSessionId,
-      attachments: combinedAttachments.map(a=>({type:a.type,name:a.name,content:a.content})),
+      attachments: combinedAttachments.map(a => ({ type: a.type, name: a.name, content: a.content })),
       apiKey: providerOptions.apiKey,
       baseUrl: providerOptions.baseUrl,
       provider: providerOptionsConfig.provider,
@@ -687,14 +699,14 @@ export function ChatPanel({
             reader.onloadend = () => resolve(reader.result as string);
             reader.readAsDataURL(file);
           });
-          
+
           let content = rawBase64;
           try {
             content = await resizeImage(rawBase64, 2048, 0.8);
           } catch (err) {
             console.warn('Resize failed, using original:', err);
           }
-          
+
           newAttachments.push({ type: 'image', name: file.name, content, file });
         } else if (file.type === 'application/pdf') {
           const arrayBuffer = await file.arrayBuffer();
@@ -824,13 +836,13 @@ export function ChatPanel({
       timestamp: Date.now()
     };
 
-    updateSession(activeSessionId, { 
+    updateSession(activeSessionId, {
       messages: [...activeSession.messages, resultMessage],
       quizHistory: [...(activeSession.quizHistory || []), results],
       weakTags: sessionWeakTags
     });
   }, [activeSession, activeSessionId, updateSession, onQuizDeepen, isCurrentMapChat, topic, user?.id]);
-  
+
   const handleInlineQuizSubmit = useCallback(async (quiz: Quiz, answers: Record<string, string>) => {
     if (!activeSession || !activeSessionId) return;
 
@@ -856,7 +868,7 @@ export function ChatPanel({
       timestamp: Date.now()
     };
 
-    updateSession(activeSessionId, { 
+    updateSession(activeSessionId, {
       messages: [...activeSession.messages, resultMessage],
       quizHistory: [...(activeSession.quizHistory || []), results],
       weakTags: sessionWeakTags
@@ -926,7 +938,7 @@ export function ChatPanel({
   useEffect(() => {
     const handleGlobalClick = async (e: MouseEvent) => {
       const target = e.target as HTMLElement;
-      
+
       // Handle Copy Button
       const copyBtn = target.closest('.code-copy-btn');
       if (copyBtn) {
@@ -978,7 +990,7 @@ export function ChatPanel({
     };
 
     document.addEventListener('click', handleGlobalClick);
-  return () => document.removeEventListener('click', handleGlobalClick);
+    return () => document.removeEventListener('click', handleGlobalClick);
   }, [toast]);
 
   // handleUrlScrape function
@@ -1040,18 +1052,18 @@ export function ChatPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url })
       });
-      
+
       if (!response.ok) throw new Error('Failed to scrape URL');
-      
+
       const data = await response.json();
       if (revision !== chatDraftRevision.current) return;
       if (data.content) {
         setAttachments(prev => [
-          ...prev, 
-          { 
-            type: 'text', 
-            name: data.title || 'Linked Content', 
-            content: `--- CONTENT FROM ${url} ---\n${data.content}\n---` 
+          ...prev,
+          {
+            type: 'text',
+            name: data.title || 'Linked Content',
+            content: `--- CONTENT FROM ${url} ---\n${data.content}\n---`
           }
         ]);
         toast({
@@ -1071,7 +1083,7 @@ export function ChatPanel({
     const detectUrls = async () => {
       const urlRegex = /(https?:\/\/[^\s]+)/g;
       const matches = input.match(urlRegex);
-      
+
       if (!matches) return;
 
       for (const url of matches) {
@@ -1083,7 +1095,7 @@ export function ChatPanel({
     };
 
     const timeoutId = setTimeout(detectUrls, 1000); // Debounce to avoid excessive calls
-  return () => clearTimeout(timeoutId);
+    return () => clearTimeout(timeoutId);
   }, [input, processedUrls, handleUrlScrape]);
 
   const visibleMessagesScrollKey = useMemo(() => {
@@ -1127,7 +1139,7 @@ export function ChatPanel({
       const timer = setTimeout(() => {
         scrollToLatestMessage();
       }, 100);
-  return () => clearTimeout(timer);
+      return () => clearTimeout(timer);
     }
     // scrollToLatestMessage omitted — regular function, changes on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1179,7 +1191,7 @@ export function ChatPanel({
     };
 
     document.addEventListener('mouseup', handleMouseUp);
-  return () => document.removeEventListener('mouseup', handleMouseUp);
+    return () => document.removeEventListener('mouseup', handleMouseUp);
   }, []);
 
   // Summarize chat to generate a topic title
@@ -1191,11 +1203,11 @@ export function ChatPanel({
       !isLoading
     ) {
       const sessionIdToUpdate = activeSession.id;
-      summarizeChatAction({ 
+      summarizeChatAction({
         history: activeSession.messages.slice(0, 4).map(m => ({
           role: m.role === 'ai' ? 'assistant' : 'user',
           content: m.content
-        })) as any 
+        })) as any
       }, latestProviderOptionsRef.current)
         .then(({ summary, error }) => {
           if (summary && !error) {
@@ -1483,11 +1495,11 @@ export function ChatPanel({
       return;
     }
 
-    const updatedMessages = activeSession.messages.map((m: ChatMessage) => 
+    const updatedMessages = activeSession.messages.map((m: ChatMessage) =>
       m.id === messageId ? { ...m, isPinned: !m.isPinned, pinnedAt: m.isPinned ? undefined : Date.now() } : m
     );
     updateSession(activeSessionId, { messages: updatedMessages });
-    
+
     if (!isCurrentMapChat) return;
     if (!message.isPinned) {
       if (message.role === 'ai') {
@@ -1546,8 +1558,9 @@ export function ChatPanel({
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
       sessionId: activeSessionId,
+      agentId: selectedAgentId,
       agentSessionId: activeSessionId,
-      attachments: combinedAttachments.map(a=>({type:a.type,name:a.name,content:a.content})),
+      attachments: combinedAttachments.map(a => ({ type: a.type, name: a.name, content: a.content })),
       apiKey: providerOptions.apiKey,
       baseUrl: providerOptions.baseUrl,
       provider: providerOptionsConfig.provider,
@@ -1581,7 +1594,7 @@ export function ChatPanel({
    */
   // Cleanup resize event listeners on unmount to prevent memory leak
   useEffect(() => {
-  return () => {
+    return () => {
       cleanupResizeRef.current?.();
       cleanupResizeRef.current = null;
     };
@@ -1711,7 +1724,7 @@ export function ChatPanel({
 
   const renderPinChatView = () => {
     if (!activeChatPin) return null;
-  return (
+    return (
       <PinChatView
         activeChatPin={activeChatPin}
         pinChatMessages={pinChatMessages}
@@ -1819,16 +1832,16 @@ export function ChatPanel({
   };
 
   const renderPinsView = () => (
-      <ChatPinsView
-        mode="all"
-        pins={allPins.map(item => item.pin)}
-        isLoading={(isLoadingPins || isSessionLoading) && allPins.length === 0}
-        unpinConfirmId={unpinConfirmId}
-        setUnpinConfirmId={setUnpinConfirmId}
-        onUnpin={handleUnpinFromAll}
-        onOpenPinChat={handleOpenPinChat}
-        onCreateMindmap={handleOpenCreateMindmap}
-      />
+    <ChatPinsView
+      mode="all"
+      pins={allPins.map(item => item.pin)}
+      isLoading={(isLoadingPins || isSessionLoading) && allPins.length === 0}
+      unpinConfirmId={unpinConfirmId}
+      setUnpinConfirmId={setUnpinConfirmId}
+      onUnpin={handleUnpinFromAll}
+      onOpenPinChat={handleOpenPinChat}
+      onCreateMindmap={handleOpenCreateMindmap}
+    />
   );
 
   const renderHistoryView = () => (
@@ -1847,1076 +1860,1081 @@ export function ChatPanel({
 
   return (
     <>
-    <Sheet open={isOpen} onOpenChange={(open) => {
-      if (!open) onClose();
-    }}>
-      <SheetContent
-        ref={sheetRef}
-        className={cn("flex flex-col p-0 [&>button]:hidden transition-none chat-panel-sheet-content", styles.sheet)}
-        style={{ width: `min(${panelWidth}px, 100vw)`, maxWidth: 'none', minWidth: 0, background: 'hsl(var(--popover))', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
-        onOpenAutoFocus={(event) => {
-          if (window.matchMedia?.('(width < 640px)').matches) {
-            event.preventDefault();
-            sheetRef.current?.focus({ preventScroll: true });
-          } else {
-            const input = sheetRef.current?.querySelector<HTMLTextAreaElement>('#chat-input');
-            if (input && !input.disabled) {
+      <Sheet open={isOpen} onOpenChange={(open) => {
+        if (!open) onClose();
+      }}>
+        <SheetContent
+          ref={sheetRef}
+          className={cn("flex flex-col p-0 [&>button]:hidden transition-none chat-panel-sheet-content", styles.sheet)}
+          style={{ width: `min(${panelWidth}px, 100vw)`, maxWidth: 'none', minWidth: 0, background: 'hsl(var(--popover))', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
+          onOpenAutoFocus={(event) => {
+            if (window.matchMedia?.('(width < 640px)').matches) {
               event.preventDefault();
-              input.focus({ preventScroll: true });
+              sheetRef.current?.focus({ preventScroll: true });
+            } else {
+              const input = sheetRef.current?.querySelector<HTMLTextAreaElement>('#chat-input');
+              if (input && !input.disabled) {
+                event.preventDefault();
+                input.focus({ preventScroll: true });
+              }
             }
-          }
-        }}
-        aria-describedby={undefined}
-        onPointerDownOutside={(e) => {
-          // Radix fires a CustomEvent; originalEvent contains the actual pointer event
-          const originalEvent = (e as any).detail?.originalEvent;
-          const clickTarget = (originalEvent?.target || e.target) as HTMLElement;
-          if (clickTarget && (clickTarget.closest('#quick-explain-drawer') || clickTarget.closest('.text-selection-menu'))) {
-            e.preventDefault();
-          }
-        }}
-        onInteractOutside={(e) => {
-          const originalEvent = (e as any).detail?.originalEvent;
-          const clickTarget = (originalEvent?.target || e.target) as HTMLElement;
-          if (clickTarget && (clickTarget.closest('#quick-explain-drawer') || clickTarget.closest('.text-selection-menu'))) {
-            e.preventDefault();
-          }
-        }}
-      >
-        {/* Resize Handle - Modern Subtle Design */}
-        <div
-          className={cn(
-            "absolute left-0 top-0 bottom-0 w-4 cursor-ew-resize z-[250] group hidden sm:flex items-center justify-center",
-            "transition-all duration-200",
-            isResizing && "bg-primary/10"
-          )}
-          onMouseDown={handleResizeStart}
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize chat panel"
+          }}
+          aria-describedby={undefined}
+          onPointerDownOutside={(e) => {
+            // Radix fires a CustomEvent; originalEvent contains the actual pointer event
+            const originalEvent = (e as any).detail?.originalEvent;
+            const clickTarget = (originalEvent?.target || e.target) as HTMLElement;
+            if (clickTarget && (clickTarget.closest('#quick-explain-drawer') || clickTarget.closest('.text-selection-menu'))) {
+              e.preventDefault();
+            }
+          }}
+          onInteractOutside={(e) => {
+            const originalEvent = (e as any).detail?.originalEvent;
+            const clickTarget = (originalEvent?.target || e.target) as HTMLElement;
+            if (clickTarget && (clickTarget.closest('#quick-explain-drawer') || clickTarget.closest('.text-selection-menu'))) {
+              e.preventDefault();
+            }
+          }}
         >
-          {/* Subtle grip dots */}
-          <div className={cn(
-            "flex flex-col gap-1 transition-opacity duration-200",
-            isResizing ? "opacity-100" : "opacity-0 group-hover:opacity-60"
-          )}>
-            <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
-            <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
-            <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
-            <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
-            <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
-          </div>
-        </div>
-        <div className={cn("flex shrink-0 items-center gap-2 px-3 py-2 border-b border-white/[0.08]", styles.header)}>
-          <div className="flex items-center gap-1 min-w-0 flex-1">
-            {(view === 'history' || view === 'pin-chat') && (
-              <Button variant="ghost" size="icon" onClick={() => {
-                if (view === 'pin-chat') setView('pins');
-                else setView('chat');
-              }} aria-label="Back to chat" className="flex-shrink-0">
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
+          {/* Resize Handle - Modern Subtle Design */}
+          <div
+            className={cn(
+              "absolute left-0 top-0 bottom-0 w-4 cursor-ew-resize z-[250] group hidden sm:flex items-center justify-center",
+              "transition-all duration-200",
+              isResizing && "bg-primary/10"
             )}
-            {(view === 'canvas-pins' || view === 'pins') && (
-              <Button variant="ghost" size="icon" onClick={() => setView('chat')} aria-label="Back to chat" className="flex-shrink-0">
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-            )}
-            <div className="min-w-0 flex-1 flex items-center gap-2">
-              {/* Pin view tab switcher */}
-              {(view === 'canvas-pins' || view === 'pins') ? (
-                <>
-                  <SheetTitle className="sr-only">Pinned Messages</SheetTitle>
-                  <SheetDescription className="sr-only">Pinned messages panel</SheetDescription>
-                  <div className="flex items-center bg-white/5 rounded-xl p-0.5 border border-white/8 gap-0.5">
-                  {hasCanvasPinsView && <button
-                    onClick={() => setView('canvas-pins')}
-                    className={cn(
-                      'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all',
-                      view === 'canvas-pins'
-                        ? 'bg-amber-500/20 text-amber-300 shadow-sm'
-                        : 'text-zinc-500 hover:text-zinc-300'
-                    )}
-                  >
-                    <Pin className="h-3 w-3" />
-                    This Map
-                    {canvasPinnedMessages.length > 0 && (
-                      <span className={cn(
-                        'text-[9px] font-black px-1.5 py-0.5 rounded-full',
-                        view === 'canvas-pins' ? 'bg-amber-500/30 text-amber-300' : 'bg-white/10 text-zinc-500'
-                      )}>
-                        {canvasPinnedMessages.length}
-                      </span>
-                    )}
-                  </button>}
-                  <button
-                    onClick={() => { setView('pins'); loadAllUserPins(); }}
-                    className={cn(
-                      'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all',
-                      view === 'pins'
-                        ? 'bg-amber-500/20 text-amber-300 shadow-sm'
-                        : 'text-zinc-500 hover:text-zinc-300'
-                    )}
-                  >
-                    <Pin className="h-3 w-3" />
-                    All Pins
-                    {allPins.length > 0 && (
-                      <span className={cn(
-                        'text-[9px] font-black px-1.5 py-0.5 rounded-full',
-                        view === 'pins' ? 'bg-amber-500/30 text-amber-300' : 'bg-white/10 text-zinc-500'
-                      )}>
-                        {allPins.length}
-                      </span>
-                    )}
-                  </button>
-                </div>
-                </>
-              ) : (
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <div className="flex flex-col min-w-0">
-                        <SheetTitle className="text-sm sm:text-base font-bold truncate cursor-help flex items-center gap-2">
-                          <span className="min-w-0 truncate">{view === 'history' ? 'Chat History' : view === 'pin-chat' ? (activeChatPin?.question?.content?.substring(0, 40) || 'Pinned Chat') : activeSession?.title ?? 'AI Chat'}</span>
-                          {isSyncing && (
-                            <motion.div
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              className="flex items-center gap-1 text-[10px] font-medium text-primary animate-pulse"
-                            >
-                              <RefreshCw className="h-2.5 w-2.5 animate-spin" />
-                              <span>Syncing</span>
-                            </motion.div>
-                          )}
-                        </SheetTitle>
-                        <SheetDescription className={view === 'chat' ? 'truncate text-xs text-muted-foreground' : 'sr-only'}>
-                          {view === 'chat' ? chatContextLabel : 'MindScape assistant'}
-                        </SheetDescription>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" align="start" className="max-w-[300px]">
-                      <p className="text-xs break-words">
-                        {view === 'history' ? 'Chat History' : activeSession?.title ?? 'AI Chat'}
-                      </p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              )}
-
-              {/* Source File Icon & Toggle in Header */}
-              {view === 'chat' && sourceFileContent && (
-                <div className="hidden sm:flex items-center gap-1.5 ml-1">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Use source context"
-                        aria-pressed={usePdfContext}
-                        onClick={() => onUsePdfContextChange?.(!usePdfContext)}
-                        className={cn(
-                          "h-8 w-8 rounded-lg transition-all",
-                          usePdfContext
-                            ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                            : "text-zinc-500 hover:text-zinc-400 bg-white/5 border border-white/10"
-                        )}
-                      >
-                        <CanvasActionIcon.SourceContext className={cn("h-4 w-4", usePdfContext && "animate-pulse")} />
-                      </Button>
-                    </TooltipTrigger>                     <TooltipContent>
-                      <p>{usePdfContext ? 'File Aware: ON' : 'File Aware: OFF'}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-              )}
+            onMouseDown={handleResizeStart}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize chat panel"
+          >
+            {/* Subtle grip dots */}
+            <div className={cn(
+              "flex flex-col gap-1 transition-opacity duration-200",
+              isResizing ? "opacity-100" : "opacity-0 group-hover:opacity-60"
+            )}>
+              <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
+              <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
+              <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
+              <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
+              <div className="w-0.5 h-0.5 rounded-full bg-primary/40" />
             </div>
           </div>
-          <div className='flex items-center gap-1 flex-shrink-0'>
-            {view === 'chat' && (
-              <>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="ghost" size="icon" className="size-11 sm:hidden" aria-label="More chat actions">
-                      <Ellipsis className="size-5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" sideOffset={7} className="z-[210] w-56 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger className="min-h-11"><Sparkles /> AI Persona</DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent className="z-[211]">
-                        <DropdownMenuRadioGroup value={persona} onValueChange={(id) => {
-                          const choice = personas.find((item) => item.id === id);
-                          if (choice) setPersona(choice.id);
-                        }}>
-                          {personas.map(({ id, label }) => (
-                            <DropdownMenuRadioItem key={id} value={id} className="min-h-11">{label}</DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                    <DropdownMenuItem className="min-h-11" onSelect={() => setView('history')}>
-                      <History /> Chat History
-                    </DropdownMenuItem>
-                    <DropdownMenuItem className="min-h-11" onSelect={openPinnedMessages}>
-                      <Pin /> Pinned Messages
-                      {canvasPinnedMessages.length > 0 && <span className="ml-auto text-amber-300">{canvasPinnedMessages.length}</span>}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem className="min-h-11" onSelect={toggleQuickExplanations}>
-                      <CanvasActionIcon.QuickExplain /> Quick Explanations
-                      {historyExplanations.length > 0 && <span className="ml-auto text-primary">{historyExplanations.length}</span>}
-                    </DropdownMenuItem>
-                    {sourceFileContent && (
-                      <DropdownMenuItem className="min-h-11" onSelect={() => onUsePdfContextChange?.(!usePdfContext)}>
-                        <CanvasActionIcon.SourceContext /> {usePdfContext ? 'Turn source context off' : 'Turn source context on'}
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem className="min-h-11" onSelect={exportChatToPDF} disabled={!activeSession || messages.length === 0}>
-                      <Download /> Export to PDF
-                    </DropdownMenuItem>
-                    <DropdownMenuItem className="min-h-11 text-red-400" onSelect={clearChat} disabled={!activeSession || messages.length === 0}>
-                      <Eraser /> Clear Chat
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <div className="hidden sm:flex items-center gap-1">
-                {/* Persona Selector */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button type="button" variant="ghost" size="icon" aria-label="Select AI persona" className={personas.find(p => p.id === persona)?.color}>
-                      {(() => {
-                        const p = personas.find(p => p.id === persona);
-                        const Icon = p?.icon || Sparkles;
-                        return <Icon className="h-5 w-5" />;
-                      })()}
-                    </Button>
-                  </DropdownMenuTrigger>                   <DropdownMenuContent align="end" className="w-[300px] p-2 z-[210]">
-                    <div className="px-2 py-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1">AI Persona</div>
-                    {personas.map((p) => (
-                      <DropdownMenuItem
-                        key={p.id}
-                        onClick={() => setPersona(p.id)}
+          <div className={cn("flex shrink-0 items-center gap-2 px-3 py-2 border-b border-white/[0.08]", styles.header)}>
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              {(view === 'history' || view === 'pin-chat') && (
+                <Button variant="ghost" size="icon" onClick={() => {
+                  if (view === 'pin-chat') setView('pins');
+                  else setView('chat');
+                }} aria-label="Back to chat" className="flex-shrink-0">
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              )}
+              {(view === 'canvas-pins' || view === 'pins') && (
+                <Button variant="ghost" size="icon" onClick={() => setView('chat')} aria-label="Back to chat" className="flex-shrink-0">
+                  <ArrowLeft className="h-5 w-5" />
+                </Button>
+              )}
+              <div className="min-w-0 flex-1 flex items-center gap-2">
+                {/* Pin view tab switcher */}
+                {(view === 'canvas-pins' || view === 'pins') ? (
+                  <>
+                    <SheetTitle className="sr-only">Pinned Messages</SheetTitle>
+                    <SheetDescription className="sr-only">Pinned messages panel</SheetDescription>
+                    <div className="flex items-center bg-white/5 rounded-xl p-0.5 border border-white/8 gap-0.5">
+                      {hasCanvasPinsView && <button
+                        onClick={() => setView('canvas-pins')}
                         className={cn(
-                          "flex flex-col items-start gap-1.5 p-3 cursor-pointer w-full rounded-xl transition-all mb-1 last:mb-0 border",
-                          persona === p.id
-                            ? "bg-primary/10 border-primary/50 shadow-[0_0_15px_rgba(139,92,246,0.15)]"
-                            : "border-transparent hover:bg-white/5 focus:bg-white/5"
+                          'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all',
+                          view === 'canvas-pins'
+                            ? 'bg-amber-500/20 text-amber-300 shadow-sm'
+                            : 'text-zinc-500 hover:text-zinc-300'
                         )}
                       >
-                        <div className="flex items-center gap-2 w-full">
-                          <p.icon className={cn("h-4 w-4", p.color)} />
-                          <span className="font-bold text-[13px]">{p.label}</span>
-                        </div>
-                        <p className="text-[11px] text-zinc-400 whitespace-normal leading-relaxed text-left">
-                          {p.description}
-                        </p>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                {/* PDF Export Button */}
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={exportChatToPDF}
-                        disabled={!activeSession || messages.length === 0}
-                      >
-                        <Download className="h-5 w-5" />
-                        <span className="sr-only">Export to PDF</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">
-                      <p>Export to PDF</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-
-                {/* Clear Chat Button */}
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={clearChat}
-                        disabled={!activeSession || messages.length === 0}
-                      >
-                        <Eraser className="h-5 w-5" />
-                        <span className="sr-only">Clear Chat</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom">
-                      <p>Clear Chat</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={openPinnedMessages}
-                        className={cn('relative')}
-                      >
-                        <Pin className="h-5 w-5" />
+                        <Pin className="h-3 w-3" />
+                        This Map
                         {canvasPinnedMessages.length > 0 && (
-                          <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-500 text-[9px] font-bold text-white">
+                          <span className={cn(
+                            'text-[9px] font-black px-1.5 py-0.5 rounded-full',
+                            view === 'canvas-pins' ? 'bg-amber-500/30 text-amber-300' : 'bg-white/10 text-zinc-500'
+                          )}>
                             {canvasPinnedMessages.length}
                           </span>
                         )}
-                        <span className="sr-only">Pinned Messages</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom"><p>Pinned Messages</p></TooltipContent>
-                  </Tooltip>
-                    </TooltipProvider>
-
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={toggleQuickExplanations}
-                        className={cn('relative', (explainTopic !== null || isExplainHistoryOpen) && 'text-violet-200 bg-violet-500/15 ring-1 ring-violet-400/30')}
+                      </button>}
+                      <button
+                        onClick={() => { setView('pins'); loadAllUserPins(); }}
+                        className={cn(
+                          'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all',
+                          view === 'pins'
+                            ? 'bg-amber-500/20 text-amber-300 shadow-sm'
+                            : 'text-zinc-500 hover:text-zinc-300'
+                        )}
                       >
-                        <CanvasActionIcon.QuickExplain className="h-5 w-5" />
-                        {historyExplanations.length > 0 && (
-                          <span className="absolute top-0 right-0 flex h-3.5 min-w-3.5 px-0.5 items-center justify-center rounded-full bg-violet-500 text-[9px] font-bold text-white ring-2 ring-popover">
-                            {historyExplanations.length}
+                        <Pin className="h-3 w-3" />
+                        All Pins
+                        {allPins.length > 0 && (
+                          <span className={cn(
+                            'text-[9px] font-black px-1.5 py-0.5 rounded-full',
+                            view === 'pins' ? 'bg-amber-500/30 text-amber-300' : 'bg-white/10 text-zinc-500'
+                          )}>
+                            {allPins.length}
                           </span>
                         )}
-                        <span className="sr-only">Quick Explanations</span>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom"><p>Quick Explanations</p></TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-
-                <Button type="button" variant="ghost" size="icon" onClick={() => setView('history')}>
-                  <History className="h-5 w-5" />
-                  <span className="sr-only">Chat History</span>
-                </Button>
-
-                </div>
-                <Button type="button" variant="ghost" size="icon" className="max-sm:size-11" onClick={() => void startNewChat()} disabled={!user || isSessionLoading || hasLoadError || Boolean(canvasChatId && !canvasMap)}>
-                  <CanvasActionIcon.NewChat className="h-5 w-5" />
-                  <span className="sr-only">New Chat</span>
-                </Button>
-              </>
-            )}
-            <SheetClose asChild>
-              <Button type="button" variant="ghost" size="icon" className="max-sm:size-11">
-                <X className="h-5 w-5" />
-                <span className="sr-only">Close</span>
-              </Button>
-            </SheetClose>
-          </div>
-        </div>
-
-        {hasSaveError && (
-          <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/30 px-4 py-2 text-sm">
-            <span>Some chat changes couldn’t be saved.</span>
-            <Button type="button" variant="outline" size="sm" onClick={retryFailedSaves}>Retry save</Button>
-          </div>
-        )}
-        {hasLoadError && (
-          <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/30 px-4 py-2 text-sm">
-            <span>Couldn’t load chat history.</span>
-            <Button type="button" variant="outline" size="sm" onClick={retryLoad}>Retry loading</Button>
-          </div>
-        )}
-        {view === 'chat' ? (
-      <>
-        <ScrollArea className="min-h-0 min-w-0 flex-grow px-2.5 sm:px-4">
-          <div className="flex flex-col gap-3 py-3 sm:gap-4 sm:py-4">
-            {messages.length === 0 && (
-              <div className="text-center p-3 relative min-h-full flex flex-col items-center justify-start pt-5 sm:p-6 sm:pt-16">
-                {/* Enhanced Animated Gradient Background Layer */}
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden">
-                  <div className="w-64 h-64 rounded-full bg-gradient-to-r from-purple-500/10 via-blue-500/10 to-indigo-500/10 blur-[80px] animate-pulse-glow" />
-                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-primary/5 rounded-full blur-[100px]" />
-                </div>
-
-                {/* Central Hero Section */}
-                <div className="relative z-10 mb-4 w-full sm:mb-6">
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5 }}
-                  >
-                    <div className="relative inline-block mb-2 sm:mb-6">
-                      <div className="absolute inset-0 bg-primary/20 blur-2xl rounded-full" />
-                      <Avatar className="size-12 sm:size-20 border-2 border-primary/50 mx-auto shadow-2xl relative z-10 group-hover:scale-110 transition-transform duration-500">
-                        <AvatarFallback className="bg-zinc-950 text-primary">
-                          <Bot className="size-6 sm:size-10 animate-float" />
-                        </AvatarFallback>
-                      </Avatar>
+                      </button>
                     </div>
-
-                    <h2 className="text-xl md:text-2xl font-black text-white tracking-tight mb-2 line-clamp-2 px-6">
-                      {(() => {
-                        const effectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
-                          ? activeSession.title
-                          : (isCurrentMapChat ? topic : 'General Conversation');
-                        return effectiveTopic === 'General Conversation' ? "How can I help you?" : `Explore ${effectiveTopic}`;
-                      })()}
-                    </h2>
-                    <p className="hidden sm:block text-zinc-500 text-xs font-medium uppercase tracking-[0.2em] animate-pulse">
-                      AI Knowledge Assistant Active
-                    </p>
-                  </motion.div>
-                </div>
-
-                {/* Bento Grid Suggestions */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full max-w-lg relative z-10">
-                  {[
-                    {
-                      title: CanvasActionLabel.DeepDive,
-                      subtitle: "Explore this topic in depth",
-                      icon: CanvasActionIcon.DeepDive,
-                      prompt: buildDeepDivePrompt(isBentoGeneral ? 'a random interesting topic' : bentoEffectiveTopic),
-                      color: "bg-purple-500/10 hover:bg-purple-500/20",
-                      border: "border-purple-500/20",
-                      iconColor: "text-purple-400"
-                    },
-                    {
-                      title: CanvasActionLabel.Quiz,
-                      subtitle: "Adaptive Learning Engine",
-                      icon: CanvasActionIcon.Quiz,
-                      prompt: "quiz",
-                      color: "bg-emerald-500/10 hover:bg-emerald-500/20",
-                      border: "border-emerald-500/20",
-                      iconColor: "text-emerald-400"
-                    },
-                    {
-                      title: "Key Concepts",
-                      subtitle: "Master the core pillars",
-                      icon: GraduationCap,
-                      prompt: `What are the most important concepts to master in ${isBentoGeneral ? 'Learning' : bentoEffectiveTopic}?`,
-                      color: "bg-blue-500/10 hover:bg-blue-500/20",
-                      border: "border-blue-500/20",
-                      iconColor: "text-blue-400"
-                    },
-                    {
-                      title: "Interesting Facts",
-                      subtitle: "Discover surprising takeaways",
-                      icon: CanvasActionIcon.InterestingFacts,
-                      prompt: `Surprise me with some incredible facts about ${isBentoGeneral ? 'the universe' : bentoEffectiveTopic}`,
-                      color: "bg-orange-500/10 hover:bg-orange-500/20",
-                      border: "border-orange-500/20",
-                      iconColor: "text-orange-400"
-                    }
-                  ].map((item, index) => (
-                    <div key={index} className="relative group">
-                      <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.2 + index * 0.05 }}
-                        onClick={() => {
-                          if (item.title === CanvasActionLabel.Quiz) {
-                            setQuizShowingDifficultySelector(true);
-                          } else {
-                            handleSend(item.prompt);
-                          }
-                        }}
-                        className={cn(
-                          "w-full flex items-center gap-1.5 min-h-11 p-2 sm:gap-3 sm:p-3.5 rounded-2xl border transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-lg active:scale-95 cursor-pointer",
-                          item.color,
-                          item.border
-                        )}
-                      >
-                        <div className={cn(
-                          "size-7 sm:size-10 shrink-0 rounded-xl flex items-center justify-center bg-zinc-950 border border-white/5 shadow-inner transition-transform group-hover:rotate-12",
-                          item.iconColor
-                        )}>
-                          <item.icon className="size-4 sm:size-5" />
-                        </div>
-                        <div className="flex-grow">
-                          <h4 className="text-xs font-bold text-white uppercase tracking-wider">{item.title}</h4>
-                          <p className="hidden sm:line-clamp-1 text-[10px] text-zinc-500 group-hover:text-zinc-300 transition-colors">
-                            {item.subtitle}
-                          </p>
-                        </div>
-                      </motion.div>
-
-                      {item.title === CanvasActionLabel.Quiz && (quizShowingDifficultySelector || initialMode === 'quiz') && (
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.9, y: 10 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          className="absolute inset-0 z-20 bg-zinc-950/90 backdrop-blur-md rounded-2xl border border-emerald-500/30 p-2 flex flex-col justify-center gap-1.5"
-                        >
-                          <p className="text-[9px] font-bold text-center text-emerald-400 uppercase tracking-widest mb-1">Choose Difficulty</p>
-                          <div className="flex items-center justify-center gap-1">
-                            {['easy', 'medium', 'hard'].map((d) => (
-                              <Button
-                                key={d}
-                                variant="ghost"
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleStartQuiz(d as any);
-                                }}
-                                className="h-8 text-[10px] font-bold uppercase rounded-lg hover:bg-emerald-500/20 hover:text-emerald-400 border border-white/5 font-sans"
+                  </>
+                ) : (
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div className="flex flex-col min-w-0">
+                          <SheetTitle className="text-sm sm:text-base font-bold truncate cursor-help flex items-center gap-2">
+                            <span className="min-w-0 truncate">{view === 'history' ? 'Chat History' : view === 'pin-chat' ? (activeChatPin?.question?.content?.substring(0, 40) || 'Pinned Chat') : activeSession?.title ?? 'AI Chat'}</span>
+                            {isSyncing && (
+                              <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                className="flex items-center gap-1 text-[10px] font-medium text-primary animate-pulse"
                               >
-                                {d}
-                              </Button>
-                            ))}
-                          </div>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); setQuizShowingDifficultySelector(false); }}
-                            className="text-[9px] text-zinc-500 hover:text-white uppercase font-bold mt-1 font-sans"
-                          >
-                            Cancel
-                          </button>
-                        </motion.div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                                <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                                <span>Syncing</span>
+                              </motion.div>
+                            )}
+                          </SheetTitle>
+                          <SheetDescription className={view === 'chat' ? 'truncate text-xs text-muted-foreground' : 'sr-only'}>
+                            {view === 'chat' ? chatContextLabel : 'MindScape assistant'}
+                          </SheetDescription>
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" align="start" className="max-w-[300px]">
+                        <p className="text-xs break-words">
+                          {view === 'history' ? 'Chat History' : activeSession?.title ?? 'AI Chat'}
+                        </p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                )}
 
-                {/* Quick Resume Link - Subtly placed at bottom */}
-                {sessions.filter(s => s.id !== activeSessionId && s.messages.length > 0).length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.6 }}
-                    className="mt-8 flex items-center gap-2 text-zinc-600 hover:text-zinc-400 cursor-pointer transition-colors"
-                    onClick={() => setView('history')}
-                  >
-                    <History className="w-3.5 h-3.5" />
-                    <span className="text-[10px] font-bold uppercase tracking-widest leading-none">View Recent Sessions</span>
-                  </motion.div>
+                {/* Source File Icon & Toggle in Header */}
+                {view === 'chat' && sourceFileContent && (
+                  <div className="hidden sm:flex items-center gap-1.5 ml-1">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Use source context"
+                          aria-pressed={usePdfContext}
+                          onClick={() => onUsePdfContextChange?.(!usePdfContext)}
+                          className={cn(
+                            "h-8 w-8 rounded-lg transition-all",
+                            usePdfContext
+                              ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+                              : "text-zinc-500 hover:text-zinc-400 bg-white/5 border border-white/10"
+                          )}
+                        >
+                          <CanvasActionIcon.SourceContext className={cn("h-4 w-4", usePdfContext && "animate-pulse")} />
+                        </Button>
+                      </TooltipTrigger>                     <TooltipContent>
+                        <p>{usePdfContext ? 'File Aware: ON' : 'File Aware: OFF'}</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
                 )}
               </div>
-            )}
-
-            {/* Messages and Suggestions List */}
-            <div className="flex flex-col gap-6">
-              <AnimatePresence initial={false} mode="popLayout">
-                {messages.map((message, index) => {
-                  // Skip quiz-selector messages that have been hidden after selection
-                  if (message.type === 'quiz-selector' && hiddenSelectorMessages.has(index)) {
-                    return null;
-                  }
-                  // Skip quick-explain messages
-                  if (message.type === 'quick-explain') {
-                    return null;
-                  }
-                  const isTextMessage = message.type === 'text';
-  return (
-                    <motion.div
-                      key={`${activeSessionId}-${index}`}
-                      id={`message-${activeSessionId}-${index}`}
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ duration: 0.3, ease: "easeOut" }}
-                      className="flex flex-col gap-3"
-                    >
-                      <div
-                        className={cn(
-                          'flex items-start',
-                          message.role === 'user' ? 'justify-end' : 'justify-start gap-2.5 sm:gap-3'
-                        )}
-                      >
-                        {message.role === 'ai' && (
-                          <div
-                            aria-hidden="true"
-                            className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-400/25 bg-violet-500/15 text-violet-300"
-                          >
-                            <Sparkles className="size-3.5" />
-                          </div>
-                        )}
-                        <div
-                          className={cn(
-                            'min-w-0 transition-colors duration-200 break-words overflow-wrap-anywhere group',
-                            message.role === 'user'
-                              ? 'max-w-[82%] rounded-2xl rounded-tr-sm border border-violet-400/20 bg-violet-500/[0.12] px-3.5 py-2 text-zinc-100 shadow-sm'
-                              : 'flex-1'
-                          )}
-                        >
-                          {message.isPinned && (
-                            <div className={cn('flex items-center gap-1.5', message.role === 'user' ? 'mb-1' : 'mb-1.5')}>
-                              <Pin className="h-3 w-3 text-amber-400 fill-amber-400" />
-                              <span className="text-[10px] font-semibold text-amber-400/90 uppercase tracking-widest">Pinned</span>
-                            </div>
-                          )}
-                          <div
+            </div>
+            <div className='flex items-center gap-1 flex-shrink-0'>
+              {view === 'chat' && (
+                <>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" variant="ghost" size="icon" className="size-11 sm:hidden" aria-label="More chat actions">
+                        <Ellipsis className="size-5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" sideOffset={7} className="z-[210] w-56 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
+                      <DropdownMenuSub>
+                        <DropdownMenuSubTrigger className="min-h-11">
+                          <Sparkles /> AI Agent
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent className="z-[211]">
+                          <DropdownMenuRadioGroup value={selectedAgentId || ''} onValueChange={(id) => setSelectedAgentId(id)}>
+                            {chatAgents.map((agent) => (
+                              <DropdownMenuRadioItem key={agent.id} value={agent.id} className="min-h-11">
+                                <span className="mr-1.5">{agent.icon || '🤖'}</span>
+                                {agent.name}
+                              </DropdownMenuRadioItem>
+                            ))}
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuSubContent>
+                      </DropdownMenuSub>
+                      <DropdownMenuItem className="min-h-11" onSelect={() => setView('history')}>
+                        <History /> Chat History
+                      </DropdownMenuItem>
+                      <DropdownMenuItem className="min-h-11" onSelect={openPinnedMessages}>
+                        <Pin /> Pinned Messages
+                        {canvasPinnedMessages.length > 0 && <span className="ml-auto text-amber-300">{canvasPinnedMessages.length}</span>}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem className="min-h-11" onSelect={toggleQuickExplanations}>
+                        <CanvasActionIcon.QuickExplain /> Quick Explanations
+                        {historyExplanations.length > 0 && <span className="ml-auto text-primary">{historyExplanations.length}</span>}
+                      </DropdownMenuItem>
+                      {sourceFileContent && (
+                        <DropdownMenuItem className="min-h-11" onSelect={() => onUsePdfContextChange?.(!usePdfContext)}>
+                          <CanvasActionIcon.SourceContext /> {usePdfContext ? 'Turn source context off' : 'Turn source context on'}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem className="min-h-11" onSelect={exportChatToPDF} disabled={!activeSession || messages.length === 0}>
+                        <Download /> Export to PDF
+                      </DropdownMenuItem>
+                      <DropdownMenuItem className="min-h-11 text-red-400" onSelect={clearChat} disabled={!activeSession || messages.length === 0}>
+                        <Eraser /> Clear Chat
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <div className="hidden sm:flex items-center gap-1">
+                    {/* Persona Selector */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="ghost" size="icon" aria-label="Select AI agent">
+                          {(() => {
+                            const selectedAgent = chatAgents.find((a) => a.id === selectedAgentId) || chatAgents[0];
+                            return <span className="text-base leading-none">{selectedAgent?.icon || '🤖'}</span>;
+                          })()}
+                        </Button>
+                      </DropdownMenuTrigger>                   <DropdownMenuContent align="end" className="w-[300px] p-2 z-[210]">
+                        <div className="px-2 py-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-1">
+                          AI Agent
+                        </div>
+                        {chatAgents.map((agent) => (
+                          <DropdownMenuItem
+                            key={agent.id}
+                            onClick={() => setSelectedAgentId(agent.id)}
                             className={cn(
-                              message.role === 'ai' && (message.type === 'quiz' || message.type === 'quiz-result' || message.type === 'quiz-selector')
-                                ? 'rounded-2xl border border-white/[0.08] bg-zinc-900/60 p-3.5 sm:p-4'
-                                : ''
+                              "flex flex-col items-start gap-1.5 p-3 cursor-pointer w-full rounded-xl transition-all mb-1 last:mb-0 border",
+                              selectedAgentId === agent.id
+                                ? "bg-primary/10 border-primary/50 shadow-[0_0_15px_rgba(139,92,246,0.15)]"
+                                : "border-transparent hover:bg-white/5 focus:bg-white/5"
                             )}
                           >
-                            {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
-                              <div className="flex flex-wrap gap-2 mb-2">
-                                {message.attachments.map((file, fIdx) => (
-                                  <div key={fIdx} className="flex flex-col gap-2 max-w-[200px]">
-                                    {file.type === 'image' && file.content ? (
-                                      <div className="relative rounded-lg overflow-hidden border border-white/10 shadow-sm group/img">
-                                        <Image src={file.content} alt={file.name} width={200} height={150} unoptimized className="w-full h-auto object-cover max-h-[150px]" />
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center gap-2 px-2 py-1.5 bg-white/10 rounded-lg border border-white/10">
-                                        {file.type === 'image' ? <ImageIcon className="h-3 w-3" /> : file.type === 'pdf' ? <FileDigit className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
-                                        <span className="text-[10px] font-medium truncate">{file.name}</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
+                            <div className="flex items-center gap-2 w-full">
+                              <span className="text-sm leading-none">{agent.icon || '🤖'}</span>
+                              <span className="font-bold text-[13px]">{agent.name}</span>
+                            </div>
+                            {agent.description && (
+                              <p className="text-[11px] text-zinc-400 whitespace-normal leading-relaxed text-left">
+                                {agent.description}
+                              </p>
                             )}
-                            {message.type === 'quiz' && message.quiz ? (
-                              <QuizCard
-                                quiz={message.quiz}
-                                onSubmit={(answers) => handleQuizSubmit(index, answers)}
-                                isSubmitting={isQuizLoading}
-                              />
-                            ) : message.type === 'quiz-result' && message.quizResult ? (
-                              <QuizResultCard
-                                result={message.quizResult}
-                                quiz={message.quiz}
-                                onRegenerate={() => handleRegenerateQuiz(message.quiz!, message.quizResult!)}
-                                isRegenerating={isQuizLoading}
-                                deepenedTags={deepenedTags}
-                                isDeepeningMap={isDeepeningMap}
-                                onDeepenMap={isCurrentMapChat && onQuizDeepen ? async (weakSections) => {
-                                  setIsDeepeningMap(true);
-                                  try {
-                                    // Filter out already deepened sections before deepening
-                                    const sectionsToDeepen = weakSections.filter(s => !deepenedTags.includes(s.tag));
-                                    if (sectionsToDeepen.length === 0) {
-                                      return; // All sections already deepened
-                                    }
-                                    await onQuizDeepen(sectionsToDeepen, topic);
-                                    // Track which tags were deepened
-                                    setDeepenedTags(prev => [...new Set([...prev, ...sectionsToDeepen.map(s => s.tag)])]);
-                                  } finally {
-                                    setIsDeepeningMap(false);
-                                  }
-                                } : undefined}
-                              />
-                            ) : message.type === 'quiz-selector' ? (
-                              <div className="flex flex-col gap-4">
-                                <p className="text-sm font-medium leading-relaxed">
-                                  I&apos;m ready to prepare a quiz for you on **{activeSession?.title || topic}**. Which level of challenge would you like?
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+
+                    {/* PDF Export Button */}
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={exportChatToPDF}
+                            disabled={!activeSession || messages.length === 0}
+                          >
+                            <Download className="h-5 w-5" />
+                            <span className="sr-only">Export to PDF</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">
+                          <p>Export to PDF</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+
+                    {/* Clear Chat Button */}
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={clearChat}
+                            disabled={!activeSession || messages.length === 0}
+                          >
+                            <Eraser className="h-5 w-5" />
+                            <span className="sr-only">Clear Chat</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">
+                          <p>Clear Chat</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={openPinnedMessages}
+                            className={cn('relative')}
+                          >
+                            <Pin className="h-5 w-5" />
+                            {canvasPinnedMessages.length > 0 && (
+                              <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-500 text-[9px] font-bold text-white">
+                                {canvasPinnedMessages.length}
+                              </span>
+                            )}
+                            <span className="sr-only">Pinned Messages</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom"><p>Pinned Messages</p></TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={toggleQuickExplanations}
+                            className={cn('relative', (explainTopic !== null || isExplainHistoryOpen) && 'text-violet-200 bg-violet-500/15 ring-1 ring-violet-400/30')}
+                          >
+                            <CanvasActionIcon.QuickExplain className="h-5 w-5" />
+                            {historyExplanations.length > 0 && (
+                              <span className="absolute top-0 right-0 flex h-3.5 min-w-3.5 px-0.5 items-center justify-center rounded-full bg-violet-500 text-[9px] font-bold text-white ring-2 ring-popover">
+                                {historyExplanations.length}
+                              </span>
+                            )}
+                            <span className="sr-only">Quick Explanations</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom"><p>Quick Explanations</p></TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+
+                    <Button type="button" variant="ghost" size="icon" onClick={() => setView('history')}>
+                      <History className="h-5 w-5" />
+                      <span className="sr-only">Chat History</span>
+                    </Button>
+
+                  </div>
+                  <Button type="button" variant="ghost" size="icon" className="max-sm:size-11" onClick={() => void startNewChat()} disabled={!user || isSessionLoading || hasLoadError || Boolean(canvasChatId && !canvasMap)}>
+                    <CanvasActionIcon.NewChat className="h-5 w-5" />
+                    <span className="sr-only">New Chat</span>
+                  </Button>
+                </>
+              )}
+              <SheetClose asChild>
+                <Button type="button" variant="ghost" size="icon" className="max-sm:size-11">
+                  <X className="h-5 w-5" />
+                  <span className="sr-only">Close</span>
+                </Button>
+              </SheetClose>
+            </div>
+          </div>
+
+          {hasSaveError && (
+            <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/30 px-4 py-2 text-sm">
+              <span>Some chat changes couldn’t be saved.</span>
+              <Button type="button" variant="outline" size="sm" onClick={retryFailedSaves}>Retry save</Button>
+            </div>
+          )}
+          {hasLoadError && (
+            <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/30 px-4 py-2 text-sm">
+              <span>Couldn’t load chat history.</span>
+              <Button type="button" variant="outline" size="sm" onClick={retryLoad}>Retry loading</Button>
+            </div>
+          )}
+          {view === 'chat' ? (
+            <>
+              <ScrollArea className="min-h-0 min-w-0 flex-grow px-2.5 sm:px-4">
+                <div className="flex flex-col gap-3 py-3 sm:gap-4 sm:py-4">
+                  {messages.length === 0 && (
+                    <div className="text-center p-3 relative min-h-full flex flex-col items-center justify-start pt-5 sm:p-6 sm:pt-16">
+                      {/* Enhanced Animated Gradient Background Layer */}
+                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden">
+                        <div className="w-64 h-64 rounded-full bg-gradient-to-r from-purple-500/10 via-blue-500/10 to-indigo-500/10 blur-[80px] animate-pulse-glow" />
+                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-primary/5 rounded-full blur-[100px]" />
+                      </div>
+
+                      {/* Central Hero Section */}
+                      <div className="relative z-10 mb-4 w-full sm:mb-6">
+                        <motion.div
+                          initial={{ opacity: 0, y: 20 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.5 }}
+                        >
+                          <div className="relative inline-block mb-2 sm:mb-6">
+                            <div className="absolute inset-0 bg-primary/20 blur-2xl rounded-full" />
+                            <Avatar className="size-12 sm:size-20 border-2 border-primary/50 mx-auto shadow-2xl relative z-10 group-hover:scale-110 transition-transform duration-500">
+                              <AvatarFallback className="bg-zinc-950 text-primary">
+                                <Bot className="size-6 sm:size-10 animate-float" />
+                              </AvatarFallback>
+                            </Avatar>
+                          </div>
+
+                          <h2 className="text-xl md:text-2xl font-black text-white tracking-tight mb-2 line-clamp-2 px-6">
+                            {(() => {
+                              const effectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
+                                ? activeSession.title
+                                : (isCurrentMapChat ? topic : 'General Conversation');
+                              return effectiveTopic === 'General Conversation' ? "How can I help you?" : `Explore ${effectiveTopic}`;
+                            })()}
+                          </h2>
+                          <p className="hidden sm:block text-zinc-500 text-xs font-medium uppercase tracking-[0.2em] animate-pulse">
+                            AI Knowledge Assistant Active
+                          </p>
+                        </motion.div>
+                      </div>
+
+                      {/* Bento Grid Suggestions */}
+                      <div className="grid grid-cols-2 gap-2 sm:gap-3 w-full max-w-lg relative z-10">
+                        {[
+                          {
+                            title: CanvasActionLabel.DeepDive,
+                            subtitle: "Explore this topic in depth",
+                            icon: CanvasActionIcon.DeepDive,
+                            prompt: buildDeepDivePrompt(isBentoGeneral ? 'a random interesting topic' : bentoEffectiveTopic),
+                            color: "bg-purple-500/10 hover:bg-purple-500/20",
+                            border: "border-purple-500/20",
+                            iconColor: "text-purple-400"
+                          },
+                          {
+                            title: CanvasActionLabel.Quiz,
+                            subtitle: "Adaptive Learning Engine",
+                            icon: CanvasActionIcon.Quiz,
+                            prompt: "quiz",
+                            color: "bg-emerald-500/10 hover:bg-emerald-500/20",
+                            border: "border-emerald-500/20",
+                            iconColor: "text-emerald-400"
+                          },
+                          {
+                            title: "Key Concepts",
+                            subtitle: "Master the core pillars",
+                            icon: GraduationCap,
+                            prompt: `What are the most important concepts to master in ${isBentoGeneral ? 'Learning' : bentoEffectiveTopic}?`,
+                            color: "bg-blue-500/10 hover:bg-blue-500/20",
+                            border: "border-blue-500/20",
+                            iconColor: "text-blue-400"
+                          },
+                          {
+                            title: "Interesting Facts",
+                            subtitle: "Discover surprising takeaways",
+                            icon: CanvasActionIcon.InterestingFacts,
+                            prompt: `Surprise me with some incredible facts about ${isBentoGeneral ? 'the universe' : bentoEffectiveTopic}`,
+                            color: "bg-orange-500/10 hover:bg-orange-500/20",
+                            border: "border-orange-500/20",
+                            iconColor: "text-orange-400"
+                          }
+                        ].map((item, index) => (
+                          <div key={index} className="relative group">
+                            <motion.div
+                              initial={{ opacity: 0, y: 10 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: 0.2 + index * 0.05 }}
+                              onClick={() => {
+                                if (item.title === CanvasActionLabel.Quiz) {
+                                  setQuizShowingDifficultySelector(true);
+                                } else {
+                                  handleSend(item.prompt);
+                                }
+                              }}
+                              className={cn(
+                                "w-full flex items-center gap-1.5 min-h-11 p-2 sm:gap-3 sm:p-3.5 rounded-2xl border transition-all duration-300 text-left hover:scale-[1.02] hover:shadow-lg active:scale-95 cursor-pointer",
+                                item.color,
+                                item.border
+                              )}
+                            >
+                              <div className={cn(
+                                "size-7 sm:size-10 shrink-0 rounded-xl flex items-center justify-center bg-zinc-950 border border-white/5 shadow-inner transition-transform group-hover:rotate-12",
+                                item.iconColor
+                              )}>
+                                <item.icon className="size-4 sm:size-5" />
+                              </div>
+                              <div className="flex-grow">
+                                <h4 className="text-xs font-bold text-white uppercase tracking-wider">{item.title}</h4>
+                                <p className="hidden sm:line-clamp-1 text-[10px] text-zinc-500 group-hover:text-zinc-300 transition-colors">
+                                  {item.subtitle}
                                 </p>
-                                <div className="flex flex-wrap gap-2 pt-2">
-                                  {[
-                                    { id: 'easy', label: 'Easy', color: 'bg-green-500/10 text-green-400 border-green-500/20' },
-                                    { id: 'medium', label: 'Medium', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
-                                    { id: 'hard', label: 'Hard', color: 'bg-red-500/10 text-red-400 border-red-500/20' }
-                                  ].map((d) => (
+                              </div>
+                            </motion.div>
+
+                            {item.title === CanvasActionLabel.Quiz && (quizShowingDifficultySelector || initialMode === 'quiz') && (
+                              <motion.div
+                                initial={{ opacity: 0, scale: 0.9, y: 10 }}
+                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                className="absolute inset-0 z-20 bg-zinc-950/90 backdrop-blur-md rounded-2xl border border-emerald-500/30 p-2 flex flex-col justify-center gap-1.5"
+                              >
+                                <p className="text-[9px] font-bold text-center text-emerald-400 uppercase tracking-widest mb-1">Choose Difficulty</p>
+                                <div className="flex items-center justify-center gap-1">
+                                  {['easy', 'medium', 'hard'].map((d) => (
                                     <Button
-                                      key={d.id}
+                                      key={d}
                                       variant="ghost"
                                       size="sm"
-                                      onClick={() => handleStartQuiz(d.id as any, index)}
-                                      className={cn(
-                                        "h-10 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl border hover:scale-105 active:scale-95 transition-all backdrop-blur-md font-sans",
-                                        d.color
-                                      )}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleStartQuiz(d as any);
+                                      }}
+                                      className="h-8 text-[10px] font-bold uppercase rounded-lg hover:bg-emerald-500/20 hover:text-emerald-400 border border-white/5 font-sans"
                                     >
-                                      {d.label}
+                                      {d}
                                     </Button>
                                   ))}
                                 </div>
-                              </div>
-                            ) : message.role === 'user' ? (
-                              <p className="text-sm text-zinc-100 leading-relaxed whitespace-pre-wrap">{message.content}</p>
-                            ) : (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setQuizShowingDifficultySelector(false); }}
+                                  className="text-[9px] text-zinc-500 hover:text-white uppercase font-bold mt-1 font-sans"
+                                >
+                                  Cancel
+                                </button>
+                              </motion.div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Quick Resume Link - Subtly placed at bottom */}
+                      {sessions.filter(s => s.id !== activeSessionId && s.messages.length > 0).length > 0 && (
+                        <motion.div
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          transition={{ delay: 0.6 }}
+                          className="mt-8 flex items-center gap-2 text-zinc-600 hover:text-zinc-400 cursor-pointer transition-colors"
+                          onClick={() => setView('history')}
+                        >
+                          <History className="w-3.5 h-3.5" />
+                          <span className="text-[10px] font-bold uppercase tracking-widest leading-none">View Recent Sessions</span>
+                        </motion.div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Messages and Suggestions List */}
+                  <div className="flex flex-col gap-6">
+                    <AnimatePresence initial={false} mode="popLayout">
+                      {messages.map((message, index) => {
+                        // Skip quiz-selector messages that have been hidden after selection
+                        if (message.type === 'quiz-selector' && hiddenSelectorMessages.has(index)) {
+                          return null;
+                        }
+                        // Skip quick-explain messages
+                        if (message.type === 'quick-explain') {
+                          return null;
+                        }
+                        const isTextMessage = message.type === 'text';
+                        return (
+                          <motion.div
+                            key={`${activeSessionId}-${index}`}
+                            id={`message-${activeSessionId}-${index}`}
+                            initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={{ duration: 0.3, ease: "easeOut" }}
+                            className="flex flex-col gap-3"
+                          >
+                            <div
+                              className={cn(
+                                'flex items-start',
+                                message.role === 'user' ? 'justify-end' : 'justify-start gap-2.5 sm:gap-3'
+                              )}
+                            >
+                              {message.role === 'ai' && (
+                                <div
+                                  aria-hidden="true"
+                                  className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-400/25 bg-violet-500/15 text-violet-300"
+                                >
+                                  <Sparkles className="size-3.5" />
+                                </div>
+                              )}
                               <div
-                                className="text-sm prose prose-sm max-w-none leading-relaxed prose-invert break-words"
-                                style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}
+                                className={cn(
+                                  'min-w-0 transition-colors duration-200 break-words overflow-wrap-anywhere group',
+                                  message.role === 'user'
+                                    ? 'max-w-[82%] rounded-2xl rounded-tr-sm border border-violet-400/20 bg-violet-500/[0.12] px-3.5 py-2 text-zinc-100 shadow-sm'
+                                    : 'flex-1'
+                                )}
                               >
-                                {(() => {
-                                  const displayContent = activeStreamingId === message.id && streamText ? streamText : message.content;
-                                  const isCurrentlyStreaming = activeStreamingId === message.id;
-                                  if (isCurrentlyStreaming && !displayContent && !reasoning && toolCalls.length === 0) {
-                                    return (
-                                      <ThinkingStatus label={usePdfContext ? 'Reading context…' : 'Thinking…'} />
-                                    );
-                                  }
-  return (
-                                      <div className="markdown-container space-y-4 min-w-0 w-full">
-                                        {/* Reasoning & Thought Chain (Persistent or Streaming) */}
-                                        <ThoughtTrace 
-                                          reasoning={isCurrentlyStreaming ? reasoning : message.reasoning}
-                                          thoughtChain={message.thoughtChain}
-                                          initiallyExpanded={isCurrentlyStreaming}
-                                        />
-
-                                        {/* Tool Calls Block */}
-                                        {isCurrentlyStreaming && toolCalls.length > 0 && (
-                                          <div className="flex flex-col gap-2 mb-4">
-                                            {toolCalls.map((tool, tIdx) => (
-                                              <motion.div 
-                                                key={tIdx}
-                                                initial={{ opacity: 0, x: -10 }}
-                                                animate={{ opacity: 1, x: 0 }}
-                                                className="flex items-center gap-2 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-[11px]"
-                                              >
-                                                {tool.status === 'calling' ? (
-                                                  <Loader2 className="w-3 h-3 animate-spin text-yellow-400" />
-                                                ) : (
-                                                  <Check className="w-3 h-3 text-emerald-400" />
-                                                )}
-                                                <span className="font-mono text-zinc-400">
-                                                  Using <span className="text-zinc-200 font-bold">{tool.name}</span>
-                                                  {tool.status === 'completed' && <span className="text-zinc-500"> (done)</span>}
-                                                </span>
-                                              </motion.div>
-                                            ))}
-                                          </div>
-                                        )}
-
-                                        <MarkdownRenderer 
-                                          content={displayContent}
-                                          compactOnMobile
-                                          onEntityClick={onTopicClick}
-                                          onEntityAction={handleEntityAction}
-                                          onQuizSubmit={handleInlineQuizSubmit}
-                                        />
-                                        {isCurrentlyStreaming && displayContent && (
-                                          <span className="inline-block w-0.5 h-4 bg-zinc-400 ml-0.5 animate-pulse align-middle" />
-                                        )}
+                                {message.isPinned && (
+                                  <div className={cn('flex items-center gap-1.5', message.role === 'user' ? 'mb-1' : 'mb-1.5')}>
+                                    <Pin className="h-3 w-3 text-amber-400 fill-amber-400" />
+                                    <span className="text-[10px] font-semibold text-amber-400/90 uppercase tracking-widest">Pinned</span>
+                                  </div>
+                                )}
+                                <div
+                                  className={cn(
+                                    message.role === 'ai' && (message.type === 'quiz' || message.type === 'quiz-result' || message.type === 'quiz-selector')
+                                      ? 'rounded-2xl border border-white/[0.08] bg-zinc-900/60 p-3.5 sm:p-4'
+                                      : ''
+                                  )}
+                                >
+                                  {message.role === 'user' && message.attachments && message.attachments.length > 0 && (
+                                    <div className="flex flex-wrap gap-2 mb-2">
+                                      {message.attachments.map((file, fIdx) => (
+                                        <div key={fIdx} className="flex flex-col gap-2 max-w-[200px]">
+                                          {file.type === 'image' && file.content ? (
+                                            <div className="relative rounded-lg overflow-hidden border border-white/10 shadow-sm group/img">
+                                              <Image src={file.content} alt={file.name} width={200} height={150} unoptimized className="w-full h-auto object-cover max-h-[150px]" />
+                                            </div>
+                                          ) : (
+                                            <div className="flex items-center gap-2 px-2 py-1.5 bg-white/10 rounded-lg border border-white/10">
+                                              {file.type === 'image' ? <ImageIcon className="h-3 w-3" /> : file.type === 'pdf' ? <FileDigit className="h-3 w-3" /> : <FileText className="h-3 w-3" />}
+                                              <span className="text-[10px] font-medium truncate">{file.name}</span>
+                                            </div>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {message.type === 'quiz' && message.quiz ? (
+                                    <QuizCard
+                                      quiz={message.quiz}
+                                      onSubmit={(answers) => handleQuizSubmit(index, answers)}
+                                      isSubmitting={isQuizLoading}
+                                    />
+                                  ) : message.type === 'quiz-result' && message.quizResult ? (
+                                    <QuizResultCard
+                                      result={message.quizResult}
+                                      quiz={message.quiz}
+                                      onRegenerate={() => handleRegenerateQuiz(message.quiz!, message.quizResult!)}
+                                      isRegenerating={isQuizLoading}
+                                      deepenedTags={deepenedTags}
+                                      isDeepeningMap={isDeepeningMap}
+                                      onDeepenMap={isCurrentMapChat && onQuizDeepen ? async (weakSections) => {
+                                        setIsDeepeningMap(true);
+                                        try {
+                                          // Filter out already deepened sections before deepening
+                                          const sectionsToDeepen = weakSections.filter(s => !deepenedTags.includes(s.tag));
+                                          if (sectionsToDeepen.length === 0) {
+                                            return; // All sections already deepened
+                                          }
+                                          await onQuizDeepen(sectionsToDeepen, topic);
+                                          // Track which tags were deepened
+                                          setDeepenedTags(prev => [...new Set([...prev, ...sectionsToDeepen.map(s => s.tag)])]);
+                                        } finally {
+                                          setIsDeepeningMap(false);
+                                        }
+                                      } : undefined}
+                                    />
+                                  ) : message.type === 'quiz-selector' ? (
+                                    <div className="flex flex-col gap-4">
+                                      <p className="text-sm font-medium leading-relaxed">
+                                        I&apos;m ready to prepare a quiz for you on **{activeSession?.title || topic}**. Which level of challenge would you like?
+                                      </p>
+                                      <div className="flex flex-wrap gap-2 pt-2">
+                                        {[
+                                          { id: 'easy', label: 'Easy', color: 'bg-green-500/10 text-green-400 border-green-500/20' },
+                                          { id: 'medium', label: 'Medium', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' },
+                                          { id: 'hard', label: 'Hard', color: 'bg-red-500/10 text-red-400 border-red-500/20' }
+                                        ].map((d) => (
+                                          <Button
+                                            key={d.id}
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => handleStartQuiz(d.id as any, index)}
+                                            className={cn(
+                                              "h-10 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl border hover:scale-105 active:scale-95 transition-all backdrop-blur-md font-sans",
+                                              d.color
+                                            )}
+                                          >
+                                            {d.label}
+                                          </Button>
+                                        ))}
                                       </div>
+                                    </div>
+                                  ) : message.role === 'user' ? (
+                                    <p className="text-sm text-zinc-100 leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                                  ) : (
+                                    <div
+                                      className="text-sm prose prose-sm max-w-none leading-relaxed prose-invert break-words"
+                                      style={{ overflowWrap: 'break-word', wordBreak: 'break-word' }}
+                                    >
+                                      {(() => {
+                                        const displayContent = activeStreamingId === message.id && streamText ? streamText : message.content;
+                                        const isCurrentlyStreaming = activeStreamingId === message.id;
+                                        if (isCurrentlyStreaming && !displayContent && !reasoning && toolCalls.length === 0) {
+                                          return (
+                                            <ThinkingStatus label={usePdfContext ? 'Reading context…' : 'Thinking…'} />
+                                          );
+                                        }
+                                        return (
+                                          <div className="markdown-container space-y-4 min-w-0 w-full">
+                                            {/* Reasoning & Thought Chain (Persistent or Streaming) */}
+                                            <ThoughtTrace
+                                              reasoning={isCurrentlyStreaming ? reasoning : message.reasoning}
+                                              thoughtChain={message.thoughtChain}
+                                              initiallyExpanded={isCurrentlyStreaming}
+                                            />
+
+                                            {/* Tool Calls Block */}
+                                            {isCurrentlyStreaming && toolCalls.length > 0 && (
+                                              <div className="flex flex-col gap-2 mb-4">
+                                                {toolCalls.map((tool, tIdx) => (
+                                                  <motion.div
+                                                    key={tIdx}
+                                                    initial={{ opacity: 0, x: -10 }}
+                                                    animate={{ opacity: 1, x: 0 }}
+                                                    className="flex items-center gap-2 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-[11px]"
+                                                  >
+                                                    {tool.status === 'calling' ? (
+                                                      <Loader2 className="w-3 h-3 animate-spin text-yellow-400" />
+                                                    ) : (
+                                                      <Check className="w-3 h-3 text-emerald-400" />
+                                                    )}
+                                                    <span className="font-mono text-zinc-400">
+                                                      Using <span className="text-zinc-200 font-bold">{tool.name}</span>
+                                                      {tool.status === 'completed' && <span className="text-zinc-500"> (done)</span>}
+                                                    </span>
+                                                  </motion.div>
+                                                ))}
+                                              </div>
+                                            )}
+
+                                            <MarkdownRenderer
+                                              content={displayContent}
+                                              compactOnMobile
+                                              onEntityClick={onTopicClick}
+                                              onEntityAction={handleEntityAction}
+                                              onQuizSubmit={handleInlineQuizSubmit}
+                                            />
+                                            {isCurrentlyStreaming && displayContent && (
+                                              <span className="inline-block w-0.5 h-4 bg-zinc-400 ml-0.5 animate-pulse align-middle" />
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
+                                    </div>
+                                  )}
+                                </div>
+                                {isTextMessage && message.role === 'ai' && (() => {
+                                  const isCurrentlyStreaming = activeStreamingId === message.id;
+                                  if (isCurrentlyStreaming) return null;
+                                  const actionContent = activeStreamingId === message.id && streamText ? streamText : message.content;
+                                  const isLatestAiMessage = index === messages.length - 1;
+                                  const hasRelatedAction = isLatestAiMessage && (isGeneratingRelated || relatedQuestions.length > 0);
+                                  return (
+                                    <div className={cn(
+                                      "grid transition-[grid-template-rows,opacity] duration-200",
+                                      isLatestAiMessage
+                                        ? "grid-rows-[1fr] opacity-100"
+                                        : "sm:grid-rows-[0fr] sm:opacity-0 sm:group-hover:grid-rows-[1fr] sm:group-hover:opacity-100 sm:group-focus-within:grid-rows-[1fr] sm:group-focus-within:opacity-100"
+                                    )}>
+                                      <div className="overflow-hidden">
+                                        <div className="flex items-center gap-0.5 pt-1.5">
+                                          <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                            <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
+                                              {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                                            </Button>
+                                          </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
+                                          <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                            <Button variant="ghost" size="icon" aria-label="Regenerate response" disabled={Boolean(pendingReply)} className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
+                                              <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
+                                            </Button>
+                                          </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
+                                          <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                            <Button
+                                              variant="ghost"
+                                              size="icon"
+                                              aria-label={CanvasActionLabel.CreateMap + " from message"}
+                                              className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
+                                              onClick={() => {
+                                                const userMsg = index > 0 && messages[index - 1]?.role === 'user'
+                                                  ? messages[index - 1].content
+                                                  : undefined;
+                                                setCreateMindmapUserMessage(userMsg || '');
+                                                setCreateMindmapContent(actionContent);
+                                                setCreateMindmapOpen(true);
+                                              }}
+                                            >
+                                              <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
+                                            </Button>
+                                          </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
+                                          <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                            <Button
+                                              variant="ghost" size="icon"
+                                              aria-label={message.isPinned ? "Unpin message" : "Pin message"}
+                                              className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10")}
+                                              onClick={() => togglePinMessage(message.id)}
+                                            >
+                                              <motion.div animate={message.isPinned ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.3 }}>
+                                                <Pin className={cn("h-3.5 w-3.5", message.isPinned && "fill-current")} />
+                                              </motion.div>
+                                            </Button>
+                                          </TooltipTrigger><TooltipContent side="top">{message.isPinned ? 'Unpin' : 'Pin'}</TooltipContent></Tooltip></TooltipProvider>
+                                          {hasRelatedAction && (
+                                            <TooltipProvider><Tooltip><TooltipTrigger asChild>
+                                              <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                aria-label={showRelatedQuestions ? "Hide related questions" : "Show related questions"}
+                                                aria-expanded={showRelatedQuestions}
+                                                className={cn(
+                                                  "relative h-7 w-7 rounded-lg transition-all",
+                                                  showRelatedQuestions
+                                                    ? "text-primary bg-primary/15 hover:bg-primary/20"
+                                                    : "text-zinc-400 hover:text-primary hover:bg-primary/10"
+                                                )}
+                                                onClick={() => setShowRelatedQuestions((prev) => !prev)}
+                                              >
+                                                {isGeneratingRelated ? (
+                                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                ) : (
+                                                  <Sparkles className="h-3.5 w-3.5" />
+                                                )}
+                                                {!isGeneratingRelated && relatedQuestions.length > 0 && (
+                                                  <span
+                                                    aria-hidden="true"
+                                                    className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-bold leading-none text-primary-foreground"
+                                                  >
+                                                    {relatedQuestions.length}
+                                                  </span>
+                                                )}
+                                              </Button>
+                                            </TooltipTrigger><TooltipContent side="top">
+                                                {isGeneratingRelated
+                                                  ? 'Finding related questions...'
+                                                  : showRelatedQuestions
+                                                    ? 'Hide related questions'
+                                                    : `Related questions (${relatedQuestions.length})`}
+                                              </TooltipContent></Tooltip></TooltipProvider>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
                                   );
                                 })()}
                               </div>
-                            )}
-                          </div>
-                          {isTextMessage && message.role === 'ai' && (() => {
-                            const isCurrentlyStreaming = activeStreamingId === message.id;
-                            if (isCurrentlyStreaming) return null;
-                            const actionContent = activeStreamingId === message.id && streamText ? streamText : message.content;
-                            const isLatestAiMessage = index === messages.length - 1;
-                            const hasRelatedAction = isLatestAiMessage && (isGeneratingRelated || relatedQuestions.length > 0);
-                            return (
-                              <div className={cn(
-                                "grid transition-[grid-template-rows,opacity] duration-200",
-                                isLatestAiMessage
-                                  ? "grid-rows-[1fr] opacity-100"
-                                  : "sm:grid-rows-[0fr] sm:opacity-0 sm:group-hover:grid-rows-[1fr] sm:group-hover:opacity-100 sm:group-focus-within:grid-rows-[1fr] sm:group-focus-within:opacity-100"
-                              )}>
-                                <div className="overflow-hidden">
-                                  <div className="flex items-center gap-0.5 pt-1.5">
-                                    <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                      <Button variant="ghost" size="icon" aria-label="Copy message" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleCopyMessage(actionContent, index)}>
-                                        {copiedIndex === index ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                                      </Button>
-                                    </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
-                                    <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                      <Button variant="ghost" size="icon" aria-label="Regenerate response" disabled={Boolean(pendingReply)} className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
-                                        <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
-                                      </Button>
-                                    </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
-                                    <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                      <Button 
-                                        variant="ghost" 
-                                        size="icon" 
-                                        aria-label={CanvasActionLabel.CreateMap + " from message"}
-                                        className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10"
-                                        onClick={() => {
-                                          const userMsg = index > 0 && messages[index - 1]?.role === 'user'
-                                            ? messages[index - 1].content
-                                            : undefined;
-                                          setCreateMindmapUserMessage(userMsg || '');
-                                          setCreateMindmapContent(actionContent);
-                                          setCreateMindmapOpen(true);
-                                        }}
-                                      >
-                                        <CanvasActionIcon.CreateMap className="h-3.5 w-3.5" />
-                                      </Button>
-                                    </TooltipTrigger><TooltipContent side="top">{CanvasActionLabel.CreateMap}</TooltipContent></Tooltip></TooltipProvider>
-                                    <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                      <Button
-                                        variant="ghost" size="icon"
-                                        aria-label={message.isPinned ? "Unpin message" : "Pin message"}
-                                        className={cn("h-7 w-7 rounded-lg transition-all", message.isPinned ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" : "text-zinc-400 hover:text-amber-400 hover:bg-amber-500/10")}
-                                        onClick={() => togglePinMessage(message.id)}
-                                      >
-                                        <motion.div animate={message.isPinned ? { scale: [1, 1.3, 1] } : { scale: 1 }} transition={{ duration: 0.3 }}>
-                                          <Pin className={cn("h-3.5 w-3.5", message.isPinned && "fill-current")} />
-                                        </motion.div>
-                                      </Button>
-                                    </TooltipTrigger><TooltipContent side="top">{message.isPinned ? 'Unpin' : 'Pin'}</TooltipContent></Tooltip></TooltipProvider>
-                                    {hasRelatedAction && (
-                                      <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          aria-label={showRelatedQuestions ? "Hide related questions" : "Show related questions"}
-                                          aria-expanded={showRelatedQuestions}
-                                          className={cn(
-                                            "relative h-7 w-7 rounded-lg transition-all",
-                                            showRelatedQuestions
-                                              ? "text-primary bg-primary/15 hover:bg-primary/20"
-                                              : "text-zinc-400 hover:text-primary hover:bg-primary/10"
-                                          )}
-                                          onClick={() => setShowRelatedQuestions((prev) => !prev)}
-                                        >
-                                          {isGeneratingRelated ? (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                          ) : (
-                                            <Sparkles className="h-3.5 w-3.5" />
-                                          )}
-                                          {!isGeneratingRelated && relatedQuestions.length > 0 && (
-                                            <span
-                                              aria-hidden="true"
-                                              className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-0.5 text-[8px] font-bold leading-none text-primary-foreground"
-                                            >
-                                              {relatedQuestions.length}
-                                            </span>
-                                          )}
-                                        </Button>
-                                      </TooltipTrigger><TooltipContent side="top">
-                                        {isGeneratingRelated
-                                          ? 'Finding related questions...'
-                                          : showRelatedQuestions
-                                            ? 'Hide related questions'
-                                            : `Related questions (${relatedQuestions.length})`}
-                                      </TooltipContent></Tooltip></TooltipProvider>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      </div>
+                            </div>
 
-                      {/* Related Questions Section - Collapsed by default, toggled from the action row */}
-                      {message.role === 'ai' && index === messages.length - 1 && activeStreamingId !== message.id && showRelatedQuestions && (isGeneratingRelated || relatedQuestions.length > 0) && (
-                        <div className="ml-0 sm:ml-9 flex flex-col gap-3">
-                          {/* Toggle Header */}
-                          <div className="flex items-center justify-between">
-                            <button
-                              onClick={() => setShowRelatedQuestions(false)}
-                              className="flex items-center gap-2 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest hover:text-primary transition-colors group"
-                            >
-                              <Sparkles className={cn("h-3 w-3", isGeneratingRelated ? "animate-spin text-zinc-400" : "text-zinc-500 group-hover:text-zinc-300")} />
-                              <span>Related Questions</span>
-                              <motion.div
-                                animate={{ rotate: showRelatedQuestions ? 0 : -90 }}
-                                transition={{ duration: 0.2 }}
-                              >
-                                <ChevronRight className="h-3 w-3" />
-                              </motion.div>
-                            </button>
-
-                            {relatedQuestions.length > 0 && !isGeneratingRelated && (
-                              <div className="h-[1px] flex-grow bg-border/30 ml-3" />
-                            )}
-                          </div>
-
-                          {/* Content Area */}
-                          <AnimatePresence mode="wait">
-                            {isGeneratingRelated ? (
-                              <motion.div
-                                key="loading"
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={{ opacity: 0 }}
-                                className="flex items-center gap-2 text-xs text-muted-foreground animate-pulse py-1"
-                              >
-                                <Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
-                                <span>Finding relevant insights...</span>
-                              </motion.div>
-                            ) : relatedQuestions.length > 0 && (
-                              <motion.div
-                                key="questions"
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                transition={{ duration: 0.3, ease: 'easeInOut' }}
-                                className="overflow-hidden"
-                              >
-                                <div className="flex flex-col gap-2.5 pt-1">
-                                  {relatedQuestions.map((q: string, qIndex: number) => (
-                                    <motion.button
-                                      key={qIndex}
-                                      initial={{ opacity: 0, x: -10 }}
-                                      animate={{ opacity: 1, x: 0 }}
-                                      transition={{ delay: qIndex * 0.05 }}
-                                      onClick={() => handleSend(q)}
-                                      className="group relative text-[11px] bg-zinc-900/50 hover:bg-zinc-800/80 text-zinc-300 hover:text-white border border-white/[0.06] hover:border-primary/30 py-2.5 px-4 rounded-2xl transition-all duration-200 flex items-start gap-3 text-left w-full shadow-sm hover:shadow-lg hover:shadow-primary/5 overflow-hidden font-sans"
+                            {/* Related Questions Section - Collapsed by default, toggled from the action row */}
+                            {message.role === 'ai' && index === messages.length - 1 && activeStreamingId !== message.id && showRelatedQuestions && (isGeneratingRelated || relatedQuestions.length > 0) && (
+                              <div className="ml-0 sm:ml-9 flex flex-col gap-3">
+                                {/* Toggle Header */}
+                                <div className="flex items-center justify-between">
+                                  <button
+                                    onClick={() => setShowRelatedQuestions(false)}
+                                    className="flex items-center gap-2 text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest hover:text-primary transition-colors group"
+                                  >
+                                    <Sparkles className={cn("h-3 w-3", isGeneratingRelated ? "animate-spin text-zinc-400" : "text-zinc-500 group-hover:text-zinc-300")} />
+                                    <span>Related Questions</span>
+                                    <motion.div
+                                      animate={{ rotate: showRelatedQuestions ? 0 : -90 }}
+                                      transition={{ duration: 0.2 }}
                                     >
-                                      <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.03] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                                      <div className="relative mt-0.5 p-1.5 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors flex-shrink-0">
-                                        <HelpCircle className="h-3 w-3 text-zinc-500 group-hover:text-zinc-300" />
-                                      </div>
-                                      <span className="relative flex-grow leading-relaxed font-medium">{q}</span>
-                                      <ChevronRight className="relative h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-200 mt-0.5 text-zinc-400" />
-                                    </motion.button>
-                                  ))}
+                                      <ChevronRight className="h-3 w-3" />
+                                    </motion.div>
+                                  </button>
+
+                                  {relatedQuestions.length > 0 && !isGeneratingRelated && (
+                                    <div className="h-[1px] flex-grow bg-border/30 ml-3" />
+                                  )}
                                 </div>
-                              </motion.div>
+
+                                {/* Content Area */}
+                                <AnimatePresence mode="wait">
+                                  {isGeneratingRelated ? (
+                                    <motion.div
+                                      key="loading"
+                                      initial={{ opacity: 0 }}
+                                      animate={{ opacity: 1 }}
+                                      exit={{ opacity: 0 }}
+                                      className="flex items-center gap-2 text-xs text-muted-foreground animate-pulse py-1"
+                                    >
+                                      <Loader2 className="h-3 w-3 animate-spin text-zinc-400" />
+                                      <span>Finding relevant insights...</span>
+                                    </motion.div>
+                                  ) : relatedQuestions.length > 0 && (
+                                    <motion.div
+                                      key="questions"
+                                      initial={{ opacity: 0, height: 0 }}
+                                      animate={{ opacity: 1, height: 'auto' }}
+                                      exit={{ opacity: 0, height: 0 }}
+                                      transition={{ duration: 0.3, ease: 'easeInOut' }}
+                                      className="overflow-hidden"
+                                    >
+                                      <div className="flex flex-col gap-2.5 pt-1">
+                                        {relatedQuestions.map((q: string, qIndex: number) => (
+                                          <motion.button
+                                            key={qIndex}
+                                            initial={{ opacity: 0, x: -10 }}
+                                            animate={{ opacity: 1, x: 0 }}
+                                            transition={{ delay: qIndex * 0.05 }}
+                                            onClick={() => handleSend(q)}
+                                            className="group relative text-[11px] bg-zinc-900/50 hover:bg-zinc-800/80 text-zinc-300 hover:text-white border border-white/[0.06] hover:border-primary/30 py-2.5 px-4 rounded-2xl transition-all duration-200 flex items-start gap-3 text-left w-full shadow-sm hover:shadow-lg hover:shadow-primary/5 overflow-hidden font-sans"
+                                          >
+                                            <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.03] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                                            <div className="relative mt-0.5 p-1.5 rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors flex-shrink-0">
+                                              <HelpCircle className="h-3 w-3 text-zinc-500 group-hover:text-zinc-300" />
+                                            </div>
+                                            <span className="relative flex-grow leading-relaxed font-medium">{q}</span>
+                                            <ChevronRight className="relative h-3.5 w-3.5 flex-shrink-0 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-200 mt-0.5 text-zinc-400" />
+                                          </motion.button>
+                                        ))}
+                                      </div>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              </div>
                             )}
-                          </AnimatePresence>
-                        </div>
-                      )}
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
 
-              {/* Quiz Generation / Regeneration Loading State */}
-              {isQuizLoading && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="flex items-start justify-start"
-                >
-                  <div className="bg-secondary/40 backdrop-blur-sm border border-white/5 rounded-2xl rounded-tl-sm overflow-hidden p-6 w-full max-w-lg shadow-xl relative">
-                    {/* Animated background pulse */}
-                    <div className="absolute inset-0 bg-zinc-500/5 animate-pulse" />
+                    {/* Quiz Generation / Regeneration Loading State */}
+                    {isQuizLoading && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        className="flex items-start justify-start"
+                      >
+                        <div className="bg-secondary/40 backdrop-blur-sm border border-white/5 rounded-2xl rounded-tl-sm overflow-hidden p-6 w-full max-w-lg shadow-xl relative">
+                          {/* Animated background pulse */}
+                          <div className="absolute inset-0 bg-zinc-500/5 animate-pulse" />
 
-                    <div className="relative z-10 flex flex-col items-center justify-center space-y-4">
-                      <div className="relative">
-                        <motion.div
-                          animate={{ rotate: 360 }}
-                          transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                          className="w-16 h-16 rounded-full border-2 border-dashed border-zinc-500/30"
-                        />
-                        <div className="absolute inset-0 flex items-center justify-center">
-                          <BrainCircuit className="w-8 h-8 text-zinc-400 animate-pulse" />
+                          <div className="relative z-10 flex flex-col items-center justify-center space-y-4">
+                            <div className="relative">
+                              <motion.div
+                                animate={{ rotate: 360 }}
+                                transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+                                className="w-16 h-16 rounded-full border-2 border-dashed border-zinc-500/30"
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center">
+                                <BrainCircuit className="w-8 h-8 text-zinc-400 animate-pulse" />
+                              </div>
+                            </div>
+                            <div className="text-center space-y-1">
+                              <h4 className="text-sm font-black text-white uppercase tracking-widest">Architecting Quiz</h4>
+                              <div className="flex items-center justify-center gap-1.5">
+                                <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
+                                <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce [animation-delay:-0.15s]" />
+                                <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce" />
+                              </div>
+                              <p className="text-[10px] text-zinc-500 font-medium uppercase tracking-tighter pt-2">AI is mapping your progress nodes...</p>
+                            </div>
+                          </div>
                         </div>
+                      </motion.div>
+                    )}
+
+                    {/* Loading spinner - shown only for non-streaming operations (quiz generation) */}
+                    {isLoading && !pendingReply && (
+                      <div className="flex items-start gap-2.5 sm:gap-3">
+                        <div
+                          aria-hidden="true"
+                          className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-400/25 bg-violet-500/15 text-violet-300"
+                        >
+                          <Sparkles className="size-3.5" />
+                        </div>
+                        <ThinkingStatus label="Thinking…" />
                       </div>
-                      <div className="text-center space-y-1">
-                        <h4 className="text-sm font-black text-white uppercase tracking-widest">Architecting Quiz</h4>
-                        <div className="flex items-center justify-center gap-1.5">
-                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
-                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce [animation-delay:-0.15s]" />
-                          <span className="w-1 h-1 bg-zinc-500 rounded-full animate-bounce" />
-                        </div>
-                        <p className="text-[10px] text-zinc-500 font-medium uppercase tracking-tighter pt-2">AI is mapping your progress nodes...</p>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
+                    )}
 
-              {/* Loading spinner - shown only for non-streaming operations (quiz generation) */}
-              {isLoading && !pendingReply && (
-                <div className="flex items-start gap-2.5 sm:gap-3">
-                  <div
-                    aria-hidden="true"
-                    className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-violet-400/25 bg-violet-500/15 text-violet-300"
-                  >
-                    <Sparkles className="size-3.5" />
+                    <div ref={messagesEndRef} />
                   </div>
-                  <ThinkingStatus label="Thinking…" />
                 </div>
-              )}
+              </ScrollArea>
+              {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
+              {!user ? (
+                <p className="border-t border-white/10 p-4 text-sm text-muted-foreground">
+                  <Link href="/login" className="font-semibold text-primary underline underline-offset-4">Sign in</Link> to start and save a chat.
+                </p>
+              ) : needsLinkedMap ? (
+                <div className="space-y-2 border-t border-white/10 p-4 text-sm text-muted-foreground">
+                  <p>{activeSession?.mapId?.startsWith('draft:')
+                    ? 'Return to the original Canvas draft to continue this chat.'
+                    : 'Open the linked map and reopen Chat to continue. Your messages are still available here.'}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {!!activeSession?.mapId && !activeSession.mapId.startsWith('draft:') && !isCurrentMapChat && (
+                      <Button asChild size="sm">
+                        <Link href={'/canvas?mapId=' + encodeURIComponent(activeSession.mapId)}>Open linked map</Link>
+                      </Button>
+                    )}
+                    <Button type="button" variant="outline" size="sm" onClick={openPageChat} disabled={Boolean(canvasChatId && !canvasMap)}>
+                      {canvasChatId ? 'Back to this map’s chat' : 'Back to general chat'}
+                    </Button>
+                  </div>
+                </div>
+              ) : <ChatComposer
+                input={input}
+                setInput={setInput}
+                isLoading={isLoading || isSourceContextLoading || !activeSession}
+                isStreaming={isStreaming}
+                onStop={handleStopReply}
+                attachments={attachments}
+                removeAttachment={removeAttachment}
+                isProcessingFiles={isProcessingFiles}
+                isScrapingUrl={isScrapingUrl}
+                fileInputRef={fileInputRef}
+                handleFileSelect={handleFileSelect}
+                handleSend={handleSend}
+                answerLength={answerLength}
+                onAnswerLengthChange={setAnswerLength}
+                provider={providerOptionsConfig.provider}
+                onUpdateProvider={updateConfig}
+                sourceFileType={sourceFileType}
+                hasMindMapData={!!mindMapData}
+                usePdfContext={usePdfContext}
+                setUsePdfContext={setUsePdfContext}
+              />}
+            </>
 
-              <div ref={messagesEndRef} />
-            </div>
-          </div>
-        </ScrollArea>
-        {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
-        {!user ? (
-          <p className="border-t border-white/10 p-4 text-sm text-muted-foreground">
-            <Link href="/login" className="font-semibold text-primary underline underline-offset-4">Sign in</Link> to start and save a chat.
-          </p>
-        ) : needsLinkedMap ? (
-          <div className="space-y-2 border-t border-white/10 p-4 text-sm text-muted-foreground">
-            <p>{activeSession?.mapId?.startsWith('draft:')
-              ? 'Return to the original Canvas draft to continue this chat.'
-              : 'Open the linked map and reopen Chat to continue. Your messages are still available here.'}</p>
-            <div className="flex flex-wrap gap-2">
-              {!!activeSession?.mapId && !activeSession.mapId.startsWith('draft:') && !isCurrentMapChat && (
-                <Button asChild size="sm">
-                  <Link href={'/canvas?mapId=' + encodeURIComponent(activeSession.mapId)}>Open linked map</Link>
-                </Button>
-              )}
-              <Button type="button" variant="outline" size="sm" onClick={openPageChat} disabled={Boolean(canvasChatId && !canvasMap)}>
-                {canvasChatId ? 'Back to this map’s chat' : 'Back to general chat'}
-              </Button>
-            </div>
-          </div>
-        ) : <ChatComposer
-          input={input}
-          setInput={setInput}
-          isLoading={isLoading || isSourceContextLoading || !activeSession}
-          isStreaming={isStreaming}
-          onStop={handleStopReply}
-          attachments={attachments}
-          removeAttachment={removeAttachment}
-          isProcessingFiles={isProcessingFiles}
-          isScrapingUrl={isScrapingUrl}
-          fileInputRef={fileInputRef}
-          handleFileSelect={handleFileSelect}
-          handleSend={handleSend}
-          answerLength={answerLength}
-          onAnswerLengthChange={setAnswerLength}
-          provider={providerOptionsConfig.provider}
-          onUpdateProvider={updateConfig}
-          sourceFileType={sourceFileType}
-          hasMindMapData={!!mindMapData}
-          usePdfContext={usePdfContext}
-          setUsePdfContext={setUsePdfContext}
-        />}
-      </>
+          ) : view === 'history' ? renderHistoryView() : view === 'pins' ? renderPinsView() : view === 'canvas-pins' ? renderCanvasPinsView() : renderPinChatView()}
 
-        ) : view === 'history' ? renderHistoryView() : view === 'pins' ? renderPinsView() : view === 'canvas-pins' ? renderCanvasPinsView() : renderPinChatView()}
+          <QuickExplainDrawer
+            isOpen={explainTopic !== null || isExplainHistoryOpen}
+            onClose={() => {
+              setExplainTopic(null);
+              setIsExplainHistoryOpen(false);
+            }}
+            topic={explainTopic}
+            context={explainContext}
+            apiKey={providerOptions.apiKey}
+            authToken={session?.access_token}
+            onAskInChat={(message) => handleSend(message)}
+            historyExplanations={historyExplanations}
+            onExplanationGenerated={handleExplanationGenerated}
+            onEntityAction={handleEntityAction}
+          />
 
-        <QuickExplainDrawer
-          isOpen={explainTopic !== null || isExplainHistoryOpen}
-          onClose={() => {
-            setExplainTopic(null);
-            setIsExplainHistoryOpen(false);
-          }}
-          topic={explainTopic}
-          context={explainContext}
-          apiKey={providerOptions.apiKey}
-          authToken={session?.access_token}
-          onAskInChat={(message) => handleSend(message)}
-          historyExplanations={historyExplanations}
-          onExplanationGenerated={handleExplanationGenerated}
-          onEntityAction={handleEntityAction}
-        />
+          <AnimatePresence>
+            {selectionPosition && (
+              <TextSelectionMenu
+                text={selectedText}
+                position={selectionPosition}
+                onAction={handleEntityAction}
+                onClose={() => {
+                  setSelectedText('');
+                  setSelectionPosition(null);
+                  window.getSelection()?.removeAllRanges();
+                }}
+              />
+            )}
+          </AnimatePresence>
+        </SheetContent>
+      </Sheet>
 
-        <AnimatePresence>
-          {selectionPosition && (
-            <TextSelectionMenu
-              text={selectedText}
-              position={selectionPosition}
-              onAction={handleEntityAction}
-              onClose={() => {
-                setSelectedText('');
-                setSelectionPosition(null);
-                window.getSelection()?.removeAllRanges();
-              }}
-            />
-          )}
-        </AnimatePresence>
-      </SheetContent>
-    </Sheet>
-
-    <CreateMindmapDialog
-      open={createMindmapOpen}
-      onOpenChange={setCreateMindmapOpen}
-      content={createMindmapContent}
-      userMessage={createMindmapUserMessage}
-      options={providerOptions}
-      onMindmapCreated={async (mapData) => {
-        if (isCurrentMapChat && onMindMapGenerated) {
-          return await onMindMapGenerated(mapData);
-        }
-      }}
-    />
-  </>
+      <CreateMindmapDialog
+        open={createMindmapOpen}
+        onOpenChange={setCreateMindmapOpen}
+        content={createMindmapContent}
+        userMessage={createMindmapUserMessage}
+        options={providerOptions}
+        onMindmapCreated={async (mapData) => {
+          if (isCurrentMapChat && onMindMapGenerated) {
+            return await onMindMapGenerated(mapData);
+          }
+        }}
+      />
+    </>
   );
 }

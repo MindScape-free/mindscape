@@ -11,6 +11,7 @@ import { getEnv } from '@/lib/env';
 import { jsonSafe } from '@/lib/api-wrapper';
 import { CHAT_ANSWER_LENGTHS, chatAnswerLengthInstruction } from '@/lib/chat-answer-length';
 import { assertSafeFreeLlmBaseUrl } from '@/lib/ssrf-guard';
+import { resolveActiveAgent } from '@/server/agents/resolve-agent';
 
 const MAX_BODY_BYTES = 12 * 1024 * 1024; // 12 MB cap
 
@@ -36,6 +37,7 @@ const ChatStreamInputSchema = z.object({
   }).optional(),
   usePdfContext: z.boolean().optional(),
   sessionId: z.string().max(200).optional(),
+  agentId: z.string().uuid().optional(),
   apiKey: z.string().max(512).optional(),
   baseUrl: z.string().max(2048).optional(),
   model: z.string().max(200).optional(),
@@ -336,16 +338,23 @@ ${input.answerLength ? chatAnswerLengthInstruction(input.answerLength) : ''}`;
           console.log('🌊 [ChatStream] Starting Orchestrator mode...');
 
           const { aiProviderTimeout } = getEnv();
+          const chatAgent = await resolveActiveAgent('chat', parsedInput.data.agentId);
+          const effectiveSystemPrompt = chatAgent?.systemPrompt
+            ? `${chatAgent.systemPrompt}\n\n${systemPrompt}`
+            : systemPrompt;
+          const effectiveModel = requestedModel || chatAgent?.model?.model || undefined;
+          const effectiveAgentApiKey = effectiveApiKey || chatAgent?.model?.apiKey || undefined;
+          const effectiveBaseUrl = freellmapiBaseUrl || chatAgent?.model?.url || undefined;
 
           await orchestrateStream(
             {
-              systemPrompt,
+              systemPrompt: effectiveSystemPrompt,
               userPrompt,
               images: images && images.length > 0 ? images : undefined,
               capability: 'creative',
-              model: requestedModel || undefined,
-              apiKey: effectiveApiKey,
-              baseUrl: freellmapiBaseUrl || undefined,
+              model: effectiveModel,
+              apiKey: effectiveAgentApiKey,
+              baseUrl: effectiveBaseUrl,
               stream: true,
               timeout: aiProviderTimeout,
               userId: currentUserId,
