@@ -1518,10 +1518,11 @@ function MindMapPageContent() {
       return;
     }
     setChatInitialMessage(message);
+    setChatTopic(undefined);
     setChatMode('chat');
     setChatInitialView(undefined);
     setIsChatOpen(true);
-  }, [user, params.isSelfReference, promptGuestSignIn, setChatInitialMessage, setChatMode, setChatInitialView, setIsChatOpen]);
+  }, [user, params.isSelfReference, promptGuestSignIn, setChatInitialMessage, setChatTopic, setChatMode, setChatInitialView, setIsChatOpen]);
 
   const handleStartQuizForTopic = useCallback((topic?: string) => {
     if (!user && !params.isSelfReference) {
@@ -1529,9 +1530,11 @@ function MindMapPageContent() {
       return;
     }
     setChatTopic(topic);
+    setChatInitialMessage(undefined);
+    setChatInitialView(undefined);
     setChatMode('quiz');
     setIsChatOpen(true);
-  }, [user, params.isSelfReference, promptGuestSignIn, setChatTopic, setChatMode, setIsChatOpen]);
+  }, [user, params.isSelfReference, promptGuestSignIn, setChatTopic, setChatInitialMessage, setChatInitialView, setChatMode, setIsChatOpen]);
 
   const handleViewSource = useCallback(() => {
     setSourceModalKey(activeMapKey);
@@ -2154,6 +2157,8 @@ function MindMapPageContent() {
             setIsChatOpen(false);
             setChatInitialMessage(undefined);
             setChatInitialView(undefined);
+            setChatMode('chat');
+            setChatTopic(undefined);
           }}
           initialView={chatInitialView}
           canvasPinnedMessages={pinnedMessages}

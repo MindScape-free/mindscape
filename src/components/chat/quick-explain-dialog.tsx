@@ -188,14 +188,14 @@ export function QuickExplainDrawer({
           exit={{ opacity: 0, x: '100%' }}
           transition={{ type: 'spring', damping: 25, stiffness: 220 }}
           style={{
-            background: '#111420',
+            background: 'hsl(var(--popover))',
             backdropFilter: 'none',
             WebkitBackdropFilter: 'none',
           }}
           id="quick-explain-drawer"
           className="absolute inset-0 z-50 flex h-full w-full flex-col border-l border-r border-white/[0.08] shadow-2xl sm:inset-auto sm:bottom-0 sm:right-full sm:top-0 sm:w-[380px]"
         >
-          <div className="p-3.5 border-b border-white/[0.08] flex items-center justify-between bg-[#111420] z-10 flex-shrink-0">
+          <div className="p-3.5 border-b border-white/[0.08] flex items-center justify-between bg-popover z-10 flex-shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               {activeView === 'detail' ? (
                 <Button
@@ -382,7 +382,7 @@ export function QuickExplainDrawer({
           </ScrollArea>
 
           {(activeView === 'explain' && explanation) && (
-            <div className="p-4 border-t border-white/[0.08] bg-[#111420] flex flex-col gap-2 flex-shrink-0">
+            <div className="p-4 border-t border-white/[0.08] bg-popover flex flex-col gap-2 flex-shrink-0">
               <Button
                 onClick={() => handleAskInChat(topic || '')}
                 className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 transition-all active:scale-95 shadow-md font-sans"
@@ -398,7 +398,7 @@ export function QuickExplainDrawer({
           )}
 
           {(activeView === 'detail' && selectedHistoryItem) && (
-            <div className="p-4 border-t border-white/[0.08] bg-[#111420] flex flex-col gap-2 flex-shrink-0">
+            <div className="p-4 border-t border-white/[0.08] bg-popover flex flex-col gap-2 flex-shrink-0">
               <Button
                 onClick={() => handleAskInChat(selectedHistoryItem.topic)}
                 className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold gap-1.5 transition-all active:scale-95 shadow-md font-sans"

@@ -95,7 +95,7 @@ export function NeuralLoader({
       role="region"
       aria-label="Live generation progress"
       data-live-canvas-dock=""
-      className={`fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 mx-auto overflow-hidden rounded-2xl border border-violet-400/25 bg-[#11111b]/95 shadow-2xl shadow-black/60 backdrop-blur-md transition-[width] duration-[500ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${expanded ? 'w-[min(94vw,54rem)]' : 'w-[min(94vw,42rem)]'
+      className={`fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 mx-auto overflow-hidden rounded-2xl border border-violet-400/25 bg-popover/95 shadow-2xl shadow-black/60 backdrop-blur-md transition-[width] duration-[500ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${expanded ? 'w-[min(94vw,54rem)]' : 'w-[min(94vw,42rem)]'
         }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5">

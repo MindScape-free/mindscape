@@ -50,9 +50,8 @@ import {
 import { enhanceImagePromptAction } from '@/app/actions';
 import { buildLibraryCoverPrompt, DEFAULT_MAP_COVER, generateStudioImage, getMapCover, type ImageRenderSettings } from '@/lib/image-studio-client';
 import { coverJobKey, finishCoverJob, LIBRARY_COVER_SAVED, startCoverJob, useCoverJobs } from '@/lib/image-studio-jobs';
-import { Zap, AlertCircle } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { collectDatabasePages } from '@/lib/database-pages';
 import { getLibraryLoadFailure } from '@/lib/library-load-failure';
 import { mapMindMapRow } from '@/lib/map-mappers';
 import { FAQSection } from '@/components/faq-section';
@@ -63,6 +62,7 @@ import { SourceBadge } from '@/components/mind-map/source-badge';
 import { ImageGenerationDialog, ImageSettings } from '@/components/mind-map/image-generation-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMindMapPersistence } from '@/hooks/use-mind-map-persistence';
+import { MapCollectionCardBody, MapCollectionViewPicker, useMapCollectionView, mapCollectionCardClasses, mapCollectionCoverClasses, mapCollectionImageClasses, MAP_COLLECTION_TOOLBAR } from '@/components/mind-map/map-collection-view';
 
 function DashboardLoadingSkeleton() {
   return (
@@ -140,6 +140,10 @@ export function LibraryClient() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>('recent');
+  const [selectedView, setPreferredView] = useMapCollectionView('mindscape-library-view');
+  const { value: libraryView } = selectedView;
+  const isGalleryView = libraryView === 'gallery';
+  const libraryGrid = cn('grid grid-cols-1', selectedView.grid);
   const [mapToDelete, setMapToDelete] = useState<string | null>(null);
   const [deletingMapIds, setDeletingMapIds] = useState<Set<string>>(new Set());
   const [selectedMapForPreview, setSelectedMapForPreview] = useState<SavedMindMap | null>(null);
@@ -169,7 +173,7 @@ export function LibraryClient() {
     return map;
   }, []);
 
-  const openPreviewSheet = useCallback((map: SavedMindMap) => {
+  const openPreviewSheet = (map: SavedMindMap) => {
     const sanitized = sanitizeMapForState(map);
     setSelectedMapForPreview(sanitized);
     setPreviewMapPublishStatus((sanitized as any).isPublic ?? false);
@@ -177,7 +181,7 @@ export function LibraryClient() {
     setIsSuggestingTopics(true);
     setSelectedMapFullData(null);
     setIsFullDataLoading(true);
-  }, [sanitizeMapForState]);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -581,6 +585,7 @@ export function LibraryClient() {
 
   const [savedMaps, setSavedMaps] = useState<any[]>([]);
   const [isMindMapsLoading, setIsMindMapsLoading] = useState(true);
+  const [isStreamingMoreMaps, setIsStreamingMoreMaps] = useState(false);
   const [mapLoadError, setMapLoadError] = useState<string | null>(null);
   const [libraryReload, setLibraryReload] = useState(0);
   const libraryUserId = user?.id;
@@ -595,29 +600,58 @@ export function LibraryClient() {
       const currentRequest = new AbortController();
       request = currentRequest;
       setMapLoadError(null);
-      const deadline = AbortSignal.timeout(15000);
+      setIsStreamingMoreMaps(false);
+      const deadline = AbortSignal.timeout(30000);
       const signal = AbortSignal.any([currentRequest.signal, deadline]);
       try {
-        const data = await collectDatabasePages((offset, size) =>
-          sb.from('mindmaps')
-            .select('id, user_id, topic, summary, mode, depth, is_public, is_sub_map, parent_map_id, source_file_type, thumbnail_url, created_at, updated_at, saved_title:content->>shortTitle, legacy_parent:content->>parentMapId, legacy_thumbnail:content->>thumbnailUrl', { count: offset === 0 ? 'exact' : undefined })
+        const mapsById = new Map<string, Record<string, unknown>>();
+        let offset = 0;
+        let hasRenderedFirstPage = false;
+        while (!currentRequest.signal.aborted) {
+          const size = offset === 0 ? 12 : 24;
+          const { data, error } = await sb.from('mindmaps')
+            .select('id, user_id, topic, summary, mode, depth, is_public, is_sub_map, parent_map_id, source_file_type, thumbnail_url, created_at, updated_at, saved_title:content->>shortTitle, legacy_parent:content->>parentMapId, legacy_thumbnail:content->>thumbnailUrl')
             .eq('user_id', ownerId)
             .is('parent_map_id', null)
             .or('is_sub_map.is.null,is_sub_map.eq.false')
+            .order('updated_at', { ascending: false, nullsFirst: false })
             .order('id', { ascending: true })
             .range(offset, offset + size - 1)
-            .abortSignal(signal),
-          100, signal,
-        );
+            .abortSignal(signal);
+          if (error) throw error;
+          if (currentRequest.signal.aborted) return;
+          if (!data?.length) break;
+          for (const row of data) {
+            if (row.legacy_parent) continue;
+            const mapped = mapMindMapRow({
+              ...row,
+              short_title: row.saved_title,
+              thumbnail_url: row.thumbnail_url || row.legacy_thumbnail,
+            });
+            if (mapped && row.id != null) mapsById.set(String(row.id), mapped);
+          }
+          const hasMore = data.length === size;
+          setMapLoadError(null);
+          setSavedMaps(Array.from(mapsById.values()));
+          if (!hasRenderedFirstPage) {
+            hasRenderedFirstPage = true;
+            setIsMindMapsLoading(false);
+          }
+          setIsStreamingMoreMaps(hasMore);
+          if (data.length < size) break;
+          offset += data.length;
+        }
         if (currentRequest.signal.aborted) return;
-        setSavedMaps(data.filter(row => !row.legacy_parent).map(row => mapMindMapRow({
-          ...row, short_title: row.saved_title, thumbnail_url: row.thumbnail_url || row.legacy_thumbnail,
-        })));
+        setMapLoadError(null);
+        setSavedMaps(Array.from(mapsById.values()));
       } catch (error) {
         const failure = getLibraryLoadFailure(error, currentRequest.signal, deadline);
         if (failure) setMapLoadError(failure);
       } finally {
-        if (!currentRequest.signal.aborted) setIsMindMapsLoading(false);
+        if (!currentRequest.signal.aborted) {
+          setIsMindMapsLoading(false);
+          setIsStreamingMoreMaps(false);
+        }
       }
     }
     let active = true;
@@ -625,6 +659,7 @@ export function LibraryClient() {
       if (!active) return;
       setSavedMaps([]);
       setIsMindMapsLoading(true);
+      setIsStreamingMoreMaps(false);
       void fetchMaps();
     });
     window.addEventListener(GUEST_MAPS_IMPORTED, fetchMaps);
@@ -643,6 +678,15 @@ export function LibraryClient() {
       window.removeEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
     };
   }, [libraryUserId, supabase, libraryReload]);
+
+  const totalMapsCount = useMemo(() => {
+    return (savedMaps || []).filter(map => {
+      if (map.isSubMap === true) return false;
+      if ((map as any).parentMapId) return false;
+      if (deletingMapIds.has(map.id)) return false;
+      return true;
+    }).length;
+  }, [savedMaps, deletingMapIds]);
 
   const filteredAndSortedMaps = useMemo(() => {
     let maps = (savedMaps || []).filter(map => {
@@ -877,6 +921,21 @@ export function LibraryClient() {
     return <NotLoggedIn />;
   }
 
+  const mapCount = !isMindMapsLoading && (
+    <span
+      role="status"
+      aria-live="polite"
+      className="inline-flex items-center gap-1.5 border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 rounded-full whitespace-nowrap tabular-nums"
+    >
+      {searchQuery
+        ? `${filteredAndSortedMaps.length} of ${totalMapsCount}${isStreamingMoreMaps ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}`
+        : `${totalMapsCount}${isStreamingMoreMaps ? '+' : ''} ${totalMapsCount === 1 ? 'map' : 'maps'}`}
+      {!searchQuery && isStreamingMoreMaps && (
+        <span className="text-zinc-500">· loading…</span>
+      )}
+    </span>
+  );
+
   return (
     <TooltipProvider delayDuration={0}>
       <div className="min-h-screen bg-background text-foreground">
@@ -894,7 +953,7 @@ export function LibraryClient() {
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-          <div className="flex flex-col md:flex-row gap-4 mb-10 items-stretch md:items-center justify-between">
+          <div role="group" aria-label="Library controls" className={MAP_COLLECTION_TOOLBAR}>
             <div className="relative w-full md:max-w-md">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
               <label htmlFor="library-search" className="sr-only">Search your mind maps</label>
@@ -908,9 +967,10 @@ export function LibraryClient() {
               />
             </div>
 
-            <div className="flex items-center gap-3 w-full md:w-auto">
+            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto md:justify-end">
+              {mapCount && <div className="hidden md:block">{mapCount}</div>}
               <Select value={sortOption} onValueChange={(value) => setSortOption(value as SortOption)}>
-                <SelectTrigger aria-label="Sort saved mind maps" className="w-full sm:w-[180px] h-11 rounded-full clay-btn transition-all">
+                <SelectTrigger aria-label="Sort saved mind maps" className="h-11 min-w-0 flex-1 rounded-xl clay-btn md:w-36 md:flex-none">
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -933,8 +993,10 @@ export function LibraryClient() {
                   ))}
                 </SelectContent>
               </Select>
+              <MapCollectionViewPicker label="Library view" view={libraryView} onChange={setPreferredView} />
             </div>
           </div>
+          {mapCount && <div className="mb-3 md:hidden">{mapCount}</div>}
 
           {mapLoadError && (
             <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -944,13 +1006,13 @@ export function LibraryClient() {
           )}
 
           {isMindMapsLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 auto-rows-[300px]" role="status" aria-label="Loading saved mind maps">
+            <div className={libraryGrid} role="status" aria-label="Loading saved mind maps">
               {[...Array(4)].map((_, i) => (
-                <Skeleton key={i} className="h-full rounded-2xl" />
+                <Skeleton key={i} className={cn(selectedView.skeleton, "rounded-2xl")} />
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 auto-rows-[300px]">
+            <div className={libraryGrid}>
               <AnimatePresence mode="popLayout">
                 <motion.div
                   key="create-new-card"
@@ -962,14 +1024,17 @@ export function LibraryClient() {
                   <button
                     type="button"
                     onClick={() => router.push('/')}
-                    className="group relative cursor-pointer rounded-2xl clay-card p-6 flex flex-col h-full w-full overflow-hidden border-dashed border-white/20 transition-all duration-300 hover:border-primary/50 items-center justify-center text-center"
+                    className={cn(
+                      'group flex h-full w-full items-center gap-3 rounded-2xl border border-dashed border-white/[0.14] bg-card/50 p-4 transition-colors hover:border-violet-400/45 hover:bg-violet-500/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      isGalleryView ? 'min-h-60 flex-col justify-center' : 'min-h-28 text-left',
+                    )}
                   >
-                    <div className="w-16 h-16 rounded-2xl bg-primary/15 border border-primary/25 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform duration-300">
-                      <Plus className="w-8 h-8 text-accent" aria-hidden="true" />
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-violet-400/25 bg-violet-500/15 text-violet-300">
+                      <Plus className="w-6 h-6" aria-hidden="true" />
                     </div>
                     <div className="space-y-1">
-                      <h2 className="font-bold text-xl text-foreground font-orbitron tracking-tight">Create New</h2>
-                      <p className="text-xs text-muted-foreground font-medium">Start a new mind map</p>
+                      <h2 className="font-semibold text-base text-zinc-100 tracking-tight leading-snug">Create New</h2>
+                      <p className="text-xs text-zinc-400 font-medium">Start a new mind map</p>
                     </div>
                   </button>
                 </motion.div>
@@ -1001,28 +1066,28 @@ export function LibraryClient() {
                       transition={{ duration: 0.3, delay: Math.min(idx * 0.04, 0.3) }}
                       className="h-full w-full"
                     >
-                      <div className="group relative rounded-2xl clay-card p-4 flex flex-col h-full w-full overflow-hidden transition-all duration-300 hover:border-primary/40">
-                        <div className="w-full aspect-video relative mb-4 overflow-hidden rounded-xl bg-background group/image shrink-0">
+                      <div className={mapCollectionCardClasses(libraryView)}>
+                        <div className={mapCollectionCoverClasses(libraryView)}>
                           <button
                             type="button"
                             onClick={() => handleMindMapClick(mapId)}
                             aria-label={`Open ${map.topic} mind map`}
-                            className="block w-full h-full relative text-left"
+                            className="absolute inset-0 block size-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-300"
                           >
                             <Image
                               src={thumbSrc}
                               alt={isPlaceholder ? "" : map.topic}
                               fill
                               unoptimized
-                              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                              sizes={isGalleryView ? "(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw" : "(max-width: 1023px) 28vw, 14vw"}
                               className={cn(
-                                "object-cover transition-all duration-500 group-hover:scale-105",
-                                (isThumbnailGenerating(map.id) || imageErrorMapIds.has(map.id)) && "opacity-40 grayscale blur-[2px]"
-                              )}
+                                 mapCollectionImageClasses(libraryView),
+                                 (isThumbnailGenerating(map.id) || imageErrorMapIds.has(map.id)) && "opacity-40 grayscale blur-[2px]"
+                               )}
                               onError={() => setImageErrorMapIds(prev => new Set(prev).add(map.id))}
                             />
-                            {isPlaceholder && (
-                              <span className="absolute inset-x-2 bottom-2 z-10 mx-auto w-fit rounded-full bg-background/90 px-2 py-1 text-xs text-muted-foreground">
+                            {isPlaceholder && isGalleryView && (
+                              <span className="absolute inset-x-2 bottom-2 z-10 mx-auto w-fit rounded-full bg-black/60 backdrop-blur-md border border-white/10 px-2.5 py-0.5 text-[11px] text-zinc-300">
                                 No cover image yet
                               </span>
                             )}
@@ -1030,115 +1095,96 @@ export function LibraryClient() {
 
                           {isThumbnailGenerating(map.id) && (
                             <div role="status" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/50 z-30">
-                              <Loader2 className="h-7 w-7 text-accent motion-safe:animate-spin mb-2" aria-hidden="true" />
-                              <p className="text-[11px] font-bold uppercase tracking-wider text-violet-200">Generating thumbnail…</p>
+                              <Loader2 className={cn("size-4 text-accent motion-safe:animate-spin", isGalleryView && "mb-2 size-7")} aria-hidden="true" />
+                              <p className={isGalleryView ? "text-[11px] font-semibold text-violet-200" : "sr-only"}>Generating thumbnail…</p>
                             </div>
                           )}
 
                           {!isThumbnailGenerating(map.id) && imageErrorMapIds.has(map.id) && (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/85 z-30 p-4 text-center">
-                              <AlertCircle className="h-6 w-6 text-muted-foreground mb-2" aria-hidden="true" />
-                              <p className="text-[11px] font-semibold text-muted-foreground mb-3">Preview unavailable</p>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setMapForImageLab(map);
-                                  setIsImageLabOpen(true);
-                                }}
-                                className="h-8 rounded-full px-4 text-xs"
-                              >
-                                <Sparkles className="h-3 w-3 mr-1.5" aria-hidden="true" />
-                                Create Image
-                              </Button>
-                            </div>
+                            <button
+                              type="button"
+                              aria-label={'Replace unavailable cover for ' + map.topic}
+                              onClick={() => {
+                                setMapForImageLab(map);
+                                setIsImageLabOpen(true);
+                              }}
+                              className="absolute inset-0 z-20 flex items-center justify-center gap-2 bg-card/80 text-xs font-medium text-violet-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-300"
+                            >
+                              <Sparkles className="size-4" aria-hidden="true" />
+                              {isGalleryView && 'Replace cover'}
+                            </button>
                           )}
+                        </div>
 
-                          <div className="absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-transparent opacity-60 pointer-events-none" />
-                          <div className="absolute top-2 left-2 right-2 z-10 grid grid-cols-3 items-center pointer-events-none">
-                            <div className="flex justify-start">
-                              <DepthBadge depth={(map as any).depth} />
-                            </div>
-                            <div className="flex justify-center">
+                        <MapCollectionCardBody
+                          view={libraryView}
+                          title={
+                            <button
+                              type="button"
+                              onClick={() => handleMindMapClick(mapId)}
+                              className="block max-w-full min-w-0 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <TextOverflowTooltip
+                                as="h3"
+                                text={(map as any).shortTitle || map.topic}
+                                className={cn("line-clamp-2 text-sm font-semibold leading-snug tracking-tight text-card-foreground transition-colors group-hover:text-accent", isGalleryView && "text-base")}
+                              />
+                            </button>
+                          }
+                          metadata={
+                            <>
+                              <DepthBadge depth={(map as any).depth} className="px-1.5 text-zinc-300 shadow-none ring-0" />
                               {(map as any).isPublic && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-background/80 text-accent border-primary/40 backdrop-blur-md text-[10px] uppercase font-bold tracking-wider gap-1 px-2 h-5"
-                                >
-                                  <Globe className="h-2.5 w-2.5" aria-hidden="true" />
-                                  PUBLIC
+                                <Badge variant="outline" className="h-5 gap-1 border-white/15 px-1.5 text-[10px] uppercase text-zinc-300">
+                                  <Globe className="size-2.5" aria-hidden="true" /> Public
                                 </Badge>
                               )}
-                            </div>
-                            <div className="flex justify-end">
                               <SourceBadge
                                 type={(map as any).mode === 'multi' ? 'multi' : ((map as any).sourceFileType || (map as any).sourceType || 'text')}
                                 sourceFileContent={(map as any).sourceFileContent}
+                                className="px-1.5 text-zinc-300 shadow-none ring-0"
                               />
-                            </div>
-                          </div>
-
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 group-hover/image:opacity-100 transition-opacity duration-200 pointer-events-none">
-                            <span className="clay-btn rounded-full text-foreground text-xs h-9 px-5 font-bold uppercase tracking-wider flex items-center gap-2">
-                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                              Open Map
-                            </span>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleMindMapClick(mapId)}
-                          className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
-                        >
-                          <TextOverflowTooltip
-                            as="h3"
-                            text={(map as any).shortTitle || map.topic}
-                            className="font-bold text-base sm:text-lg text-foreground mb-2 line-clamp-2 group-hover:text-accent transition-colors font-orbitron tracking-tight pb-1 leading-snug"
-                          />
-                        </button>
-
-                        <div className="flex items-center justify-between mt-auto pt-2 border-t border-border">
-                          {updatedAt && (
-                            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                              <Clock className="h-3 w-3" aria-hidden="true" />
+                            </>
+                          }
+                          indicator={updatedAt && (
+                            <p className="flex items-center gap-1 whitespace-nowrap text-xs font-medium text-zinc-400">
+                              <Clock className="h-3 w-3 text-zinc-500" aria-hidden="true" />
                               {formatShortDistanceToNow(updatedAt)}
                             </p>
-                          )}
+                        )}
+                          actions={
+                            <div className="ml-auto flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`Quick details for ${map.topic}`}
+                                    className="size-9 rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-zinc-100"
+                                    onClick={() => openPreviewSheet(map)}
+                                  >
+                                    <Info className="h-4 w-4" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent side="top">
+                                  <p>Quick Details</p>
+                                </TooltipContent>
+                              </Tooltip>
 
-                          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={`Quick details for ${map.topic}`}
-                                  className="h-9 w-9 rounded-full text-muted-foreground hover:text-accent hover:bg-primary/10 transition-colors"
-                                  onClick={() => openPreviewSheet(map)}
-                                >
-                                  <Info className="h-4 w-4" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent side="top">
-                                <p>Quick Details</p>
-                              </TooltipContent>
-                            </Tooltip>
-
-                            <MapActionsMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={`More actions for ${map.topic}`}
-                                  className="h-9 w-9 rounded-full text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors"
-                                >
-                                  <MoreVertical className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>                               <DropdownMenuContent align="end" className="w-48 p-1 z-50">
+                              <MapActionsMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`More actions for ${map.topic}`}
+                                    className="size-9 rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-zinc-100"
+                                  >
+                                    <MoreVertical className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-48 p-1 z-50">
                                 {!(map as any).isPublic ? (
                                   <DropdownMenuItem
                                     onClick={() => handlePublish(map)}
@@ -1190,13 +1236,18 @@ export function LibraryClient() {
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </MapActionsMenu>
-                          </div>
-                        </div>
+                            </div>
+                        }
+                        />
                       </div>
                     </motion.div>
                   );
                 })}
               </AnimatePresence>
+              {isStreamingMoreMaps &&
+                [...Array(4)].map((_, i) => (
+                  <Skeleton key={`streaming-skeleton-${i}`} className={cn(selectedView.skeleton, "rounded-2xl")} />
+                ))}
             </div>
           )}
         </div>

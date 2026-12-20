@@ -1496,7 +1496,7 @@ export const MindMap = React.memo(({
         <div
           aria-hidden="true"
           data-testid="canvas-top-scrim"
-          className="pointer-events-none fixed inset-x-0 top-0 z-40 h-32 bg-gradient-to-b from-[#07080e]/95 via-[#07080e]/80 via-65% to-transparent"
+          className="pointer-events-none fixed inset-x-0 top-0 z-40 h-32 bg-gradient-to-b from-background/95 via-background/80 via-65% to-transparent"
         />
       )}
       {!isStreamingPreview && <MindMapToolbar

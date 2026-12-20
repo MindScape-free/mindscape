@@ -4,6 +4,7 @@ import { CanvasActionIcon, CanvasActionLabel, buildDeepDivePrompt } from '@/comp
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -187,13 +188,13 @@ export function ChatPanel({
   topic,
   initialMessage,
   initialMode = 'chat',
-  mindMapData,
+  mindMapData: canvasMap,
   sessionId,
   usePdfContext: propUsePdfContext = false,
   onUsePdfContextChange,
-  sourceFileContent,
-  sourceFileType,
-  isSourceContextLoading = false,
+  sourceFileContent: canvasSourceContent,
+  sourceFileType: canvasSourceType,
+  isSourceContextLoading: isCanvasSourceLoading = false,
   onMindMapGenerated,
   onAddMindMapPin,
   onRemoveMindMapPin,
@@ -240,12 +241,26 @@ export function ChatPanel({
     retryLoad,
   } = useChatPersistence();
 
+  const activeSession = sessions.find(item => item.id === activeSessionId) ?? null;
+  // The page sets the default conversation, but the selected conversation owns AI context.
+  const draftChatId = canvasMap?.canvasDraftId ? 'draft:' + canvasMap.canvasDraftId : null;
+  const canvasChatId = canvasMap?.id || sessionId || draftChatId;
+  const isCurrentMapChat = Boolean(activeSession?.mapId && (activeSession.mapId === canvasChatId || activeSession.mapId === draftChatId));
+  const needsLinkedMap = Boolean(activeSession?.mapId && (!isCurrentMapChat || !canvasMap));
+  const mindMapData = isCurrentMapChat ? canvasMap : undefined;
+  const sourceFileContent = isCurrentMapChat ? canvasSourceContent : undefined;
+  const sourceFileType = isCurrentMapChat ? canvasSourceType : undefined;
+  const isSourceContextLoading = isCurrentMapChat && isCanvasSourceLoading;
+  const chatContextLabel = activeSession?.mapId
+    ? `Map chat · ${activeSession.mapTitle || activeSession.title}`
+    : 'General chat';
+
   // 1. STATE MANAGEMENT
   const [input, setInput] = useState('');
   const [answerLength, setAnswerLength] = useState<ChatAnswerLength>(DEFAULT_CHAT_ANSWER_LENGTH);
   const [isLoading, setIsLoading] = useState(false);
   const [view, setView] = useState<'chat' | 'history' | 'pins' | 'pin-chat' | 'canvas-pins'>('chat');
-  const hasCanvasPinsView = Boolean(mindMapData || onAddMindMapPin || canvasPinnedMessages.length);
+  const hasCanvasPinsView = Boolean(canvasMap || onAddMindMapPin || canvasPinnedMessages.length);
   const [mapPinsSnapshot, setMapPinsSnapshot] = useState<{ userId: string; pins: { mapId: string; pin: PinnedMessage }[] }>();
   const allPins = useMemo(() => collectChatPins(sessions, mapPinsSnapshot?.userId === user?.id ? mapPinsSnapshot?.pins : undefined),
     [sessions, mapPinsSnapshot, user?.id]);
@@ -269,6 +284,7 @@ export function ChatPanel({
   // ATTACHMENTS STATE
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
+  const chatDraftRevision = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachmentSendLock = useRef(false);
 
@@ -313,9 +329,6 @@ export function ChatPanel({
   const [isResizing, setIsResizing] = useState(false);
 
   // REMEMBER LAST VIEW
-  const [, setLastView] = useLocalStorage<'chat' | 'history' | 'pins' | 'canvas-pins' | 'pin-chat'>('mindscape-chat-last-view', 'chat');
-  const [hasOpenedBefore, setHasOpenedBefore] = useLocalStorage('mindscape-chat-opened', false);
-  const [savedView, setSavedView] = useState<'chat' | 'history' | 'pins' | 'canvas-pins' | 'pin-chat'>('chat');
   
   // ENTITY ACTION MENU STATE
   const [explainTopic, setExplainTopic] = useState<string | null>(null);
@@ -372,7 +385,7 @@ export function ChatPanel({
     }
   }
 
-  const usePdfContext = localUsePdfContext;
+  const usePdfContext = isCurrentMapChat && localUsePdfContext;
   const setUsePdfContext = (val: boolean) => {
     setLocalUsePdfContext(val);
     if (onUsePdfContextChange) onUsePdfContextChange(val);
@@ -446,14 +459,14 @@ export function ChatPanel({
       toast({ variant: 'destructive', title: 'No response received', description: noAnswer });
     }
     if (!succeeded) return;
-    latestOnLatestResponseRef.current?.(streamText);
+    if (isCurrentMapChat) latestOnLatestResponseRef.current?.(streamText);
     if (messageIndex !== updatedMessages.length - 1 || streamText.includes('error') || streamText.includes('Sorry')) return;
 
     const request = ++relatedRequestRef.current;
     const isCurrent = () => relatedRequestRef.current === request && latestActiveSessionIdRef.current === reply.sessionId;
     setIsGeneratingRelated(true);
     void generateRelatedQuestionsAction({
-      topic: owner.title && owner.title !== 'General Conversation' ? owner.title : (topic || 'General Conversation'),
+      topic: owner.title,
       mindMapData: mindMapData ? toPlainObject(withoutMapSourceFiles(mindMapData)) : undefined,
       history: updatedMessages.slice(-10).map(message => ({
         role: message.role === 'ai' ? 'assistant' : 'user',
@@ -466,7 +479,7 @@ export function ChatPanel({
     }).catch(() => {}).finally(() => {
       if (isCurrent()) setIsGeneratingRelated(false);
     });
-  }, [mindMapData, streamError, streamText, toast, topic, updateSession, usePdfContext]);
+  }, [isCurrentMapChat, mindMapData, streamError, streamText, toast, updateSession, usePdfContext]);
 
   useEffect(() => {
     if (!isStreaming) finishReply(streamError ? 'error' : 'complete');
@@ -512,20 +525,28 @@ export function ChatPanel({
     return () => { latestPinsRequest.current += 1; };
   }, [user?.id]);
 
-  const startNewChat = useCallback(async (newTopic: string = 'General Conversation') => {
-    const mapId = mindMapData?.id || null;
-    const mapTitle = topic || 'General';
-    const newId = await createSession(newTopic, mapId, mapTitle);
+  const resetChatDraft = useCallback(() => {
+    chatDraftRevision.current += 1;
+    setInput('');
+    setAttachments([]);
+    setIsProcessingFiles(false);
+    setIsScrapingUrl(false);
+    resetRelatedQuestions();
+  }, [resetRelatedQuestions]);
+
+  const startNewChat = useCallback(async () => {
+    const mapTitle = canvasMap?.topic || topic;
+    const newId = await createSession(canvasChatId ? mapTitle : 'General Conversation', canvasChatId, canvasChatId ? mapTitle : 'General');
     if (newId) {
-       resetRelatedQuestions();
-       setView('chat');
-       quizSelectorAddedRef.current = false;
+      resetChatDraft();
+      setView('chat');
+      quizSelectorAddedRef.current = false;
     }
-  }, [createSession, mindMapData?.id, resetRelatedQuestions, topic]);
+  }, [canvasChatId, canvasMap?.topic, createSession, resetChatDraft, topic]);
 
   // Handle initialMode to trigger quiz selector
   useEffect(() => {
-    if (!isOpen || initialMode !== 'quiz') return;
+    if (!isOpen || initialMode !== 'quiz' || !isCurrentMapChat || needsLinkedMap) return;
     if (!activeSessionId || quizSelectorAddedRef.current) return;
 
     quizSelectorAddedRef.current = true;
@@ -540,11 +561,7 @@ export function ChatPanel({
       timestamp: Date.now()
     };
     updateSession(activeSessionId, { messages: [...(currentSession?.messages || []), quizSelectorMessage] });
-  }, [isOpen, initialMode, activeSessionId, topic, updateSession, sessions]);
-
-  const activeSession = useMemo(() => {
-    return sessions.find(s => s.id === activeSessionId) || null;
-  }, [sessions, activeSessionId]);
+  }, [isOpen, initialMode, isCurrentMapChat, needsLinkedMap, activeSessionId, topic, updateSession, sessions]);
 
   const messages = activeSession?.messages ?? [];
 
@@ -556,7 +573,7 @@ export function ChatPanel({
     const currentAttachments = [...attachments];
     const content = rawContent || (currentAttachments.length > 0 ? 'Please analyze the attached file(s).' : '');
     const modelPrompt = typeof messageToSend === 'object' ? messageToSend.modelPrompt : undefined;
-    if (!content || !activeSessionId || isSourceContextLoading) return;
+    if (!content || !activeSessionId || needsLinkedMap || isSourceContextLoading) return;
 
     if (attachmentSendLock.current || pendingReplyRef.current) return;
     const newMessage: ChatMessage = { 
@@ -615,7 +632,7 @@ export function ChatPanel({
       persona,
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
-      sessionId: sessionId || activeSessionId,
+      sessionId: activeSessionId,
       agentSessionId: activeSessionId,
       attachments: combinedAttachments.map(a=>({type:a.type,name:a.name,content:a.content})),
       apiKey: providerOptions.apiKey,
@@ -640,7 +657,7 @@ export function ChatPanel({
     providerOptionsConfig.textModel,
     providerOptionsConfig.pollinationsModel,
     session,
-    sessionId,
+    needsLinkedMap,
     sourceFileContent,
     isSourceContextLoading,
     sourceFileType,
@@ -656,8 +673,9 @@ export function ChatPanel({
    */
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files) return;
+    if (!files || !activeSessionId || needsLinkedMap) return;
 
+    const revision = chatDraftRevision.current;
     setIsProcessingFiles(true);
     const newAttachments: Attachment[] = [];
 
@@ -694,6 +712,7 @@ export function ChatPanel({
       }
     }
 
+    if (revision !== chatDraftRevision.current) return;
     setAttachments(prev => [...prev, ...newAttachments]);
     setIsProcessingFiles(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -707,7 +726,7 @@ export function ChatPanel({
    * Generates a quiz based on the current topic.
    */
   const handleStartQuiz = useCallback(async (difficulty: 'easy' | 'medium' | 'hard' = 'medium', messageIndex?: number) => {
-    if (!activeSessionId) return;
+    if (!activeSessionId || needsLinkedMap) return;
 
     // Mark this selector message as hidden if index provided
     if (messageIndex !== undefined) {
@@ -722,7 +741,7 @@ export function ChatPanel({
 
     try {
       const { data, error } = await generateQuizAction({
-        topic: topic === 'General Conversation' ? 'General Knowledge' : topic,
+        topic: (isCurrentMapChat ? topic : activeSession?.title) || 'General Knowledge',
         difficulty,
         mindMapContext,
         usePdfContext,
@@ -773,7 +792,7 @@ export function ChatPanel({
     } finally {
       setIsQuizLoading(false);
     }
-  }, [activeSessionId, activeSession, topic, mindMapData, usePdfContext, providerOptions, updateSession, toast]);
+  }, [activeSessionId, activeSession, topic, isCurrentMapChat, needsLinkedMap, mindMapData, usePdfContext, providerOptions, updateSession, toast]);
 
   /**
    * Handles quiz submission and results calculation
@@ -792,7 +811,7 @@ export function ChatPanel({
       topic,
       existingWeakTags: activeSession.weakTags || [],
       supabase,
-      onQuizDeepen,
+      onQuizDeepen: isCurrentMapChat ? onQuizDeepen : undefined,
     });
 
     const resultMessage: ChatMessage = {
@@ -810,7 +829,7 @@ export function ChatPanel({
       quizHistory: [...(activeSession.quizHistory || []), results],
       weakTags: sessionWeakTags
     });
-  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, topic, user?.id]);
+  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, isCurrentMapChat, topic, user?.id]);
   
   const handleInlineQuizSubmit = useCallback(async (quiz: Quiz, answers: Record<string, string>) => {
     if (!activeSession || !activeSessionId) return;
@@ -824,7 +843,7 @@ export function ChatPanel({
       topic,
       existingWeakTags: activeSession.weakTags || [],
       supabase,
-      onQuizDeepen,
+      onQuizDeepen: isCurrentMapChat ? onQuizDeepen : undefined,
     });
 
     const resultMessage: ChatMessage = {
@@ -842,7 +861,7 @@ export function ChatPanel({
       quizHistory: [...(activeSession.quizHistory || []), results],
       weakTags: sessionWeakTags
     });
-  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, topic, user?.id]);
+  }, [activeSession, activeSessionId, updateSession, onQuizDeepen, isCurrentMapChat, topic, user?.id]);
 
   /**
    * Handles adaptive quiz regeneration
@@ -971,7 +990,7 @@ export function ChatPanel({
         break;
       case 'explore':
         toast({ title: 'Exploring', description: `Navigating to "${topic}"...` });
-        onTopicClick?.(topic);
+        if (isCurrentMapChat) onTopicClick?.(topic);
         break;
       case 'explain':
         if (!topic) {
@@ -982,7 +1001,7 @@ export function ChatPanel({
         setExplainContext(mindMapData?.topic || activeSession?.title || topic);
         break;
     }
-  }, [handleSend, mindMapData?.topic, activeSession?.title, toast, onTopicClick]);
+  }, [handleSend, isCurrentMapChat, mindMapData?.topic, activeSession?.title, toast, onTopicClick]);
 
   const handleExplanationGenerated = useCallback((explainTopic: string, explanationText: string) => {
     if (!activeSessionId) return;
@@ -1012,6 +1031,8 @@ export function ChatPanel({
   }, [activeSession]);
 
   const handleUrlScrape = useCallback(async (url: string) => {
+    if (!activeSessionId || needsLinkedMap) return;
+    const revision = chatDraftRevision.current;
     setIsScrapingUrl(true);
     try {
       const response = await fetch('/api/scrape-url', {
@@ -1023,6 +1044,7 @@ export function ChatPanel({
       if (!response.ok) throw new Error('Failed to scrape URL');
       
       const data = await response.json();
+      if (revision !== chatDraftRevision.current) return;
       if (data.content) {
         setAttachments(prev => [
           ...prev, 
@@ -1040,9 +1062,9 @@ export function ChatPanel({
     } catch (err) {
       console.error('URL Scrape Error:', err);
     } finally {
-      setIsScrapingUrl(false);
+      if (revision === chatDraftRevision.current) setIsScrapingUrl(false);
     }
-  }, [toast]);
+  }, [activeSessionId, needsLinkedMap, toast]);
 
   // URL AUTO-SCRAPE DETECTION
   useEffect(() => {
@@ -1183,84 +1205,53 @@ export function ChatPanel({
     }
   }, [activeSession, isLoading, updateSession]);
 
-  const startNewChatRef = useRef(startNewChat);
-  const loadAllUserPinsRef = useRef(loadAllUserPins);
-  const setActiveSessionIdRef = useRef(setActiveSessionId);
-  const setHasOpenedBeforeRef = useRef(setHasOpenedBefore);
-  const setLastViewRef = useRef(setLastView);
-  const initializedSessionContext = useRef<string | null>(null);
-  useEffect(() => {
-    startNewChatRef.current = startNewChat;
-    loadAllUserPinsRef.current = loadAllUserPins;
-    setActiveSessionIdRef.current = setActiveSessionId;
-    setHasOpenedBeforeRef.current = setHasOpenedBefore;
-    setLastViewRef.current = setLastView;
-  }, [startNewChat, loadAllUserPins, setActiveSessionId, setHasOpenedBefore, setLastView]);
-
-  /**
-   * Finds or creates a session for the current topic or resumes the last one.
-   */
-  useEffect(() => {
-    if (isOpen) {
-      const timeoutId = setTimeout(() => {
-        const currentSessions = latestSessionsRef.current;
-        const currentActiveSessionId = latestActiveSessionIdRef.current;
-        const context = sessionId ?? '';
-        const sameContext = initializedSessionContext.current === context;
-        if (sameContext && currentSessions.some(s => s.id === currentActiveSessionId)) return;
-        if (isSessionLoading || hasLoadError) return;
-        initializedSessionContext.current = context;
-        if (sessionId) {
-          // We are opening a specific Mind Map's chat
-          const existingMapSession = currentSessions.find(s => s.mapId === sessionId);
-          if (existingMapSession) {
-            setActiveSessionIdRef.current(existingMapSession.id);
-          } else {
-            startNewChatRef.current(topic);
-          }
-        } else {
-          // We are opening the global chat panel
-          if (currentActiveSessionId && currentSessions.some(s => s.id === currentActiveSessionId)) {
-            // Keep the current active session
-          } else if (currentSessions.length > 0) {
-            // Resume the most recent session
-            setActiveSessionIdRef.current(currentSessions[0].id);
-          } else {
-            // No sessions exist at all, start a new one
-            startNewChatRef.current('General Conversation');
-          }
-        }
-        
-        if (!initialView && !sameContext) setView('chat');
-      }, 0);
-  return () => clearTimeout(timeoutId);
+  const openPageChat = useCallback(() => {
+    const matching = latestSessionsRef.current.filter(item => item.mapId === canvasChatId || (draftChatId && item.mapId === draftChatId));
+    const selected = matching.find(item => item.id === latestActiveSessionIdRef.current) ?? matching[0];
+    if (selected) {
+      if (selected.id !== latestActiveSessionIdRef.current) resetChatDraft();
+      setActiveSessionId(selected.id);
+      setView('chat');
     } else {
-      initializedSessionContext.current = null;
-      hasSentInitialMessage.current = false;
+      void startNewChat();
     }
-  }, [isOpen, topic, isSessionLoading, hasLoadError, sessionId, sessions.length, initialView]);
+  }, [canvasChatId, draftChatId, resetChatDraft, setActiveSessionId, startNewChat]);
 
-  // Apply initialView — runs after session effect so it wins
+  const savedCanvasId = canvasMap?.id;
   useEffect(() => {
-    if (isOpen) {
-      const timeoutId = setTimeout(() => {
-        // First time open → show chat home
-        // Returning user → show last saved view
-        const requestedView = hasOpenedBefore ? (initialView || savedView) : 'chat';
-        const viewToSet = requestedView === 'canvas-pins' && !hasCanvasPinsView ? 'pins' : requestedView;
-        setView(viewToSet);
-        if (hasOpenedBefore) {
-          setLastViewRef.current(viewToSet);
-        }
-        setHasOpenedBeforeRef.current(true);
-        // Pre-load all pins when opening a pin view
-        if (viewToSet === 'pins' || viewToSet === 'canvas-pins') {
-          loadAllUserPinsRef.current();
-        }
-      }, 0);
-  return () => clearTimeout(timeoutId);
+    if (!savedCanvasId || !draftChatId) return;
+    for (const chat of sessions) {
+      if (chat.mapId === draftChatId) updateSession(chat.id, { mapId: savedCanvasId });
     }
-  }, [isOpen, initialView, savedView, hasOpenedBefore, hasCanvasPinsView]);
+  }, [savedCanvasId, draftChatId, sessions, updateSession]);
+
+  const openedContext = useRef<{ mapId: string | null; message?: ChatLaunchMessage; mode: string } | null>(null);
+  useEffect(() => {
+    if (!isOpen) {
+      openedContext.current = null;
+      quizSelectorAddedRef.current = false;
+      hasSentInitialMessage.current = false;
+      return;
+    }
+    if (!user || isSessionLoading || hasLoadError || (canvasChatId && !canvasMap)) return;
+    const timeoutId = setTimeout(() => {
+      const previous = openedContext.current;
+      if (previous?.mapId === canvasChatId && previous.message === initialMessage && previous.mode === initialMode) return;
+      openedContext.current = { mapId: canvasChatId, message: initialMessage, mode: initialMode };
+      openPageChat();
+    }, 0);
+    return () => clearTimeout(timeoutId);
+  }, [isOpen, user, isSessionLoading, hasLoadError, canvasChatId, canvasMap, initialMessage, initialMode, openPageChat]);
+
+  useEffect(() => {
+    if (!isOpen || !initialView || initialMessage || initialMode === 'quiz') return;
+    const requested = initialView === 'canvas-pins' && !hasCanvasPinsView ? 'pins' : initialView;
+    const timeoutId = setTimeout(() => {
+      setView(requested);
+      if (requested === 'pins' || requested === 'canvas-pins') void loadAllUserPins();
+    }, 0);
+    return () => clearTimeout(timeoutId);
+  }, [isOpen, initialView, initialMessage, initialMode, hasCanvasPinsView, loadAllUserPins]);
 
   /**
    * Handles sending an initial message if one is provided.
@@ -1273,11 +1264,11 @@ export function ChatPanel({
   }, [initialMessage]);
 
   useEffect(() => {
-    if (isOpen && initialMessage && !hasSentInitialMessage.current && activeSession && !pendingReply && !isSourceContextLoading) {
+    if (isOpen && initialMessage && !hasSentInitialMessage.current && isCurrentMapChat && !needsLinkedMap && !pendingReply && !isSourceContextLoading && !attachmentSendLock.current) {
       hasSentInitialMessage.current = true;
       handleSend(initialMessage);
     }
-  }, [isOpen, initialMessage, initialMode, activeSession, handleSend, handleStartQuiz, isSourceContextLoading, pendingReply]);
+  }, [isOpen, initialMessage, isCurrentMapChat, needsLinkedMap, handleSend, isSourceContextLoading, pendingReply]);
 
 
 
@@ -1497,6 +1488,7 @@ export function ChatPanel({
     );
     updateSession(activeSessionId, { messages: updatedMessages });
     
+    if (!isCurrentMapChat) return;
     if (!message.isPinned) {
       if (message.role === 'ai') {
         const userMessageIndex = messageIndex - 1;
@@ -1517,7 +1509,7 @@ export function ChatPanel({
    * Regenerates the last assistant response.
    */
   const handleRegenerate = async (index: number) => {
-    if (!activeSessionId || !activeSession || isSourceContextLoading || pendingReplyRef.current) return;
+    if (!activeSessionId || !activeSession || needsLinkedMap || isSourceContextLoading || pendingReplyRef.current) return;
 
     // Find the user message that prompted this response
     const userMessageIndex = index - 1;
@@ -1553,7 +1545,7 @@ export function ChatPanel({
       persona,
       usePdfContext,
       pdfContext: usePdfContext ? mindMapData?.pdfContext : undefined,
-      sessionId: sessionId || activeSessionId,
+      sessionId: activeSessionId,
       agentSessionId: activeSessionId,
       attachments: combinedAttachments.map(a=>({type:a.type,name:a.name,content:a.content})),
       apiKey: providerOptions.apiKey,
@@ -1569,8 +1561,8 @@ export function ChatPanel({
    * Selects a session from the history view.
    */
   const selectSession = (sessionId: string) => {
+    if (sessionId !== activeSessionId) resetChatDraft();
     setActiveSessionId(sessionId);
-    resetRelatedQuestions();
     setView('chat');
   }
 
@@ -1772,7 +1764,7 @@ export function ChatPanel({
     const pin = canvasPinnedMessages.find(item => item.id === pinId);
     if (!pin || !await onCanvasUnpin?.(pinId)) return;
     const messageId = pinnedMessageId(pin);
-    const mapId = mindMapData?.id;
+    const mapId = canvasChatId;
     if (messageId && mapId) {
       clearChatPinFlags(latestSessionsRef.current
         .filter(item => item.mapId === mapId && item.messages.some(message => message.id === messageId && message.isPinned))
@@ -1850,22 +1842,18 @@ export function ChatPanel({
 
   const bentoEffectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
     ? activeSession.title
-    : (topic || 'General Conversation');
+    : (isCurrentMapChat ? topic : 'General Conversation');
   const isBentoGeneral = bentoEffectiveTopic === 'General Conversation';
 
   return (
     <>
     <Sheet open={isOpen} onOpenChange={(open) => {
-      if (!open) {
-        setSavedView(view);
-        setLastView(view);
-        onClose();
-      }
+      if (!open) onClose();
     }}>
       <SheetContent
         ref={sheetRef}
         className={cn("flex flex-col p-0 [&>button]:hidden transition-none chat-panel-sheet-content", styles.sheet)}
-        style={{ width: `min(${panelWidth}px, 100vw)`, maxWidth: 'none', minWidth: 0, background: '#0d0f18', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
+        style={{ width: `min(${panelWidth}px, 100vw)`, maxWidth: 'none', minWidth: 0, background: 'hsl(var(--popover))', backdropFilter: 'none', WebkitBackdropFilter: 'none' }}
         onOpenAutoFocus={(event) => {
           if (window.matchMedia?.('(width < 640px)').matches) {
             event.preventDefault();
@@ -2001,8 +1989,8 @@ export function ChatPanel({
                             </motion.div>
                           )}
                         </SheetTitle>
-                        <SheetDescription className="sr-only">
-                          Assistant for {topic}
+                        <SheetDescription className={view === 'chat' ? 'truncate text-xs text-muted-foreground' : 'sr-only'}>
+                          {view === 'chat' ? chatContextLabel : 'MindScape assistant'}
                         </SheetDescription>
                       </div>
                     </TooltipTrigger>
@@ -2204,7 +2192,7 @@ export function ChatPanel({
                       >
                         <CanvasActionIcon.QuickExplain className="h-5 w-5" />
                         {historyExplanations.length > 0 && (
-                          <span className="absolute top-0 right-0 flex h-3.5 min-w-3.5 px-0.5 items-center justify-center rounded-full bg-violet-500 text-[9px] font-bold text-white ring-2 ring-[#0d0f18]">
+                          <span className="absolute top-0 right-0 flex h-3.5 min-w-3.5 px-0.5 items-center justify-center rounded-full bg-violet-500 text-[9px] font-bold text-white ring-2 ring-popover">
                             {historyExplanations.length}
                           </span>
                         )}
@@ -2221,7 +2209,7 @@ export function ChatPanel({
                 </Button>
 
                 </div>
-                <Button type="button" variant="ghost" size="icon" className="max-sm:size-11" onClick={() => startNewChat(topic)}>
+                <Button type="button" variant="ghost" size="icon" className="max-sm:size-11" onClick={() => void startNewChat()} disabled={!user || isSessionLoading || hasLoadError || Boolean(canvasChatId && !canvasMap)}>
                   <CanvasActionIcon.NewChat className="h-5 w-5" />
                   <span className="sr-only">New Chat</span>
                 </Button>
@@ -2280,7 +2268,7 @@ export function ChatPanel({
                       {(() => {
                         const effectiveTopic = (activeSession?.title && activeSession.title !== 'General Conversation')
                           ? activeSession.title
-                          : (topic || 'General Conversation');
+                          : (isCurrentMapChat ? topic : 'General Conversation');
                         return effectiveTopic === 'General Conversation' ? "How can I help you?" : `Explore ${effectiveTopic}`;
                       })()}
                     </h2>
@@ -2502,7 +2490,7 @@ export function ChatPanel({
                                 isRegenerating={isQuizLoading}
                                 deepenedTags={deepenedTags}
                                 isDeepeningMap={isDeepeningMap}
-                                onDeepenMap={onQuizDeepen ? async (weakSections) => {
+                                onDeepenMap={isCurrentMapChat && onQuizDeepen ? async (weakSections) => {
                                   setIsDeepeningMap(true);
                                   try {
                                     // Filter out already deepened sections before deepening
@@ -2838,10 +2826,30 @@ export function ChatPanel({
           </div>
         </ScrollArea>
         {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
-        <ChatComposer
+        {!user ? (
+          <p className="border-t border-white/10 p-4 text-sm text-muted-foreground">
+            <Link href="/login" className="font-semibold text-primary underline underline-offset-4">Sign in</Link> to start and save a chat.
+          </p>
+        ) : needsLinkedMap ? (
+          <div className="space-y-2 border-t border-white/10 p-4 text-sm text-muted-foreground">
+            <p>{activeSession?.mapId?.startsWith('draft:')
+              ? 'Return to the original Canvas draft to continue this chat.'
+              : 'Open the linked map and reopen Chat to continue. Your messages are still available here.'}</p>
+            <div className="flex flex-wrap gap-2">
+              {!!activeSession?.mapId && !activeSession.mapId.startsWith('draft:') && !isCurrentMapChat && (
+                <Button asChild size="sm">
+                  <Link href={'/canvas?mapId=' + encodeURIComponent(activeSession.mapId)}>Open linked map</Link>
+                </Button>
+              )}
+              <Button type="button" variant="outline" size="sm" onClick={openPageChat} disabled={Boolean(canvasChatId && !canvasMap)}>
+                {canvasChatId ? 'Back to this map’s chat' : 'Back to general chat'}
+              </Button>
+            </div>
+          </div>
+        ) : <ChatComposer
           input={input}
           setInput={setInput}
-          isLoading={isLoading || isSourceContextLoading}
+          isLoading={isLoading || isSourceContextLoading || !activeSession}
           isStreaming={isStreaming}
           onStop={handleStopReply}
           attachments={attachments}
@@ -2859,7 +2867,7 @@ export function ChatPanel({
           hasMindMapData={!!mindMapData}
           usePdfContext={usePdfContext}
           setUsePdfContext={setUsePdfContext}
-        />
+        />}
       </>
 
         ) : view === 'history' ? renderHistoryView() : view === 'pins' ? renderPinsView() : view === 'canvas-pins' ? renderCanvasPinsView() : renderPinChatView()}
@@ -2904,7 +2912,7 @@ export function ChatPanel({
       userMessage={createMindmapUserMessage}
       options={providerOptions}
       onMindmapCreated={async (mapData) => {
-        if (onMindMapGenerated) {
+        if (isCurrentMapChat && onMindMapGenerated) {
           return await onMindMapGenerated(mapData);
         }
       }}

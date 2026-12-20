@@ -96,7 +96,7 @@ export function ChatComposer({
 
   const isBusy = isLoading || isStreaming;
   return (
-    <div className="shrink-0 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 border-t border-white/[0.08] bg-[#0d0f18]">
+    <div className="shrink-0 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 border-t border-white/[0.08] bg-popover">
       {/* File Attachments & Scraping Chips */}
       {(attachments.length > 0 || isScrapingUrl) && (
         <div className="flex flex-wrap gap-2 mb-3">

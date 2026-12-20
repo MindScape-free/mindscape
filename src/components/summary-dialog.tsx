@@ -313,7 +313,7 @@ export function SummaryDialog({
 
               <div className="relative group h-[min(25rem,55dvh)] min-h-0">
                 <div className="absolute inset-0 bg-gradient-to-br from-purple-500/10 to-pink-500/10 blur-xl opacity-20 group-hover:opacity-40 transition-opacity" />
-                <div className="relative h-full w-full bg-[#0B0B12]/80 rounded-3xl border border-white/10 shadow-[inset_0_2px_20px_rgba(0,0,0,0.4)] overflow-hidden">
+                <div className="relative h-full w-full bg-background/80 rounded-3xl border border-white/10 shadow-[inset_0_2px_20px_rgba(0,0,0,0.4)] overflow-hidden">
                   <ScrollArea className="h-full">
                     <div className="p-4 sm:p-6 lg:p-7">
                       {viewMode === 'bullets' ? (

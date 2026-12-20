@@ -2,7 +2,7 @@
 /**
  * WCAG 2.2 AA Contrast Verification Script for MindScape
  *
- * Parses HSL design tokens from `src/app/globals.css` and validates key
+ * Resolves HSL design tokens and aliases from `src/app/globals.css` and validates key
  * foreground/background, button, semantic, and UI-component pairs against:
  *   - Normal text: >= 4.5:1
  *   - Large text & UI components (borders, focus rings): >= 3.0:1
@@ -100,14 +100,22 @@ function contrastRatio(rgbA, rgbB) {
  * Parse CSS custom properties with `H S% L%` format from globals.css.
  */
 function parseCssTokens(cssContent) {
-  const tokens = {};
-  const tokenRegex = /--([a-z0-9-]+)\s*:\s*([0-9.]+)\s+([0-9.]+)%\s+([0-9.]+)%/gi;
-  let match;
-  while ((match = tokenRegex.exec(cssContent)) !== null) {
-    const [, name, h, s, l] = match;
-    tokens[name] = hslToRgb(Number(h), Number(s), Number(l));
+  const definitions = new Map();
+  for (const [, name, alias, h, s, l] of cssContent.matchAll(
+    /--([a-z0-9-]+)\s*:\s*(?:var\(--([a-z0-9-]+)\)|([0-9.]+)\s+([0-9.]+)%\s+([0-9.]+)%);/gi
+  )) {
+    definitions.set(name, alias ?? hslToRgb(Number(h), Number(s), Number(l)));
   }
-  return tokens;
+
+  function resolve(name, seen = new Set()) {
+    if (seen.has(name)) throw new Error(`Circular CSS color alias: --${name}`);
+    const value = definitions.get(name);
+    if (!value) throw new Error(`Missing CSS color alias target: --${name}`);
+    seen.add(name);
+    return typeof value === 'string' ? resolve(value, seen) : value;
+  }
+
+  return Object.fromEntries([...definitions.keys()].map(name => [name, resolve(name)]));
 }
 
 function main() {
@@ -126,11 +134,6 @@ function main() {
     return tokens[name];
   };
 
-  // Parse .clay-btn-primary gradient hex stops directly from globals.css
-  const clayBtnMatch = css.match(/\.clay-btn-primary\s*\{[^}]*linear-gradient\([^,]+,\s*(#[0-9a-fA-F]{6})[^,]*,\s*(#[0-9a-fA-F]{6})/i);
-  const clayBtnTop = clayBtnMatch ? clayBtnMatch[1] : '#7c3aed';
-  const clayBtnBottom = clayBtnMatch ? clayBtnMatch[2] : '#5b21b6';
-
   // Tailwind palette colors referenced across components & DESIGN_SYSTEM.md
   const palette = {
     'white': hexToRgb('#ffffff'),
@@ -145,11 +148,9 @@ function main() {
     'rose-400': hexToRgb('#fb7185'),
     'sky-400': hexToRgb('#38bdf8'),
     'red-400': hexToRgb('#f87171'),
-    'clay-btn-primary-light': hexToRgb(clayBtnTop),
-    'clay-btn-primary-dark': hexToRgb(clayBtnBottom),
-    'clay-card-top': alphaComposite([17, 21, 35], requireToken('background'), 0.76),
-    'clay-card-bottom': alphaComposite([11, 13, 23], requireToken('background'), 0.72),
-    'glass-surface': alphaComposite([13, 16, 28], requireToken('background'), 0.94),
+    'clay-card-top': alphaComposite(requireToken('card'), requireToken('background'), 0.76),
+    'clay-card-bottom': alphaComposite(requireToken('background'), requireToken('background'), 0.72),
+    'glass-surface': alphaComposite(requireToken('card'), requireToken('background'), 0.94),
     'glass-border-11': alphaComposite([255, 255, 255], requireToken('background'), 0.11),
   };
 
@@ -174,8 +175,6 @@ function main() {
     ['primary-foreground on primary-dark', 'primary-foreground', 'primary-dark', 4.5, 'button text'],
     ['accent-foreground on accent', 'accent-foreground', 'accent', 4.5, 'button/accent text'],
     ['destructive-foreground on destructive', 'destructive-foreground', 'destructive', 4.5, 'button text'],
-    [`white on clay-btn-primary (top ${clayBtnTop})`, 'white', 'clay-btn-primary-light', 4.5, 'button text'],
-    [`white on clay-btn-primary (bottom ${clayBtnBottom})`, 'white', 'clay-btn-primary-dark', 4.5, 'button text'],
     ['accent text on background (links)', 'accent', 'background', 4.5, 'link text'],
     ['accent text on card', 'accent', 'card', 4.5, 'link text'],
     ['violet-300 on card', 'violet-300', 'card', 4.5, 'link/badge text'],
@@ -200,6 +199,9 @@ function main() {
     // UI components & focus indicators (>= 3.0)
     ['ring (focus outline) on background', 'ring', 'background', 3.0, 'UI/focus >= 3:1'],
     ['ring (focus outline) on card', 'ring', 'card', 3.0, 'UI/focus >= 3:1'],
+    ['ring (focus outline) on secondary', 'ring', 'secondary', 3.0, 'UI/focus >= 3:1'],
+    ['input boundary on card', 'input', 'card', 3.0, 'UI/field >= 3:1'],
+    ['input boundary on secondary', 'input', 'secondary', 3.0, 'UI/field >= 3:1'],
     ['chart-1 on card', 'chart-1', 'card', 3.0, 'UI/chart >= 3:1'],
     ['chart-2 on card', 'chart-2', 'card', 3.0, 'UI/chart >= 3:1'],
     ['chart-3 on card', 'chart-3', 'card', 3.0, 'UI/chart >= 3:1'],

@@ -19,7 +19,6 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { getSupabaseClient } from '@/lib/supabase-db';
-import { collectDatabasePages } from '@/lib/database-pages';
 import { mapPublicMindMapRows } from '@/lib/map-mappers';
 import { CommunityCard } from '@/components/community/community-card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -27,6 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { FAQSection } from '@/components/faq-section';
 import { COMMUNITY_FAQS } from '@/data/faq';
+import { MapCollectionViewPicker, useMapCollectionView, MAP_COLLECTION_TOOLBAR } from '@/components/mind-map/map-collection-view';
 
 type SortOption = 'recent' | 'views';
 
@@ -38,13 +38,17 @@ export default function CommunityPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
     const [sortOption, setSortOption] = useState<SortOption>('recent');
+    const [selectedView, setPreferredView] = useMapCollectionView('mindscape-community-view');
+    const gridClass = cn('grid grid-cols-1', selectedView.grid);
     const [publicMaps, setPublicMaps] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isStreamingMoreMaps, setIsStreamingMoreMaps] = useState(false);
     const [fetchError, setFetchError] = useState<string | null>(null);
 
     const [reload, setReload] = useState(0);
     const loadPublicMaps = () => {
         setIsLoading(true);
+        setIsStreamingMoreMaps(false);
         setFetchError(null);
         setReload(value => value + 1);
     };
@@ -55,22 +59,55 @@ export default function CommunityPage() {
         // Cleanup aborts the previous sort or retry before it can change the visible result.
         let active = true;
         async function fetchMaps() {
+            const rowsById = new Map<string, any>();
+            let offset = 0;
+
             try {
-                const rows = await collectDatabasePages((offset, size) => {
+                while (active && !signal.aborted) {
+                    const size = offset === 0 ? 12 : 24;
                     let query = supabase.from('public_mindmaps').select('*').eq('is_public', true);
                     query = sortOption === 'recent'
                         ? query.order('updated_at', { ascending: false, nullsFirst: false })
                         : query.order('public_views', { ascending: false, nullsFirst: false });
-                    return query.order('id').range(offset, offset + size - 1).abortSignal(signal);
-                }, 100, signal);
-                if (active) setPublicMaps(mapPublicMindMapRows(rows));
+                    const { data, error } = await query.order('id').range(offset, offset + size - 1).abortSignal(signal);
+
+                    if (error) throw error;
+                    if (!active || signal.aborted) return;
+
+                    if (!data?.length) {
+                        if (offset === 0) {
+                            setPublicMaps([]);
+                        }
+                        setIsStreamingMoreMaps(false);
+                        break;
+                    }
+
+                    for (const row of data) {
+                        rowsById.set(String(row.id), row);
+                    }
+
+                    const hasMore = data.length === size;
+                    setPublicMaps(mapPublicMindMapRows(Array.from(rowsById.values())));
+                    if (offset === 0) {
+                        setIsLoading(false);
+                    }
+                    setIsStreamingMoreMaps(hasMore);
+
+                    if (!hasMore) {
+                        break;
+                    }
+                    offset += data.length;
+                }
             } catch {
-                if (active) {
+                if (active && !signal.aborted) {
                     setPublicMaps([]);
                     setFetchError("We couldn't load community mind maps right now.");
                 }
             } finally {
-                if (active) setIsLoading(false);
+                if (active && !signal.aborted) {
+                    setIsLoading(false);
+                    setIsStreamingMoreMaps(false);
+                }
             }
         }
         void fetchMaps();
@@ -108,6 +145,10 @@ export default function CommunityPage() {
         return maps;
     }, [publicMaps, selectedCategories, searchQuery]);
 
+    const totalCount = publicMaps.length;
+    const filteredCount = filteredMaps.length;
+    const isFiltering = searchQuery.length > 0 || selectedCategories.length > 0;
+
     const handleMapClick = (id: string) => {
         router.push(`/canvas?publicMapId=${id}`);
     };
@@ -115,24 +156,24 @@ export default function CommunityPage() {
     return (
         <div className="min-h-screen bg-background text-foreground">
             {/* Hero Section */}
-            <div className="relative overflow-hidden pt-20 sm:pt-24 pb-12 sm:pb-16">
+            <div className="relative overflow-hidden pt-10 pb-5 sm:pt-14 sm:pb-7">
                 <div className="container mx-auto px-4 relative z-10 text-center">
                     <Badge variant="outline" className="mb-4 border-primary/30 bg-primary/10 text-accent gap-1.5 py-1 px-3">
                         <Users className="h-3 w-3" aria-hidden="true" />
                         Community Hub
                     </Badge>
                     <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-2">
-                        Explore Community Mind Maps
+                        Community Mind Maps
                     </h1>
                     <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
-                        Browse and learn from public mind maps created by the MindScape community.
+                        Discover and explore public maps shared by MindScape learners.
                     </p>
                 </div>
             </div>
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-10 pt-4">
                 {/* Search & Filters */}
-                <div className="flex flex-col md:flex-row gap-4 mb-10 items-stretch md:items-center justify-between">
+                <div role="group" aria-label="Community controls" className={MAP_COLLECTION_TOOLBAR}>
                     <div className="relative w-full md:max-w-md">
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                         <label htmlFor="community-search" className="sr-only">Search community mind maps</label>
@@ -146,15 +187,30 @@ export default function CommunityPage() {
                         />
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                    <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
+                        {!isLoading && !fetchError && (
+                            <div
+                                role="status"
+                                aria-live="polite"
+                                className="hidden rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-300 whitespace-nowrap tabular-nums xl:block"
+                            >
+                                {isFiltering
+                                    ? `${filteredCount} of ${totalCount}${isStreamingMoreMaps ? '+' : ''} ${totalCount === 1 ? 'map' : 'maps'}`
+                                    : `${totalCount}${isStreamingMoreMaps ? '+' : ''} ${totalCount === 1 ? 'map' : 'maps'}`}
+                                {!isFiltering && isStreamingMoreMaps && (
+                                    <span className="ml-1 text-zinc-400">· loading…</span>
+                                )}
+                            </div>
+                        )}
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button
                                     variant="outline"
-                                    className="h-11 rounded-full clay-btn whitespace-nowrap px-4 font-medium transition-all text-xs"
+                                    aria-label="Filter community maps by category"
+                                    className="h-11 shrink-0 gap-1 rounded-xl clay-btn whitespace-nowrap px-2.5 text-xs font-medium sm:px-3"
                                 >
-                                    <Filter className="h-4 w-4 text-muted-foreground mr-2" aria-hidden="true" />
-                                    Categories {selectedCategories.length > 0 && <span className="ml-1 text-accent">{`(${selectedCategories.length})`}</span>}
+                                    <Filter className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                                    <span className="hidden min-[380px]:inline">Categories</span> {selectedCategories.length > 0 && <span className="ml-1 text-accent">{`(${selectedCategories.length})`}</span>}
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-[200px] p-2 rounded-2xl max-h-[300px] overflow-y-auto z-50">
@@ -180,11 +236,12 @@ export default function CommunityPage() {
                             onValueChange={(v) => {
                                 if (v === sortOption) return;
                                 setIsLoading(true);
+                                setIsStreamingMoreMaps(false);
                                 setFetchError(null);
                                 setSortOption(v as SortOption);
                             }}
                         >
-                            <SelectTrigger aria-label="Sort community mind maps" className="w-[140px] h-11 rounded-full clay-btn transition-all">
+                            <SelectTrigger aria-label="Sort community mind maps" className="h-11 min-w-0 flex-1 rounded-xl clay-btn md:w-28 md:flex-none">
                                 <SelectValue placeholder="Sort" />
                             </SelectTrigger>
                             <SelectContent className="rounded-xl">
@@ -206,17 +263,19 @@ export default function CommunityPage() {
                                 ))}
                             </SelectContent>
                         </Select>
+                        <MapCollectionViewPicker label="Community view" view={selectedView.value} onChange={setPreferredView} />
                     </div>
                 </div>
+                {!isLoading && !fetchError && (
+                    <p className="mb-3 text-xs text-muted-foreground xl:hidden" role="status">
+                        {isFiltering ? filteredCount + ' of ' : ''}{totalCount}{isStreamingMoreMaps ? '+' : ''} {totalCount === 1 ? 'map' : 'maps'}
+                    </p>
+                )}
 
                 {isLoading ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6" role="status" aria-label="Loading community mind maps">
+                    <div className={gridClass} role="status" aria-label="Loading community mind maps">
                         {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
-                            <div key={i} className="space-y-4">
-                                <Skeleton className="h-48 w-full rounded-2xl" />
-                                <Skeleton className="h-4 w-3/4 bg-white/5" />
-                                <Skeleton className="h-4 w-1/2 bg-white/5" />
-                            </div>
+                            <Skeleton key={i} className={cn(selectedView.skeleton, 'rounded-2xl')} />
                         ))}
                     </div>
                 ) : fetchError ? (
@@ -234,7 +293,7 @@ export default function CommunityPage() {
                         </Button>
                     </div>
                 ) : filteredMaps.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                    <div className={gridClass}>
                         <AnimatePresence mode="popLayout">
                             {filteredMaps.map((map, index) => (
                                 <motion.div
@@ -246,12 +305,16 @@ export default function CommunityPage() {
                                 >
                                     <CommunityCard
                                         map={map}
+                                        view={selectedView.value}
                                         onClick={handleMapClick}
                                         onRemoved={(removedId) => setPublicMaps(prev => prev.filter(m => m.id !== removedId))}
                                     />
                                 </motion.div>
                             ))}
                         </AnimatePresence>
+                        {isStreamingMoreMaps && [1, 2, 3, 4].map(i => (
+                            <Skeleton key={`streaming-skeleton-${i}`} className={cn(selectedView.skeleton, 'rounded-2xl')} aria-hidden="true" />
+                        ))}
                     </div>
                 ) : (
                     <div className="text-center py-20 px-4 clay-card rounded-3xl border-dashed border-border">

@@ -131,7 +131,7 @@ export function Navbar() {
       <div
         aria-hidden="true"
         data-testid="navbar-top-scrim"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[76px] -z-10 bg-gradient-to-b from-[#07080e]/95 via-[#07080e]/75 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[76px] -z-10 bg-gradient-to-b from-background/95 via-background/75 to-transparent"
       />
       <div className="mx-auto max-w-7xl w-full pointer-events-auto">
         <div className="relative overflow-hidden rounded-3xl clay-navbar">

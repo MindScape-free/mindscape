@@ -18,9 +18,7 @@ export function ChatHistoryView({
   onSelectSession,
   onDeleteSession
 }: ChatHistoryViewProps) {
-  const filteredSessions = sessions.filter(
-    (s: ChatSession) => s.title !== 'General Conversation' || s.messages.length > 0
-  );
+  const filteredSessions = sessions.filter(session => session.messages.length > 0);
 
   return (
     <ScrollArea className="flex-grow p-4">
@@ -42,7 +40,9 @@ export function ChatHistoryView({
                     <p className="font-semibold text-white truncate">
                       {session.title || 'Untitled Session'}
                     </p>
-                    <p className="text-xs text-muted-foreground mt-1">
+                    <p className="truncate text-xs text-muted-foreground mt-1">
+                      {session.mapId ? (session.mapTitle || 'Map chat') : 'General chat'}
+                      {' · '}
                       {session.createdAt
                         ? formatDistanceToNow(toDate(session.createdAt), { addSuffix: true })
                         : 'Just now'}

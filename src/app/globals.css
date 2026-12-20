@@ -21,24 +21,24 @@ html:has([data-canvas-branch-viewport]) {
 @layer base {
   :root,
   .dark {
-    /* Refined Neural Glass — Dark-Only Token System */
+    /* MindScape's shared palette. Define colors once; alias them by UI role. */
     --background: 230 36% 4%;
     --foreground: 220 20% 96%;
 
     --card: 228 32% 8%;
-    --card-foreground: 220 20% 96%;
+    --card-foreground: var(--foreground);
 
-    --popover: 228 32% 9%;
-    --popover-foreground: 220 20% 96%;
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
 
     --primary: 262 83% 58%;
     --primary-dark: 262 72% 45%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 228 22% 14%;
-    --secondary-foreground: 220 18% 92%;
+    --secondary-foreground: var(--foreground);
 
-    --muted: 228 20% 13%;
+    --muted: var(--secondary);
     --muted-foreground: 226 14% 66%;
 
     --accent: 268 88% 72%;
@@ -48,24 +48,24 @@ html:has([data-canvas-branch-viewport]) {
     --destructive-foreground: 0 0% 98%;
 
     --border: 226 24% 16%;
-    --input: 226 24% 14%;
-    --ring: 262 83% 58%;
+    --input: 226 14% 46%;
+    --ring: var(--accent);
 
     /* Semantic & Chart Tokens */
-    --chart-1: 262 83% 58%;
+    --chart-1: var(--primary);
     --chart-2: 192 91% 54%;
     --chart-3: 160 84% 39%;
     --chart-4: 38 92% 50%;
     --chart-5: 330 81% 60%;
 
-    --sidebar-background: 228 34% 6%;
-    --sidebar-foreground: 220 18% 90%;
-    --sidebar-primary: 262 83% 58%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 228 24% 12%;
-    --sidebar-accent-foreground: 220 20% 96%;
-    --sidebar-border: 226 24% 15%;
-    --sidebar-ring: 262 83% 58%;
+    --sidebar-background: var(--background);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--secondary);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
 
     --radius: 1rem;
 
@@ -240,7 +240,7 @@ html:has([data-canvas-branch-viewport]) {
   .soft-glass-card,
   .glass-panel,
   .clay-navbar {
-    background: linear-gradient(165deg, rgba(13, 16, 28, 0.94) 0%, rgba(8, 10, 19, 0.96) 100%);
+    background: linear-gradient(165deg, hsl(var(--card) / 0.94), hsl(var(--background) / 0.96));
     backdrop-filter: blur(28px) saturate(160%);
     -webkit-backdrop-filter: blur(28px) saturate(160%);
     border: 1px solid rgba(255, 255, 255, 0.11);
@@ -269,7 +269,7 @@ html:has([data-canvas-branch-viewport]) {
   }
 
   .neo-convex {
-    background: rgba(16, 20, 34, 0.76);
+    background: hsl(var(--card) / 0.76);
     backdrop-filter: blur(14px);
     box-shadow:
       0 12px 32px -10px rgba(0, 0, 0, 0.6),
@@ -278,7 +278,7 @@ html:has([data-canvas-branch-viewport]) {
   }
 
   .neo-concave {
-    background: rgba(7, 9, 16, 0.78);
+    background: hsl(var(--background) / 0.78);
     box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
     border: 1px solid rgba(255, 255, 255, 0.06);
   }
@@ -301,7 +301,7 @@ html:has([data-canvas-branch-viewport]) {
   /* Base Neural Glass Card */
   .neural-glass-card,
   .clay-card {
-    background: linear-gradient(165deg, rgba(17, 21, 35, 0.76) 0%, rgba(11, 13, 23, 0.72) 100%);
+    background: linear-gradient(165deg, hsl(var(--card) / 0.76), hsl(var(--background) / 0.72));
     backdrop-filter: blur(16px) saturate(130%);
     -webkit-backdrop-filter: blur(16px) saturate(130%);
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -326,7 +326,7 @@ html:has([data-canvas-branch-viewport]) {
 
   /* Main Hero Vessel (stationary frosted neural glass with subtle violet rim) */
   .clay-card-hero-permanent {
-    background: linear-gradient(165deg, rgba(19, 23, 39, 0.84) 0%, rgba(10, 12, 22, 0.82) 100%);
+    background: linear-gradient(165deg, hsl(var(--card) / 0.84), hsl(var(--background) / 0.82));
     backdrop-filter: blur(20px) saturate(140%);
     -webkit-backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -482,10 +482,10 @@ html:has([data-canvas-branch-viewport]) {
     transform: scale(0.98);
   }
 
-  /* Primary Action Button (Luminous Neural Violet — WCAG AA >= 5.7:1 with white text) */
+  /* Primary Action Button */
   .neural-glass-btn-primary,
   .clay-btn-primary {
-    background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-dark)));
     border: 1px solid rgba(255, 255, 255, 0.2);
     box-shadow:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
@@ -496,7 +496,7 @@ html:has([data-canvas-branch-viewport]) {
 
   .neural-glass-btn-primary:hover,
   .clay-btn-primary:hover {
-    background: linear-gradient(135deg, #6d28d9 0%, #4c1d95 100%);
+    background: linear-gradient(135deg, hsl(var(--primary-dark)), hsl(var(--primary)));
     border-color: rgba(255, 255, 255, 0.28);
     box-shadow:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
@@ -514,7 +514,7 @@ html:has([data-canvas-branch-viewport]) {
   /* Recessed Chamber (input wells & mode container) */
   .neural-glass-inset,
   .clay-inset {
-    background: rgba(7, 9, 16, 0.78);
+    background: hsl(var(--background) / 0.78);
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: inset 0 2px 6px 0 rgba(0, 0, 0, 0.45);
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -533,24 +533,24 @@ html:has([data-canvas-branch-viewport]) {
   .clay-pill {
     position: relative;
     border-radius: 9999px;
-    background: rgba(11, 14, 24, 0.72);
+    background: hsl(var(--secondary) / 0.72);
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
     transition: all 0.2s ease;
   }
 
   .clay-pill-active {
-    background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-dark)));
     border-color: rgba(255, 255, 255, 0.22);
     box-shadow:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
       0 4px 14px -4px hsl(var(--primary) / 0.45);
-    color: #ffffff !important;
+    color: hsl(var(--primary-foreground)) !important;
   }
 
   /* Dropdown / Select / Tooltip popover surface */
   .clay-popover {
-    background: linear-gradient(165deg, rgba(15, 19, 32, 0.95) 0%, rgba(9, 11, 20, 0.97) 100%);
+    background: hsl(var(--popover));
     backdrop-filter: blur(24px) saturate(155%);
     -webkit-backdrop-filter: blur(24px) saturate(155%);
     border: 1px solid rgba(255, 255, 255, 0.11);
@@ -564,20 +564,19 @@ html:has([data-canvas-branch-viewport]) {
 
   /* Form Text Field */
   .clay-field {
-    background: rgba(8, 10, 18, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: hsl(var(--background) / 0.78);
+    border: 1px solid hsl(var(--input));
     box-shadow: inset 0 1px 3px 0 rgba(0, 0, 0, 0.4);
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
   .clay-field::placeholder {
     color: hsl(var(--muted-foreground));
-    opacity: 0.7;
   }
 
   .clay-field:focus,
   .clay-field:focus-visible {
-    border-color: hsl(var(--ring) / 0.7);
+    border-color: hsl(var(--ring));
     box-shadow:
       inset 0 1px 3px 0 rgba(0, 0, 0, 0.4),
       0 0 0 2px hsl(var(--ring) / 0.4);
@@ -586,7 +585,7 @@ html:has([data-canvas-branch-viewport]) {
   /* Raised Modal / Sheet Panel */
   .neural-glass-panel,
   .clay-panel {
-    background: linear-gradient(165deg, rgba(16, 20, 34, 0.92) 0%, rgba(10, 12, 22, 0.94) 100%);
+    background: hsl(var(--popover));
     backdrop-filter: blur(24px) saturate(145%);
     -webkit-backdrop-filter: blur(24px) saturate(145%);
     border: 1px solid rgba(255, 255, 255, 0.11);
