@@ -9,6 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getMapSources } from '@/lib/supabase-db';
 import { useCanvasSourceFiles } from '@/hooks/use-canvas-source-files';
 import { useCanvasChatState } from '@/hooks/use-canvas-chat-state';
+import { chatAction } from '@/app/actions';
 
 // ── Streaming harness state (controlled per test) ────────────────────────────
 let mockStreamState = {
@@ -134,9 +135,10 @@ jest.mock('lucide-react', () => {
   return iconProxy;
 });
 
+const mockToast = jest.fn((_notice: { title?: string }) => ({ id: 'toast-1', dismiss: jest.fn(), update: jest.fn() }));
 jest.mock('@/hooks/use-toast', () => ({
   useToast: () => ({
-    toast: jest.fn(() => ({ id: 'toast-1', dismiss: jest.fn(), update: jest.fn() })),
+    toast: mockToast,
     toasts: [],
     dismiss: jest.fn(),
   }),
@@ -286,18 +288,6 @@ jest.mock('@/components/chat/markdown-renderer', () => ({
 }));
 
 
-jest.mock('@/components/chat/ChatHistoryView', () => ({
-  ChatHistoryView: () => null,
-}));
-
-jest.mock('@/components/chat/ChatPinsView', () => ({
-  ChatPinsView: () => null,
-}));
-
-jest.mock('@/components/chat/PinChatView', () => ({
-  PinChatView: () => null,
-}));
-
 jest.mock('@/components/chat/text-selection-menu', () => ({
   TextSelectionMenu: () => null,
 }));
@@ -357,6 +347,7 @@ describe('Explain in Chat render-loop regression', () => {
     harnessActiveSessionId = 'session-1';
     harnessSaveError = false;
     mockRetryFailedSaves.mockClear();
+    mockToast.mockClear();
     mockStartStream.mockClear();
     mockStopStream.mockClear();
     mockResetStream.mockClear();
@@ -369,6 +360,158 @@ describe('Explain in Chat render-loop regression', () => {
     jest.runOnlyPendingTimers();
     jest.useRealTimers();
     consoleErrorSpy.mockRestore();
+  });
+
+
+  it('saves a stream to the chat that started it after selecting another chat', () => {
+    harnessSessions.push({ ...harnessSessions[0], id: 'session-2', title: 'Biology' });
+    const onLatestResponse = jest.fn();
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" onLatestResponse={onLatestResponse} />);
+    act(() => { jest.runOnlyPendingTimers(); });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Ask a question' }), { target: { value: 'Tell me about momentum' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chat History' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Biology/ }));
+    act(() => setMockStreamState({ text: 'Momentum is mass times velocity.', isStreaming: false }));
+    expect(harnessSessions[0].messages.at(-1)?.content).toBe('Momentum is mass times velocity.');
+    expect(harnessSessions[1].messages).toEqual([]);
+    expect(onLatestResponse).not.toHaveBeenCalled();
+  });
+
+  const seedReply = () => {
+    harnessSessions[0].messages = [
+      { id: 'question', role: 'user', type: 'text', content: 'What is an orbit?', timestamp: 1000 },
+      { id: 'answer', role: 'ai', type: 'text', content: 'The original answer.', timestamp: 1001 },
+      { id: 'later', role: 'user', type: 'text', content: 'What is an eclipse?', timestamp: 1002 },
+    ];
+  };
+
+  it.each(['stop', 'error', 'empty', 'success'])('settles regeneration on %s without prematurely saving the replacement', mode => {
+    seedReply();
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" />);
+    act(() => { jest.runOnlyPendingTimers(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate response' }));
+    expect(mockStartStream).toHaveBeenCalledTimes(1);
+    expect(harnessSessions[0].messages[1].content).toBe('The original answer.');
+    if (mode === 'stop') {
+      act(() => setMockStreamState({ text: 'Partial replacement', isStreaming: true }));
+      fireEvent.click(screen.getByRole('button', { name: 'Stop generating' }));
+      expect(mockStopStream).toHaveBeenCalledTimes(1);
+    }
+    act(() => setMockStreamState({
+      isStreaming: false,
+      text: mode === 'empty' ? '   ' : 'Replacement answer.',
+      error: mode === 'error' ? 'Network offline' : null,
+    }));
+    expect(harnessSessions[0].messages[1].content).toBe(mode === 'success' ? 'Replacement answer.' : 'The original answer.');
+    expect(harnessSessions[0].messages[2].id).toBe('later');
+  });
+
+  it('shows an actionable message instead of an empty assistant bubble', () => {
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" initialMessage="Explain momentum" />);
+    act(() => { jest.runOnlyPendingTimers(); });
+    act(() => setMockStreamState({ text: '  ', isStreaming: false }));
+    expect(screen.getByText(/No response was received/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Regenerate response' })).toBeEnabled();
+  });
+
+  it('lists a populated General Conversation in history but hides the empty default', () => {
+    seedReply();
+    harnessSessions[0].title = 'General Conversation';
+    harnessSessions.push({ ...harnessSessions[0], id: 'empty-default', messages: [] });
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" />);
+    act(() => { jest.runOnlyPendingTimers(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Chat History' }));
+    expect(screen.getAllByRole('button', { name: /^General Conversation/ })).toHaveLength(1);
+  });
+
+  it('does not claim code or table Copy succeeded when the clipboard denies access', async () => {
+    seedReply();
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" />);
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockRejectedValue(new Error('Clipboard denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const code = document.createElement('button');
+    code.className = 'code-copy-btn';
+    code.dataset.code = btoa('const example = 1;');
+    const table = document.createElement('button');
+    table.className = 'table-copy-btn';
+    table.dataset.markdown = btoa('| example |');
+    document.body.append(code, table);
+    try {
+      await act(async () => { fireEvent.click(code); fireEvent.click(table); });
+      expect(writeText).toHaveBeenCalledTimes(2);
+      expect(mockToast.mock.calls.map(([notice]) => notice.title)).toEqual(['Copy failed', 'Copy failed']);
+    } finally {
+      code.remove();
+      table.remove();
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('unlocks a pinned conversation after a rejected follow-up', async () => {
+    jest.mocked(chatAction).mockRejectedValueOnce(new Error('Network offline'));
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics" canvasPinnedMessages={[{
+      id: 'pin-1', sessionId: 'session-1', createdAt: 1000,
+      question: { messageId: 'q', role: 'user', content: 'Pinned question', timestamp: 1000 },
+      response: { messageId: 'a', role: 'ai', content: 'Pinned reply', timestamp: 1001 },
+    }]} />);
+    act(() => { jest.runOnlyPendingTimers(); });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More chat actions' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Pinned Messages/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+    const input = screen.getByPlaceholderText('Ask a follow-up about this pin...');
+    fireEvent.change(input, { target: { value: 'Can you explain it?' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send message' })); });
+    expect(screen.getByText(/Could not complete this follow-up/)).toBeInTheDocument();
+    expect(input).toBeEnabled();
+    fireEvent.change(input, { target: { value: 'Try again' } });
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+  });
+
+
+  it('shows off-Canvas pins from saved chat history and clears them when unpinned from All Pins', () => {
+    seedReply();
+    harnessSessions[0].title = 'General Conversation';
+    harnessSessions[0].mapId = null;
+    const panel = <ChatPanel isOpen onClose={jest.fn()} topic="General Conversation" />;
+    const first = render(panel);
+    act(() => { jest.runOnlyPendingTimers(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Pin message' }));
+    expect(harnessSessions[0].messages[1].isPinned).toBe(true);
+    first.unmount();
+    render(panel);
+    act(() => { jest.runOnlyPendingTimers(); });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More chat actions' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Pinned Messages/ }));
+    expect(screen.queryByRole('button', { name: /This Map/ })).not.toBeInTheDocument();
+    expect(screen.getByText('What is an orbit?')).toBeInTheDocument();
+    expect(screen.getByText('The original answer.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin message' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin' }));
+    expect(harnessSessions[0].messages[1].isPinned).toBe(false);
+    expect(screen.queryByText('The original answer.')).not.toBeInTheDocument();
+  });
+
+  it('removing a Canvas pin also clears the matching saved chat pin', async () => {
+    seedReply();
+    harnessSessions[0].messages[1].isPinned = true;
+    const onCanvasUnpin = jest.fn().mockResolvedValue(true);
+    render(<ChatPanel isOpen onClose={jest.fn()} topic="Quantum Physics"
+      mindMapData={createMockMindMapData({ id: 'map-1' })}
+      onCanvasUnpin={onCanvasUnpin}
+      canvasPinnedMessages={[{ id: 'map-pin', sessionId: 'map-1', createdAt: 1001,
+        question: { messageId: 'question', role: 'user', content: 'What is an orbit?', timestamp: 1000 },
+        response: { messageId: 'answer', role: 'ai', content: 'The original answer.', timestamp: 1001 },
+      }]} />);
+    act(() => { jest.runOnlyPendingTimers(); });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More chat actions' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Pinned Messages/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unpin message' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Unpin' })); });
+    expect(onCanvasUnpin).toHaveBeenCalledWith('map-pin');
+    expect(harnessSessions[0].messages[1].isPinned).toBe(false);
   });
 
   it('keeps secondary controls reachable from the compact chat menu', () => {

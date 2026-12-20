@@ -2180,7 +2180,7 @@ function MindMapPageContent() {
           }}
           onRemoveMindMapPin={(messageId) => {
             const pinToRemove = pinnedMessages.find(p => 
-              p.question?.messageId === messageId || p.soloMessage?.messageId === messageId
+              (p.response?.messageId ?? p.soloMessage?.messageId ?? p.question?.messageId) === messageId
             );
             if (pinToRemove) {
               removePinnedMessage(pinToRemove.id);

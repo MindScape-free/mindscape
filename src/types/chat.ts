@@ -23,6 +23,7 @@ export interface ChatMessage {
   quizResult?: QuizResult;
   attachments?: ChatAttachment[];
   isPinned?: boolean;
+  pinnedAt?: number;
   reasoning?: string;
   thoughtChain?: {
     type: 'hypothesis' | 'analysis' | 'synthesis' | 'tool';

@@ -123,12 +123,13 @@ export function useMindMapPinnedMessages({
   const removePinnedMessage = useCallback(async (pinId: string) => {
     const updatedPins = pinnedMessages.filter(pin => pin.id !== pinId);
     const saved = await persistPins(updatedPins);
-    if (!saved) return;
-    
+    if (!saved) return false;
+
     toast({
       title: 'Removed from pins',
       description: 'The message has been removed from your pins.',
     });
+    return true;
   }, [pinnedMessages, persistPins, toast]);
 
   const getPinnedMessagesCount = useCallback(() => {

@@ -67,6 +67,7 @@ import { QuizResultCard } from './chat/quiz-result';
 
 // mindscape-native data types
 import { ChatMessage, PinnedMessage, toDate, type ChatLaunchMessage } from '@/types/chat';
+import { collectChatPins, pinnedMessageId } from '@/lib/chat-pins';
 import { buildChatHistory } from '@/lib/chat-request-history';
 
 const QuickExplainDrawer = dynamic(
@@ -141,7 +142,7 @@ interface ChatPanelProps {
   onAddMindMapPin?: (question: ChatMessage, response?: ChatMessage) => void;
   onRemoveMindMapPin?: (messageId: string) => void;
   canvasPinnedMessages?: import('@/types/chat').PinnedMessage[];
-  onCanvasUnpin?: (pinId: string) => void;
+  onCanvasUnpin?: (pinId: string) => Promise<boolean>;
   onAllPinsUnpin?: (pinId: string, mapId?: string) => void;
   onQuizDeepen?: (weakSections: { tag: string; score: number }[], quizTopic: string) => void;
   initialView?: 'chat' | 'history' | 'pins' | 'canvas-pins';
@@ -150,6 +151,35 @@ interface ChatPanelProps {
   onLatestResponse?: (answer: string) => void;
 }
 
+
+function formatAuthError(error: string): { message: string; toastTitle: string; isAuthError: boolean } {
+  const lower = error.toLowerCase();
+  const isAuth =
+    lower.includes('unauthorized') ||
+    lower.includes('401') ||
+    lower.includes('authentication failed') ||
+    lower.includes('authentication required') ||
+    lower.includes('invalid or expired') ||
+    lower.includes('authorization header') ||
+    lower.includes('api key required') ||
+    lower.includes('api key');
+
+  if (isAuth) {
+    return {
+      message: `**🔒 Session Expired** — Your login session has expired or you need to sign in again.
+
+Please **sign out and sign back in** to continue using the AI assistant.`,
+      toastTitle: 'Session Expired — Please Sign In Again',
+      isAuthError: true,
+    };
+  }
+
+  return {
+    message: 'Sorry, something went wrong while generating a response. Please try again.',
+    toastTitle: 'Response Error',
+    isAuthError: false,
+  };
+}
 
 export function ChatPanel({
   isOpen,
@@ -215,7 +245,11 @@ export function ChatPanel({
   const [answerLength, setAnswerLength] = useState<ChatAnswerLength>(DEFAULT_CHAT_ANSWER_LENGTH);
   const [isLoading, setIsLoading] = useState(false);
   const [view, setView] = useState<'chat' | 'history' | 'pins' | 'pin-chat' | 'canvas-pins'>('chat');
-  const [allUserPins, setAllUserPins] = useState<PinnedMessage[]>([]);
+  const hasCanvasPinsView = Boolean(mindMapData || onAddMindMapPin || canvasPinnedMessages.length);
+  const [mapPinsSnapshot, setMapPinsSnapshot] = useState<{ userId: string; pins: { mapId: string; pin: PinnedMessage }[] }>();
+  const allPins = useMemo(() => collectChatPins(sessions, mapPinsSnapshot?.userId === user?.id ? mapPinsSnapshot?.pins : undefined),
+    [sessions, mapPinsSnapshot, user?.id]);
+  const latestPinsRequest = useRef(0);
   const [isLoadingPins, setIsLoadingPins] = useState(false);
   const [activeChatPin, setActiveChatPin] = useState<PinnedMessage | null>(null);
   const [pinChatMessages, setPinChatMessages] = useState<{ role: 'user' | 'ai'; content: string }[]>([]);
@@ -344,265 +378,104 @@ export function ChatPanel({
     if (onUsePdfContextChange) onUsePdfContextChange(val);
   };
 
-  // STREAMING STATE
-  const [streamingIds, setStreamingIds] = useState<Set<string>>(new Set());
-  const streamingIdsRef = useRef<Set<string>>(new Set());
-  // Back up the previous message during regeneration so errors or empty stops restore it.
-  const regenBackupRef = useRef<Map<string, ChatMessage>>(new Map());
+  type PendingReply = { sessionId: string; messageId: string; regenerating: boolean };
+  const pendingReplyRef = useRef<PendingReply | null>(null);
+  const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
+  const relatedRequestRef = useRef(0);
+  const { startStream, stopStream, text: streamText, isStreaming, error: streamError, reasoning, toolCalls } = useStreamingChat();
+  const activeStreamingId = pendingReply && pendingReply.sessionId === activeSessionId ? pendingReply.messageId : undefined;
 
-  // Keep ref in sync with streamingIds state for synchronous access in error handlers
-  useEffect(() => {
-    streamingIdsRef.current = streamingIds;
-  }, [streamingIds]);
-
-  const { startStream, stopStream, text: streamText, isStreaming, error: streamError, reasoning, toolCalls } = useStreamingChat({
-    onChunk: (_chunk) => {
-      // Chunk updates handled via streamText
-    },
-    onComplete: (_fullText) => {
-      // Stream complete - will be handled via effect below
-    },
-    onError: (_error) => {
-      // Error handled via effect below
-    }
-  });
-
-  // Track if streaming just completed (for triggering related questions once)
-  const streamingCompletedRef = useRef(false);
-
-  // Streams whose completion has already been committed. Without this, any
-  // re-render caused by an unstable parent callback (e.g. an inline
-  // `onLatestResponse`) re-enters the completion effect while `streamingIds`
-  // is still populated, and its cleanup cancels the deferred clear below —
-  // producing a "Maximum update depth exceeded" loop.
-  const handledCompletionsRef = useRef<Set<string>>(new Set());
-  const streamingClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const activeStreamingId = streamingIds.size > 0 ? Array.from(streamingIds)[0] : null;
-
-  // Refs to avoid stale closures inside setTimeout callbacks in the streaming effect
   const latestSessionsRef = useRef(sessions);
   const latestActiveSessionIdRef = useRef(activeSessionId);
-  const latestTopicRef = useRef(topic);
-  const latestMindMapDataRef = useRef(mindMapData);
-  const latestUsePdfContextRef = useRef(usePdfContext);
   const latestProviderOptionsRef = useRef(providerOptions);
-  const latestStreamTextRef = useRef(streamText);
   const latestOnLatestResponseRef = useRef(onLatestResponse);
 
   useEffect(() => {
     latestSessionsRef.current = sessions;
     latestActiveSessionIdRef.current = activeSessionId;
-    latestTopicRef.current = topic;
-    latestMindMapDataRef.current = mindMapData;
-    latestUsePdfContextRef.current = usePdfContext;
     latestProviderOptionsRef.current = providerOptions;
-    latestStreamTextRef.current = streamText;
     latestOnLatestResponseRef.current = onLatestResponse;
-  }, [sessions, activeSessionId, topic, mindMapData, usePdfContext, providerOptions, streamText, onLatestResponse]);
+  }, [sessions, activeSessionId, providerOptions, onLatestResponse]);
 
-  useEffect(() => {
-  return () => {
-      if (streamingClearTimerRef.current) {
-        clearTimeout(streamingClearTimerRef.current);
-        streamingClearTimerRef.current = null;
-      }
-    };
+  const resetRelatedQuestions = useCallback(() => {
+    relatedRequestRef.current += 1;
+    setRelatedQuestions([]);
+    setShowRelatedQuestions(false);
+    setIsGeneratingRelated(false);
   }, []);
 
-  // Effect to handle stream completion - updates message and triggers related questions
+  const beginReply = useCallback((reply: PendingReply) => {
+    pendingReplyRef.current = reply;
+    setPendingReply(reply);
+    resetRelatedQuestions();
+  }, [resetRelatedQuestions]);
+
+  const finishReply = useCallback((outcome: 'complete' | 'error' | 'stopped') => {
+    const reply = pendingReplyRef.current;
+    if (!reply) return;
+    pendingReplyRef.current = null;
+    setPendingReply(null);
+
+    const owner = latestSessionsRef.current.find(item => item.id === reply.sessionId);
+    const messageIndex = owner?.messages.findIndex(message => message.id === reply.messageId) ?? -1;
+    if (!owner || messageIndex < 0) return;
+    const hasText = Boolean(streamText.trim());
+    const succeeded = outcome === 'complete' && hasText;
+    const failure = outcome === 'error' ? formatAuthError(streamError || '') : null;
+    const noAnswer = 'No response was received. Use Regenerate to try again.';
+    const stopped = 'Response stopped. Use Regenerate to try again.';
+
+    // Regeneration previews a replacement but never saves it until it succeeds.
+    const updatedMessages = [...owner.messages];
+    if (succeeded || !reply.regenerating) {
+      let content = streamText;
+      if (failure) {
+        content = hasText ? streamText + '\n\n*Response interrupted. Please try again.*' : failure.message;
+      } else if (!hasText) {
+        content = outcome === 'stopped' ? stopped : noAnswer;
+      }
+      updatedMessages[messageIndex] = { ...updatedMessages[messageIndex], content };
+      updateSession(reply.sessionId, { messages: updatedMessages });
+    }
+
+    if (latestActiveSessionIdRef.current !== reply.sessionId) return;
+    if (failure) {
+      toast({ variant: 'destructive', title: failure.toastTitle,
+        description: failure.isAuthError ? 'Sign out and sign back in to continue.' : 'Could not complete that response. Please try again.' });
+    } else if (outcome === 'complete' && !hasText) {
+      toast({ variant: 'destructive', title: 'No response received', description: noAnswer });
+    }
+    if (!succeeded) return;
+    latestOnLatestResponseRef.current?.(streamText);
+    if (messageIndex !== updatedMessages.length - 1 || streamText.includes('error') || streamText.includes('Sorry')) return;
+
+    const request = ++relatedRequestRef.current;
+    const isCurrent = () => relatedRequestRef.current === request && latestActiveSessionIdRef.current === reply.sessionId;
+    setIsGeneratingRelated(true);
+    void generateRelatedQuestionsAction({
+      topic: owner.title && owner.title !== 'General Conversation' ? owner.title : (topic || 'General Conversation'),
+      mindMapData: mindMapData ? toPlainObject(withoutMapSourceFiles(mindMapData)) : undefined,
+      history: updatedMessages.slice(-10).map(message => ({
+        role: message.role === 'ai' ? 'assistant' : 'user',
+        content: message.content,
+      })),
+      usePdfContext,
+      pdfContext: usePdfContext && mindMapData?.pdfContext ? JSON.stringify(mindMapData.pdfContext) : undefined,
+    }, latestProviderOptionsRef.current).then(({ data }) => {
+      if (isCurrent() && data?.questions) setRelatedQuestions(data.questions);
+    }).catch(() => {}).finally(() => {
+      if (isCurrent()) setIsGeneratingRelated(false);
+    });
+  }, [mindMapData, streamError, streamText, toast, topic, updateSession, usePdfContext]);
+
   useEffect(() => {
-    if (isStreaming || streamError || streamingIds.size === 0) return;
+    if (!isStreaming) finishReply(streamError ? 'error' : 'complete');
+  }, [finishReply, isStreaming, streamError]);
 
-    const firstStreamingId = Array.from(streamingIds).find(
-      (id) => !handledCompletionsRef.current.has(id)
-    );
-    if (!firstStreamingId) return;
-    handledCompletionsRef.current.add(firstStreamingId);
-
-    // Warn if stream completed with no content (blank AI message bug)
-    if (!streamText) {
-      console.warn('[ChatPanel] Stream completed with empty content for message:', firstStreamingId);
-    }
-    
-    // Update the actual message with final content (or restore backup on empty regen)
-    const regenBackup = regenBackupRef.current.get(firstStreamingId);
-    regenBackupRef.current.delete(firstStreamingId);
-    const currentSession = latestSessionsRef.current.find(s => s.id === activeSessionId);
-    if (currentSession) {
-      const messageIndex = currentSession.messages.findIndex(m => m.id === firstStreamingId);
-      if (messageIndex !== -1) {
-        const updatedMessages = [...currentSession.messages];
-        updatedMessages[messageIndex] = !streamText && regenBackup
-          ? regenBackup
-          : {
-              ...updatedMessages[messageIndex],
-              content: streamText || ''
-            };
-        if (activeSessionId) {
-          updateSession(activeSessionId, { messages: updatedMessages });
-        }
-      }
-    }
-    
-    // Trigger callback with latest response
-    if (latestOnLatestResponseRef.current) {
-      latestOnLatestResponseRef.current(streamText);
-    }
-    
-    // Generate related questions after a short delay.
-    // Uses refs to avoid stale closures if sessions/topic/etc change before the timeout fires.
-    setTimeout(() => {
-      const currentSessions = latestSessionsRef.current;
-      const currentActiveSessionId = latestActiveSessionIdRef.current;
-      const currentTopic = latestTopicRef.current;
-      const currentMindMapData = latestMindMapDataRef.current;
-      const currentUsePdfContext = latestUsePdfContextRef.current;
-      const currentProviderOptions = latestProviderOptionsRef.current;
-      const currentStreamText = latestStreamTextRef.current;
-
-      // A newer stream has started since this completion — skip.
-      if (latestStreamTextRef.current !== streamText) return;
-
-      if (!streamingCompletedRef.current) {
-        streamingCompletedRef.current = true;
-        const session = currentSessions.find(s => s.id === currentActiveSessionId);
-        if (session && session.messages.length > 0) {
-          const lastMsg = session.messages[session.messages.length - 1];
-          if (lastMsg.role === 'ai' && !currentStreamText.includes('error') && !currentStreamText.includes('Sorry')) {
-            setIsGeneratingRelated(true);
-            generateRelatedQuestionsAction({
-              topic: session.title && session.title !== 'General Conversation' ? session.title : (currentTopic || 'General Conversation'),
-              mindMapData: currentMindMapData ? toPlainObject(withoutMapSourceFiles(currentMindMapData)) : undefined,
-              history: session.messages.slice(-10).map(m => ({
-                role: m.role === 'ai' ? 'assistant' : 'user',
-                content: m.content
-              })),
-              usePdfContext: currentUsePdfContext,
-              pdfContext: currentUsePdfContext && currentMindMapData?.pdfContext ? JSON.stringify(currentMindMapData.pdfContext) : undefined
-            }, currentProviderOptions).then(({ data: relatedData }) => {
-              if (relatedData?.questions) {
-                setRelatedQuestions(relatedData.questions);
-              }
-              setIsGeneratingRelated(false);
-            }).catch(() => {
-              setIsGeneratingRelated(false);
-            });
-          }
-        }
-      }
-    }, 100);
-    
-    // Clear the streaming markers once this completion is committed. Held in a
-    // ref (not an effect cleanup) so re-entering this effect cannot cancel it
-    // and leave the message stuck in a streaming state.
-    if (streamingClearTimerRef.current) clearTimeout(streamingClearTimerRef.current);
-    streamingClearTimerRef.current = setTimeout(() => {
-      streamingClearTimerRef.current = null;
-      setStreamingIds(prev => {
-        const next = new Set(prev);
-        next.delete(firstStreamingId);
-        return next;
-      });
-    }, 0);
-    
-    // Reset the completion flag after a delay
-    setTimeout(() => {
-      streamingCompletedRef.current = false;
-    }, 1000);
-
-    // The related-question and reset timers are deliberately not cancelled
-    // when this effect re-renders: they are guarded below, and cancelling
-    // them stranded the streaming markers on a re-entered effect.
-    // Sessions, topic, mindMapData, usePdfContext, providerOptions, and
-    // onLatestResponse are read via refs so updates they trigger never re-enter
-    // this passive effect in a loop.
-  }, [isStreaming, streamError, streamText, streamingIds, activeSessionId, updateSession]);
-
-  // ── Auth error detection ───────────────────────────────────────────────
-  // Returns a user-friendly message and toast title for auth-related errors.
-  function formatAuthError(error: string): { message: string; toastTitle: string; isAuthError: boolean } {
-    const lower = error.toLowerCase();
-    const isAuth =
-      lower.includes('unauthorized') ||
-      lower.includes('401') ||
-      lower.includes('authentication failed') ||
-      lower.includes('authentication required') ||
-      lower.includes('invalid or expired') ||
-      lower.includes('authorization header') ||
-      lower.includes('api key required') ||
-      lower.includes('api key');
-
-    if (isAuth) {
-      return {
-        message: `**🔒 Session Expired** — Your login session has expired or you need to sign in again.
-
-Please **sign out and sign back in** to continue using the AI assistant.`,
-        toastTitle: 'Session Expired — Please Sign In Again',
-        isAuthError: true,
-      };
-    }
-
-    return {
-      message: 'Sorry, something went wrong while generating a response. Please try again.',
-      toastTitle: 'Response Error',
-      isAuthError: false,
-    };
-  }
-
-  // Effect to handle stream errors
-  // Uses ref as fallback if streamingIds state hasn't flushed yet (race condition safeguard)
-  useEffect(() => {
-    const ids = streamingIds.size > 0 ? streamingIds : streamingIdsRef.current;
-    if (streamError && ids.size > 0) {
-      const firstStreamingId = Array.from(ids).find(
-        (id) => !handledCompletionsRef.current.has(id)
-      );
-      if (!firstStreamingId) return;
-      handledCompletionsRef.current.add(firstStreamingId);
-
-      const currentSession = latestSessionsRef.current.find(s => s.id === activeSessionId);
-
-      const { message: errorMessage, toastTitle, isAuthError } = formatAuthError(streamError);
-
-      if (currentSession) {
-        const messageIndex = currentSession.messages.findIndex(m => m.id === firstStreamingId);
-        if (messageIndex !== -1) {
-          const updatedMessages = [...currentSession.messages];
-          const regenBackup = regenBackupRef.current.get(firstStreamingId);
-          const partialText = latestStreamTextRef.current;
-          regenBackupRef.current.delete(firstStreamingId);
-          if (regenBackup) {
-            updatedMessages[messageIndex] = regenBackup;
-          } else if (partialText) {
-            updatedMessages[messageIndex] = {
-              ...updatedMessages[messageIndex],
-              content: `${partialText}\n\n*— Response interrupted. Please try again.*`,
-              type: 'text'
-            };
-          } else {
-            updatedMessages[messageIndex] = {
-              ...updatedMessages[messageIndex],
-              content: errorMessage,
-              type: 'text'
-            };
-          }
-          if (activeSessionId) {
-            updateSession(activeSessionId, { messages: updatedMessages });
-          }
-        }
-      }
-      // Clear streaming state synchronously on ref + state to avoid re-entry
-      streamingIdsRef.current = new Set();
-      setStreamingIds(new Set());
-      toast({
-        variant: 'destructive',
-        title: toastTitle,
-        description: isAuthError ? 'Sign out and sign back in to continue.' : 'Could not complete that response. Please try again.',
-      });
-    } else if (streamError) {
-      console.warn('[ChatPanel] Stream error with no tracked streaming IDs:', streamError);
-    }
-  }, [streamError, streamingIds, activeSessionId, updateSession, toast]);
+  const handleStopReply = () => {
+    finishReply('stopped');
+    stopStream();
+  };
 
   /**
    * Starts a new chat session.
@@ -610,39 +483,45 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   const supabase = getSupabaseClient();
   const loadAllUserPins = useCallback(async () => {
     if (!user) return;
+    const request = ++latestPinsRequest.current;
     setIsLoadingPins(true);
     try {
-      const { data: mapsData } = await supabase
+      const { data, error } = await supabase
         .from('mindmaps')
-        .select('pinned_messages')
+        .select('id, pinned_messages')
         .eq('user_id', user.id);
-      
-      const pins: PinnedMessage[] = [];
-      mapsData?.forEach(d => {
-        if (Array.isArray(d.pinned_messages)) pins.push(...d.pinned_messages);
-      });
-      pins.sort((a: any, b: any) => b.createdAt - a.createdAt);
-      setAllUserPins(pins);
+      if (error) throw error;
+      if (latestPinsRequest.current !== request) return;
+      const pins = (data ?? []).flatMap(map => Array.isArray(map.pinned_messages)
+        ? (map.pinned_messages as PinnedMessage[]).map(pin => ({ mapId: map.id, pin }))
+        : []);
+      setMapPinsSnapshot({ userId: user.id, pins });
     } catch (e) {
-      console.error('Failed to load user pins:', e);
+      if (latestPinsRequest.current === request) {
+        console.error('Failed to load map pins:', e);
+        toast({ variant: 'destructive', title: 'Could not load map pins' });
+      }
     } finally {
-      setIsLoadingPins(false);
+      if (latestPinsRequest.current === request) setIsLoadingPins(false);
     }
     // supabase omitted — stable getSupabaseClient() result
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user, toast]);
+
+  useEffect(() => {
+    return () => { latestPinsRequest.current += 1; };
+  }, [user?.id]);
 
   const startNewChat = useCallback(async (newTopic: string = 'General Conversation') => {
     const mapId = mindMapData?.id || null;
     const mapTitle = topic || 'General';
     const newId = await createSession(newTopic, mapId, mapTitle);
     if (newId) {
-       setRelatedQuestions([]);
-       setShowRelatedQuestions(false);
+       resetRelatedQuestions();
        setView('chat');
        quizSelectorAddedRef.current = false;
     }
-  }, [createSession, mindMapData?.id, topic]);
+  }, [createSession, mindMapData?.id, resetRelatedQuestions, topic]);
 
   // Handle initialMode to trigger quiz selector
   useEffect(() => {
@@ -679,7 +558,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     const modelPrompt = typeof messageToSend === 'object' ? messageToSend.modelPrompt : undefined;
     if (!content || !activeSessionId || isSourceContextLoading) return;
 
-    if (attachmentSendLock.current) return;
+    if (attachmentSendLock.current || pendingReplyRef.current) return;
     const newMessage: ChatMessage = { 
       id: `msg-${Date.now()}-user`,
       role: 'user', 
@@ -690,14 +569,9 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       timestamp: Date.now()
     };
     setAttachments([]); // Clear UI immediately
-    setRelatedQuestions([]); // Clear previous questions when a new one is sent
-    setShowRelatedQuestions(false);
 
-    // Update the state optimistically
     const currentMessages = activeSession?.messages ?? [];
     const updatedMessages = [...currentMessages, newMessage];
-
-    updateSession(activeSessionId, { messages: updatedMessages });
 
     if (!messageToSend) {
       setInput('');
@@ -720,7 +594,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     updateSession(activeSessionId, { messages: [...updatedMessages, assistantMessagePlaceholder] });
 
     // Track this message as streaming
-    setStreamingIds(prev => new Set([...prev, streamingMessageId]));
+    beginReply({ sessionId: activeSessionId, messageId: streamingMessageId, regenerating: false });
 
     // If context toggle is on, and we have a source file, include it as an attachment
     const combinedAttachments = [...currentAttachments];
@@ -774,6 +648,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     mindMapData,
     updateSession,
     startStream,
+    beginReply,
   ]);
 
   /**
@@ -1030,7 +905,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
 
   // Global listener for code block buttons (Copy/Run)
   useEffect(() => {
-    const handleGlobalClick = (e: MouseEvent) => {
+    const handleGlobalClick = async (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       
       // Handle Copy Button
@@ -1040,13 +915,13 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
         if (base64Code) {
           try {
             const code = decodeURIComponent(escape(atob(base64Code)));
-            navigator.clipboard.writeText(code);
+            await navigator.clipboard.writeText(code);
             toast({
               title: "Copied!",
               description: "Code copied to clipboard",
             });
-          } catch (err) {
-            console.error('Failed to copy code:', err);
+          } catch {
+            toast({ title: 'Copy failed', description: 'Select the code and copy it manually.', variant: 'destructive' });
           }
         }
         return;
@@ -1070,13 +945,13 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
         if (base64Markdown) {
           try {
             const markdown = decodeURIComponent(escape(atob(base64Markdown)));
-            navigator.clipboard.writeText(markdown);
+            await navigator.clipboard.writeText(markdown);
             toast({
               title: "Table Copied!",
               description: "Markdown table copied to clipboard",
             });
-          } catch (err) {
-            console.error('Failed to copy table:', err);
+          } catch {
+            toast({ title: 'Copy failed', description: 'Select the table and copy it manually.', variant: 'destructive' });
           }
         }
         return;
@@ -1371,7 +1246,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       const timeoutId = setTimeout(() => {
         // First time open → show chat home
         // Returning user → show last saved view
-        const viewToSet = hasOpenedBefore ? (initialView || savedView) : 'chat';
+        const requestedView = hasOpenedBefore ? (initialView || savedView) : 'chat';
+        const viewToSet = requestedView === 'canvas-pins' && !hasCanvasPinsView ? 'pins' : requestedView;
         setView(viewToSet);
         if (hasOpenedBefore) {
           setLastViewRef.current(viewToSet);
@@ -1384,7 +1260,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       }, 0);
   return () => clearTimeout(timeoutId);
     }
-  }, [isOpen, initialView, savedView, hasOpenedBefore]);
+  }, [isOpen, initialView, savedView, hasOpenedBefore, hasCanvasPinsView]);
 
   /**
    * Handles sending an initial message if one is provided.
@@ -1397,11 +1273,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   }, [initialMessage]);
 
   useEffect(() => {
-    if (isOpen && initialMessage && !hasSentInitialMessage.current && activeSession && !isSourceContextLoading) {
+    if (isOpen && initialMessage && !hasSentInitialMessage.current && activeSession && !pendingReply && !isSourceContextLoading) {
       hasSentInitialMessage.current = true;
       handleSend(initialMessage);
     }
-  }, [isOpen, initialMessage, initialMode, activeSession, handleSend, handleStartQuiz, isSourceContextLoading]);
+  }, [isOpen, initialMessage, initialMode, activeSession, handleSend, handleStartQuiz, isSourceContextLoading, pendingReply]);
 
 
 
@@ -1617,7 +1493,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     }
 
     const updatedMessages = activeSession.messages.map((m: ChatMessage) => 
-      m.id === messageId ? { ...m, isPinned: !m.isPinned } : m
+      m.id === messageId ? { ...m, isPinned: !m.isPinned, pinnedAt: m.isPinned ? undefined : Date.now() } : m
     );
     updateSession(activeSessionId, { messages: updatedMessages });
     
@@ -1641,11 +1517,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
    * Regenerates the last assistant response.
    */
   const handleRegenerate = async (index: number) => {
-    if (!activeSessionId || !activeSession || isSourceContextLoading) return;
+    if (!activeSessionId || !activeSession || isSourceContextLoading || pendingReplyRef.current) return;
 
     // Find the user message that prompted this response
     const userMessageIndex = index - 1;
-    if (userMessageIndex < 0 || messages[userMessageIndex].role !== 'user') return;
+    if (messages[userMessageIndex]?.role !== 'user') return;
 
     const userMessage = messages[userMessageIndex].modelPrompt ?? messages[userMessageIndex].content;
     const originalAttachments: Attachment[] = [];
@@ -1654,9 +1530,6 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
         originalAttachments.push({ type: file.type, name: file.name, content: file.content });
       }
     }
-
-    setRelatedQuestions([]); // Clear when regenerating
-    setShowRelatedQuestions(false);
 
     const combinedAttachments = [...originalAttachments];
     if (usePdfContext && sourceFileContent && sourceFileType) {
@@ -1667,24 +1540,9 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       });
     }
 
-    // Back up original message so failure or empty stop restores it instead of wiping history
-    const streamingMessageId = `msg-${Date.now()}-ai-regen`;
-    if (messages[index]) {
-      regenBackupRef.current.set(streamingMessageId, messages[index]);
-    }
-    const assistantMessagePlaceholder: ChatMessage = {
-      id: streamingMessageId,
-      role: 'ai',
-      content: '',
-      type: 'text',
-      timestamp: Date.now()
-    };
-
-    const updatedMessages = messages.map((msg, i) => (i === index ? assistantMessagePlaceholder : msg));
-    updateSession(activeSessionId, { messages: updatedMessages });
-
-    // Track this message as streaming
-    setStreamingIds(prev => new Set([...prev, streamingMessageId]));
+    const originalReply = messages[index];
+    if (!originalReply) return;
+    beginReply({ sessionId: activeSessionId, messageId: originalReply.id, regenerating: true });
 
     // Start streaming
     startStream({
@@ -1712,8 +1570,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
    */
   const selectSession = (sessionId: string) => {
     setActiveSessionId(sessionId);
-    setRelatedQuestions([]);
-    setShowRelatedQuestions(false);
+    resetRelatedQuestions();
     setView('chat');
   }
 
@@ -1801,7 +1658,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   };
 
   const openPinnedMessages = () => {
-    setView('canvas-pins');
+    setView(hasCanvasPinsView ? 'canvas-pins' : 'pins');
     loadAllUserPins();
   };
 
@@ -1815,9 +1672,11 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   };
 
 
+  const pinChatRequestRef = useRef(0);
   const handlePinChatSend = useCallback(async (messageToSend?: string) => {
     const content = (messageToSend || pinChatInput).trim();
     if (!content || isPinChatLoading || !activeChatPin) return;
+    const request = ++pinChatRequestRef.current;
 
     setPinChatInput('');
     const userMsg = { role: 'user' as const, content };
@@ -1831,14 +1690,21 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
       content: m.content,
     }));
 
-    const { response, error } = await chatAction(
-      { question: content, topic: activeChatPin.question?.content?.substring(0, 100) || 'Pinned Message', history, persona: 'Teacher' },
-      providerOptions
-    );
-
-    setIsPinChatLoading(false);
-    const aiContent = error ? `Sorry, I encountered an error: ${error}` : response?.answer || 'No response received.';
-    setPinChatMessages(prev => [...prev, { role: 'ai', content: aiContent }]);
+    try {
+      const { response, error } = await chatAction(
+        { question: content, topic: activeChatPin.question?.content?.substring(0, 100) || 'Pinned Message', history, persona: 'Teacher' },
+        providerOptions
+      );
+      if (pinChatRequestRef.current !== request) return;
+      const answer = error ? 'Could not complete this follow-up. Please try again.' : response?.answer || 'No response received.';
+      setPinChatMessages(prev => [...prev, { role: 'ai', content: answer }]);
+    } catch {
+      if (pinChatRequestRef.current === request) {
+        setPinChatMessages(prev => [...prev, { role: 'ai', content: 'Could not complete this follow-up. Please try again.' }]);
+      }
+    } finally {
+      if (pinChatRequestRef.current === request) setIsPinChatLoading(false);
+    }
   }, [pinChatInput, isPinChatLoading, activeChatPin, pinChatMessages, providerOptions]);
 
   useEffect(() => {
@@ -1873,6 +1739,8 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
   const handleOpenPinChat = useCallback((pin: PinnedMessage) => {
     const aiContent = pin.response?.content || pin.soloMessage?.content || '';
     const userContent = pin.question?.content || '';
+    pinChatRequestRef.current += 1;
+    setIsPinChatLoading(false);
     setActiveChatPin(pin);
     setPinChatInput('');
     const initial: { role: 'user' | 'ai'; content: string }[] = [];
@@ -1889,63 +1757,87 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     setCreateMindmapOpen(true);
   }, [setCreateMindmapUserMessage, setCreateMindmapContent, setCreateMindmapOpen]);
 
+  const clearChatPinFlags = (chatSources: { sessionId: string; messageId: string }[]) => {
+    for (const { sessionId, messageId } of chatSources) {
+      const source = latestSessionsRef.current.find(item => item.id === sessionId);
+      if (source) updateSession(source.id, {
+        messages: source.messages.map(message => message.id === messageId
+          ? { ...message, isPinned: false, pinnedAt: undefined }
+          : message),
+      });
+    }
+  };
+
+  const unpinFromCanvas = async (pinId: string) => {
+    const pin = canvasPinnedMessages.find(item => item.id === pinId);
+    if (!pin || !await onCanvasUnpin?.(pinId)) return;
+    const messageId = pinnedMessageId(pin);
+    const mapId = mindMapData?.id;
+    if (messageId && mapId) {
+      clearChatPinFlags(latestSessionsRef.current
+        .filter(item => item.mapId === mapId && item.messages.some(message => message.id === messageId && message.isPinned))
+        .map(item => ({ sessionId: item.id, messageId })));
+    }
+    setMapPinsSnapshot(prev => prev
+      ? { ...prev, pins: prev.pins.filter(item => item.pin.id !== pinId) }
+      : prev);
+  };
+
   const renderCanvasPinsView = () => (
     <ChatPinsView
       mode="canvas"
       pins={canvasPinnedMessages}
       unpinConfirmId={unpinConfirmId}
       setUnpinConfirmId={setUnpinConfirmId}
-      onUnpin={onCanvasUnpin || (() => {})}
+      onUnpin={unpinFromCanvas}
       onOpenPinChat={handleOpenPinChat}
       onCreateMindmap={handleOpenCreateMindmap}
     />
   );
 
-  const renderPinsView = () => {
-    const handleUnpinFromAll = async (pinId: string) => {
-      // Optimistically remove from local state
-      setAllUserPins(prev => prev.filter(p => p.id !== pinId));
-
-      // Find and update the Supabase record that owns this pin
-      if (user) {
-        try {
-          const { data: mapsData } = await supabase
-            .from('mindmaps')
-            .select('id, pinned_messages')
-            .eq('user_id', user.id);
-          
-          for (const map of mapsData || []) {
-            if (Array.isArray(map.pinned_messages) && map.pinned_messages.some((p: any) => p.id === pinId)) {
-              const updated = map.pinned_messages.filter((p: any) => p.id !== pinId);
-              await supabase
-                .from('mindmaps')
-                .update({ pinned_messages: updated })
-                .eq('id', map.id);
-              break;
-            }
-          }
-        } catch (e) {
-          console.error('Failed to unpin from all maps:', e);
-          toast({ variant: 'destructive', title: 'Unpin failed', description: 'Could not remove the pin.' });
+  const handleUnpinFromAll = async (pinId: string) => {
+    const listed = allPins.find(item => item.pin.id === pinId);
+    if (!listed) return;
+    const { mapId, chatSources } = listed;
+    if (mapId) {
+      if (!user) return;
+      try {
+        const { data: map, error } = await supabase.from('mindmaps')
+          .select('pinned_messages').eq('id', mapId).eq('user_id', user.id).maybeSingle();
+        if (error) throw error;
+        const pins = Array.isArray(map?.pinned_messages) ? map.pinned_messages as PinnedMessage[] : [];
+        if (pins.some(pin => pin.id === pinId)) {
+          const { error: saveError } = await supabase.from('mindmaps')
+            .update({ pinned_messages: pins.filter(pin => pin.id !== pinId) })
+            .eq('id', mapId).eq('user_id', user.id);
+          if (saveError) throw saveError;
         }
+        setMapPinsSnapshot(prev => prev?.userId === user.id
+          ? { ...prev, pins: prev.pins.filter(item => item.pin.id !== pinId) }
+          : prev);
+        onAllPinsUnpin?.(pinId, mapId);
+      } catch (error) {
+        console.error('Failed to unpin from map:', error);
+        toast({ variant: 'destructive', title: 'Unpin failed', description: 'Could not remove the pin.' });
+        return;
       }
+    }
 
-      onAllPinsUnpin?.(pinId);
-    };
+    clearChatPinFlags(chatSources);
+  };
 
-  return (
+  const renderPinsView = () => (
       <ChatPinsView
         mode="all"
-        pins={allUserPins}
-        isLoading={isLoadingPins}
+        pins={allPins.map(item => item.pin)}
+        isLoading={(isLoadingPins || isSessionLoading) && allPins.length === 0}
         unpinConfirmId={unpinConfirmId}
         setUnpinConfirmId={setUnpinConfirmId}
         onUnpin={handleUnpinFromAll}
         onOpenPinChat={handleOpenPinChat}
         onCreateMindmap={handleOpenCreateMindmap}
       />
-    );
-  };
+  );
 
   const renderHistoryView = () => (
     <ChatHistoryView
@@ -2049,7 +1941,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                   <SheetTitle className="sr-only">Pinned Messages</SheetTitle>
                   <SheetDescription className="sr-only">Pinned messages panel</SheetDescription>
                   <div className="flex items-center bg-white/5 rounded-xl p-0.5 border border-white/8 gap-0.5">
-                  <button
+                  {hasCanvasPinsView && <button
                     onClick={() => setView('canvas-pins')}
                     className={cn(
                       'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all',
@@ -2068,7 +1960,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                         {canvasPinnedMessages.length}
                       </span>
                     )}
-                  </button>
+                  </button>}
                   <button
                     onClick={() => { setView('pins'); loadAllUserPins(); }}
                     className={cn(
@@ -2080,12 +1972,12 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                   >
                     <Pin className="h-3 w-3" />
                     All Pins
-                    {allUserPins.length > 0 && (
+                    {allPins.length > 0 && (
                       <span className={cn(
                         'text-[9px] font-black px-1.5 py-0.5 rounded-full',
                         view === 'pins' ? 'bg-amber-500/30 text-amber-300' : 'bg-white/10 text-zinc-500'
                       )}>
-                        {allUserPins.length}
+                        {allPins.length}
                       </span>
                     )}
                   </button>
@@ -2661,7 +2553,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                               >
                                 {(() => {
                                   const displayContent = activeStreamingId === message.id && streamText ? streamText : message.content;
-                                  const isCurrentlyStreaming = streamingIds.has(message.id);
+                                  const isCurrentlyStreaming = activeStreamingId === message.id;
                                   if (isCurrentlyStreaming && !displayContent && !reasoning && toolCalls.length === 0) {
                                     return (
                                       <ThinkingStatus label={usePdfContext ? 'Reading context…' : 'Thinking…'} />
@@ -2717,7 +2609,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                             )}
                           </div>
                           {isTextMessage && message.role === 'ai' && (() => {
-                            const isCurrentlyStreaming = streamingIds.has(message.id);
+                            const isCurrentlyStreaming = activeStreamingId === message.id;
                             if (isCurrentlyStreaming) return null;
                             const actionContent = activeStreamingId === message.id && streamText ? streamText : message.content;
                             const isLatestAiMessage = index === messages.length - 1;
@@ -2737,7 +2629,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                                       </Button>
                                     </TooltipTrigger><TooltipContent side="top">Copy</TooltipContent></Tooltip></TooltipProvider>
                                     <TooltipProvider><Tooltip><TooltipTrigger asChild>
-                                      <Button variant="ghost" size="icon" aria-label="Regenerate response" className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
+                                      <Button variant="ghost" size="icon" aria-label="Regenerate response" disabled={Boolean(pendingReply)} className="h-7 w-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/10" onClick={() => handleRegenerate(index)}>
                                         <RefreshCw className={cn("h-3.5 w-3.5", isLoading && index === messages.length - 1 && "animate-spin")} />
                                       </Button>
                                     </TooltipTrigger><TooltipContent side="top">Regenerate</TooltipContent></Tooltip></TooltipProvider>
@@ -2817,7 +2709,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
                       </div>
 
                       {/* Related Questions Section - Collapsed by default, toggled from the action row */}
-                      {message.role === 'ai' && index === messages.length - 1 && !streamingIds.has(message.id) && showRelatedQuestions && (isGeneratingRelated || relatedQuestions.length > 0) && (
+                      {message.role === 'ai' && index === messages.length - 1 && activeStreamingId !== message.id && showRelatedQuestions && (isGeneratingRelated || relatedQuestions.length > 0) && (
                         <div className="ml-0 sm:ml-9 flex flex-col gap-3">
                           {/* Toggle Header */}
                           <div className="flex items-center justify-between">
@@ -2929,7 +2821,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
               )}
 
               {/* Loading spinner - shown only for non-streaming operations (quiz generation) */}
-              {isLoading && streamingIds.size === 0 && (
+              {isLoading && !pendingReply && (
                 <div className="flex items-start gap-2.5 sm:gap-3">
                   <div
                     aria-hidden="true"
@@ -2951,7 +2843,7 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
           setInput={setInput}
           isLoading={isLoading || isSourceContextLoading}
           isStreaming={isStreaming}
-          onStop={stopStream}
+          onStop={handleStopReply}
           attachments={attachments}
           removeAttachment={removeAttachment}
           isProcessingFiles={isProcessingFiles}

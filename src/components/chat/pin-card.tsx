@@ -154,6 +154,8 @@ export function PinCard({
 
           {onUnpinFn && (
             <button
+              type="button"
+              aria-label="Unpin message"
               onClick={() => setUnpinConfirmId?.(pin.id)}
               className="flex items-center gap-1 h-7 px-2 rounded-lg text-zinc-700 hover:text-amber-400 hover:bg-amber-500/10 transition-all text-[10px] font-bold"
             >

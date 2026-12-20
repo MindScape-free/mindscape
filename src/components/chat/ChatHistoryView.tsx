@@ -19,7 +19,7 @@ export function ChatHistoryView({
   onDeleteSession
 }: ChatHistoryViewProps) {
   const filteredSessions = sessions.filter(
-    (s: ChatSession) => s.title !== 'General Conversation'
+    (s: ChatSession) => s.title !== 'General Conversation' || s.messages.length > 0
   );
 
   return (
