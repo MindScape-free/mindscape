@@ -241,7 +241,7 @@ function Hero({
   const [notesMode, setNotesMode] = useState(false);
   const [uploadedUrl, setUploadedUrl] = useState<{ name: string; type: 'youtube' | 'website'; url: string } | null>(null);
   const [uploadedFile, setUploadedFile] = useState<any>(null);
-  const [, setPdfProgress] = useState<any>(null);
+  const [preparingFile, setPreparingFile] = useState<string | null>(null);
   const { user } = useAuth();
   const storedGhostCount = useSyncExternalStore(subscribeNoop, getClientGhostCount, getServerGhostCount);
   const ghostCount = user ? 0 : storedGhostCount;
@@ -334,6 +334,7 @@ function Hero({
       router.push('/login');
       return;
     }
+    if (isGenerating || preparingFile || (!topic.trim() && !uploadedFile && !uploadedUrl)) return;
     // Track ghost generation attempt
     if (isGhostUser) {
       analytics.trackGenerationAttempted(
@@ -341,7 +342,6 @@ function Hero({
         true
       );
     }
-    if (isGenerating || (!topic.trim() && !uploadedFile && !uploadedUrl)) return;
     onGenerate(topic, uploadedFile, uploadedUrl, notesMode);
   };
 
@@ -401,6 +401,8 @@ function Hero({
       onScrollToInput?.();
       return;
     }
+    const selectionId = ++fileSelectionIdRef.current;
+    setPreparingFile(null);
     if (fileList.length > 1) {
       toast({ title: "Choose one file", description: "Create Map accepts one file. Use Combine Sources to add several.", variant: "destructive" });
       return;
@@ -411,17 +413,20 @@ function Hero({
       toast({ title: "Unsupported file", description: "Choose a PDF, image, or plain-text file.", variant: "destructive" });
       return;
     }
-    const selectionId = ++fileSelectionIdRef.current;
+    if (type === 'image' && file.size > 20 * 1024 * 1024) {
+      toast({ title: "Image Too Large", description: "Max 20MB", variant: "destructive" });
+      return;
+    }
+    setUploadedFile(null);
+    setPreparingFile(file.name);
     try {
       let content = '';
       if (type === 'image') {
-        if (file.size > 20 * 1024 * 1024) {
-          toast({ title: "Image Too Large", description: "Max 20MB", variant: "destructive" });
-          return;
-        }
-        const rawBase64 = await new Promise<string>((resolve) => {
+        const rawBase64 = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result as string);
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(reader.error);
+          reader.onabort = () => reject(new Error('File read cancelled'));
           reader.readAsDataURL(file);
         });
         if (fileSelectionIdRef.current !== selectionId) return;
@@ -438,9 +443,7 @@ function Hero({
         const arrayBuffer = await file.arrayBuffer();
         if (fileSelectionIdRef.current !== selectionId) return;
         const { parsePdfContent } = await import('@/lib/pdf-processor');
-        const { content: text } = await parsePdfContent(arrayBuffer, (p) => {
-          if (fileSelectionIdRef.current === selectionId) setPdfProgress(p);
-        });
+        const { content: text } = await parsePdfContent(arrayBuffer);
         content = text;
       } else {
         content = await file.text();
@@ -457,6 +460,8 @@ function Hero({
         description: "Please try another PDF, image, or text file.",
         variant: "destructive"
       });
+    } finally {
+      if (fileSelectionIdRef.current === selectionId) setPreparingFile(null);
     }
   };
 
@@ -864,6 +869,18 @@ function Hero({
                           <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
                           Notes
                         </button>
+                        {preparingFile && (
+                          <span className={COMPOSER_CHIP_CLASS}>
+                            <Loader2 className="h-3 w-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+                            <span role="status" className="truncate">Preparing {preparingFile}…</span>
+                            <button type="button" aria-label="Cancel file preparation" onClick={() => {
+                              ++fileSelectionIdRef.current;
+                              setPreparingFile(null);
+                            }} className="p-0.5 rounded hover:bg-white/10">
+                              <X className="h-3 w-3" />
+                            </button>
+                          </span>
+                        )}
                         {uploadedFile && (
                           <span className={COMPOSER_CHIP_CLASS}>
                             <span className="truncate">{uploadedFile.name}</span>
@@ -923,7 +940,7 @@ function Hero({
                         <Button
                           type="button"
                           onClick={handleInternalSubmit}
-                          disabled={isGenerating || (!topic.trim() && !uploadedFile && !uploadedUrl)}
+                          disabled={isGenerating || Boolean(preparingFile) || (!topic.trim() && !uploadedFile && !uploadedUrl)}
                           className={cn(COMPOSER_CTA_CLASS, 'ml-auto w-full sm:w-auto')}
                           aria-label="Generate Mind Map"
                         >
