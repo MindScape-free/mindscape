@@ -17,6 +17,10 @@ try {
     'src/lib/ssrf-guard.ts',
     'src/lib/map-preferences.ts',
     'src/lib/languages.ts',
+    'src/ai/vercel-agent-config.ts',
+    'src/ai/tools/mind-map-read-tools.ts',
+    'src/ai/tools/mind-map-write-tools.ts',
+    'src/ai/tools/study-coach-tools.ts',
   ].map((file) => resolve(root, file));
 
   const tempConfig = {
@@ -63,6 +67,11 @@ try {
   const { chunkText } = require(join(outDir, 'src/lib/text-chunker.js'));
   const { isPrivateIp } = require(join(outDir, 'src/lib/ssrf-guard.js'));
   const { readMapPreferences, normalizeMapPersona } = require(join(outDir, 'src/lib/map-preferences.js'));
+  const {
+    isVercelAiSdkEnabled,
+    resolveVercelProviderBaseUrl,
+    resolveVercelProviderTarget,
+  } = require(join(outDir, 'src/ai/vercel-agent-config.js'));
 
   let passed = 0;
   function test(name, fn) {
@@ -169,6 +178,216 @@ try {
     assert.equal(prefs.defaultMapAgentName, undefined);
     assert.equal(normalizeMapPersona('cognitive sage'), 'sage');
     assert.equal(normalizeMapPersona('unknown'), 'teacher');
+  });
+
+  // 5. vercel-agent-config tests
+  test('isVercelAiSdkEnabled only activates on explicit true', () => {
+    assert.equal(isVercelAiSdkEnabled(undefined), false);
+    assert.equal(isVercelAiSdkEnabled('false'), false);
+    assert.equal(isVercelAiSdkEnabled('1'), false);
+    assert.equal(isVercelAiSdkEnabled('true'), true);
+    assert.equal(isVercelAiSdkEnabled(' TRUE '), true);
+  });
+
+  test('resolveVercelProviderBaseUrl maps built-in providers and trims trailing slashes', () => {
+    assert.equal(resolveVercelProviderBaseUrl('pollinations'), 'https://gen.pollinations.ai/v1');
+    assert.equal(resolveVercelProviderBaseUrl('openrouter'), 'https://openrouter.ai/api/v1');
+    assert.equal(resolveVercelProviderBaseUrl('nvidia'), 'https://integrate.api.nvidia.com/v1');
+    assert.equal(resolveVercelProviderBaseUrl('freellmapi', 'https://router.example.com/v1///'), 'https://router.example.com/v1');
+  });
+
+  test('resolveVercelProviderTarget respects override and skips unconfigured providers', () => {
+    const target = resolveVercelProviderTarget({
+      providerOverride: 'openrouter',
+      apiKeys: { pollinations: 'pol-key', openrouter: 'sk-or-key' },
+      requestedModel: 'openrouter/free',
+    });
+    assert.deepEqual(target, {
+      providerName: 'openrouter',
+      baseURL: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-or-key',
+      model: 'openrouter/free',
+    });
+    assert.equal(resolveVercelProviderTarget({ apiKeys: {} }), null);
+  });
+
+  // 6. mind-map-read-tools tests
+  const {
+    searchMindMapNodes,
+    getMindMapBranchDetails,
+    getMindMapOverview,
+  } = require(join(outDir, 'src/ai/tools/mind-map-read-tools.js'));
+
+  const sampleMap = {
+    topic: 'Operating Systems',
+    mode: 'single',
+    subTopics: [
+      {
+        name: 'Memory Management',
+        categories: [
+          {
+            name: 'Virtual Memory',
+            subCategories: [
+              { name: 'Paging', description: 'Divides memory into fixed-size pages.' },
+              { name: 'TLB', description: 'Cache for page table lookups.' },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'Scheduling',
+        categories: [],
+      },
+    ],
+    explanations: {
+      'Paging': 'Paging eliminates external fragmentation.',
+    },
+  };
+
+  test('getMindMapOverview reports branch and leaf counts accurately', () => {
+    const overview = getMindMapOverview(sampleMap);
+    assert.equal(overview.topic, 'Operating Systems');
+    assert.equal(overview.totalSubTopics, 2);
+    assert.equal(overview.totalCategories, 1);
+    assert.equal(overview.totalLeaves, 2);
+    assert.deepEqual(overview.branches[1], { name: 'Scheduling', categoryCount: 0, leafCount: 0 });
+  });
+
+  test('searchMindMapNodes matches names, descriptions, and explanations', () => {
+    const matches = searchMindMapNodes(sampleMap, 'paging');
+    assert.ok(matches.length >= 2);
+    assert.equal(matches[0].level, 'subCategory');
+    assert.equal(matches[0].path, 'Memory Management > Virtual Memory > Paging');
+    assert.ok(matches.some((m) => m.level === 'explanation'));
+  });
+
+  test('getMindMapBranchDetails finds exact subTopic/category and handles missing branch', () => {
+    const sub = getMindMapBranchDetails(sampleMap, 'memory management');
+    assert.equal(sub.found, true);
+    assert.equal(sub.level, 'subTopic');
+    assert.equal(sub.leafCount, 2);
+
+    const cat = getMindMapBranchDetails(sampleMap, 'Virtual Memory');
+    assert.equal(cat.found, true);
+    assert.equal(cat.level, 'category');
+    assert.equal(cat.path, 'Memory Management > Virtual Memory');
+
+    assert.equal(getMindMapBranchDetails(sampleMap, 'nonexistent').found, false);
+  });
+
+  // 7. mind-map-write-tools tests
+  const { applyMindMapProposal } = require(join(outDir, 'src/ai/tools/mind-map-write-tools.js'));
+
+  test('applyMindMapProposal adds branches at root, subTopic, and category without mutating input', () => {
+    const addRoot = applyMindMapProposal(sampleMap, {
+      id: 'p1',
+      type: 'add_branch',
+      parentPath: 'root',
+      name: 'File Systems',
+      reason: 'Covers disk storage.',
+    });
+    assert.equal(addRoot.applied, true);
+    assert.equal(addRoot.data.subTopics.length, 3);
+    assert.equal(sampleMap.subTopics.length, 2, 'Original map must not be mutated');
+
+    const addCat = applyMindMapProposal(sampleMap, {
+      id: 'p2',
+      type: 'add_branch',
+      parentPath: 'Scheduling',
+      name: 'CPU Scheduling',
+      reason: 'Adds core topic.',
+    });
+    assert.equal(addCat.applied, true);
+    assert.equal(addCat.data.subTopics[1].categories.length, 1);
+
+    const addLeaf = applyMindMapProposal(sampleMap, {
+      id: 'p3',
+      type: 'add_branch',
+      parentPath: 'Memory Management > Virtual Memory',
+      name: 'Segmentation',
+      description: 'Variable-sized memory segments.',
+      reason: 'Completes virtual memory.',
+    });
+    assert.equal(addLeaf.applied, true);
+    assert.equal(addLeaf.data.subTopics[0].categories[0].subCategories.length, 3);
+  });
+
+  test('applyMindMapProposal renames nodes and expands branches safely', () => {
+    const renamed = applyMindMapProposal(sampleMap, {
+      id: 'p4',
+      type: 'rename_node',
+      targetPath: 'Memory Management > Virtual Memory > TLB',
+      currentName: 'TLB',
+      newName: 'Translation Lookaside Buffer',
+      reason: 'Clearer label.',
+    });
+    assert.equal(renamed.applied, true);
+    assert.equal(
+      renamed.data.subTopics[0].categories[0].subCategories[1].name,
+      'Translation Lookaside Buffer',
+    );
+
+    const expanded = applyMindMapProposal(sampleMap, {
+      id: 'p5',
+      type: 'expand_node',
+      targetPath: 'Scheduling',
+      nodeName: 'Scheduling',
+      suggestedItems: [
+        { name: 'Round Robin', description: 'Time-slice scheduling.' },
+        { name: 'SJF', description: 'Shortest Job First.' },
+      ],
+      reason: 'Fills thin branch.',
+    });
+    assert.equal(expanded.applied, true);
+    assert.equal(expanded.data.subTopics[1].categories.length, 2);
+
+    const invalid = applyMindMapProposal(sampleMap, {
+      id: 'p6',
+      type: 'rename_node',
+      targetPath: 'Does Not Exist',
+      currentName: 'Does Not Exist',
+      newName: 'New',
+      reason: 'Invalid path check.',
+    });
+    assert.equal(invalid.applied, false);
+    assert.ok(invalid.error);
+  });
+
+  // 8. study-coach-tools tests
+  const {
+    findThinBranches,
+    suggestStudyPlan,
+    buildStudyCoachPrompt,
+  } = require(join(outDir, 'src/ai/tools/study-coach-tools.js'));
+
+  test('findThinBranches orders weakest branches first', () => {
+    const thin = findThinBranches(sampleMap, 2);
+    assert.equal(thin.length, 2);
+    assert.equal(thin[0].name, 'Scheduling');
+    assert.equal(thin[0].leafCount, 0);
+    assert.equal(thin[1].name, 'Memory Management');
+    assert.equal(thin[1].leafCount, 2);
+  });
+
+  test('suggestStudyPlan generates ordered foundation and deepen steps', () => {
+    const plan = suggestStudyPlan(sampleMap, 3);
+    assert.equal(plan.topic, 'Operating Systems');
+    assert.equal(plan.totalSteps, 2);
+    assert.equal(plan.steps[0].order, 1);
+    assert.equal(plan.steps[0].branchName, 'Scheduling');
+    assert.equal(plan.steps[0].focus, 'foundation');
+    assert.equal(plan.steps[1].order, 2);
+    assert.equal(plan.steps[1].branchName, 'Memory Management');
+    assert.equal(plan.steps[1].focus, 'deepen');
+  });
+
+  test('buildStudyCoachPrompt includes missed concepts when provided', () => {
+    const prompt = buildStudyCoachPrompt({
+      topic: 'Operating Systems',
+      missedConcepts: ['TLB', 'Paging'],
+    });
+    assert.ok(prompt.includes('Operating Systems'));
+    assert.ok(prompt.includes('TLB, Paging'));
   });
 
   console.log(`\n${passed} tests passed.`);

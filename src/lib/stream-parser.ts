@@ -2,6 +2,7 @@ export type ChatStreamEvent =
   | { type: 'text' | 'reasoning'; delta: string }
   | { type: 'tool-call'; name: string; args: unknown }
   | { type: 'tool-result'; result: unknown }
+  | { type: 'proposal'; proposal: unknown }
   | { type: 'error'; message: string }
   | { type: 'done' };
 
@@ -10,6 +11,7 @@ interface StreamEventHandlers {
   onReasoning?: (text: string) => void;
   onToolCall?: (call: { name: string; args: unknown }) => void;
   onToolResult?: (result: unknown) => void;
+  onProposal?: (proposal: unknown) => void;
 }
 
 const invalidFrame = 'The chat response could not be read. Please try again.';
@@ -41,6 +43,9 @@ function parseFrame(line: string): ChatStreamEvent {
         break;
       case 'tool-result':
         if ('result' in frame) return { type: frame.type, result: frame.result };
+        break;
+      case 'proposal':
+        if ('proposal' in frame) return { type: frame.type, proposal: frame.proposal };
         break;
       case 'error':
         if ('message' in frame && typeof frame.message === 'string' && frame.message.trim()) {
@@ -91,6 +96,7 @@ export async function readChatStream(
           case 'reasoning': handlers.onReasoning?.(event.delta); break;
           case 'tool-call': handlers.onToolCall?.({ name: event.name, args: event.args }); break;
           case 'tool-result': handlers.onToolResult?.(event.result); break;
+          case 'proposal': handlers.onProposal?.(event.proposal); break;
           case 'error': throw new Error(event.message);
           case 'done': return;
         }

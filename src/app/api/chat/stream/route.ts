@@ -5,6 +5,11 @@ import { normalizeSearchResults, filterAuthoritativeSources } from '@/ai/search/
 import { SearchRequestSchema } from '@/ai/search/search-schema';
 import { z } from 'zod';
 import { orchestrateStream } from '@/ai/providers/orchestrator';
+import { streamVercelAgent } from '@/ai/vercel-agent';
+import { isVercelAiSdkEnabled, resolveVercelProviderTarget } from '@/ai/vercel-agent-config';
+import { createMindMapReadTools } from '@/ai/tools/mind-map-read-tools';
+import { createMindMapProposalTools } from '@/ai/tools/mind-map-write-tools';
+import { createStudyCoachTools } from '@/ai/tools/study-coach-tools';
 import { LegacyQuotaError } from '@/lib/legacy-agent-quota';
 import { rateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { getEnv } from '@/lib/env';
@@ -221,6 +226,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     const isUserGuideMode = topic.toLowerCase() === 'mindscape';
 
     let basePrompt = '';
+    let parsedMindMapData: unknown = null;
 
     if (isUserGuideMode) {
       basePrompt = `You are **MindMap AI** 🧠, the official interactive User Guide for MindScape.
@@ -249,6 +255,7 @@ export const POST = jsonSafe(async (req: NextRequest) => {
       if (mindMapData) {
         try {
           const mm = typeof mindMapData === 'string' ? JSON.parse(mindMapData) : mindMapData;
+          parsedMindMapData = mm;
           const mapParts: string[] = [`📋 CANVAS MIND MAP STRUCTURE: "${mm.topic || topic}"`];
 
           if (mm.mode === 'compare' && mm.compareData) {
@@ -368,42 +375,112 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
           }
         };
         try {
-          console.log('🌊 [ChatStream] Starting Orchestrator mode...');
-
           const { aiProviderTimeout } = getEnv();
-          const runChat = () => orchestrateStream(
-            {
-              systemPrompt,
-              userPrompt,
-              images: images && images.length > 0 ? images : undefined,
-              capability: 'creative',
-              model: requestedModel,
-              apiKey: effectiveApiKey,
-              baseUrl: freellmapiBaseUrl || undefined,
-              signal: req.signal,
-              stream: true,
-              timeout: aiProviderTimeout,
-              userId: currentUserId,
-            },
-            (chunk) => {
-              if (canceled) return;
-              if (chunk.reasoning) {
-                safeEnqueue(encodeChatStreamEvent(encoder, { type: 'reasoning', delta: chunk.reasoning }));
-              }
-              if (chunk.text) {
-                safeEnqueue(encodeChatStreamEvent(encoder, { type: 'text', delta: chunk.text }));
-              }
-            },
-            {
-              verifiedUserId: currentUserId,
-              taskType: 'chat-stream',
-              apiKeys,
-              baseUrls: freellmapiBaseUrl ? { freellmapi: freellmapiBaseUrl } : undefined,
+          const hasImages = Boolean(images && images.length > 0);
+          let streamedWithSdk = false;
+
+          if (!agent && !hasImages && isVercelAiSdkEnabled()) {
+            const safeBaseUrls = freellmapiBaseUrl ? { freellmapi: freellmapiBaseUrl } : undefined;
+            const target = resolveVercelProviderTarget({
               providerOverride: provider || undefined,
+              apiKeys,
+              baseUrls: safeBaseUrls,
+              requestedModel,
+            });
+            if (target) {
+              let emittedAnyText = false;
+              const sdkAbort = new AbortController();
+              const onReqAbort = () => sdkAbort.abort();
+              req.signal.addEventListener('abort', onReqAbort, { once: true });
+              const timeoutId = setTimeout(() => sdkAbort.abort(), aiProviderTimeout);
+              try {
+                if (target.providerName === 'freellmapi') {
+                  target.baseURL = await assertSafeFreeLlmBaseUrl(target.baseURL);
+                }
+                const mapTools = parsedMindMapData
+                  ? {
+                      ...createMindMapReadTools(parsedMindMapData),
+                      ...createMindMapProposalTools(parsedMindMapData, (proposal) => {
+                        safeEnqueue(encodeChatStreamEvent(encoder, { type: 'proposal', proposal }));
+                      }),
+                      ...createStudyCoachTools(parsedMindMapData),
+                    }
+                  : undefined;
+                const sdkSystemPrompt = mapTools
+                  ? `${systemPrompt}\n\n## MAP TOOLS\n- Read-only: \`list_map_overview\`, \`search_map_nodes\`, \`get_branch_details\`.\n- Edit proposals (require user confirmation, never applied automatically): \`propose_add_branch\`, \`propose_rename_node\`, \`propose_expand_node\`. Use them when the user explicitly asks to add, rename, or expand nodes, and clearly note that the change is awaiting confirmation.\n- Study coach: \`find_weak_or_thin_branches\`, \`suggest_study_plan\`. Use them when the user asks what to study next, where the gaps are, or for a study plan.`
+                  : systemPrompt;
+                console.log(`🌊 [ChatStream] Starting Vercel AI SDK (${target.providerName}/${target.model}${mapTools ? ' + map tools' : ''})...`);
+                const sdkResult = streamVercelAgent({
+                  systemPrompt: sdkSystemPrompt,
+                  userPrompt,
+                  providerName: target.providerName,
+                  baseURL: target.baseURL,
+                  apiKey: target.apiKey,
+                  model: target.model,
+                  abortSignal: sdkAbort.signal,
+                  tools: mapTools,
+                  maxSteps: 3,
+                  onFinish: (usage) => {
+                    console.log(
+                      `📊 [ChatStream][VercelAI] ${target.providerName}/${target.model} usage: in=${usage.inputTokens ?? '?'} out=${usage.outputTokens ?? '?'} total=${usage.totalTokens ?? '?'}`
+                    );
+                  },
+                });
+                for await (const delta of sdkResult.textStream) {
+                  if (canceled) break;
+                  if (delta) {
+                    emittedAnyText = true;
+                    safeEnqueue(encodeChatStreamEvent(encoder, { type: 'text', delta }));
+                  }
+                }
+                streamedWithSdk = true;
+              } catch (sdkError) {
+                if (canceled || req.signal.aborted) throw sdkError;
+                if (emittedAnyText) throw sdkError;
+                console.warn('[ChatStream] Vercel AI SDK failed before first token; falling back to orchestrator:', sdkError);
+              } finally {
+                clearTimeout(timeoutId);
+                req.signal.removeEventListener('abort', onReqAbort);
+              }
             }
-          );
-          if (agent) await withAgentExecution(agent.provider, 'chat', agent.systemPrompt, runChat, personalConnection, agent.temperature);
-          else await runChat();
+          }
+
+          if (!streamedWithSdk) {
+            console.log('🌊 [ChatStream] Starting Orchestrator mode...');
+            const runChat = () => orchestrateStream(
+              {
+                systemPrompt,
+                userPrompt,
+                images: hasImages ? images : undefined,
+                capability: 'creative',
+                model: requestedModel,
+                apiKey: effectiveApiKey,
+                baseUrl: freellmapiBaseUrl || undefined,
+                signal: req.signal,
+                stream: true,
+                timeout: aiProviderTimeout,
+                userId: currentUserId,
+              },
+              (chunk) => {
+                if (canceled) return;
+                if (chunk.reasoning) {
+                  safeEnqueue(encodeChatStreamEvent(encoder, { type: 'reasoning', delta: chunk.reasoning }));
+                }
+                if (chunk.text) {
+                  safeEnqueue(encodeChatStreamEvent(encoder, { type: 'text', delta: chunk.text }));
+                }
+              },
+              {
+                verifiedUserId: currentUserId,
+                taskType: 'chat-stream',
+                apiKeys,
+                baseUrls: freellmapiBaseUrl ? { freellmapi: freellmapiBaseUrl } : undefined,
+                providerOverride: provider || undefined,
+              }
+            );
+            if (agent) await withAgentExecution(agent.provider, 'chat', agent.systemPrompt, runChat, personalConnection, agent.temperature);
+            else await runChat();
+          }
 
           safeEnqueue(encodeChatStreamEvent(encoder, { type: 'done' }));
         } catch (error) {

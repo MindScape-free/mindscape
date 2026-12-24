@@ -1,17 +1,27 @@
 import 'server-only';
-import { generateText, streamText } from 'ai';
+import { generateText, stepCountIs, streamText, type ToolSet } from 'ai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+
+import type { VercelAIProviderName } from './vercel-agent-config';
+
+export interface VercelAgentUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+}
 
 export interface VercelAgentOptions {
   systemPrompt: string;
   userPrompt: string;
-  providerName: 'pollinations' | 'openrouter' | 'nvidia' | 'freellmapi';
+  providerName: VercelAIProviderName;
   baseURL: string;
   apiKey: string;
   model: string;
   maxOutputTokens?: number;
   temperature?: number;
   abortSignal?: AbortSignal;
+  tools?: ToolSet;
+  maxSteps?: number;
 }
 
 function createModel(options: VercelAgentOptions) {
@@ -29,7 +39,7 @@ function createModel(options: VercelAgentOptions) {
  */
 export async function runVercelAgent(options: VercelAgentOptions): Promise<{
   text: string;
-  usage: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
+  usage: VercelAgentUsage;
 }> {
   const result = await generateText({
     model: createModel(options),
@@ -38,6 +48,7 @@ export async function runVercelAgent(options: VercelAgentOptions): Promise<{
     maxOutputTokens: options.maxOutputTokens,
     temperature: options.temperature,
     abortSignal: options.abortSignal,
+    ...(options.tools ? { tools: options.tools, stopWhen: stepCountIs(options.maxSteps ?? 3) } : {}),
   });
 
   return {
@@ -53,7 +64,11 @@ export async function runVercelAgent(options: VercelAgentOptions): Promise<{
 /**
  * Streaming counterpart for chat and progressive UI flows.
  */
-export function streamVercelAgent(options: VercelAgentOptions) {
+export function streamVercelAgent(
+  options: VercelAgentOptions & {
+    onFinish?: (usage: VercelAgentUsage) => void | Promise<void>;
+  }
+) {
   return streamText({
     model: createModel(options),
     system: options.systemPrompt,
@@ -61,5 +76,15 @@ export function streamVercelAgent(options: VercelAgentOptions) {
     maxOutputTokens: options.maxOutputTokens,
     temperature: options.temperature,
     abortSignal: options.abortSignal,
+    ...(options.tools ? { tools: options.tools, stopWhen: stepCountIs(options.maxSteps ?? 3) } : {}),
+    onFinish: options.onFinish
+      ? async (event) => {
+          await options.onFinish?.({
+            inputTokens: event.totalUsage?.inputTokens ?? event.usage?.inputTokens,
+            outputTokens: event.totalUsage?.outputTokens ?? event.usage?.outputTokens,
+            totalTokens: event.totalUsage?.totalTokens ?? event.usage?.totalTokens,
+          });
+        }
+      : undefined,
   });
 }
