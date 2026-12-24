@@ -7,8 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { motion } from 'framer-motion';
 import { 
-  Loader2, Brain, Sparkles, Wand2, Zap, BookOpen, 
-  Lightbulb, Crown, Layers, Timer, Network, 
+  Loader2, Brain, Sparkles, Wand2, Layers, Timer, Network, 
   SparklesIcon, Check, ChevronRight 
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -16,6 +15,7 @@ import { generateMindMapAction } from '@/app/actions';
 import { MindMapData } from '@/types/mind-map';
 import { useActivity } from '@/contexts/activity-context';
 import { useNotifications } from '@/contexts/notification-context';
+import { CategoryAgentPicker } from '@/components/agents/CategoryAgentPicker';
 
 
 interface CreateMindmapDialogProps {
@@ -26,13 +26,6 @@ interface CreateMindmapDialogProps {
   onMindmapCreated?: (mapData: MindMapData) => void;
   options?: Record<string, any>;
 }
-
-const PERSONAS = [
-  { id: 'Teacher', label: 'Teacher', icon: BookOpen, color: 'from-blue-500/20 to-blue-600/10', textColor: 'text-blue-400' },
-  { id: 'Concise', label: 'Concise', icon: Zap, color: 'from-amber-500/20 to-amber-600/10', textColor: 'text-amber-400' },
-  { id: 'Creative', label: 'Creative', icon: Lightbulb, color: 'from-purple-500/20 to-purple-600/10', textColor: 'text-purple-400' },
-  { id: 'Sage', label: 'Sage', icon: Crown, color: 'from-emerald-500/20 to-emerald-600/10', textColor: 'text-emerald-400' },
-] as const;
 
 const DEPTH_OPTIONS = [
   { id: 'low', label: 'Quick', icon: Timer, sublabel: '1-2 levels' },
@@ -92,7 +85,9 @@ export function CreateMindmapDialog({
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [generatedLink, setGeneratedLink] = useState<string | null>(null);
   const [depth, setDepth] = useState<'low' | 'medium' | 'deep'>('medium');
-  const [persona, setPersona] = useState<'Teacher' | 'Concise' | 'Creative' | 'Sage'>('Teacher');
+  const [selectedAgentId, setSelectedAgentId] = useState<string | undefined>(undefined);
+  const [selectedAgentName, setSelectedAgentName] = useState<string | undefined>(undefined);
+  const persona = selectedAgentName || 'Standard';
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasContext, setHasContext] = useState(false);
@@ -313,33 +308,15 @@ export function CreateMindmapDialog({
                     <Sparkles className="h-3.5 w-3.5 text-zinc-500" />
                     <Label className="text-[11px] font-bold uppercase tracking-widest text-zinc-500">Persona</Label>
                   </div>
-                  <div className="grid grid-cols-4 gap-2">
-                    {PERSONAS.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => setPersona(p.id)}
-                        className={cn(
-                          "flex flex-col items-center gap-2 p-3 rounded-xl border-2 transition-all duration-200 relative overflow-hidden",
-                          persona === p.id
-                            ? "border-primary bg-primary/15 shadow-[0_0_25px_-5px_rgba(var(--primary),0.25)]"
-                            : "border-white/[0.08] hover:border-white/20 bg-white/[0.02]"
-                        )}
-                      >
-                        <div className={cn(
-                          "w-9 h-9 rounded-lg flex items-center justify-center transition-all",
-                          persona === p.id 
-                            ? `bg-gradient-to-br ${p.color} border border-white/10` 
-                            : "bg-white/[0.04]"
-                        )}>
-                          <p.icon className={cn("h-4 w-4", persona === p.id ? p.textColor : "text-zinc-500")} />
-                        </div>
-                        <span className={cn("text-xs font-bold transition-colors", persona === p.id ? "text-white" : "text-zinc-400")}>
-                          {p.label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                  <CategoryAgentPicker
+                    category="mindmap"
+                    value={selectedAgentId}
+                    onChange={(id, name) => {
+                      setSelectedAgentId(id);
+                      setSelectedAgentName(name);
+                    }}
+                    className="h-11 w-full justify-between rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-white hover:bg-white/[0.08]"
+                  />
                 </div>
 
                 {error && (

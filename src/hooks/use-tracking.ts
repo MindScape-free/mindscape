@@ -145,14 +145,6 @@ export function useMapTracking(meta: MapEngagementMeta) {
     logUserEvent(meta.userId, 'map_cloned', { mapId: meta.mapId, originalMapId, title: meta.title }, 'map');
   }, [meta.mapId, meta.userId, meta.title]);
 
-  useEffect(() => {
-    return () => {
-      if (viewStartRef.current && !hasLoggedViewRef.current) {
-        analytics.trackMapView(meta.mapId, 'direct', Date.now() - viewStartRef.current);
-      }
-    };
-  }, [meta.mapId]);
-
   return {
     trackMapView,
     trackMapShared,

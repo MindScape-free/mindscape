@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { PinnedMessage, ChatMessage } from '@/types/chat';
 import { useToast } from '@/hooks/use-toast';
@@ -18,6 +18,12 @@ export function useMindMapPinnedMessages({
 }: UseMindMapPinnedMessagesOptions) {
   const { user, supabase } = useAuth();
   const { toast } = useToast();
+  const pinsRef = useRef<PinnedMessage[]>(pinnedMessages);
+  const writeQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  useEffect(() => {
+    pinsRef.current = pinnedMessages;
+  }, [pinnedMessages]);
 
   const persistPins = useCallback(async (updatedPins: PinnedMessage[]): Promise<boolean> => {
     if (!supabase || !user || !mindMapId) return false;
@@ -32,7 +38,8 @@ export function useMindMapPinnedMessages({
         .eq('user_id', user.id);
 
       if (error) throw error;
-      
+
+      pinsRef.current = updatedPins;
       if (onPinsUpdate) {
         onPinsUpdate(updatedPins);
       }
@@ -47,6 +54,15 @@ export function useMindMapPinnedMessages({
       return false;
     }
   }, [user, supabase, mindMapId, onPinsUpdate, toast]);
+
+  const runPinMutation = useCallback((computeNext: (current: PinnedMessage[]) => PinnedMessage[]): Promise<boolean> => {
+    const task = writeQueueRef.current.then(
+      () => persistPins(computeNext(pinsRef.current)),
+      () => persistPins(computeNext(pinsRef.current)),
+    );
+    writeQueueRef.current = task.then(() => undefined, () => undefined);
+    return task;
+  }, [persistPins]);
 
   const addPinnedMessage = useCallback(async (
     questionMessage: ChatMessage,
@@ -76,19 +92,18 @@ export function useMindMapPinnedMessages({
       };
     }
 
-    const updatedPins = [...pinnedMessages, newPin];
-    const saved = await persistPins(updatedPins);
+    const saved = await runPinMutation(current => [...current, newPin]);
     if (!saved) return;
-    
+
     toast({
       title: responseMessage ? 'Q&A pinned' : 'Question pinned',
-      description: responseMessage 
-        ? 'The conversation has been saved to your pins.' 
+      description: responseMessage
+        ? 'The conversation has been saved to your pins.'
         : 'The question has been saved to your pins.',
     });
 
     return newPin;
-  }, [pinnedMessages, persistPins, toast]);
+  }, [runPinMutation, toast]);
 
   const addSoloPinnedMessage = useCallback(async (
     message: ChatMessage,
@@ -108,21 +123,19 @@ export function useMindMapPinnedMessages({
       },
     };
 
-    const updatedPins = [...pinnedMessages, newPin];
-    const saved = await persistPins(updatedPins);
+    const saved = await runPinMutation(current => [...current, newPin]);
     if (!saved) return;
-    
+
     toast({
       title: 'Message pinned',
       description: 'This message has been saved to your pins.',
     });
 
     return newPin;
-  }, [pinnedMessages, persistPins, toast]);
+  }, [runPinMutation, toast]);
 
   const removePinnedMessage = useCallback(async (pinId: string) => {
-    const updatedPins = pinnedMessages.filter(pin => pin.id !== pinId);
-    const saved = await persistPins(updatedPins);
+    const saved = await runPinMutation(current => current.filter(pin => pin.id !== pinId));
     if (!saved) return false;
 
     toast({
@@ -130,7 +143,7 @@ export function useMindMapPinnedMessages({
       description: 'The message has been removed from your pins.',
     });
     return true;
-  }, [pinnedMessages, persistPins, toast]);
+  }, [runPinMutation, toast]);
 
   const getPinnedMessagesCount = useCallback(() => {
     return pinnedMessages.length;

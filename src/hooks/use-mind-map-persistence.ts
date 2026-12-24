@@ -75,8 +75,10 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         };
         const remoteUpdatedAt = getMillis(remoteData.updated_at);
         const localUpdatedAt = getMillis((currentMap as any)?.updatedAt);
-        // 1 s tolerance to suppress same-save echoes
-        if (remoteUpdatedAt > localUpdatedAt + 1000 && !saveQueues.current.has(`${user.id}:${mapId}`) && onRemoteUpdateRef.current) {
+        // 1 s tolerance to suppress same-save echoes (check both mapId and canvasDraftId queue keys)
+        const draftQueueKey = currentMap?.canvasDraftId ? `${user.id}:${currentMap.canvasDraftId}` : null;
+        const isSavingLocally = saveQueues.current.has(`${user.id}:${mapId}`) || (draftQueueKey !== null && saveQueues.current.has(draftQueueKey));
+        if (remoteUpdatedAt > localUpdatedAt + 1000 && !isSavingLocally && onRemoteUpdateRef.current) {
           const content = remoteData.content || {};
           const mapped = mapMindMapRow(remoteData) || {};
           onRemoteUpdateRef.current({ ...content, ...mapped, id: mapId } as MindMapData, mapId, true);
