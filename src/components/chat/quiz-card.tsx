@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check, ChevronRight, ChevronLeft, BrainCircuit } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Quiz } from '@/ai/schemas/quiz-schema';
+import { PlayableQuizSchema, type Quiz } from '@/ai/schemas/quiz-schema';
 import { cn, cleanCitations } from '@/lib/utils';
 
 interface QuizCardProps {
@@ -16,6 +16,14 @@ interface QuizCardProps {
 export function QuizCard({ quiz, onSubmit, isSubmitting }: QuizCardProps) {
     const [currentIdx, setCurrentIdx] = useState(0);
     const [answers, setAnswers] = useState<Record<string, string>>({});
+
+    if (!PlayableQuizSchema.safeParse(quiz).success || !quiz.questions[currentIdx]) {
+        return (
+            <div role="status" className="rounded-xl border border-border p-4 text-sm text-muted-foreground">
+                This quiz is incomplete or invalid. Start a new quiz to try again.
+            </div>
+        );
+    }
 
     const currentQuestion = quiz.questions[currentIdx];
     const totalQuestions = quiz.questions.length;

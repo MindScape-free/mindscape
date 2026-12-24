@@ -132,18 +132,21 @@ Return JSON with "topic", "difficulty", and "questions" at root level.`;
                 question: q.question,
                 options: Array.isArray(q.options)
                     ? q.options.map((opt: any, j: number) => ({
-                        id: ['A', 'B', 'C', 'D'][j],
+                        id: typeof opt === 'string' ? ['A', 'B', 'C', 'D'][j] : opt?.id,
                         text: typeof opt === 'string'
                           ? opt.replace(/^[A-D]\)\s*/, '')
                           : String(opt?.text ?? opt ?? ''),
                       }))
                     : q.options,
-                correctOptionId: q.correctOptionId || q.answer?.charAt(0) || 'A',
+                correctOptionId: q.correctOptionId || (typeof q.answer === 'string' ? q.answer.match(/^([A-D])(?:[).:]|$)/)?.[1] : undefined),
                 conceptTag: q.conceptTag || topic,
                 explanation: q.explanation || `The correct answer is ${q.answer || q.correctOptionId}`,
             })),
         };
     }
 
-    return shuffleQuiz(rawQuiz);
+    // The dispatcher may return partially recovered data; never shuffle or guess an invalid answer key.
+    const validated = QuizSchema.safeParse(rawQuiz);
+    if (!validated.success) throw new Error('The AI returned an incomplete quiz. Please try again.');
+    return shuffleQuiz(validated.data);
 }
