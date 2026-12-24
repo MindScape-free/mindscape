@@ -24,7 +24,12 @@ function calculateSize(value: string): number {
 
 function compress(data: string): string {
   const compressed = pako.deflate(data);
-  return btoa(String.fromCharCode(...compressed));
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < compressed.length; i += chunkSize) {
+    binary += String.fromCharCode(...compressed.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
 }
 
 function decompress(compressed: string): string {

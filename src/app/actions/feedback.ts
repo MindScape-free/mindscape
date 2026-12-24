@@ -72,7 +72,7 @@ export async function uploadFeedbackAttachmentAction(
     if (file.size <= 0 || file.size > MAX_FEEDBACK_FILE_BYTES) {
       return { success: false, error: 'Attachment must be 5 MB or smaller.' };
     }
-    if (file.type && !ALLOWED_FEEDBACK_MIME_TYPES.has(file.type)) {
+    if (!file.type || !ALLOWED_FEEDBACK_MIME_TYPES.has(file.type)) {
       return { success: false, error: 'Unsupported attachment file type.' };
     }
 

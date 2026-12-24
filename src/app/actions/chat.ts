@@ -15,7 +15,7 @@ import { translateMindMap, TranslateMindMapInput } from '@/ai/flows/translate-mi
 import { summarizeTopic } from '@/ai/flows/summarize-topic';
 import { generateTopicFAQs } from '@/ai/flows/generate-topic-faqs';
 import { MindMapData, SingleMindMapData } from '@/types/mind-map';
-import { resolveApiKey, AIActionOptions } from './core-actions';
+import { resolveApiKey, type AIActionOptions } from '@/server/ai/resolve-api-key';
 import { apiCache, mapToMindMapData, toSafeActionError } from './core';
 import { generateMindMapAction } from './generation';
 

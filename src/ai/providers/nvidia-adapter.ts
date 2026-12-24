@@ -144,22 +144,30 @@ export class NvidiaAdapter implements IAIProvider {
         return false;
       };
 
-      while (true) {
-        const { done, value } = await reader.read();
-        const chunk = decoder.decode(value || new Uint8Array(), { stream: !done });
-        buffer += chunk;
+      let streamDone = false;
+      try {
+        while (!streamDone) {
+          const { done, value } = await reader.read();
+          const chunk = decoder.decode(value || new Uint8Array(), { stream: !done });
+          buffer += chunk;
 
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
 
-        for (const line of lines) {
-          if (processLine(line)) break;
+          for (const line of lines) {
+            if (processLine(line)) {
+              streamDone = true;
+              break;
+            }
+          }
+
+          if (done) break;
         }
-
-        if (done) break;
+      } finally {
+        reader.releaseLock();
       }
 
-      if (buffer.trim()) {
+      if (!streamDone && buffer.trim()) {
         processLine(buffer);
       }
       if (!emittedDone) {
@@ -185,7 +193,7 @@ export class NvidiaAdapter implements IAIProvider {
       this.healthStatus.successRate = (this.healthStatus.successRate * 9 + 0) / 10;
       this.healthStatus.status = this.healthStatus.consecutiveFailures >= 3 ? 'down' : 'degraded';
 
-      if (fetchError.name === 'AbortError') {
+      if (fetchError.name === 'AbortError' && !request.signal?.aborted) {
         throw new Error(`NVIDIA streaming timed out after ${timeout}ms`);
       }
       throw fetchError;

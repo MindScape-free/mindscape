@@ -247,7 +247,8 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     if (typeof content !== 'string' || !content.trim()) {
       return NextResponse.json({ error: PAGE_UNREADABLE }, { status: 422 });
     }
-    data.data.content = content.slice(0, 100_000);
-    return NextResponse.json({ title: data.data?.title || url, content });
+    const truncatedContent = content.slice(0, 100_000);
+    data.data.content = truncatedContent;
+    return NextResponse.json({ title: data.data?.title || url, content: truncatedContent });
 
 });

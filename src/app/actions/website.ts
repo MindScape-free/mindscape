@@ -120,7 +120,7 @@ export async function extractWebsiteContent(url: string) {
 
     $article('h1, h2, h3, h4, h5, h6, p, li').each((_: any, element: any) => {
       const tagName = element.tagName.toLowerCase();
-      const content = $(element).text().trim();
+      const content = $article(element).text().trim();
       if (content) {
         if (tagName.startsWith('h')) {
           textBlocks.push({ type: 'heading', content, level: parseInt(tagName.substring(1)) });

@@ -39,8 +39,8 @@ export function postProcess(
   // Stage 1: If raw is already parsed object, go straight to validation
   if (typeof raw === 'object' && raw !== null) {
     const preprocessed = preprocessObject(raw, schema);
-    const result = performSchemaValidation(preprocessed, schema, JSON.stringify(raw), strict);
-    salvaged = result !== preprocessed && schema != null;
+    const { data: result, salvaged: didSalvage } = performSchemaValidationWithMeta(preprocessed, schema, JSON.stringify(raw), strict);
+    salvaged = didSalvage;
     return { data: result, repairApplied, salvaged };
   }
 
@@ -99,8 +99,8 @@ export function postProcess(
 
   // Stage 4: Preprocess and validate
   const preprocessed = preprocessObject(target, schema);
-  const validated = performSchemaValidation(preprocessed, schema, raw, strict);
-  salvaged = validated !== preprocessed && schema != null;
+  const { data: validated, salvaged: didSalvage } = performSchemaValidationWithMeta(preprocessed, schema, raw, strict);
+  salvaged = didSalvage;
 
   return { data: validated, repairApplied, salvaged };
 }
@@ -223,10 +223,32 @@ export function deepExtract(obj: any, currentDepth: number = 0): any {
 
 // ── Object Preprocessing ───────────────────────────────────────────────
 
+function hasMindMapShape(schema: any, depth: number = 0): boolean {
+  if (!schema || depth > 5) return false;
+  if (typeof schema.description === 'string' && schema.description.toLowerCase().includes('mind map')) {
+    return true;
+  }
+  const shape =
+    schema.shape && typeof schema.shape === 'object'
+      ? schema.shape
+      : typeof schema._def?.shape === 'function'
+        ? schema._def.shape()
+        : undefined;
+  if (shape && typeof shape === 'object' && 'subTopics' in shape) {
+    return true;
+  }
+  const def = schema._def;
+  if (!def) return false;
+  if (Array.isArray(def.options)) {
+    return def.options.some((opt: any) => hasMindMapShape(opt, depth + 1));
+  }
+  if (def.schema) return hasMindMapShape(def.schema, depth + 1);
+  if (def.innerType) return hasMindMapShape(def.innerType, depth + 1);
+  return false;
+}
+
 function isMindMapSchemaObject(schema: any): boolean {
-  if (!schema) return false;
-  return (schema?.description || '').toLowerCase().includes('mind map') ||
-    JSON.stringify(schema || {}).toLowerCase().includes('subtopics');
+  return hasMindMapShape(schema);
 }
 
 function preprocessObject(parsed: any, schema?: any): any {
@@ -338,7 +360,16 @@ export function performSchemaValidation(
   originalRaw: string,
   strict: boolean = false
 ): any {
-  if (!schema) return parsed;
+  return performSchemaValidationWithMeta(parsed, schema, originalRaw, strict).data;
+}
+
+function performSchemaValidationWithMeta(
+  parsed: any,
+  schema: any,
+  originalRaw: string,
+  strict: boolean = false
+): { data: any; salvaged: boolean } {
+  if (!schema) return { data: parsed, salvaged: false };
 
   const result = schema.safeParse(parsed);
   console.log(`🔍 Schema validation: success=${result.success}, keys=${result.success ? Object.keys(result.data || {}).join(',') : 'N/A'}`);
@@ -370,15 +401,18 @@ export function performSchemaValidation(
         partial.subTopics = [];
       }
 
-      // Recursive sanitization
+      // Recursive sanitization (guard against null/primitive elements in malformed arrays)
+      partial.subTopics = partial.subTopics.filter((st: any) => st && typeof st === 'object');
       partial.subTopics.forEach((st: any) => {
         if (!st.name) st.name = 'Sub-Topic';
         if (!st.icon) st.icon = 'layers';
         if (!st.categories || !Array.isArray(st.categories)) st.categories = [];
+        st.categories = st.categories.filter((cat: any) => cat && typeof cat === 'object');
         st.categories.forEach((cat: any) => {
           if (!cat.name) cat.name = 'Category';
           if (!cat.icon) cat.icon = 'folder';
           if (!cat.subCategories || !Array.isArray(cat.subCategories)) cat.subCategories = [];
+          cat.subCategories = cat.subCategories.filter((sc: any) => sc && typeof sc === 'object');
           cat.subCategories.forEach((sc: any) => {
             if (!sc.name) sc.name = 'Detail';
             if (!sc.icon) sc.icon = 'circle';
@@ -388,16 +422,16 @@ export function performSchemaValidation(
       });
 
       const recovered = schema.safeParse(partial);
-      if (recovered.success) return recovered.data;
+      if (recovered.success) return { data: recovered.data, salvaged: true };
 
       if (!strict) {
         console.warn('⚠️ Salvaging partial mind map after schema mismatch. Zod Error:', result.error.message);
-        return partial;
+        return { data: partial, salvaged: true };
       }
     } else {
       if (!strict) {
         console.warn('⚠️ Salvaging partial object after schema mismatch. Zod Error:', result.error.message);
-        return partial;
+        return { data: partial, salvaged: true };
       }
     }
 
@@ -416,7 +450,7 @@ export function performSchemaValidation(
   const validatedData = result.data;
   if (!validatedData || typeof validatedData !== 'object' || Array.isArray(validatedData)) {
     console.warn('⚠️ Zod returned invalid data structure, falling back to parsed data');
-    return parsed;
+    return { data: parsed, salvaged: false };
   }
 
   const isMindMapSchema = isMindMapSchemaObject(schema);
@@ -424,11 +458,14 @@ export function performSchemaValidation(
   if (isMindMapSchema) {
     if (!Array.isArray(validatedData.subTopics) || validatedData.subTopics.length === 0) {
       console.warn('⚠️ Zod returned empty subTopics, falling back to parsed data');
-      return parsed.subTopics && parsed.subTopics.length > 0 ? parsed : validatedData;
+      return {
+        data: parsed.subTopics && parsed.subTopics.length > 0 ? parsed : validatedData,
+        salvaged: false,
+      };
     }
   }
 
-  return validatedData;
+  return { data: validatedData, salvaged: false };
 }
 
 // ── Reasoning-Only Detection ───────────────────────────────────────────

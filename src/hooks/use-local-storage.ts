@@ -21,9 +21,14 @@ export function useLocalStorage<T>(
   key: string,
   initialValue: T
 ): [T, (value: T | ((val: T) => T)) => void] {
-  const [stored, setStored] = useState<{ value: T; writeKey?: string }>(() => ({
+  const [stored, setStored] = useState<{ key: string; value: T; writeKey?: string }>(() => ({
+    key,
     value: getValueFromLocalStorage<T>(key) ?? initialValue,
   }));
+
+  const currentValue = stored.key === key
+    ? stored.value
+    : (getValueFromLocalStorage<T>(key) ?? initialValue);
 
   // Only persist committed updates. Browser writes must not run during React rendering.
   useEffect(() => {
@@ -37,11 +42,17 @@ export function useLocalStorage<T>(
   }, [stored]);
 
   const setValue = useCallback((value: T | ((val: T) => T)) => {
-    setStored(previous => ({
-      value: value instanceof Function ? value(previous.value) : value,
-      writeKey: key,
-    }));
-  }, [key]);
+    setStored(previous => {
+      const baseValue = previous.key === key
+        ? previous.value
+        : (getValueFromLocalStorage<T>(key) ?? initialValue);
+      return {
+        key,
+        value: value instanceof Function ? value(baseValue) : value,
+        writeKey: key,
+      };
+    });
+  }, [key, initialValue]);
 
-  return [stored.value, setValue];
+  return [currentValue, setValue];
 }

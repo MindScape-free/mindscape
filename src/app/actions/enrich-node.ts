@@ -1,6 +1,6 @@
 'use server';
 
-import { resolveApiKey, AIActionOptions } from './core-actions';
+import { resolveApiKey, type AIActionOptions } from '@/server/ai/resolve-api-key';
 import { apiCache, toSafeActionError } from './core';
 import { enrichNodeExplanation, NodeEnrichmentOutput } from '@/ai/flows/enrich-node-explanation';
 

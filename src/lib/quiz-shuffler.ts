@@ -51,6 +51,12 @@ export function shuffleQuestionOptions<T extends Record<string, any>>(question: 
     };
   });
 
+  // If an explicit answer key does not match any option, leave the question unshuffled
+  // rather than silently remapping the correct answer to 'A'.
+  if (targetCorrectId && !normalized.some(opt => opt.isCorrect)) {
+    return question;
+  }
+
   // Fisher-Yates Shuffle
   const shuffled = [...normalized];
   for (let i = shuffled.length - 1; i > 0; i--) {

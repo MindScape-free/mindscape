@@ -254,7 +254,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
     } catch (fetchError: any) {
       this.recordOutcome(false);
 
-      if (fetchError.name === 'AbortError') {
+      if (fetchError.name === 'AbortError' && !request.signal?.aborted) {
         throw new Error(`FreeLLMAPI streaming timed out after ${timeout}ms`);
       }
       throw fetchError;

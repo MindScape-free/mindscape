@@ -45,6 +45,8 @@ export function chunkText(
             chunks.push({ text: chunkText, index: chunkIndex++ });
         }
 
+        if (end >= text.length) break;
+
         // Move start forward, accounting for overlap
         const advance = end - start - overlap;
         start += Math.max(advance, chunkSize / 4); // Ensure we always move forward at least 25%

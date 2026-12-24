@@ -3,7 +3,7 @@
 import { categorizeMindMap } from '@/ai/flows/categorize-mind-map';
 import { AIProvider } from '@/ai/client-dispatcher';
 import { suggestRelatedTopics } from '@/ai/flows/suggest-related-topics';
-import { resolveApiKey } from './core-actions';
+import { resolveApiKey } from '@/server/ai/resolve-api-key';
 import { requireAuth } from '@/lib/require-auth';
 import { getSupabaseAdmin, isUserAdminServer, logActivityAdmin } from '@/lib/supabase-server';
 import { uploadCommunityThumbnailIfDataUrl } from '@/server/images/community-thumbnail-storage';

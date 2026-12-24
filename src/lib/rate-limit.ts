@@ -46,7 +46,7 @@ class InMemoryRateLimiter {
 
     // Evict expired entries on every check to prevent memory leaks
     // without requiring a background timer.
-    if (this.store.size > this.MAX_ENTRIES) {
+    if (this.store.size >= this.MAX_ENTRIES) {
       for (const [k, v] of this.store) {
         if (now > v.resetTime) {
           this.store.delete(k);
@@ -132,6 +132,13 @@ export async function checkRateLimit(
           success: Boolean(payload.allowed),
           remaining: Number(payload.remaining),
           reset: Number(payload.reset),
+        };
+      }
+      if (error && type === 'ghost') {
+        return {
+          success: false,
+          remaining: 0,
+          reset: Date.now() + config.windowMs,
         };
       }
     } catch (err) {

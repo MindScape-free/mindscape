@@ -24,7 +24,6 @@ export type {
 // Server actions that need "use server" (from core-actions)
 export {
   checkPollenBalanceAction,
-  resolveApiKey,
 } from './core-actions';
 
 export {

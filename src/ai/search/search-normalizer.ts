@@ -39,7 +39,7 @@ const BRAND_MAP: Record<string, string> = {
     'clashofclans.fandom.com': 'Clash of Clans Wiki',
     'supercell.com': 'Supercell',
     'fandom.com': 'Fandom Wiki',
-    'npmJS.com': 'NPM',
+    'npmjs.com': 'NPM',
 };
 
 /**

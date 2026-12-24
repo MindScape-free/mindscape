@@ -113,7 +113,7 @@ export function mapUserRow(u: UserDBRow | null | undefined): Record<string, unkn
         photoURL: u.photo_url || (u.photoURL as string) || null,
         createdAt: u.created_at || (u.createdAt as string),
         lastActive: u.last_active || (u.lastActive as string) || (u.statistics as Record<string, string>)?.last_active_date || (u.statistics as Record<string, string>)?.lastActiveDate,
-        isAdmin: u.is_admin || (u.isAdmin as boolean) || false,
+        isAdmin: u.is_admin ?? (u.isAdmin as boolean) ?? false,
         statistics: {
             totalMapsCreated: (u.statistics as Record<string, number>)?.total_maps_created || (u.statistics as Record<string, number>)?.totalMapsCreated || 0,
             totalNestedExpansions: (u.statistics as Record<string, number>)?.total_nested_expansions || (u.statistics as Record<string, number>)?.totalNestedExpansions || 0,
@@ -129,10 +129,10 @@ export function mapUserRow(u: UserDBRow | null | undefined): Record<string, unkn
             defaultAIPersona: (u.preferences as Record<string, string>)?.default_ai_persona || (u.preferences as Record<string, string>)?.defaultAIPersona || 'concise',
             defaultDepth: (u.preferences as Record<string, string>)?.default_depth || (u.preferences as Record<string, string>)?.defaultDepth || 'auto',
             defaultExplanationMode: (u.preferences as Record<string, string>)?.default_explanation_mode || (u.preferences as Record<string, string>)?.defaultExplanationMode,
-            autoGenerateImages: (u.preferences as Record<string, boolean>)?.auto_generate_images || (u.preferences as Record<string, boolean>)?.autoGenerateImages,
-            deepExpansionMode: (u.preferences as Record<string, boolean>)?.deep_expansion_mode || (u.preferences as Record<string, boolean>)?.deepExpansionMode || false,
+            autoGenerateImages: (u.preferences as Record<string, boolean>)?.auto_generate_images ?? (u.preferences as Record<string, boolean>)?.autoGenerateImages,
+            deepExpansionMode: (u.preferences as Record<string, boolean>)?.deep_expansion_mode ?? (u.preferences as Record<string, boolean>)?.deepExpansionMode ?? false,
             defaultMapView: (u.preferences as Record<string, string>)?.default_map_view || (u.preferences as Record<string, string>)?.defaultMapView,
-            autoSaveFrequency: (u.preferences as Record<string, number>)?.auto_save_frequency || (u.preferences as Record<string, number>)?.autoSaveFrequency,
+            autoSaveFrequency: (u.preferences as Record<string, number>)?.auto_save_frequency ?? (u.preferences as Record<string, number>)?.autoSaveFrequency,
         },
         apiSettings: {
             provider: (u.api_settings as Record<string, string>)?.provider || (u.apiSettings as Record<string, string>)?.provider || 'pollinations',

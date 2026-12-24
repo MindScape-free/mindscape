@@ -58,7 +58,11 @@ export const POST = jsonSafe(async (req: NextRequest) => {
 
     let body: unknown;
     try {
-      body = await req.json();
+      const rawText = await req.text();
+      if (Buffer.byteLength(rawText, 'utf8') > MAX_BODY_BYTES) {
+        return NextResponse.json({ error: 'Request payload too large' }, { status: 413 });
+      }
+      body = JSON.parse(rawText);
     } catch {
       return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
     }
@@ -345,6 +349,24 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
 
     const stream = new ReadableStream({
       async start(controller) {
+        const safeEnqueue = (payload: Uint8Array) => {
+          if (canceled) return;
+          try {
+            controller.enqueue(payload);
+          } catch {
+            canceled = true;
+          }
+        };
+        const safeClose = () => {
+          if (canceled) return;
+          try {
+            controller.close();
+          } catch {
+            // Stream already closed by consumer.
+          } finally {
+            canceled = true;
+          }
+        };
         try {
           console.log('🌊 [ChatStream] Starting Orchestrator mode...');
 
@@ -366,10 +388,10 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
             (chunk) => {
               if (canceled) return;
               if (chunk.reasoning) {
-                controller.enqueue(encodeChatStreamEvent(encoder, { type: 'reasoning', delta: chunk.reasoning }));
+                safeEnqueue(encodeChatStreamEvent(encoder, { type: 'reasoning', delta: chunk.reasoning }));
               }
               if (chunk.text) {
-                controller.enqueue(encodeChatStreamEvent(encoder, { type: 'text', delta: chunk.text }));
+                safeEnqueue(encodeChatStreamEvent(encoder, { type: 'text', delta: chunk.text }));
               }
             },
             {
@@ -383,16 +405,16 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
           if (agent) await withAgentExecution(agent.provider, 'chat', agent.systemPrompt, runChat, personalConnection, agent.temperature);
           else await runChat();
 
-          if (!canceled) controller.enqueue(encodeChatStreamEvent(encoder, { type: 'done' }));
+          safeEnqueue(encodeChatStreamEvent(encoder, { type: 'done' }));
         } catch (error) {
           if (canceled) return;
           console.error('Stream error:', error);
           const message = error instanceof LegacyQuotaError || error instanceof AgentRoutingError ? error.message : process.env.NODE_ENV === 'development' && error instanceof Error && error.message
             ? error.message
             : 'Unable to complete response. Please try again.';
-          controller.enqueue(encodeChatStreamEvent(encoder, { type: 'error', message }));
+          safeEnqueue(encodeChatStreamEvent(encoder, { type: 'error', message }));
         } finally {
-          if (!canceled) controller.close();
+          safeClose();
         }
       },
       cancel() {

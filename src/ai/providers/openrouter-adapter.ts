@@ -40,7 +40,7 @@ export class OpenRouterAdapter implements IAIProvider {
   }
 
   private messages(request: AIRequest) {
-    const content = request.exactModel && request.images?.length
+    const content = request.images?.length
       ? [{ type: 'text', text: request.userPrompt }, ...request.images.map(image => ({
           type: 'image_url',
           image_url: { url: `data:${image.inlineData.mimeType};base64,${image.inlineData.data}` },
@@ -151,23 +151,31 @@ export class OpenRouterAdapter implements IAIProvider {
         return false;
       };
 
-      while (true) {
-        const { done, value } = await reader.read();
+      let streamDone = false;
+      try {
+        while (!streamDone) {
+          const { done, value } = await reader.read();
 
-        const chunk = decoder.decode(value || new Uint8Array(), { stream: !done });
-        buffer += chunk;
+          const chunk = decoder.decode(value || new Uint8Array(), { stream: !done });
+          buffer += chunk;
 
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
 
-        for (const line of lines) {
-          if (processLine(line)) break;
+          for (const line of lines) {
+            if (processLine(line)) {
+              streamDone = true;
+              break;
+            }
+          }
+
+          if (done) break;
         }
-
-        if (done) break;
+      } finally {
+        reader.releaseLock();
       }
 
-      if (buffer.trim()) {
+      if (!streamDone && buffer.trim()) {
         processLine(buffer);
       }
       if (!emittedDone) {
@@ -199,7 +207,7 @@ export class OpenRouterAdapter implements IAIProvider {
         this.healthStatus.status = 'degraded';
       }
 
-      if (fetchError.name === 'AbortError') {
+      if (fetchError.name === 'AbortError' && !request.signal?.aborted) {
         throw new Error(`OpenRouter streaming timed out after ${timeout}ms`);
       }
       throw fetchError;

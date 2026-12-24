@@ -16,7 +16,7 @@ import { RelatedQuestionsOutput } from '@/ai/schemas/related-questions-schema';
 import { generateQuizFlow, GenerateQuizInput } from '@/ai/flows/generate-quiz';
 import { Quiz } from '@/ai/schemas/quiz-schema';
 import { SubCategory } from '@/types/mind-map';
-import { resolveApiKey, AIActionOptions } from './core-actions';
+import { resolveApiKey, type AIActionOptions } from '@/server/ai/resolve-api-key';
 import { apiCache, toSafeActionError } from './core';
 import {
   enhanceImagePrompt,

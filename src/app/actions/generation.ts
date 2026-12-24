@@ -28,7 +28,7 @@ import { MindMapData, CompareMindMapData } from '@/types/mind-map';
 import { resolveDepthFast } from '@/lib/depth-analysis';
 import { COMPARISON_RETIRED_MESSAGE } from '@/lib/retired-compare';
 import { generateSearchContext } from './generateSearchContext';
-import { resolveApiKey, AIActionOptions } from './core-actions';
+import { resolveApiKey, type AIActionOptions } from '@/server/ai/resolve-api-key';
 import { mapToMindMapData, normalizeDepth, apiCache, toSafeActionError, MAX_TOPIC_LENGTH, MAX_TEXT_LENGTH, MAX_IMAGE_DATA_URI_BYTES, IMAGE_DATA_URI_REGEX } from './core';
 
 const MAP_PROMPT_VERSION = 4;

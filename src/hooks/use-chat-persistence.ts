@@ -112,7 +112,7 @@ export function useChatPersistence() {
       queue.pending ??= snapshot;
       if (!queue.deleting) {
         queue.failed = true;
-        if (!scopeRef.current) {
+        if (scopeRef.current === scope) {
           toast({ variant: 'destructive', title: 'Chat changes couldn’t be saved' });
         }
       }

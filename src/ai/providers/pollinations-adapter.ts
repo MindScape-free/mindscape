@@ -173,23 +173,31 @@ export class PollinationsAdapter implements IAIProvider {
         return false;
       };
 
-      while (true) {
-        const { done, value } = await reader.read();
+      let streamDone = false;
+      try {
+        while (!streamDone) {
+          const { done, value } = await reader.read();
 
-        const chunk = decoder.decode(value || new Uint8Array(), { stream: !done });
-        buffer += chunk;
+          const chunk = decoder.decode(value || new Uint8Array(), { stream: !done });
+          buffer += chunk;
 
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || ''; // Keep the last partial line in buffer
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || ''; // Keep the last partial line in buffer
 
-        for (const line of lines) {
-          if (processLine(line)) break;
+          for (const line of lines) {
+            if (processLine(line)) {
+              streamDone = true;
+              break;
+            }
+          }
+
+          if (done) break;
         }
-
-        if (done) break;
+      } finally {
+        reader.releaseLock();
       }
 
-      if (buffer.trim()) {
+      if (!streamDone && buffer.trim()) {
         processLine(buffer);
       }
       if (!emittedDone) {
@@ -215,7 +223,7 @@ export class PollinationsAdapter implements IAIProvider {
       consecutiveFailures++;
       lastErrorAt = Date.now();
       recordLatency(Date.now() - startTime);
-      if (fetchError.name === 'AbortError') {
+      if (fetchError.name === 'AbortError' && !request.signal?.aborted) {
         throw new Error(`Pollinations streaming timed out after ${timeout}ms`);
       }
       throw fetchError;

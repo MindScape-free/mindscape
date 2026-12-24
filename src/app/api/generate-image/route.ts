@@ -71,6 +71,11 @@ export async function POST(req: NextRequest) {
   const auth = await verifyApiUser(req);
   if (!auth.authorized || !auth.uid) return failure(401, 'SIGN_IN', 'Sign in to generate images.');
 
+  const { config: agentConfig } = await getImageAgentConfig();
+  if (!agentConfig.enabled) {
+    return failure(503, 'DISABLED', 'Image generation is currently disabled by an administrator.');
+  }
+
   const config = getImageRendererConfig();
   if (!config) return failure(503, 'NOT_CONFIGURED', 'The free image renderer has not been set up yet.');
 
