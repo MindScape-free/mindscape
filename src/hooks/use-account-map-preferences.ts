@@ -14,6 +14,8 @@ export function useAccountMapPreferences(client: SupabaseClient | null, userId?:
                 && previous.preferences.defaultMapView === preferences.defaultMapView
                 && previous.preferences.defaultDepth === preferences.defaultDepth
                 && previous.preferences.defaultAIPersona === preferences.defaultAIPersona
+                && previous.preferences.defaultMapAgentId === preferences.defaultMapAgentId
+                && previous.preferences.defaultMapAgentName === preferences.defaultMapAgentName
                 && previous.preferences.preferredLanguage === preferences.preferredLanguage ? previous : { userId, preferences });
         }).catch(() => { if (active) setLoaded(previous => previous?.userId === userId ? undefined : previous); });
         return () => { active = false; };

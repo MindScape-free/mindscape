@@ -6,7 +6,7 @@ import ProfileLoading from './loading';
 import type { ProfileIndexRow } from '@/lib/profile-map-index';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { mapUserProfileRow } from '@/lib/map-mappers';
-import { CANVAS_VIEW_OPTIONS, MAP_DEPTH_OPTIONS, normalizeCanvasView, normalizeMapDepth, normalizeMapPersona, readMapPreferences, saveAccountProfilePreference } from '@/lib/map-preferences';
+import { CANVAS_VIEW_OPTIONS, MAP_DEPTH_OPTIONS, normalizeCanvasView, normalizeMapDepth, readMapPreferences, saveAccountProfilePreferences } from '@/lib/map-preferences';
 import { useAuth } from '@/lib/auth-context';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import { Card } from '@/components/ui/card';
@@ -21,6 +21,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { AgentIcon } from '@/components/agents/agent-icon';
+import type { PublicAgentOption } from '@/components/agents/CategoryAgentPicker';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import {
     Loader2, Map, Brain, BrainCircuit, LogOut, Settings, Globe, Wand2,
@@ -106,6 +108,8 @@ interface UserProfile {
         deepExpansionMode?: boolean;
         defaultMapView?: string;
         autoSaveFrequency?: number;
+        defaultMapAgentId?: string;
+        defaultMapAgentName?: string;
     };
     statistics: {
         totalMapsCreated: number;
@@ -311,25 +315,76 @@ function ProfileContent() {
         return () => { active = false; };
     }, [accountId, accountName, accountEmail, accountAvatar, supabase, profileAttempt]);
 
+    const [mindmapAgents, setMindmapAgents] = useState<PublicAgentOption[]>([]);
+    const [mindmapAgentsStatus, setMindmapAgentsStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+    useEffect(() => {
+        const controller = new AbortController();
+        fetch('/api/agents?category=mindmap', { signal: controller.signal })
+            .then(async response => {
+                if (!response.ok) throw new Error('Could not load personas');
+                const data = await response.json();
+                if (!Array.isArray(data.agents)) throw new Error('Invalid persona list');
+                if (!controller.signal.aborted) {
+                    setMindmapAgents(data.agents.filter((agent: PublicAgentOption) =>
+                        (agent?.category === 'mindmap' || agent?.categories?.includes('mindmap')) && agent.id && agent.name
+                    ));
+                    setMindmapAgentsStatus('ready');
+                }
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setMindmapAgentsStatus('unavailable');
+            });
+        return () => controller.abort();
+    }, []);
+
     const [savingPreference, setSavingPreference] = useState(false);
     const savingPreferenceRef = useRef(false);
-    const savePreference = async (key: 'preferredLanguage' | 'defaultAIPersona' | 'defaultMapView' | 'defaultDepth', value: string) => {
+    const savePreferences = async (
+        updates: Partial<Record<'preferredLanguage' | 'defaultAIPersona' | 'defaultMapView' | 'defaultDepth' | 'defaultMapAgentId' | 'defaultMapAgentName', string | null>>
+    ) => {
         if (!user || savingPreferenceRef.current) return;
         savingPreferenceRef.current = true;
         setSavingPreference(true);
         try {
-            const mapPreferences = await saveAccountProfilePreference(supabase, user.id, key, value);
-            setProfile(prev => prev ? { ...prev, preferences: { ...prev.preferences, [key]: value, ...mapPreferences } } : prev);
+            const mapPreferences = await saveAccountProfilePreferences(supabase, user.id, updates);
+            setProfile(prev => {
+                if (!prev) return prev;
+                const nextPrefs: UserProfile['preferences'] = {
+                    ...prev.preferences,
+                    ...mapPreferences,
+                    defaultMapAgentId: mapPreferences.defaultMapAgentId,
+                    defaultMapAgentName: mapPreferences.defaultMapAgentName,
+                };
+                return { ...prev, preferences: nextPrefs };
+            });
             try {
-                // Legacy consumers of users.preferences still read these two existing options.
+                // Legacy consumers of users.preferences still read these options.
                 const { data: legacy, error } = await supabase.from('users').select('preferences').eq('id', user.id).maybeSingle();
                 if (error || !legacy) throw error || new Error('Account settings unavailable');
+                const merged: Record<string, unknown> = {
+                    ...legacy.preferences,
+                    ...mapPreferences,
+                    preferred_language: mapPreferences.preferredLanguage,
+                    default_ai_persona: mapPreferences.defaultAIPersona,
+                    default_map_view: mapPreferences.defaultMapView,
+                    default_depth: mapPreferences.defaultDepth,
+                };
+                if (mapPreferences.defaultMapAgentId) {
+                    merged.default_map_agent_id = mapPreferences.defaultMapAgentId;
+                    merged.defaultMapAgentId = mapPreferences.defaultMapAgentId;
+                } else {
+                    delete merged.default_map_agent_id;
+                    delete merged.defaultMapAgentId;
+                }
+                if (mapPreferences.defaultMapAgentName) {
+                    merged.default_map_agent_name = mapPreferences.defaultMapAgentName;
+                    merged.defaultMapAgentName = mapPreferences.defaultMapAgentName;
+                } else {
+                    delete merged.default_map_agent_name;
+                    delete merged.defaultMapAgentName;
+                }
                 const { error: mirrorError, data } = await supabase.from('users').update({
-                    preferences: {
-                        ...legacy.preferences, ...mapPreferences,
-                        preferred_language: mapPreferences.preferredLanguage, default_ai_persona: mapPreferences.defaultAIPersona,
-                        default_map_view: mapPreferences.defaultMapView, default_depth: mapPreferences.defaultDepth,
-                    },
+                    preferences: merged,
                 }).eq('id', user.id).select('id').maybeSingle();
                 if (mirrorError || !data) throw mirrorError || new Error('Account settings not synchronized');
                 toast({ title: 'Preference saved' });
@@ -343,6 +398,8 @@ function ProfileContent() {
             setSavingPreference(false);
         }
     };
+    const savePreference = (key: 'preferredLanguage' | 'defaultAIPersona' | 'defaultMapView' | 'defaultDepth', value: string) =>
+        savePreferences({ [key]: value });
 
 
 
@@ -1500,19 +1557,66 @@ function ProfileContent() {
                                                     </div>
                                                 </div>
                                                 <div className="w-full sm:w-56">
-                                                    <Select disabled={savingPreference} value={normalizeMapPersona(profile.preferences.defaultAIPersona)} onValueChange={(v) => savePreference('defaultAIPersona', v)}>
+                                                    <Select
+                                                        disabled={savingPreference}
+                                                        value={profile.preferences.defaultMapAgentId
+                                                            ? `agent:${profile.preferences.defaultMapAgentId}`
+                                                            : 'standard'}
+                                                        onValueChange={(value) => {
+                                                            if (value === 'standard') {
+                                                                void savePreferences({
+                                                                    defaultMapAgentId: null,
+                                                                    defaultMapAgentName: null,
+                                                                });
+                                                                return;
+                                                            }
+                                                            const agentId = value.slice('agent:'.length);
+                                                            const match = mindmapAgents.find(agent => agent.id === agentId);
+                                                            void savePreferences({
+                                                                defaultMapAgentId: agentId,
+                                                                defaultMapAgentName: match?.name || profile.preferences.defaultMapAgentName || null,
+                                                            });
+                                                        }}
+                                                    >
                                                         <SelectTrigger aria-label="Default AI style" className="w-full h-9 bg-background/60 border-border rounded-lg px-3 text-xs font-semibold transition-colors">
-                                                            <SelectValue />
+                                                            <SelectValue placeholder={mindmapAgentsStatus === 'loading' ? 'Loading…' : 'Standard'} />
                                                         </SelectTrigger>
-                                                        <SelectContent className="bg-popover border-border rounded-xl">
-                                                            {[
-                                                                { id: 'teacher', label: 'Teacher' },
-                                                                { id: 'concise', label: 'Concise' },
-                                                                { id: 'creative', label: 'Creative' },
-                                                                { id: 'sage', label: 'Cognitive Sage' },
-                                                            ].map(({ id, label }) => (
-                                                                <SelectItem key={id} value={id} className="py-2.5 text-xs font-bold">{label}</SelectItem>
+                                                        <SelectContent className="bg-popover border-border rounded-xl max-h-80">
+                                                            <SelectItem
+                                                                value="standard"
+                                                                title="Uses MindScape’s default teaching style."
+                                                                className="py-2.5 text-xs font-bold"
+                                                            >
+                                                                Standard
+                                                            </SelectItem>
+                                                            {profile.preferences.defaultMapAgentId && !mindmapAgents.some(agent => agent.id === profile.preferences.defaultMapAgentId) && (
+                                                                <SelectItem value={`agent:${profile.preferences.defaultMapAgentId}`} className="py-2.5 text-xs font-bold">
+                                                                    {profile.preferences.defaultMapAgentName || 'Saved persona'}
+                                                                    {mindmapAgentsStatus === 'ready' ? ' · unavailable' : ''}
+                                                                </SelectItem>
+                                                            )}
+                                                            {mindmapAgents.map((agent) => (
+                                                                <SelectItem
+                                                                    key={agent.id}
+                                                                    value={`agent:${agent.id}`}
+                                                                    title={agent.description?.trim() || agent.name}
+                                                                    className="py-2.5 text-xs font-bold"
+                                                                >
+                                                                    <span className="inline-flex items-center gap-2">
+                                                                        {agent.icon ? <AgentIcon icon={agent.icon} className="size-3.5 shrink-0" /> : null}
+                                                                        <span>{agent.name}</span>
+                                                                    </span>
+                                                                </SelectItem>
                                                             ))}
+                                                            {mindmapAgentsStatus === 'loading' && (
+                                                                <p className="px-3 py-2 text-xs text-muted-foreground">Loading personas…</p>
+                                                            )}
+                                                            {mindmapAgentsStatus === 'unavailable' && (
+                                                                <p className="px-3 py-2 text-xs text-muted-foreground">Couldn’t load personas.</p>
+                                                            )}
+                                                            {mindmapAgentsStatus === 'ready' && mindmapAgents.length === 0 && (
+                                                                <p className="px-3 py-2 text-xs text-muted-foreground">No personas configured yet.</p>
+                                                            )}
                                                         </SelectContent>
                                                     </Select>
                                                 </div>

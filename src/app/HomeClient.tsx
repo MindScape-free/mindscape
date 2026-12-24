@@ -984,7 +984,7 @@ export default function Home() {
   const [topic, setTopic] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
   const { user, supabase } = useAuth();
-  const { defaultDepth, defaultAIPersona, preferredLanguage } = useAccountMapPreferences(supabase, user?.id);
+  const { defaultDepth, defaultAIPersona, preferredLanguage, defaultMapAgentId, defaultMapAgentName } = useAccountMapPreferences(supabase, user?.id);
   const [languageOverride, setLanguageOverride] = useState<{ account?: string; value: string }>();
   const lang = languageOverride && languageOverride.account === user?.id ? languageOverride.value : preferredLanguage;
   const setLang = (value: string) => setLanguageOverride({ account: user?.id, value });
@@ -993,8 +993,13 @@ export default function Home() {
   const setPersona = (value: string) => setPersonaOverride({ account: user?.id, value: normalizeMapPersona(value) });
   const [agentChoice, setAgentChoice] = useState<{ account: string; id?: string; name?: string }>();
   const agentEnabled = !!user;
-  const agentId = agentEnabled && agentChoice?.account === user?.id ? agentChoice?.id : undefined;
-  const agentName = agentEnabled && agentChoice?.account === user?.id ? agentChoice?.name : undefined;
+  const hasAgentOverride = agentEnabled && agentChoice?.account === user?.id;
+  const agentId = agentEnabled
+    ? (hasAgentOverride ? agentChoice?.id : defaultMapAgentId)
+    : undefined;
+  const agentName = agentEnabled
+    ? (hasAgentOverride ? agentChoice?.name : defaultMapAgentName)
+    : undefined;
   const agentParam = agentId
     ? `&mapAgentId=${encodeURIComponent(agentId)}${agentName ? `&mapAgentName=${encodeURIComponent(agentName)}` : ''}`
     : '';
