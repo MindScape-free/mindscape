@@ -1,4 +1,4 @@
-const updatePath = '/changelog/canvas-tour-compare-and-image-updates';
+const updatePath = '/changelog/smart-canvas-chat-and-live-personas';
 
 const features = {
   tour: { path: '/canvas', query: 'tour=mindscape', section: 'canvas-tour', heading: 'First visit and Canvas tour', label: 'Try the Canvas tour' },

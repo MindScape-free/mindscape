@@ -2,7 +2,7 @@ import type { Category, SingleMindMapData, SubCategory, SubTopic } from '@/types
 
 export const MINDSCAPE_TOUR_URL = '/canvas?tour=mindscape';
 // Update only after reviewing the visitor-facing tour against the release.
-export const TOUR_REVIEWED_FOR_VERSION = '1.8.0';
+export const TOUR_REVIEWED_FOR_VERSION = '1.9.0';
 
 const node = (id: string, name: string, description: string, icon: string): SubCategory =>
   ({ id, name, description, icon });
@@ -43,7 +43,7 @@ export const MINDSCAPE_TOUR_MAP: SingleMindMapData = {
     branch('study', 'Study and practice', 'graduation-cap', 'Test what you understood, then revisit the ideas that need work.', [
       group('study-tools', 'Practice tools', 'Try the tour quiz, or use the study tools on a generated map.', [
         node('quizzes', 'Quizzes and node Q&A', 'Quiz checks understanding with answer choices. Q&A suggests questions about the selected node and opens answers in Chat. Select Start quick check to try a prewritten quiz without a model or account.', 'circle-check'),
-        node('canvas-chat', 'Canvas chat', 'When signed in, use Ask in Chat on a subtopic, category, or concept in either view. Hover over an option or move keyboard focus to it for a short hint. Summarize gives a short recap, Explain teaches it in plain language, and Deep Dive explores examples and connections. You can ask follow-up questions in the same Canvas chat. Use the Chat persona control to choose Standard Chat (your AI Lab settings) or a published persona (your AI Lab key first, with a Quest-only Pollinations backup if your provider fails before answering). Your choice applies to that conversation. Chat is a Canvas tool, not a fourth creation mode. Learning references open as links rather than embedded videos or images.', 'message-circle'),
+        node('canvas-chat', 'Canvas chat and edit proposals', 'When signed in, use Ask in Chat on a subtopic, category, or concept in either view. Hover over an option or move keyboard focus to it for a short hint. Summarize gives a short recap, Explain teaches it in plain language, and Deep Dive explores examples and connections. Use the Chat persona control to choose Standard Chat (your AI Lab settings) or a published persona (your AI Lab key first, with a Quest-only Pollinations backup if your provider fails before answering). When smart tools are enabled, Standard Chat can inspect your map, find thin branches, suggest a study plan, and propose adding, renaming, or expanding nodes — an Apply / Dismiss card always appears first so nothing changes silently. Learning references open as links rather than embedded videos or images.', 'message-circle'),
       ]),
       group('images', 'Visual study aids', 'Some concepts make more sense with a picture.', [
         node('node-images', 'Generate a concept image', 'Where available, open Generate image on a node. Image Studio is separate from the text model and depends on the image service being configured.', 'image'),
@@ -61,7 +61,7 @@ export const MINDSCAPE_TOUR_MAP: SingleMindMapData = {
     ]),
     branch('settings', 'Settings and help', 'settings', 'Learn which options change the output and where to get unstuck.', [
       group('settings-help', 'Pick your setup', 'You do not need a provider to use this tour.', [
-        node('map-settings', 'Depth, language, and persona', 'When signed in, choose the output language in Home’s map settings before generating. You can also pick how much detail to request and the teaching style there. Profile preferences set the starting choices.', 'sliders-horizontal'),
+        node('map-settings', 'Depth, language, and live persona', 'When signed in, choose the output language, map depth, and persona in Home’s map settings before generating. On phones, Add file, Notes, Provider, and Settings sit together on one row. Profile → AI Preferences → AI Style uses the live persona list from Agents (or Standard) and sets your starting choice on Home.', 'sliders-horizontal'),
         node('ai-lab', 'AI Lab and provider limits', 'Open Profile > AI Lab to configure your provider. Model availability and usage limits depend on that provider.', 'settings'),
         node('help', 'FAQ and feedback', 'Expand an FAQ section to find answers about sources, accounts, and map tools. Changelog highlights the latest release and keeps earlier release notes. Try a linked feature, then return to the same note. Use Feedback to report a problem or suggest an improvement.', 'circle-help'),
       ]),
