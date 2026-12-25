@@ -2830,7 +2830,7 @@ export function ChatPanel({
               </ScrollArea>
               {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
               {onApplyMapProposal && isCurrentMapChat && proposals.length > 0 && (
-                <div className="border-t border-white/10 bg-primary/[0.06] px-4 py-2.5 space-y-2 max-h-48 overflow-y-auto" aria-label="Suggested mind map edits">
+                <div className="shrink-0 border-t border-white/10 bg-primary/[0.06] px-3 py-2.5 sm:px-4 space-y-2 max-h-52 overflow-y-auto" aria-label="Suggested mind map edits">
                   {proposals.map((proposal) => {
                     const heading = proposal.type === 'add_branch'
                       ? `Add "${proposal.name}"`
@@ -2843,18 +2843,18 @@ export function ChatPanel({
                     return (
                       <div
                         key={proposal.id}
-                        className="flex flex-col gap-2 rounded-xl border border-primary/25 bg-background/80 p-3 sm:flex-row sm:items-center sm:justify-between"
+                        className="shrink-0 flex flex-col gap-2.5 rounded-xl border border-primary/25 bg-background/90 p-3 sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <p className="text-xs font-semibold text-foreground">{heading}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">{location} · {proposal.reason}</p>
+                          <p className="text-xs font-semibold leading-snug text-foreground break-words">{heading}</p>
+                          <p className="line-clamp-2 text-[11px] leading-snug text-muted-foreground break-words">{location} · {proposal.reason}</p>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex shrink-0 items-center justify-end gap-2">
                           <Button
                             type="button"
                             size="sm"
                             variant="ghost"
-                            className="h-8 px-2.5 text-xs"
+                            className="h-8 px-3 text-xs"
                             onClick={() => dismissProposal(proposal.id)}
                           >
                             Dismiss
