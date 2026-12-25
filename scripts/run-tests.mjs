@@ -21,6 +21,7 @@ try {
     'src/ai/tools/mind-map-read-tools.ts',
     'src/ai/tools/mind-map-write-tools.ts',
     'src/ai/tools/study-coach-tools.ts',
+    'src/lib/app-url.ts',
   ].map((file) => resolve(root, file));
 
   const tempConfig = {
@@ -388,6 +389,28 @@ try {
     });
     assert.ok(prompt.includes('Operating Systems'));
     assert.ok(prompt.includes('TLB, Paging'));
+  });
+
+  // 9. app-url tests
+  const { getPublicAppUrl } = require(join(outDir, 'src/lib/app-url.js'));
+
+  test('getPublicAppUrl ignores localhost in production and uses Vercel or default URL', () => {
+    assert.equal(
+      getPublicAppUrl({ nextPublicAppUrl: 'http://localhost:3000', vercelProductionUrl: 'mindscape-free.vercel.app', nodeEnv: 'production' }),
+      'https://mindscape-free.vercel.app',
+    );
+    assert.equal(
+      getPublicAppUrl({ nextPublicAppUrl: 'http://localhost:3000', nodeEnv: 'production' }),
+      'https://mindscape-free.vercel.app',
+    );
+    assert.equal(
+      getPublicAppUrl({ nextPublicAppUrl: 'https://custom.mindscape.app/', nodeEnv: 'production' }),
+      'https://custom.mindscape.app',
+    );
+    assert.equal(
+      getPublicAppUrl({ nextPublicAppUrl: 'http://localhost:3000', nodeEnv: 'development' }),
+      'http://localhost:3000',
+    );
   });
 
   console.log(`\n${passed} tests passed.`);

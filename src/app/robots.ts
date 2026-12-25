@@ -1,7 +1,8 @@
 import { MetadataRoute } from 'next';
+import { getPublicAppUrl } from '@/lib/app-url';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
+  const baseUrl = getPublicAppUrl();
 
   return {
     rules: [

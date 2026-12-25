@@ -122,56 +122,60 @@ export function MultiSourceInput({
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 max-sm:gap-x-2 max-sm:gap-y-1">
-        <button
-          type="button"
-          onClick={onAttachFile}
-          disabled={isGenerating}
-          title="Attach a PDF, DOCX, image, or text file"
-          className={COMPOSER_CONTROL_CLASS}
-        >
-          <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-          Add file
-        </button>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 max-sm:gap-y-1.5">
+        <div className="flex min-w-0 items-center gap-1.5 max-sm:w-full max-sm:flex-nowrap max-sm:gap-1 sm:contents">
+          <div className="flex min-w-0 items-center gap-1.5 max-sm:flex-1 max-sm:gap-1 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:contents">
+            <button
+              type="button"
+              onClick={onAttachFile}
+              disabled={isGenerating}
+              title="Attach a PDF, DOCX, image, or text file"
+              className={COMPOSER_CONTROL_CLASS}
+            >
+              <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Add file
+            </button>
 
-        {!agentManaged && <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            {(() => {
-              const meta = getProviderMeta(config.provider);
-              return (
-                <button
-                  type="button"
-                  className={COMPOSER_CONTROL_CLASS}
-                  aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
-                  title={`Active provider: ${meta.label}. Click to switch.`}
-                >
-                  <Bot className="size-3.5 shrink-0 text-violet-300" aria-hidden="true" />
-                  {meta.label}
-                </button>
-              );
-            })()}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-44 z-[110]">
-            {AI_PROVIDER_ORDER.map((providerId) => {
-              const meta = AI_PROVIDER_META[providerId];
-              const isActive = config.provider === providerId;
-              return (
-                <DropdownMenuItem
-                  key={providerId}
-                  onClick={() => updateConfig({ provider: providerId })}
-                  className={cn(
-                    "text-xs font-medium gap-2 px-3 py-2.5 cursor-pointer",
-                    isActive ? meta.menuActiveClass : "text-muted-foreground"
-                  )}
-                >
-                  <div className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
-                  {meta.label}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>}
-        {mobileSettingsControl}
+            {!agentManaged && <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                {(() => {
+                  const meta = getProviderMeta(config.provider);
+                  return (
+                    <button
+                      type="button"
+                      className={COMPOSER_CONTROL_CLASS}
+                      aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
+                      title={`Active provider: ${meta.label}. Click to switch.`}
+                    >
+                      <Bot className="size-3.5 shrink-0 text-violet-300" aria-hidden="true" />
+                      <span className="truncate">{meta.label}</span>
+                    </button>
+                  );
+                })()}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-44 z-[110]">
+                {AI_PROVIDER_ORDER.map((providerId) => {
+                  const meta = AI_PROVIDER_META[providerId];
+                  const isActive = config.provider === providerId;
+                  return (
+                    <DropdownMenuItem
+                      key={providerId}
+                      onClick={() => updateConfig({ provider: providerId })}
+                      className={cn(
+                        "text-xs font-medium gap-2 px-3 py-2.5 cursor-pointer",
+                        isActive ? meta.menuActiveClass : "text-muted-foreground"
+                      )}
+                    >
+                      <div className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                      {meta.label}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>}
+          </div>
+          {mobileSettingsControl}
+        </div>
 
         <div className="ml-auto flex w-full items-center gap-1.5 sm:w-auto">
           <Button

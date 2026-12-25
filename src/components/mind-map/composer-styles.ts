@@ -14,7 +14,7 @@ export const COMPOSER_FIELD_CLASS =
   'w-full h-12 rounded-xl border border-white/[0.07] bg-black/25 px-3 caret-violet-400 text-foreground placeholder:text-muted-foreground text-base font-medium max-sm:h-14 max-sm:border-white/10 max-sm:bg-black/30 outline-none transition-colors focus:border-primary/40 focus:bg-black/35 focus:ring-1 focus:ring-primary/20 disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const COMPOSER_CONTROL_CLASS =
-  'inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg border border-white/[0.06] bg-white/[0.03] text-[11px] font-semibold text-muted-foreground transition-colors hover:border-white/10 hover:bg-white/[0.06] hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed max-sm:h-11 max-sm:border-transparent max-sm:bg-transparent max-sm:px-2 max-sm:text-xs';
+  'inline-flex shrink-0 items-center gap-1.5 h-8 px-2.5 rounded-lg border border-white/[0.06] bg-white/[0.03] text-[11px] font-semibold text-muted-foreground transition-colors hover:border-white/10 hover:bg-white/[0.06] hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed max-sm:h-11 max-sm:gap-1 max-sm:border-transparent max-sm:bg-transparent max-sm:px-1.5 max-sm:text-[11px] max-sm:whitespace-nowrap';
 
 export const COMPOSER_CHIP_CLASS =
   'inline-flex items-center gap-1 h-8 pl-2.5 pr-1 rounded-lg bg-primary/15 border border-primary/25 text-[11px] font-semibold text-violet-100 max-w-[190px]';

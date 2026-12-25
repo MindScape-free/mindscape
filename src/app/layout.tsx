@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { getPublicAppUrl } from '@/lib/app-url';
 import { ChangelogReturnLink } from '@/components/changelog-return-link';
 import './globals.css';
 
@@ -58,7 +59,7 @@ const orbitron = localFont({
   display: 'swap',
 });
 
-const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
+const baseUrl = getPublicAppUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),

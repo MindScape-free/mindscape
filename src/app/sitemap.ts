@@ -1,9 +1,10 @@
 import { MetadataRoute } from 'next';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import { CHANGELOG_DATA } from '@/lib/changelog-data';
+import { getPublicAppUrl } from '@/lib/app-url';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
+  const baseUrl = getPublicAppUrl();
   const supabase = getSupabaseClient();
 
   // Public static routes (exclude auth-gated /library)

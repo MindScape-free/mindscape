@@ -1,5 +1,6 @@
 import type { Metadata, ResolvingMetadata } from 'next';
 import { getSupabaseClient } from '@/lib/supabase-db';
+import { getPublicAppUrl } from '@/lib/app-url';
 import MindMapPage from './CanvasClient';
 import { MindScapeCanvasTour } from '@/components/home/mindscape-canvas-tour';
 
@@ -36,7 +37,7 @@ export async function generateMetadata(
     typeof params.mapId === 'string' && params.mapId.startsWith('public_') ? params.mapId : '';
   const cleanPublicId = publicParam.replace(/^public_/, '');
   const topic = typeof params.topic === 'string' ? params.topic.trim() : '';
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app';
+  const baseUrl = getPublicAppUrl();
 
   if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cleanPublicId)) {
     const map = await loadPublicMetadata(cleanPublicId);

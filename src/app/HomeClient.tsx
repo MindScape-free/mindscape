@@ -842,33 +842,77 @@ function Hero({
                           />
                         </>
                       )}
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 max-sm:gap-x-2 max-sm:gap-y-1">
-                        <button
-                          type="button"
-                          onClick={() => handleFileIconClick()}
-                          title="Attach a PDF, image, or text file"
-                          className={COMPOSER_CONTROL_CLASS}
-                        >
-                          <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-                          Add file
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={notesMode}
-                          onClick={() => {
-                            const next = !notesMode;
-                            setNotesMode(next);
-                            setTimeout(() => (next ? notesInputRef.current : topicInputRef.current)?.focus(), 0);
-                          }}
-                          title="Switch to multi-line raw notes input"
-                          className={cn(
-                            COMPOSER_CONTROL_CLASS,
-                            notesMode && 'bg-primary/20 text-violet-100 ring-1 ring-inset ring-primary/35'
-                          )}
-                        >
-                          <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
-                          Notes
-                        </button>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 max-sm:gap-y-1.5">
+                        <div className="flex min-w-0 items-center gap-1.5 max-sm:w-full max-sm:flex-nowrap max-sm:gap-1 sm:contents">
+                          <div className="flex min-w-0 items-center gap-1.5 max-sm:flex-1 max-sm:gap-1 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden sm:contents">
+                            <button
+                              type="button"
+                              onClick={() => handleFileIconClick()}
+                              title="Attach a PDF, image, or text file"
+                              className={COMPOSER_CONTROL_CLASS}
+                            >
+                              <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              Add file
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={notesMode}
+                              onClick={() => {
+                                const next = !notesMode;
+                                setNotesMode(next);
+                                setTimeout(() => (next ? notesInputRef.current : topicInputRef.current)?.focus(), 0);
+                              }}
+                              title="Switch to multi-line raw notes input"
+                              className={cn(
+                                COMPOSER_CONTROL_CLASS,
+                                notesMode && 'bg-primary/20 text-violet-100 ring-1 ring-inset ring-primary/35'
+                              )}
+                            >
+                              <PenLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              Notes
+                            </button>
+                            {user && (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  {(() => {
+                                    const meta = getProviderMeta(config.provider);
+                                    return (
+                                      <button
+                                        type="button"
+                                        className={COMPOSER_CONTROL_CLASS}
+                                        aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
+                                        title={`Active provider: ${meta.label}. Click to switch.`}
+                                      >
+                                        <Bot className="size-3.5 shrink-0 text-violet-300" aria-hidden="true" />
+                                        <span className="truncate">{meta.label}</span>
+                                      </button>
+                                    );
+                                  })()}
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="start" className="w-44 z-[110]">
+                                  {AI_PROVIDER_ORDER.map((providerId) => {
+                                    const meta = AI_PROVIDER_META[providerId];
+                                    const isActive = config.provider === providerId;
+                                    return (
+                                      <DropdownMenuItem
+                                        key={providerId}
+                                        onClick={() => updateConfig({ provider: providerId })}
+                                        className={cn(
+                                          "text-xs font-medium gap-2 px-3 py-2.5 cursor-pointer",
+                                          isActive ? meta.menuActiveClass : "text-muted-foreground"
+                                        )}
+                                      >
+                                        <div className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
+                                        {meta.label}
+                                      </DropdownMenuItem>
+                                    );
+                                  })}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            )}
+                          </div>
+                          {mobileSettingsControl}
+                        </div>
                         {preparingFile && (
                           <span className={COMPOSER_CHIP_CLASS}>
                             <Loader2 className="h-3 w-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
@@ -897,46 +941,6 @@ function Hero({
                             </button>
                           </span>
                         )}
-                        {user && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              {(() => {
-                                const meta = getProviderMeta(config.provider);
-                                return (
-                                  <button
-                                    type="button"
-                                    className={COMPOSER_CONTROL_CLASS}
-                                    aria-label={`Active AI provider: ${meta.label}. Click to switch.`}
-                                    title={`Active provider: ${meta.label}. Click to switch.`}
-                                  >
-                                    <Bot className="size-3.5 shrink-0 text-violet-300" aria-hidden="true" />
-                                    {meta.label}
-                                  </button>
-                                );
-                              })()}
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="w-44 z-[110]">
-                              {AI_PROVIDER_ORDER.map((providerId) => {
-                                const meta = AI_PROVIDER_META[providerId];
-                                const isActive = config.provider === providerId;
-                                return (
-                                  <DropdownMenuItem
-                                    key={providerId}
-                                    onClick={() => updateConfig({ provider: providerId })}
-                                    className={cn(
-                                      "text-xs font-medium gap-2 px-3 py-2.5 cursor-pointer",
-                                      isActive ? meta.menuActiveClass : "text-muted-foreground"
-                                    )}
-                                  >
-                                    <div className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)} aria-hidden="true" />
-                                    {meta.label}
-                                  </DropdownMenuItem>
-                                );
-                              })}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                        {mobileSettingsControl}
                         <Button
                           type="button"
                           onClick={handleInternalSubmit}
