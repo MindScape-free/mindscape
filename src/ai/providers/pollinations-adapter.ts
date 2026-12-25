@@ -112,9 +112,13 @@ export class PollinationsAdapter implements IAIProvider {
     const apiKey = request.apiKey;
 
     const messages = this.buildMessages(request);
-    const body: any = { messages, model: request.exactModel ? model : model.trim().replace(/\s+/g, '-').toLowerCase(), stream: true };
+    const body: any = {
+      messages,
+      model: request.exactModel ? model : model.trim().replace(/\s+/g, '-').toLowerCase(),
+      stream: true,
+      max_tokens: request.maxTokens || 2048,
+    };
     if (request.exactModel) {
-      body.max_tokens = request.maxTokens || 2048;
       if (request.temperature !== undefined) body.temperature = request.temperature;
       if (request.schema) body.response_format = { type: 'json_object' };
     }

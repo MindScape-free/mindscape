@@ -315,6 +315,15 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
   if (failures.length && failures.every(reason => reason === 'provider_protocol')) {
     throw new Error('The connected AI endpoint returned an unreadable response. Check its connection in Profile > AI Lab or connect a different provider.');
   }
+  if (failures.length && failures.every(reason => reason === 'credentials')) {
+    throw new Error('The connected AI provider rejected your API key (401/403). Check or replace it in Profile > AI Lab.');
+  }
+  if (failures.length && failures.every(reason => reason === 'timeout')) {
+    throw new Error('The connected AI provider timed out. Please try again or switch providers.');
+  }
+  if (failures.length && failures.every(reason => reason === 'no_free_model')) {
+    throw new Error('Pollinations has no verified zero-cost model available right now. Switch providers or pick a persona agent.');
+  }
   throw new Error('No connected AI provider completed this request. Check your API key and connection in Profile > AI Lab, or connect another compatible provider.');
 }
 

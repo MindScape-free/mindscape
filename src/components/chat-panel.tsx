@@ -197,10 +197,29 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     };
   }
 
-  if (lower.includes('out of credits') || lower.includes('out of pollen') || lower.includes('temporarily rate-limited')) {
+  if (
+    lower.includes('out of credits') ||
+    lower.includes('out of pollen') ||
+    lower.includes('temporarily rate-limited')
+  ) {
     return {
       message: error,
       toastTitle: 'Provider Limit Reached',
+      isAuthError: false,
+    };
+  }
+
+  if (
+    lower.includes('rejected your api key') ||
+    lower.includes('standard chat could not get a response') ||
+    lower.includes('no free model is available') ||
+    lower.includes('timed out') ||
+    lower.includes('empty response') ||
+    lower.includes('unreadable response')
+  ) {
+    return {
+      message: error,
+      toastTitle: 'Response Error',
       isAuthError: false,
     };
   }
@@ -551,7 +570,7 @@ export function ChatPanel({
     if (failure && isActive && !reply.regenerating) {
       toast({
         variant: 'destructive', title: failure.toastTitle,
-        description: failure.isAuthError ? 'Sign out and sign back in to continue.' : 'Could not complete that response. Please try again.'
+        description: failure.isAuthError ? 'Sign out and sign back in to continue.' : failure.message
       });
     } else if (isActive && !reply.regenerating && outcome === 'complete' && !hasText) {
       toast({ variant: 'destructive', title: 'No response received', description: noAnswer });

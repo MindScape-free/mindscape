@@ -517,13 +517,25 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
             ? error.message
             : /no compatible ai provider|no api key/i.test(rawMessage)
               ? 'No working AI provider key is configured for Standard Chat. Add one in Profile → AI Lab or pick a persona agent.'
-              : /insufficientbalance|out of pollen|402|payment required/i.test(rawMessage)
-                ? 'Your selected provider account is out of credits/pollen. Switch providers or pick a free persona agent.'
-                : /429|rate.limit|quota/i.test(rawMessage)
-                  ? 'The AI provider is temporarily rate-limited. Wait a moment or switch providers.'
-                  : process.env.NODE_ENV === 'development' && rawMessage
-                    ? rawMessage
-                    : 'Unable to complete response. Please try again.';
+              : /rejected your api key|401|403/i.test(rawMessage)
+                ? 'The AI provider rejected your API key (401/403). Check or replace it in Profile → AI Lab.'
+                : /no connected ai provider completed/i.test(rawMessage)
+                  ? 'Standard Chat could not get a response from your configured provider. Check Profile → AI Lab, switch providers, or pick a persona agent.'
+                : /insufficientbalance|out of pollen|402|payment required/i.test(rawMessage)
+                  ? 'Your selected provider account is out of credits/pollen. Switch providers or pick a free persona agent.'
+                  : /429|rate.limit|quota/i.test(rawMessage)
+                    ? 'The AI provider is temporarily rate-limited. Wait a moment or switch providers.'
+                    : /timed? ?out|timeout/i.test(rawMessage)
+                      ? 'The AI provider timed out. Please try again.'
+                      : /empty response/i.test(rawMessage)
+                        ? 'The AI provider returned an empty response. Please try again.'
+                        : /model catalog|no verified zero.cost model/i.test(rawMessage)
+                          ? 'No free model is available right now. Switch providers or pick a persona agent.'
+                          : /unreadable response|non.json/i.test(rawMessage)
+                            ? 'The AI provider returned an unreadable response. Check Profile → AI Lab.'
+                            : process.env.NODE_ENV === 'development' && rawMessage
+                              ? rawMessage
+                              : 'Unable to complete response. Please try again.';
           safeEnqueue(encodeChatStreamEvent(encoder, { type: 'error', message }));
         } finally {
           safeClose();
