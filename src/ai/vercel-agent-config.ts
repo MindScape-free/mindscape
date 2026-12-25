@@ -58,7 +58,8 @@ export function resolveVercelProviderTarget(params: {
     if (!apiKey) continue;
     const baseURL = resolveVercelProviderBaseUrl(providerName, params.baseUrls?.[providerName]);
     if (!baseURL) continue;
-    const model = params.requestedModel?.trim() || DEFAULT_MODELS[providerName];
+    const hint = params.requestedModel?.trim();
+    const model = hint && hint.toLowerCase() !== 'auto' ? hint : DEFAULT_MODELS[providerName];
     return { providerName, baseURL, apiKey, model };
   }
 

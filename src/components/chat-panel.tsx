@@ -197,6 +197,14 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     };
   }
 
+  if (lower.includes('out of credits') || lower.includes('out of pollen') || lower.includes('temporarily rate-limited')) {
+    return {
+      message: error,
+      toastTitle: 'Provider Limit Reached',
+      isAuthError: false,
+    };
+  }
+
   return {
     message: 'Sorry, something went wrong while generating a response. Please try again.',
     toastTitle: 'Response Error',
@@ -442,7 +450,7 @@ export function ChatPanel({
     apiKey: providerOptions.apiKey,
     baseUrl: providerOptions.baseUrl,
     provider: providerOptionsConfig.provider,
-    model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || 'openai',
+    model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || undefined,
   }), [providerOptions.apiKey, providerOptions.baseUrl, providerOptionsConfig.provider, providerOptionsConfig.textModel, providerOptionsConfig.pollinationsModel]);
 
   useEffect(() => {

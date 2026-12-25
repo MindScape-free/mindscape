@@ -10,6 +10,7 @@ import { isVercelAiSdkEnabled, resolveVercelProviderTarget } from '@/ai/vercel-a
 import { createMindMapReadTools } from '@/ai/tools/mind-map-read-tools';
 import { createMindMapProposalTools } from '@/ai/tools/mind-map-write-tools';
 import { createStudyCoachTools } from '@/ai/tools/study-coach-tools';
+import { discoverFreePollinationsModel } from '@/ai/providers/pollinations-free-catalog';
 import { LegacyQuotaError } from '@/lib/legacy-agent-quota';
 import { rateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { getEnv } from '@/lib/env';
@@ -397,6 +398,18 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
               try {
                 if (target.providerName === 'freellmapi') {
                   target.baseURL = await assertSafeFreeLlmBaseUrl(target.baseURL);
+                } else if (
+                  target.providerName === 'pollinations' &&
+                  (!requestedModel || requestedModel === 'openai' || requestedModel === 'auto')
+                ) {
+                  try {
+                    target.model = await discoverFreePollinationsModel(
+                      { systemPrompt, userPrompt, capability: 'creative', timeout: 5000 },
+                      true,
+                    );
+                  } catch (catalogErr) {
+                    console.warn('[ChatStream] Could not discover free Pollinations model for SDK:', catalogErr);
+                  }
                 }
                 const mapTools = parsedMindMapData
                   ? {
@@ -436,12 +449,17 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
                   }
                 }
                 if (!canceled && emittedAnyProposal && !emittedAnyText) {
+                  emittedAnyText = true;
                   safeEnqueue(encodeChatStreamEvent(encoder, {
                     type: 'text',
                     delta: 'I proposed a mind map edit below. Review it and click Apply or Dismiss.',
                   }));
                 }
-                streamedWithSdk = true;
+                if (canceled || emittedAnyText || emittedAnyProposal) {
+                  streamedWithSdk = true;
+                } else {
+                  console.warn('[ChatStream] Vercel AI SDK returned an empty stream; falling back to orchestrator.');
+                }
               } catch (sdkError) {
                 if (canceled || req.signal.aborted) throw sdkError;
                 if (emittedAnyText || emittedAnyProposal) throw sdkError;
@@ -494,9 +512,18 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
         } catch (error) {
           if (canceled) return;
           console.error('Stream error:', error);
-          const message = error instanceof LegacyQuotaError || error instanceof AgentRoutingError ? error.message : process.env.NODE_ENV === 'development' && error instanceof Error && error.message
+          const rawMessage = error instanceof Error ? error.message : '';
+          const message = error instanceof LegacyQuotaError || error instanceof AgentRoutingError
             ? error.message
-            : 'Unable to complete response. Please try again.';
+            : /no compatible ai provider|no api key/i.test(rawMessage)
+              ? 'No working AI provider key is configured for Standard Chat. Add one in Profile → AI Lab or pick a persona agent.'
+              : /insufficientbalance|out of pollen|402|payment required/i.test(rawMessage)
+                ? 'Your selected provider account is out of credits/pollen. Switch providers or pick a free persona agent.'
+                : /429|rate.limit|quota/i.test(rawMessage)
+                  ? 'The AI provider is temporarily rate-limited. Wait a moment or switch providers.'
+                  : process.env.NODE_ENV === 'development' && rawMessage
+                    ? rawMessage
+                    : 'Unable to complete response. Please try again.';
           safeEnqueue(encodeChatStreamEvent(encoder, { type: 'error', message }));
         } finally {
           safeClose();
