@@ -176,16 +176,20 @@ function explainRegenerationError(error: string) {
 }
 
 function formatAuthError(error: string): { message: string; toastTitle: string; isAuthError: boolean } {
-  const lower = error.toLowerCase();
+  const trimmed = error.trim();
+  const lower = trimmed.toLowerCase();
+  const isProviderKeyError =
+    lower.includes('rejected your api key') ||
+    lower.includes('no working ai provider key');
   const isAuth =
-    lower.includes('unauthorized') ||
-    lower.includes('401') ||
-    lower.includes('authentication failed') ||
-    lower.includes('authentication required') ||
-    lower.includes('invalid or expired') ||
-    lower.includes('authorization header') ||
-    lower.includes('api key required') ||
-    lower.includes('api key');
+    !isProviderKeyError &&
+    (lower.includes('unauthorized') ||
+      lower.includes('401') ||
+      lower.includes('authentication failed') ||
+      lower.includes('authentication required') ||
+      lower.includes('invalid or expired') ||
+      lower.includes('authorization header') ||
+      lower.includes('api key required'));
 
   if (isAuth) {
     return {
@@ -203,22 +207,15 @@ Please **sign out and sign back in** to continue using the AI assistant.`,
     lower.includes('temporarily rate-limited')
   ) {
     return {
-      message: error,
+      message: trimmed,
       toastTitle: 'Provider Limit Reached',
       isAuthError: false,
     };
   }
 
-  if (
-    lower.includes('rejected your api key') ||
-    lower.includes('standard chat could not get a response') ||
-    lower.includes('no free model is available') ||
-    lower.includes('timed out') ||
-    lower.includes('empty response') ||
-    lower.includes('unreadable response')
-  ) {
+  if (trimmed) {
     return {
-      message: error,
+      message: trimmed.length > 260 ? `${trimmed.slice(0, 260)}...` : trimmed,
       toastTitle: 'Response Error',
       isAuthError: false,
     };

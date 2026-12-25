@@ -535,7 +535,7 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
                             ? 'The AI provider returned an unreadable response. Check Profile → AI Lab.'
                             : process.env.NODE_ENV === 'development' && rawMessage
                               ? rawMessage
-                              : 'Unable to complete response. Please try again.';
+                              : `Unable to complete response. Please try again.${error instanceof Error && error.name && error.name !== 'Error' ? ` (${error.name})` : ''}`;
           safeEnqueue(encodeChatStreamEvent(encoder, { type: 'error', message }));
         } finally {
           safeClose();
