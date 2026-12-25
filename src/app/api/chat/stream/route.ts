@@ -389,6 +389,7 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
             });
             if (target) {
               let emittedAnyText = false;
+              let emittedAnyProposal = false;
               const sdkAbort = new AbortController();
               const onReqAbort = () => sdkAbort.abort();
               req.signal.addEventListener('abort', onReqAbort, { once: true });
@@ -401,6 +402,7 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
                   ? {
                       ...createMindMapReadTools(parsedMindMapData),
                       ...createMindMapProposalTools(parsedMindMapData, (proposal) => {
+                        emittedAnyProposal = true;
                         safeEnqueue(encodeChatStreamEvent(encoder, { type: 'proposal', proposal }));
                       }),
                       ...createStudyCoachTools(parsedMindMapData),
@@ -433,10 +435,16 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
                     safeEnqueue(encodeChatStreamEvent(encoder, { type: 'text', delta }));
                   }
                 }
+                if (!canceled && emittedAnyProposal && !emittedAnyText) {
+                  safeEnqueue(encodeChatStreamEvent(encoder, {
+                    type: 'text',
+                    delta: 'I proposed a mind map edit below. Review it and click Apply or Dismiss.',
+                  }));
+                }
                 streamedWithSdk = true;
               } catch (sdkError) {
                 if (canceled || req.signal.aborted) throw sdkError;
-                if (emittedAnyText) throw sdkError;
+                if (emittedAnyText || emittedAnyProposal) throw sdkError;
                 console.warn('[ChatStream] Vercel AI SDK failed before first token; falling back to orchestrator:', sdkError);
               } finally {
                 clearTimeout(timeoutId);

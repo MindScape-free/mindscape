@@ -19,7 +19,7 @@ try {
     'src/lib/languages.ts',
     'src/ai/vercel-agent-config.ts',
     'src/ai/tools/mind-map-read-tools.ts',
-    'src/ai/tools/mind-map-write-tools.ts',
+    'src/lib/mind-map-proposals.ts',
     'src/ai/tools/study-coach-tools.ts',
     'src/lib/app-url.ts',
   ].map((file) => resolve(root, file));
@@ -276,8 +276,8 @@ try {
     assert.equal(getMindMapBranchDetails(sampleMap, 'nonexistent').found, false);
   });
 
-  // 7. mind-map-write-tools tests
-  const { applyMindMapProposal } = require(join(outDir, 'src/ai/tools/mind-map-write-tools.js'));
+  // 7. mind-map-proposals tests
+  const { applyMindMapProposal } = require(join(outDir, 'src/lib/mind-map-proposals.js'));
 
   test('applyMindMapProposal adds branches at root, subTopic, and category without mutating input', () => {
     const addRoot = applyMindMapProposal(sampleMap, {

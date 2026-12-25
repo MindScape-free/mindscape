@@ -24,6 +24,7 @@ import { useLiveCanvasFollow } from '@/hooks/use-live-canvas-follow';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { safeGetItem } from '@/lib/storage';
 import { resolveActiveProviderApiKey, resolveActiveProviderTextModel } from '@/lib/ai-provider-helpers';
+import { applyMindMapProposal } from '@/lib/mind-map-proposals';
 import dynamic from 'next/dynamic';
 
 import { DeferredChatPanel } from '@/components/chat/deferred-chat-panel';
@@ -2181,6 +2182,20 @@ function MindMapPageContent() {
             handleReplaceCurrentMap(draft);
             markCanvasEdited(draft);
             return await saveCanvasRevision(draft, true);
+          }}
+          onApplyMapProposal={(proposal) => {
+            const current = mindMapRef.current || mindMap;
+            if (!current) {
+              return { ok: false, error: 'Open a mind map first to apply edits.' };
+            }
+            const result = applyMindMapProposal(current, proposal);
+            if (!result.applied) {
+              return { ok: false, error: result.error || 'Could not apply this proposal.' };
+            }
+            const updatedMap = result.data as MindMapData;
+            handleReplaceCurrentMap(updatedMap);
+            markCanvasEdited(updatedMap);
+            return { ok: true, summary: result.summary };
           }}
           onOpenPinnedMessages={handleOpenPinnedMessages}
           onAddMindMapPin={(question, response) => {

@@ -159,6 +159,7 @@ interface ChatPanelProps {
   rememberLastView?: boolean;
   onTopicClick?: (topic: string) => void;
   onLatestResponse?: (answer: string) => void;
+  onApplyMapProposal?: (proposal: import('@/lib/mind-map-proposals').MindMapProposal) => { ok: boolean; summary?: string; error?: string };
 }
 
 
@@ -226,6 +227,7 @@ export function ChatPanel({
   onQuizDeepen,
   onTopicClick,
   onLatestResponse,
+  onApplyMapProposal,
 }: ChatPanelProps) {
   const { toast } = useToast();
   const { user, session } = useAuth();
@@ -465,7 +467,7 @@ export function ChatPanel({
     };
   }, [isOpen]);
   const relatedJobs = useRef(new Map<string, symbol>());
-  const { startStream, stopStream, text: streamText, isStreaming, error: streamError, reasoning, toolCalls } = useStreamingChat();
+  const { startStream, stopStream, text: streamText, isStreaming, error: streamError, reasoning, toolCalls, proposals, dismissProposal } = useStreamingChat();
   const activeStreamingId = pendingReply && pendingReply.sessionId === activeSessionId ? pendingReply.messageId : undefined;
 
   const latestSessionsRef = useRef(sessions);
@@ -2803,6 +2805,65 @@ export function ChatPanel({
                 </div>
               </ScrollArea>
               {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
+              {onApplyMapProposal && isCurrentMapChat && proposals.length > 0 && (
+                <div className="border-t border-white/10 bg-primary/[0.06] px-4 py-2.5 space-y-2 max-h-48 overflow-y-auto" aria-label="Suggested mind map edits">
+                  {proposals.map((proposal) => {
+                    const heading = proposal.type === 'add_branch'
+                      ? `Add "${proposal.name}"`
+                      : proposal.type === 'rename_node'
+                        ? `Rename "${proposal.currentName}" → "${proposal.newName}"`
+                        : `Expand "${proposal.nodeName}" (+${proposal.suggestedItems.length})`;
+                    const location = proposal.type === 'add_branch'
+                      ? (proposal.parentPath === 'root' ? 'Top level' : `Under ${proposal.parentPath}`)
+                      : proposal.targetPath;
+                    return (
+                      <div
+                        key={proposal.id}
+                        className="flex flex-col gap-2 rounded-xl border border-primary/25 bg-background/80 p-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-xs font-semibold text-foreground">{heading}</p>
+                          <p className="truncate text-[11px] text-muted-foreground">{location} · {proposal.reason}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 px-2.5 text-xs"
+                            onClick={() => dismissProposal(proposal.id)}
+                          >
+                            Dismiss
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8 px-3 text-xs"
+                            onClick={() => {
+                              const result = onApplyMapProposal(proposal);
+                              if (result.ok) {
+                                dismissProposal(proposal.id);
+                                toast({
+                                  title: 'Mind map updated',
+                                  description: result.summary || 'Your change has been applied.',
+                                });
+                              } else {
+                                toast({
+                                  variant: 'destructive',
+                                  title: 'Could not apply change',
+                                  description: result.error || 'The target node could not be updated.',
+                                });
+                              }
+                            }}
+                          >
+                            Apply
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               {!user ? (
                 <p className="border-t border-white/10 p-4 text-sm text-muted-foreground">
                   <Link prefetch={false} href="/login" className="font-semibold text-primary underline underline-offset-4">Sign in</Link> to start and save a chat.

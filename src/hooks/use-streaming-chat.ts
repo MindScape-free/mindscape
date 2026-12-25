@@ -4,11 +4,24 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 
 import type { ChatAnswerLength } from '@/lib/chat-answer-length';
 import { readChatStream } from '@/lib/stream-parser';
+import type { MindMapProposal } from '@/lib/mind-map-proposals';
+
+function isValidProposal(value: unknown): value is MindMapProposal {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    'id' in value &&
+    typeof (value as Record<string, unknown>).id === 'string' &&
+    'type' in value &&
+    typeof (value as Record<string, unknown>).type === 'string'
+  );
+}
 
 interface StreamingChatOptions {
   onChunk?: (chunk: string) => void;
   onComplete?: (fullText: string) => void;
   onError?: (error: string) => void;
+  onProposal?: (proposal: MindMapProposal) => void;
 }
 
 interface StreamingChatResult {
@@ -17,6 +30,8 @@ interface StreamingChatResult {
   error: string | null;
   reasoning: string;
   toolCalls: { name: string; args: any; result?: any; status: 'calling' | 'completed' }[];
+  proposals: MindMapProposal[];
+  dismissProposal: (proposalId: string) => void;
   startStream: (input: StreamInput) => void;
   stopStream: () => void;
   reset: () => void;
@@ -71,6 +86,7 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
   const [error, setError] = useState<string | null>(null);
   const [reasoning, setReasoning] = useState('');
   const [toolCalls, setToolCalls] = useState<StreamingChatResult['toolCalls']>([]);
+  const [proposals, setProposals] = useState<MindMapProposal[]>([]);
   
   const abortControllerRef = useRef<AbortController | null>(null);
   const fullTextRef = useRef('');
@@ -97,6 +113,7 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
     setError(null);
     setReasoning('');
     setToolCalls([]);
+    setProposals([]);
     fullTextRef.current = '';
     setIsStreaming(true);
 
@@ -130,6 +147,11 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
             }
             return prev;
           });
+        },
+        onProposal: (rawProposal) => {
+          if (!isValidProposal(rawProposal)) return;
+          setProposals(prev => prev.some(p => p.id === rawProposal.id) ? prev : [...prev, rawProposal]);
+          optionsRef.current.onProposal?.(rawProposal);
         },
       }, controller.signal);
 
@@ -167,12 +189,17 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
     }
   }, []);
 
+  const dismissProposal = useCallback((proposalId: string) => {
+    setProposals(prev => prev.filter(p => p.id !== proposalId));
+  }, []);
+
   const reset = useCallback(() => {
     stopStream();
     setText('');
     setError(null);
     setReasoning('');
     setToolCalls([]);
+    setProposals([]);
     fullTextRef.current = '';
   }, [stopStream]);
 
@@ -182,6 +209,8 @@ export function useStreamingChat(options: StreamingChatOptions = {}): StreamingC
     error,
     reasoning,
     toolCalls,
+    proposals,
+    dismissProposal,
     startStream,
     stopStream,
     reset,
