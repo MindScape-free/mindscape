@@ -464,7 +464,7 @@ export function ChatPanel({
   };
   const standardRouting = useMemo(() => ({
     apiKey: providerOptions.apiKey,
-    baseUrl: providerOptions.baseUrl,
+    baseUrl: providerOptionsConfig.provider === 'freellmapi' ? providerOptions.baseUrl : undefined,
     provider: providerOptionsConfig.provider,
     model: providerOptionsConfig.textModel || providerOptionsConfig.pollinationsModel || undefined,
   }), [providerOptions.apiKey, providerOptions.baseUrl, providerOptionsConfig.provider, providerOptionsConfig.textModel, providerOptionsConfig.pollinationsModel]);

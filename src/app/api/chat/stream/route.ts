@@ -152,8 +152,16 @@ export const POST = jsonSafe(async (req: NextRequest) => {
     if (freellmapiBaseUrl) {
       try {
         freellmapiBaseUrl = await assertSafeFreeLlmBaseUrl(freellmapiBaseUrl);
-      } catch {
-        return NextResponse.json({ error: 'Invalid or restricted FreeLLMAPI base URL.' }, { status: 400 });
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : 'Invalid or restricted FreeLLMAPI base URL.';
+        if (!agent && provider === 'freellmapi') {
+          return NextResponse.json(
+            { error: `${reason} Use a public HTTPS URL in Profile → AI Lab or switch providers.` },
+            { status: 400 }
+          );
+        }
+        console.warn('[ChatStream] Ignoring invalid or restricted FreeLLMAPI base URL for non-FreeLLMAPI request:', reason);
+        freellmapiBaseUrl = '';
       }
     }
 
