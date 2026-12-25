@@ -27,7 +27,12 @@ function tokenCost(pricing?: Record<string, unknown>) {
  * Selects a Pollinations model usable on Quest Pollen balance (`!paid_only`).
  * When `request.freeOnly` is true, strictly restricts to zero-cost / unbilled models.
  */
-export function chooseFreePollinationsModel(catalog: CatalogEntry[], request: AIRequest, streaming: boolean) {
+export function chooseFreePollinationsModel(
+  catalog: CatalogEntry[],
+  request: AIRequest,
+  streaming: boolean,
+  options?: { requireTools?: boolean },
+) {
   const tokens = (request.maxTokens || (streaming ? 2048 : 8192));
   const contextNeeded = Math.ceil((request.systemPrompt.length + request.userPrompt.length) / 3) + tokens;
   const eligible = catalog.filter(model => {
@@ -45,6 +50,9 @@ export function chooseFreePollinationsModel(catalog: CatalogEntry[], request: AI
     if (Array.isArray(model.supported_parameters)) {
       if (request.schema && !model.supported_parameters.includes('response_format')) return false;
       if (streaming && !model.supported_parameters.includes('stream')) return false;
+      if (options?.requireTools && !model.supported_parameters.includes('tools')) return false;
+    } else if (options?.requireTools) {
+      return false;
     }
     if (typeof model.context_length === 'number' && model.context_length < contextNeeded) return false;
     if (model.top_provider?.max_completion_tokens && model.top_provider.max_completion_tokens < tokens) return false;
@@ -69,7 +77,11 @@ export function chooseFreePollinationsModel(catalog: CatalogEntry[], request: AI
 
 let cached: { catalog: CatalogEntry[]; until: number } | undefined;
 
-export async function discoverFreePollinationsModel(request: AIRequest, streaming = false) {
+export async function discoverFreePollinationsModel(
+  request: AIRequest,
+  streaming = false,
+  options?: { requireTools?: boolean },
+) {
   if (!cached || cached.until < Date.now()) {
     const response = await fetch('https://gen.pollinations.ai/v1/models?category=text', {
       signal: AbortSignal.timeout(Math.min(5000, request.timeout || 5000)), cache: 'no-store', redirect: 'error',
@@ -79,7 +91,7 @@ export async function discoverFreePollinationsModel(request: AIRequest, streamin
     if (!Array.isArray(body?.data)) throw new Error('Pollinations model catalog returned non-JSON model data.');
     cached = { catalog: body.data, until: Date.now() + 3 * 60_000 };
   }
-  const model = chooseFreePollinationsModel(cached.catalog, request, streaming);
+  const model = chooseFreePollinationsModel(cached.catalog, request, streaming, options);
   if (!model) throw new Error('Pollinations has no verified zero-cost model for this task.');
   return model;
 }

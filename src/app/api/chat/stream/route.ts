@@ -414,6 +414,7 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
                     target.model = await discoverFreePollinationsModel(
                       { systemPrompt, userPrompt, capability: 'creative', timeout: 5000 },
                       true,
+                      { requireTools: Boolean(parsedMindMapData) },
                     );
                   } catch (catalogErr) {
                     console.warn('[ChatStream] Could not discover free Pollinations model for SDK:', catalogErr);
@@ -430,7 +431,7 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
                     }
                   : undefined;
                 const sdkSystemPrompt = mapTools
-                  ? `${systemPrompt}\n\n## MAP TOOLS\n- Read-only: \`list_map_overview\`, \`search_map_nodes\`, \`get_branch_details\`.\n- Edit proposals (require user confirmation, never applied automatically): \`propose_add_branch\`, \`propose_rename_node\`, \`propose_expand_node\`. Use them when the user explicitly asks to add, rename, or expand nodes, and clearly note that the change is awaiting confirmation.\n- Study coach: \`find_weak_or_thin_branches\`, \`suggest_study_plan\`. Use them when the user asks what to study next, where the gaps are, or for a study plan.`
+                  ? `${systemPrompt}\n\n## MAP TOOLS (IMPORTANT)\nYou have live tools connected to this mind map:\n- Read-only: \`list_map_overview\`, \`search_map_nodes\`, \`get_branch_details\`.\n- Edit proposals (require user confirmation, never applied automatically): \`propose_add_branch\`, \`propose_rename_node\`, \`propose_expand_node\`.\n- Study coach: \`find_weak_or_thin_branches\`, \`suggest_study_plan\`.\n\nWhenever the user asks to add, create, insert, rename, expand, or update sub-topics, categories, nodes, or branches on this map, you MUST call \`propose_add_branch\`, \`propose_rename_node\`, or \`propose_expand_node\` instead of only listing suggestions in text. After calling the tool(s), briefly summarize what you proposed and tell the user to click **Apply** or **Dismiss** on the card below.`
                   : systemPrompt;
                 console.log(`🌊 [ChatStream] Starting Vercel AI SDK (${target.providerName}/${target.model}${mapTools ? ' + map tools' : ''})...`);
                 const sdkResult = streamVercelAgent({
@@ -442,10 +443,10 @@ ${input.regenerate ? 'This is a retry of the current question. Write a fresh ans
                   model: target.model,
                   abortSignal: sdkAbort.signal,
                   tools: mapTools,
-                  maxSteps: 3,
+                  maxSteps: 5,
                   onFinish: (usage) => {
                     console.log(
-                      `📊 [ChatStream][VercelAI] ${target.providerName}/${target.model} usage: in=${usage.inputTokens ?? '?'} out=${usage.outputTokens ?? '?'} total=${usage.totalTokens ?? '?'}`
+                      `📊 [ChatStream][VercelAI] ${target.providerName}/${target.model} usage: in=${usage.inputTokens ?? '?'} out=${usage.outputTokens ?? '?'} total=${usage.totalTokens ?? '?'} proposals=${emittedAnyProposal}`
                     );
                   },
                 });
