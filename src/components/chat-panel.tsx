@@ -2832,8 +2832,22 @@ export function ChatPanel({
               {onApplyMapProposal && isCurrentMapChat && proposals.length > 0 && (
                 <div className="shrink-0 border-t border-white/10 bg-primary/[0.06] px-3 py-2.5 sm:px-4 space-y-2 max-h-52 overflow-y-auto" aria-label="Suggested mind map edits">
                   {proposals.map((proposal) => {
+                    const nestedSummary = proposal.type === 'add_branch'
+                      ? (() => {
+                          const catCount = proposal.categories?.length || 0;
+                          const nestedItems = proposal.categories?.reduce((sum, c) => sum + (c.subCategories?.length || 0), 0) || 0;
+                          const directItems = proposal.subCategories?.length || 0;
+                          if (catCount > 0) {
+                            return ` (${catCount} ${catCount === 1 ? 'category' : 'categories'}${nestedItems ? `, ${nestedItems} items` : ''})`;
+                          }
+                          if (directItems > 0) {
+                            return ` (${directItems} ${directItems === 1 ? 'item' : 'items'})`;
+                          }
+                          return '';
+                        })()
+                      : '';
                     const heading = proposal.type === 'add_branch'
-                      ? `Add "${proposal.name}"`
+                      ? `Add "${proposal.name}"${nestedSummary}`
                       : proposal.type === 'rename_node'
                         ? `Rename "${proposal.currentName}" → "${proposal.newName}"`
                         : `Expand "${proposal.nodeName}" (+${proposal.suggestedItems.length})`;

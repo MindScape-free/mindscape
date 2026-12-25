@@ -37,14 +37,45 @@ export function createMindMapProposalTools(
   return {
     propose_add_branch: tool({
       description:
-        'Propose adding a new branch/node to the mind map (requires user confirmation). Use parentPath "root" for a top-level sub-topic, "SubTopic" for a category, or "SubTopic > Category" for a leaf item.',
+        'Propose adding a new branch/node to the mind map (requires user confirmation). Use parentPath "root" for a top-level sub-topic (include populated categories with subCategories so it is never empty), "SubTopic" for a category (include subCategories), or "SubTopic > Category" for a leaf item.',
       inputSchema: z.object({
         parentPath: z.string().min(1).max(300).describe('Path of the parent branch, or "root" for a new top-level sub-topic.'),
         name: z.string().min(1).max(120).describe('Name of the new branch or node.'),
         description: z.string().max(400).optional().describe('Optional short description for a leaf item.'),
+        categories: z
+          .array(
+            z.object({
+              name: z.string().min(1).max(120).describe('Category name.'),
+              subCategories: z
+                .array(
+                  z.object({
+                    name: z.string().min(1).max(120).describe('Leaf item name.'),
+                    description: z.string().min(1).max(300).describe('Concise 1-2 sentence explanation of this item.'),
+                  }),
+                )
+                .min(1)
+                .max(5)
+                .describe('Child leaf items inside this category.'),
+            }),
+          )
+          .min(1)
+          .max(5)
+          .optional()
+          .describe('Required when parentPath is "root": 2-4 categories with subCategories to populate the new sub-topic.'),
+        subCategories: z
+          .array(
+            z.object({
+              name: z.string().min(1).max(120).describe('Leaf item name.'),
+              description: z.string().min(1).max(300).describe('Concise 1-2 sentence explanation of this item.'),
+            }),
+          )
+          .min(1)
+          .max(6)
+          .optional()
+          .describe('When adding a category under a sub-topic: 2-4 leaf items to populate it.'),
         reason: z.string().min(1).max(240).describe('Brief explanation of why this addition helps.'),
       }),
-      execute: async ({ parentPath, name, description, reason }) => {
+      execute: async ({ parentPath, name, description, categories, subCategories, reason }) => {
         if (!root || !findNodeByPath(root, parentPath)) {
           return { status: 'invalid', error: `Parent branch "${parentPath}" was not found.` };
         }
@@ -54,6 +85,28 @@ export function createMindMapProposalTools(
           parentPath: parentPath.trim(),
           name: name.trim(),
           ...(description?.trim() ? { description: description.trim() } : {}),
+          ...(categories?.length
+            ? {
+                categories: categories.map(cat => ({
+                  name: cat.name.trim(),
+                  icon: 'folder',
+                  subCategories: cat.subCategories.map(item => ({
+                    name: item.name.trim(),
+                    description: item.description.trim(),
+                    icon: 'circle',
+                  })),
+                })),
+              }
+            : {}),
+          ...(subCategories?.length
+            ? {
+                subCategories: subCategories.map(item => ({
+                  name: item.name.trim(),
+                  description: item.description.trim(),
+                  icon: 'circle',
+                })),
+              }
+            : {}),
           reason: reason.trim(),
         };
         onProposal(proposal);

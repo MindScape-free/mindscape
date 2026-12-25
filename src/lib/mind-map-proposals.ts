@@ -5,6 +5,12 @@ export type MindMapProposal =
       parentPath: string;
       name: string;
       description?: string;
+      categories?: Array<{
+        name: string;
+        icon?: string;
+        subCategories?: Array<{ name: string; description: string; icon?: string }>;
+      }>;
+      subCategories?: Array<{ name: string; description: string; icon?: string }>;
       reason: string;
     }
   | {
@@ -142,24 +148,70 @@ export function applyMindMapProposal(mindMapData: unknown, proposal: MindMapProp
     }
 
     if (parent.level === 'root') {
+      const categories = Array.isArray(proposal.categories)
+        ? proposal.categories
+            .map(cat => {
+              const catName = asString(cat.name);
+              if (!catName) return null;
+              const subCategories = Array.isArray(cat.subCategories)
+                ? cat.subCategories
+                    .map(item => {
+                      const itemName = asString(item.name);
+                      if (!itemName) return null;
+                      return {
+                        name: itemName,
+                        description: asString(item.description) || `Details about ${itemName}.`,
+                        icon: asString(item.icon) || 'circle',
+                      };
+                    })
+                    .filter((item): item is { name: string; description: string; icon: string } => item !== null)
+                : [];
+              return {
+                name: catName,
+                icon: asString(cat.icon) || 'folder',
+                subCategories,
+              };
+            })
+            .filter((cat): cat is { name: string; icon: string; subCategories: Array<{ name: string; description: string; icon: string }> } => cat !== null)
+        : [];
+      const itemCount = categories.reduce((sum, cat) => sum + cat.subCategories.length, 0);
       subTopics.push({
         name,
         icon: 'layers',
-        categories: [],
+        categories,
       });
-      return { applied: true, data: next, summary: `Added sub-topic "${name}".` };
+      const detail = categories.length
+        ? ` with ${categories.length} categor${categories.length === 1 ? 'y' : 'ies'}${itemCount ? ` (${itemCount} item${itemCount === 1 ? '' : 's'})` : ''}`
+        : '';
+      return { applied: true, data: next, summary: `Added sub-topic "${name}"${detail}.` };
     }
 
     if (parent.level === 'subTopic') {
       const cats = Array.isArray(parent.node.categories) ? parent.node.categories : [];
+      const subCategories = Array.isArray(proposal.subCategories)
+        ? proposal.subCategories
+            .map(item => {
+              const itemName = asString(item.name);
+              if (!itemName) return null;
+              return {
+                name: itemName,
+                description: asString(item.description) || `Details about ${itemName}.`,
+                icon: asString(item.icon) || 'circle',
+              };
+            })
+            .filter((item): item is { name: string; description: string; icon: string } => item !== null)
+        : [];
       parent.node.categories = [
         ...cats,
-        { name, icon: 'folder', subCategories: [] },
+        { name, icon: 'folder', subCategories },
       ];
+      const detail = subCategories.length
+        ? ` with ${subCategories.length} item${subCategories.length === 1 ? '' : 's'}`
+        : '';
       return {
         applied: true,
         data: next,
-        summary: `Added category "${name}" under "${asString(parent.node.name)}".`,
+        summary: `Added category "${name}"${detail} under "${asString(parent.node.name)}".`,
       };
     }
 
