@@ -116,6 +116,32 @@ export function findNodeByPath(
   };
 }
 
+/** Require populated children at both proposal creation and confirmation. */
+export function validateAddBranchContent(
+  proposal: Extract<MindMapProposal, { type: 'add_branch' }>,
+  parentLevel: 'root' | 'subTopic' | 'category' | 'subCategory',
+): string | undefined {
+  const hasItems = (items: unknown): boolean =>
+    Array.isArray(items) && items.length > 0 && items.every(item => {
+      const record = asRecord(item);
+      return !!(asString(record?.name) && asString(record?.description));
+    });
+
+  if (parentLevel === 'root') {
+    if (!Array.isArray(proposal.categories) || !proposal.categories.length ||
+        !proposal.categories.every(cat => {
+          const record = asRecord(cat);
+          return !!asString(record?.name) && hasItems(record?.subCategories);
+        })) {
+      return 'A new sub-topic needs named categories with at least one explained item each.';
+    }
+  } else if (parentLevel === 'subTopic' && !hasItems(proposal.subCategories)) {
+    return 'A new category needs at least one named and explained item.';
+  } else if (parentLevel === 'subCategory') {
+    return 'Cannot add a nested branch under a leaf item.';
+  }
+}
+
 /**
  * Pure, immutable applicator for user-confirmed mind-map proposals.
  * Safe to import in client bundles (no AI SDK dependency).
@@ -145,6 +171,11 @@ export function applyMindMapProposal(mindMapData: unknown, proposal: MindMapProp
         summary: '',
         error: `Parent branch "${proposal.parentPath}" was not found.`,
       };
+    }
+
+    const contentError = validateAddBranchContent(proposal, parent.level);
+    if (contentError) {
+      return { applied: false, data: mindMapData, summary: '', error: contentError };
     }
 
     if (parent.level === 'root') {

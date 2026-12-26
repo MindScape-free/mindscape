@@ -285,10 +285,12 @@ try {
       type: 'add_branch',
       parentPath: 'root',
       name: 'File Systems',
+      categories: [{ name: 'Storage', subCategories: [{ name: 'Files', description: 'Organizes data.' }] }],
       reason: 'Covers disk storage.',
     });
     assert.equal(addRoot.applied, true);
     assert.equal(addRoot.data.subTopics.length, 3);
+    assert.equal(addRoot.data.subTopics[2].categories[0].subCategories[0].name, 'Files');
     assert.equal(sampleMap.subTopics.length, 2, 'Original map must not be mutated');
 
     const addCat = applyMindMapProposal(sampleMap, {
@@ -296,10 +298,12 @@ try {
       type: 'add_branch',
       parentPath: 'Scheduling',
       name: 'CPU Scheduling',
+      subCategories: [{ name: 'Round Robin', description: 'Rotates runnable tasks.' }],
       reason: 'Adds core topic.',
     });
     assert.equal(addCat.applied, true);
     assert.equal(addCat.data.subTopics[1].categories.length, 1);
+    assert.equal(addCat.data.subTopics[1].categories[0].subCategories[0].name, 'Round Robin');
 
     const addLeaf = applyMindMapProposal(sampleMap, {
       id: 'p3',
@@ -311,6 +315,22 @@ try {
     });
     assert.equal(addLeaf.applied, true);
     assert.equal(addLeaf.data.subTopics[0].categories[0].subCategories.length, 3);
+  });
+
+  test('applyMindMapProposal rejects unpopulated nested additions without changing the map', () => {
+    const base = { id: 'p-empty', type: 'add_branch', name: 'New', reason: 'Adds a branch.' };
+    for (const fields of [
+      { parentPath: 'root' },
+      { parentPath: 'Scheduling' },
+      { parentPath: 'root', categories: [{ name: 'Category', subCategories: [{ name: ' ', description: ' ' }] }] },
+      { parentPath: 'Scheduling', subCategories: [{ name: 'Item', description: ' ' }] },
+      { parentPath: 'Memory Management > Virtual Memory > TLB' },
+    ]) {
+      const result = applyMindMapProposal(sampleMap, { ...base, ...fields });
+      assert.equal(result.applied, false);
+      assert.equal(result.data, sampleMap);
+      assert.ok(result.error);
+    }
   });
 
   test('applyMindMapProposal renames nodes and expands branches safely', () => {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   applyMindMapProposal,
   findNodeByPath,
+  validateAddBranchContent,
   type ApplyProposalResult,
   type MindMapProposal,
 } from '@/lib/mind-map-proposals';
@@ -40,17 +41,17 @@ export function createMindMapProposalTools(
         'Propose adding a new branch/node to the mind map (requires user confirmation). Use parentPath "root" for a top-level sub-topic (include populated categories with subCategories so it is never empty), "SubTopic" for a category (include subCategories), or "SubTopic > Category" for a leaf item.',
       inputSchema: z.object({
         parentPath: z.string().min(1).max(300).describe('Path of the parent branch, or "root" for a new top-level sub-topic.'),
-        name: z.string().min(1).max(120).describe('Name of the new branch or node.'),
+        name: z.string().trim().min(1).max(120).describe('Name of the new branch or node.'),
         description: z.string().max(400).optional().describe('Optional short description for a leaf item.'),
         categories: z
           .array(
             z.object({
-              name: z.string().min(1).max(120).describe('Category name.'),
+              name: z.string().trim().min(1).max(120).describe('Category name.'),
               subCategories: z
                 .array(
                   z.object({
-                    name: z.string().min(1).max(120).describe('Leaf item name.'),
-                    description: z.string().min(1).max(300).describe('Concise 1-2 sentence explanation of this item.'),
+                    name: z.string().trim().min(1).max(120).describe('Leaf item name.'),
+                    description: z.string().trim().min(1).max(300).describe('Concise 1-2 sentence explanation of this item.'),
                   }),
                 )
                 .min(1)
@@ -65,8 +66,8 @@ export function createMindMapProposalTools(
         subCategories: z
           .array(
             z.object({
-              name: z.string().min(1).max(120).describe('Leaf item name.'),
-              description: z.string().min(1).max(300).describe('Concise 1-2 sentence explanation of this item.'),
+              name: z.string().trim().min(1).max(120).describe('Leaf item name.'),
+              description: z.string().trim().min(1).max(300).describe('Concise 1-2 sentence explanation of this item.'),
             }),
           )
           .min(1)
@@ -76,7 +77,8 @@ export function createMindMapProposalTools(
         reason: z.string().min(1).max(240).describe('Brief explanation of why this addition helps.'),
       }),
       execute: async ({ parentPath, name, description, categories, subCategories, reason }) => {
-        if (!root || !findNodeByPath(root, parentPath)) {
+        const parent = root ? findNodeByPath(root, parentPath) : null;
+        if (!parent) {
           return { status: 'invalid', error: `Parent branch "${parentPath}" was not found.` };
         }
         const proposal: MindMapProposal = {
@@ -109,6 +111,8 @@ export function createMindMapProposalTools(
             : {}),
           reason: reason.trim(),
         };
+        const contentError = validateAddBranchContent(proposal, parent.level);
+        if (contentError) return { status: 'invalid', error: contentError };
         onProposal(proposal);
         return { status: 'pending_confirmation', proposal };
       },
