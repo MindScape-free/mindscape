@@ -76,7 +76,7 @@ export async function generateContent(options: GenerateContentOptions): Promise<
     : systemPrompt;
 
   // Do not trust any caller-provided user ID. Quotas are checked per provider attempt.
-  const verifiedUserId = !getAgentExecution()?.guestMap && process.env.AGENT_LEGACY_QUOTA_ENABLED === 'true'
+  const verifiedUserId = process.env.AGENT_LEGACY_QUOTA_ENABLED === 'true'
     ? await (await import('@/lib/require-auth')).requireAuth() : undefined;
   console.log(`🔌 AI Dispatcher → Orchestrator (provider=${options.provider || 'auto'})`);
 

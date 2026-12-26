@@ -46,7 +46,7 @@ function SignupForm() {
         return;
       }
       if (needsEmailConfirmation) {
-        toast({ title: 'Check your email', description: 'Confirm your account, then sign in in this browser to save any guest maps that are still here.' });
+        toast({ title: 'Check your email', description: 'Confirm your account, then sign in to start creating your first 5 free mind maps — no API key required.' });
         router.push('/login');
         return;
       }
@@ -68,7 +68,7 @@ function SignupForm() {
   const handleGoogleLogin = async () => {
     setIsLoading(true);
     try {
-      const { error } = await signInWithGoogle(true);
+      const { error } = await signInWithGoogle();
       if (error) {
         toast({ variant: 'destructive', title: 'Google sign-in failed', description: 'Please try again.' });
         return;

@@ -18,16 +18,10 @@ export interface GenerateMindMapInput {
 }
 export type GenerateMindMapOutput = z.infer<typeof AIGeneratedMindMapSchema>;
 
-import {
-  hasMapGenerationPartialListener,
-  reportMapGenerationPartial,
-  reportMapGenerationStage,
-} from '@/lib/map-generation-progress-server';
+import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
-import { orchestrateStream } from '@/ai/providers/orchestrator';
 import { getAgentExecution } from '@/server/agents/agent-execution';
-import { extractPartialMindMap } from '@/lib/partial-mind-map';
-import { jsonrepair } from 'jsonrepair';
+import { tryStreamMindMapJson } from '@/ai/flows/stream-mind-map';
 
 // ── Shared header injected into every prompt ──────────────────────────
 const SYSTEM_GUARANTEES = `${BASE_SYSTEM_GUARANTEES}
@@ -187,60 +181,23 @@ ${hasContext ? '- Capture context details AND expand with related knowledge.' : 
     reportMapGenerationStage('drafting');
     let result: any = null;
 
-    if (attempt === 0 && hasMapGenerationPartialListener()) {
-      try {
-        let buffer = '';
-        let lastEmitMs = 0;
-        let lastSignature = '';
-        const streamRes = await orchestrateStream(
-          {
-            systemPrompt: `${systemPrompt}\n\nPlease respond with a valid JSON object matching the requested schema.`,
-            userPrompt: prompt,
-            schema,
-            strict: true,
-            maxTokens,
-            baseUrl: input.baseUrl,
-            model,
-            capability,
-            apiKey,
-            timeout: input.timeout,
-            taskType: 'generate-mind-map',
-          },
-          chunk => {
-            if (chunk.done || !chunk.text) return;
-            buffer += chunk.text;
-            const now = Date.now();
-            if (now - lastEmitMs < 250) return;
-            lastEmitMs = now;
-            const partial = extractPartialMindMap(buffer);
-            if (!partial) return;
-            const sig = JSON.stringify(partial);
-            if (sig !== lastSignature) {
-              lastSignature = sig;
-              reportMapGenerationPartial(partial);
-            }
-          },
-          {
-            providerOverride: provider,
-            apiKeys: input.apiKeys,
-            baseUrls: input.baseUrls,
-            taskType: 'generate-mind-map',
-          }
-        );
-
-        const rawText = (streamRes.raw || buffer).trim();
-        const jsonStart = rawText.indexOf('{');
-        const cleaned = jsonStart >= 0 ? rawText.slice(jsonStart) : rawText;
-        const parsed = JSON.parse(jsonrepair(cleaned));
-        const validated = schema.safeParse(parsed);
-        if (validated.success) {
-          result = validated.data;
-        }
-        if (agentRun && !result) throw new Error('The selected Agent returned an invalid map. Retry or select another Agent.');
-      } catch (streamErr) {
-        if (agentRun) throw streamErr;
-        console.warn('[generateMindMap] Progressive stream fallback to standard call:', streamErr instanceof Error ? streamErr.message : 'unknown');
-      }
+    if (attempt === 0) {
+      result = await tryStreamMindMapJson({
+        systemPrompt,
+        userPrompt: prompt,
+        schema,
+        strict: true,
+        maxTokens,
+        baseUrl: input.baseUrl,
+        baseUrls: input.baseUrls,
+        model,
+        capability,
+        apiKey,
+        apiKeys: input.apiKeys,
+        provider,
+        timeout: input.timeout,
+        taskType: 'generate-mind-map',
+      });
     }
 
     if (!result) {

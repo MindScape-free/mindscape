@@ -3,11 +3,9 @@
 import Link from 'next/link';
 import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
 
-import { useState, useMemo, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import { useAuth } from '@/lib/auth-context';
-import { ghostGetMapCount } from '@/lib/ghost-storage';
-import { GUEST_MAPS_IMPORTED } from '@/lib/guest-map-import';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -81,15 +79,7 @@ type SavedMindMap = GenerateMindMapOutput & {
 
 type SortOption = 'recent' | 'alphabetical' | 'oldest';
 
-const subscribeToGuestStorage = (notify: () => void) => {
-  window.addEventListener('storage', notify);
-  return () => window.removeEventListener('storage', notify);
-};
-const getServerGuestCount = () => 0;
-
 function NotLoggedIn() {
-  const guestMapCount = useSyncExternalStore(subscribeToGuestStorage, ghostGetMapCount, getServerGuestCount);
-
   return (
     <div className="container mx-auto p-4 sm:p-8 flex items-center justify-center min-h-[60vh]">
       <motion.div
@@ -102,7 +92,7 @@ function NotLoggedIn() {
         </div>
         <h1 className="text-2xl font-bold text-foreground mb-3">Sign in to view your library</h1>
         <p className="text-muted-foreground mb-8 leading-relaxed text-sm sm:text-base">
-          Log in to save your mind maps, organize them in one place, and pick up where you left off.
+          Log in to save your mind maps, organize them in one place, and get your first 5 maps free — no API key required.
         </p>
         <Button
           size="lg"
@@ -112,7 +102,6 @@ function NotLoggedIn() {
           <Link href="/login?redirect=%2Flibrary">Sign In to MindScape</Link>
         </Button>
         <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
-          {guestMapCount > 0 && <Link href="/canvas?guestMapId=latest" className="inline-flex min-h-9 items-center text-violet-200 underline">Open latest guest map</Link>}
           <Link href={MINDSCAPE_TOUR_URL} className="inline-flex min-h-9 items-center text-violet-200 underline">Explore MindScape in Canvas</Link>
         </div>
       </motion.div>
@@ -683,12 +672,10 @@ function SignedInLibrary({ user, supabase }: { user: NonNullable<LibraryAuth['us
       patch(detail.mapId, { thumbnailUrl: detail.imageUrl, ...(detail.updatedAt ? { updatedAt: detail.updatedAt } : {}) });
     }
 
-    window.addEventListener(GUEST_MAPS_IMPORTED, refresh);
     window.addEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
     queueMicrotask(() => { void run(); });
     return () => {
       lifetime.abort();
-      window.removeEventListener(GUEST_MAPS_IMPORTED, refresh);
       window.removeEventListener(LIBRARY_COVER_SAVED, onCoverSaved);
     };
   }, [libraryUserId, supabase]);

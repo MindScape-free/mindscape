@@ -29,7 +29,6 @@ import Link from 'next/link';
 import { classifySingleMapFile, MULTI_MAP_FILE_ACCEPT, SINGLE_MAP_FILE_ACCEPT } from '@/lib/home-map-files';
 import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
 import { useRouter } from 'next/navigation';
-import { ghostGetMapCount } from '@/lib/ghost-storage';
 import { cn } from '@/lib/utils';
 import { safeSetItem } from '@/lib/storage';
 import {
@@ -115,10 +114,7 @@ const DEPTHS = [
 ];
 
 const subscribeNoop = () => () => {};
-const getClientMounted = () => true;
 const getServerMounted = () => false;
-const getClientGhostCount = () => ghostGetMapCount();
-const getServerGhostCount = () => 0;
 
 const HERO_CONTENT_OPTIONS = [
   {
@@ -235,7 +231,6 @@ function Hero({
   const preparingSourcesRef = useRef(false);
   const [contentIndex, setContentIndex] = useState(0);
   const shouldReduceMotion = useReducedMotion();
-  const mounted = useSyncExternalStore(subscribeNoop, getClientMounted, getServerMounted);
   const topicInputRef = useRef<HTMLInputElement>(null);
   const notesInputRef = useRef<HTMLTextAreaElement>(null);
   const [notesMode, setNotesMode] = useState(false);
@@ -243,13 +238,8 @@ function Hero({
   const [uploadedFile, setUploadedFile] = useState<any>(null);
   const [preparingFile, setPreparingFile] = useState<string | null>(null);
   const { user } = useAuth();
-  const storedGhostCount = useSyncExternalStore(subscribeNoop, getClientGhostCount, getServerGhostCount);
-  const ghostCount = user ? 0 : storedGhostCount;
-  const [ghostDismissed, setGhostDismissed] = useState<boolean>(false);
   const { toast } = useToast();
   const { config, updateConfig } = useAIConfig();
-  // Ghost mode: unauthenticated users can still generate via ghost-actions
-  const isGhostUser = !user;
 
   const { sources, addSource, addFile, removeSource, contextUsage, clearSources } = useMultiSource({
     apiKey: resolveActiveProviderApiKey(config),
@@ -330,18 +320,11 @@ function Hero({
   };
 
   const handleInternalSubmit = () => {
-    if (!user && activeMode !== 'single') {
-      router.push('/login');
+    if (!user) {
+      router.push('/login?redirect=%2F');
       return;
     }
     if (isGenerating || preparingFile || (!topic.trim() && !uploadedFile && !uploadedUrl)) return;
-    // Track ghost generation attempt
-    if (isGhostUser) {
-      analytics.trackGenerationAttempted(
-        uploadedFile?.type || (uploadedUrl?.type) || 'text',
-        true
-      );
-    }
     onGenerate(topic, uploadedFile, uploadedUrl, notesMode);
   };
 
@@ -632,41 +615,6 @@ function Hero({
           </AnimatePresence>
         </div>
 
-        {/* Unauthenticated Ghost Map Recovery Prompt */}
-        {mounted && !user && ghostCount > 0 && !ghostDismissed && (
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="w-full max-w-4xl mx-auto mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 backdrop-blur-xl flex flex-col sm:flex-row items-center justify-between gap-4 text-amber-200"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-300 shrink-0">
-                <Sparkles className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div className="text-left">
-                <p className="text-sm font-semibold text-foreground">You have {ghostCount} unsaved mind map{ghostCount > 1 ? 's' : ''} in this browser</p>
-                <p className="text-xs text-amber-200/90">These maps are kept in this browser for up to 24 hours.</p>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <Link href="/canvas?guestMapId=latest" className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition-colors">
-                Open latest map
-              </Link>
-              <Link prefetch={false} href="/login?saveGuestMaps=1&redirect=%2Flibrary" className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-foreground text-xs font-medium border border-white/15 transition-colors">
-                Sign in to save
-              </Link>
-              <button
-                type="button"
-                onClick={() => setGhostDismissed(true)}
-                className="p-2 text-muted-foreground hover:text-foreground rounded-lg min-h-[36px] min-w-[36px] flex items-center justify-center"
-                aria-label="Dismiss unsaved maps notice"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </motion.div>
-        )}
-
         <div
           className="w-full max-w-3xl mx-auto relative rounded-[1.75rem] clay-card-hero-permanent p-2.5 max-sm:rounded-[1.4rem] max-sm:p-3 sm:p-3.5"
           onDragEnter={handleDragEnter}
@@ -742,7 +690,7 @@ function Hero({
                     Use one source or combine several
                   </h2>
                   <p className="text-sm text-muted-foreground">
-                    This mode requires an account. You can still try a basic map as a guest.
+                    Sign in to get your first 5 mind maps free — no API key required.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button asChild>
@@ -968,7 +916,7 @@ function Hero({
           </div>
         </div>
         <div className="mt-4 flex w-full max-w-3xl flex-wrap items-center justify-center gap-x-2 gap-y-2 text-sm text-muted-foreground">
-          {!user && <span className="text-zinc-400">Try up to 4 free guest maps per IP every 24 hours, or</span>}
+          {!user && <span className="text-zinc-400">Sign in to get your first 5 maps free — no API key required, or</span>}
           <Link href={MINDSCAPE_TOUR_URL} className="inline-flex min-h-9 items-center gap-1.5 font-semibold text-violet-200 underline underline-offset-4 hover:text-white">
             Explore MindScape in Canvas <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
@@ -1044,18 +992,19 @@ export default function Home() {
   };
 
   const handleGenerate = async (topic: string, fileInfo?: any, urlInfo?: any, forceTextSource?: boolean) => {
+    if (!user) {
+      router.push('/login?redirect=%2F');
+      return;
+    }
     setIsGenerating(true);
-    // Ghost mode: force quick depth, concise persona
-    const isGhost = !user;
 
-    const effectivePersona = isGhost ? 'concise' : persona;
-    const ghostParam = isGhost ? '&ghost=true' : '';
+    const effectivePersona = persona;
 
     const trimmed = topic.trim();
     const detected = detectInputType(trimmed);
     const automaticSource: MapDepth | undefined = SOURCE_DEPTH_PRESETS[fileInfo?.type || urlInfo?.type]
       || (detected === 'youtube' ? SOURCE_DEPTH_PRESETS.youtube : detected === 'website' || detected === 'image' ? SOURCE_DEPTH_PRESETS.website : undefined);
-    const resolvedDepth = isGhost ? 'quick' : resolveSelectedDepth(depth, () => automaticSource
+    const resolvedDepth = resolveSelectedDepth(depth, () => automaticSource
       || resolveSelectedDepth(normalizeMapDepth(resolveDepthWithConfidence(topic).depth), () => 'quick'));
 
     if (urlInfo) {
@@ -1069,7 +1018,7 @@ export default function Home() {
           userId: user?.id
         });
         if (!writeSourceSession(sessionId, 'youtube', { file: urlInfo.url, text: topic })) return;
-        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
+        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${agentParam}`);
         return;
       }
       if (urlInfo.type === 'website') {
@@ -1082,7 +1031,7 @@ export default function Home() {
           userId: user?.id
         });
         if (!writeSourceSession(sessionId, 'website', { file: urlInfo.url, text: topic })) return;
-        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
+        router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${agentParam}`);
         return;
       }
     }
@@ -1098,7 +1047,7 @@ export default function Home() {
         userId: user?.id
       });
       if (!writeSourceSession(sessionId, 'youtube', { file: normalizedYt, text: '' })) return;
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${agentParam}`);
       return;
     }
 
@@ -1123,7 +1072,7 @@ export default function Home() {
         userId: user?.id
       });
       if (!writeSourceSession(sessionId, 'website', { file: normalizedWeb, text: '' })) return;
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${agentParam}`);
       return;
     }
 
@@ -1154,7 +1103,7 @@ export default function Home() {
         if (pdfDraft) void import('@/lib/pdf-upload-draft').then(module => module.removePdfUpload(sessionId)).catch(console.warn);
         return;
       }
-      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
+      router.push(`/canvas?sessionId=${sessionId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${agentParam}`);
       return;
     }
 
@@ -1169,11 +1118,11 @@ export default function Home() {
 
     if (forceTextSource || trimmed.length > 200 || trimmed.includes('\n')) {
       if (!writeSourceSession(genId, 'text', { file: trimmed, text: '' })) return;
-      router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
+      router.push(`/canvas?sessionId=${genId}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${agentParam}`);
       return;
     }
 
-    router.push(`/canvas?topic=${encodeURIComponent(trimmed)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${ghostParam}${agentParam}`);
+    router.push(`/canvas?topic=${encodeURIComponent(trimmed)}&lang=${lang}&depth=${resolvedDepth}&persona=${effectivePersona}${agentParam}`);
   };
 
   const handleMultiGenerate = (merged: string, sourceCount: number) => {

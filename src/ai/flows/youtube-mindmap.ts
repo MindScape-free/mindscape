@@ -3,6 +3,7 @@ import { getVideoId } from '@/utils/youtube/extract-id';
 import { fetchTranscriptParts, normalizeTranscript, getVideoMetadata, TranscriptPart } from '@/utils/youtube/transcript';
 import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent } from '@/ai/client-dispatcher';
+import { tryStreamMindMapJson } from '@/ai/flows/stream-mind-map';
 import { AIGeneratedMindMapSchema } from '@/ai/mind-map-schema';
 import { MindMapData } from '@/types/mind-map';
 import { buildPersonaInstruction, NODE_DESCRIPTION_RULE, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
@@ -134,7 +135,23 @@ VALIDATION:
       : `Generate a comprehensive mind map for this YouTube video:\n\n${contextSource}`;
 
     reportMapGenerationStage('drafting');
-    const result = await generateContent({
+    const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
+    const maxTokens = depth === 'deep' ? 12_000 : depth === 'medium' ? 8_000 : 4_500;
+    const streamed = await tryStreamMindMapJson({
+      systemPrompt,
+      userPrompt,
+      schema: AIGeneratedMindMapSchema,
+      strict: true,
+      maxTokens,
+      provider: options.provider as any,
+      apiKey: options.apiKey,
+      apiKeys: options.apiKeys,
+      baseUrls: options.baseUrls,
+      model: options.model || undefined,
+      capability,
+      taskType: 'generate-mind-map-from-youtube',
+    });
+    const result = streamed || await generateContent({
       provider: options.provider as any,
       apiKey: options.apiKey,
       apiKeys: options.apiKeys,
@@ -143,7 +160,8 @@ VALIDATION:
       systemPrompt,
       userPrompt,
       schema: AIGeneratedMindMapSchema,
-      options: { model: options.model || undefined, capability: depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast') },
+      taskType: 'generate-mind-map-from-youtube',
+      options: { model: options.model || undefined, capability },
     });
 
     if (!result) return { data: null, error: 'AI returned empty result.' };

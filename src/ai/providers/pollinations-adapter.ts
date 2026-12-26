@@ -118,9 +118,9 @@ export class PollinationsAdapter implements IAIProvider {
       stream: true,
       max_tokens: request.maxTokens || 2048,
     };
-    if (request.exactModel) {
-      if (request.temperature !== undefined) body.temperature = request.temperature;
-      if (request.schema) body.response_format = { type: 'json_object' };
+    if (request.schema) body.response_format = { type: 'json_object' };
+    if (request.exactModel && request.temperature !== undefined) {
+      body.temperature = request.temperature;
     }
 
     const controller = new AbortController();

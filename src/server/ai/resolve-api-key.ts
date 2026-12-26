@@ -11,6 +11,7 @@ export interface AIActionOptions {
   apiKeys?: Record<string, string>;
   baseUrl?: string;
   baseUrls?: Record<string, string>;
+  enforceFreeMapQuota?: boolean;
   [key: string]: any;
 }
 
@@ -107,10 +108,27 @@ export async function resolveApiKey(options: AIActionOptions): Promise<string | 
     if (typeof provided === 'string' && provided.trim()) apiKeys[name] = provided.trim();
   }
   if (explicitKey) apiKeys[explicitProvider] = explicitKey;
-  const hasConnection = (name: AIProvider) => Boolean(apiKeys[name] || envKeys[name]);
-  const provider = requested && hasConnection(requested) ? requested : names.find(hasConnection);
+  const hasPersonalKey = names.some(name => Boolean(apiKeys[name]));
+
+  let provider: AIProvider | undefined;
+  let effectiveApiKey: string | undefined;
+
+  if (!hasPersonalKey && options.enforceFreeMapQuota) {
+    const { assertFreeMapQuotaOrThrow } = await import('@/server/ai/free-map-quota');
+    await assertFreeMapQuotaOrThrow(verifiedUserId);
+    const serverPollinationsKey = process.env.POLLINATIONS_API_KEY?.trim();
+    if (!serverPollinationsKey) {
+      throw new Error('Starter map generation is temporarily unavailable. Add your own API key in Profile → AI Lab to continue.');
+    }
+    provider = 'pollinations';
+    effectiveApiKey = serverPollinationsKey;
+  } else {
+    const hasConnection = (name: AIProvider) => Boolean(apiKeys[name] || envKeys[name]);
+    provider = requested && hasConnection(requested) ? requested : names.find(hasConnection);
+    effectiveApiKey = provider ? apiKeys[provider] || envKeys[provider] : undefined;
+  }
+
   options.provider = provider || requested;
-  const effectiveApiKey = provider ? apiKeys[provider] || envKeys[provider] : undefined;
   Object.defineProperty(options, 'apiKeys', { value: apiKeys, enumerable: false, writable: true, configurable: true });
   // P0 SECURITY: Never accept client-supplied options.baseUrls, and never pair a user-stored
   // FreeLLMAPI baseUrl with the server's FREELLMAPI_API_KEY fallback.

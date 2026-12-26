@@ -5,6 +5,7 @@ import { getAgentExecution } from '@/server/agents/agent-execution';
 import { AIGeneratedMindMapSchema, AIGeneratedMindMap } from '@/ai/mind-map-schema';
 import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { tryStreamMindMapJson } from '@/ai/flows/stream-mind-map';
 import { buildPersonaInstruction, NODE_DESCRIPTION_RULE, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
 interface GenerateMindMapFromImageInput {
@@ -102,8 +103,25 @@ RULES:
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       reportMapGenerationStage('drafting');
+      const streamed = attempt === 1
+        ? await tryStreamMindMapJson({
+            systemPrompt,
+            userPrompt,
+            images,
+            schema: AIGeneratedMindMapSchema,
+            strict: strict ?? true,
+            maxTokens: 6_000,
+            provider,
+            apiKey,
+            apiKeys: input.apiKeys,
+            baseUrls: input.baseUrls,
+            model,
+            taskType: 'generate-mind-map-from-image',
+          })
+        : null;
+      if (streamed) return streamed;
       return await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
-provider, apiKey, model, systemPrompt, userPrompt, images, schema: AIGeneratedMindMapSchema, strict: strict ?? true });
+provider, apiKey, model, systemPrompt, userPrompt, images, schema: AIGeneratedMindMapSchema, strict: strict ?? true, taskType: 'generate-mind-map-from-image' });
     } catch (e: any) {
       console.error(`❌ Image-to-map attempt ${attempt} failed:`, e.message);
       if (attempt === attempts) throw e;

@@ -98,9 +98,6 @@ import { useActivity } from '@/contexts/activity-context';
 import { resolveDepthWithConfidence, analyzeTopicComplexity } from '@/lib/depth-analysis';
 import { trackGenerationStart, trackGenerationComplete, trackGenerationFailed, type AIGenerationMeta } from '@/lib/tracker';
 import { useMapTracking } from '@/hooks/use-tracking';
-import { ghostGetLatestMap, ghostSaveMapWithSources } from '@/lib/ghost-storage';
-import { analytics } from '@/lib/tracker';
-import { GhostSignupBanner } from '@/components/ghost-signup-banner';
 
 const EMPTY_ARRAY: any[] = [];
 
@@ -463,8 +460,7 @@ function MindMapPageContent() {
 
   useEffect(() => {
     const fetchMindMapData = async () => {
-      // Ghost mode: don't wait for user loading since there is no user
-      if (!params.isGhost && isUserLoading) return;
+      if (isUserLoading) return;
       if (isGeneratingRef.current) return;
 
       const currentParamsKey = getParamKey();
@@ -572,12 +568,6 @@ function MindMapPageContent() {
         if (params.isSelfReference) {
           currentMode = 'self-reference';
           result.data = { ...mindscapeMap, id: 'mindscape' } as MindMapWithId;
-        } else if (params.guestMapId === 'latest') {
-          currentMode = 'saved';
-          const entry = await ghostGetLatestMap();
-          result = entry
-            ? { data: { ...entry.data, id: undefined }, error: null }
-            : { data: null, error: 'There is no recent guest map in this browser.' };
         } else if (params.compareHistoryId) {
           currentMode = 'saved';
           const entry = loadComparisonHistory().find(item => item.id === params.compareHistoryId);
@@ -701,26 +691,10 @@ function MindMapPageContent() {
           } else if (params.topic1 || params.topic2) {
             result.error = COMPARISON_RETIRED_MESSAGE;
           } else if (params.topic) {
-            // ── Ghost Mode: Topic-based generation ──────────────────
-            if (params.isGhost) {
-              const { ghostFindMapByTopic } = await import('@/lib/ghost-storage');
-              const existingGhost = await ghostFindMapByTopic(params.topic!);
-              if (existingGhost) {
-                currentMode = 'ghost-cached';
-                result = { data: existingGhost.data, error: null };
-              } else {
-                currentMode = 'ghost';
-                const startTime = Date.now();
-                const ghostResult = await generate('guest-topic', { topic: params.topic! });
-                if (ghostResult.error || !ghostResult.data) {
-                  result = { data: null, error: ghostResult.error || 'Ghost generation failed.' };
-                } else {
-                  result = { data: ghostResult.data, error: null };
-                  // Save to localStorage for persistence across page navigations
-                  analytics.trackGhostMapGenerated('text', Date.now() - startTime, ghostResult.data.nodeCount || 0);
-                }
-              }
-            } else {
+            if (!user) {
+              router.replace(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+              return;
+            }
             currentMode = 'standard';
             trackGenerationStart(trackingId, {
               sourceType: 'text',
@@ -742,7 +716,6 @@ function MindMapPageContent() {
               model: resolveActiveProviderTextModel(config),
               userId: user?.id,
             });
-            }
           }
  else if (params.sessionId) {
             const sessionType = safeGetItem<string>(`session-type-${params.sessionId}`);
@@ -782,18 +755,12 @@ function MindMapPageContent() {
                 pendingOriginalPdfContent = originalPdf;
               }
 
+              if (!user) {
+                router.replace(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+                return;
+              }
               if (sessionType === 'image') {
                 currentMode = 'vision-image';
-                if (params.isGhost) {
-                  const startTime = Date.now();
-                  const ghostResult = await generate('guest-image', { imageDataUri: fileContent!, topic: additionalText });
-                  if (ghostResult.error || !ghostResult.data) {
-                    result = { data: null, error: ghostResult.error || 'Ghost image generation failed.' };
-                  } else {
-                    result = { data: ghostResult.data, error: null };
-                    analytics.trackGhostMapGenerated('image', Date.now() - startTime, ghostResult.data.nodeCount || 0);
-                  }
-                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'image',
                   mode: 'single',
@@ -814,19 +781,8 @@ function MindMapPageContent() {
                   model: resolveActiveProviderTextModel(config),
                   userId: user?.id,
                 });
-                }
               } else if (sessionType === 'youtube') {
                 currentMode = 'youtube';
-                if (params.isGhost) {
-                  const startTime = Date.now();
-                  const ghostResult = await generate('guest-youtube', { url: fileContent!, topic: additionalText });
-                  if (ghostResult.error || !ghostResult.data) {
-                    result = { data: null, error: ghostResult.error || 'Ghost YouTube generation failed.' };
-                  } else {
-                    result = { data: ghostResult.data, error: null };
-                    analytics.trackGhostMapGenerated('youtube', Date.now() - startTime, ghostResult.data.nodeCount || 0);
-                  }
-                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'youtube',
                   mode: 'single',
@@ -847,19 +803,8 @@ function MindMapPageContent() {
                   model: resolveActiveProviderTextModel(config),
                   userId: user?.id,
                 });
-                }
               } else if (sessionType === 'pdf') {
                 currentMode = 'vision-pdf';
-                if (params.isGhost) {
-                  const startTime = Date.now();
-                  const ghostResult = await generate('guest-pdf', { text: fileContent!, topic: additionalText });
-                  if (ghostResult.error || !ghostResult.data) {
-                    result = { data: null, error: ghostResult.error || 'Ghost PDF generation failed.' };
-                  } else {
-                    result = { data: ghostResult.data, error: null };
-                    analytics.trackGhostMapGenerated('pdf', Date.now() - startTime, ghostResult.data.nodeCount || 0);
-                  }
-                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'pdf',
                   mode: 'single',
@@ -880,19 +825,8 @@ function MindMapPageContent() {
                   model: resolveActiveProviderTextModel(config),
                   userId: user?.id,
                 });
-                }
               } else if (sessionType === 'text') {
                 currentMode = 'vision-text';
-                if (params.isGhost) {
-                  const startTime = Date.now();
-                  const ghostResult = await generate('guest-text', { text: fileContent!, topic: additionalText });
-                  if (ghostResult.error || !ghostResult.data) {
-                    result = { data: null, error: ghostResult.error || 'Ghost text generation failed.' };
-                  } else {
-                    result = { data: ghostResult.data, error: null };
-                    analytics.trackGhostMapGenerated('text', Date.now() - startTime, ghostResult.data.nodeCount || 0);
-                  }
-                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'text',
                   mode: 'single',
@@ -913,19 +847,8 @@ function MindMapPageContent() {
                   model: resolveActiveProviderTextModel(config),
                   userId: user?.id,
                 });
-                }
               } else if (sessionType === 'website') {
                 currentMode = 'website';
-                if (params.isGhost) {
-                  const startTime = Date.now();
-                  const ghostResult = await generate('guest-website', { url: fileContent!, topic: additionalText });
-                  if (ghostResult.error || !ghostResult.data) {
-                    result = { data: null, error: ghostResult.error || 'Ghost website generation failed.' };
-                  } else {
-                    result = { data: ghostResult.data, error: null };
-                    analytics.trackGhostMapGenerated('website', Date.now() - startTime, ghostResult.data.nodeCount || 0);
-                  }
-                } else {
                 trackGenerationStart(trackingId, {
                   sourceType: 'website',
                   mode: 'single',
@@ -946,7 +869,6 @@ function MindMapPageContent() {
                   model: resolveActiveProviderTextModel(config),
                   userId: user?.id,
                 });
-                }
               } else if (sessionType === 'compare') {
                 result.error = COMPARISON_RETIRED_MESSAGE;
               } else if (sessionType === 'multi') {
@@ -1014,17 +936,17 @@ function MindMapPageContent() {
         }
 
         // track completion for all modes that result in a new map
-        if (!params.guestMapId) trackCompletion(result.data.id || params.mapId || 'pending', result.data.nodeCount || 0, pendingSourceFileType || 'text', currentMode);
+        trackCompletion(result.data.id || params.mapId || 'pending', result.data.nodeCount || 0, pendingSourceFileType || 'text', currentMode);
 
 
         if (result.data) {
           const parentMapId = (params as Record<string, unknown>).parentMapId as string | undefined;
-          const isNewlyGenerated = !['saved', 'self-reference', 'studio', 'ghost-cached'].includes(currentMode);
+          const isNewlyGenerated = !['saved', 'self-reference', 'studio'].includes(currentMode);
           if (isNewlyGenerated) {
             Object.assign(result.data, {
               id: undefined,
               canvasDraftId: crypto.randomUUID(),
-              userId: params.isGhost ? undefined : user?.id,
+              userId: user?.id,
               ...(currentMode === 'multi-source' ? { mode: 'multi' } : {}),
               sourceFileContent: pendingSourceFileContent ?? result.data.sourceFileContent,
               sourceFileType: pendingSourceFileType ?? result.data.sourceFileType ?? (params.topic && !parentMapId ? 'text' : undefined),
@@ -1037,7 +959,7 @@ function MindMapPageContent() {
               isSubMap: Boolean(parentMapId),
             });
           }
-          if (isNewlyGenerated && user && !params.isGhost) {
+          if (isNewlyGenerated && user) {
             // Keep the IDs used by the visible draft identical to the ones autosave writes.
             result.data = normalizeMindMapNodeIds(result.data).data;
           }
@@ -1046,11 +968,6 @@ function MindMapPageContent() {
           const clearStagedPdf = () => {
             if (pdfSession) void import('@/lib/pdf-upload-draft').then(module => module.removePdfUpload(pdfSession)).catch(console.warn);
           };
-          if (isNewlyGenerated && params.isGhost) {
-            const guestId = await ghostSaveMapWithSources(result.data, result.data.sourceFileType || 'text');
-            if (guestId) clearStagedPdf();
-            else toast({ variant: 'destructive', title: 'Could not save guest draft in this browser' });
-          }
           // Refresh balance after any successful AI generation
           refreshBalance();
           setMindMaps((prevMaps: any[]) => {
@@ -1079,7 +996,7 @@ function MindMapPageContent() {
 
           setIsLoading(false);
 
-          if (isNewlyGenerated && user && !params.isGhost && result.data) {
+          if (isNewlyGenerated && user && result.data) {
             const draft = result.data;
             markCanvasEdited(draft);
             void saveCanvasRevision(draft, false).then(savedId => {
@@ -1188,7 +1105,7 @@ function MindMapPageContent() {
   }, [dirtyMapKeys]);
 
   const canEditNodes = canOfferNodeEdit(mindMap, user?.id, Boolean(
-    isReadOnlyPublicView || isPublicUrl || params.isSelfReference || params.isGhost || params.guestMapId,
+    isReadOnlyPublicView || isPublicUrl || params.isSelfReference,
   ));
 
   const openNodeEdit: OpenNodeEdit = (nodeId, operation) => {
@@ -1770,7 +1687,7 @@ function MindMapPageContent() {
 
   const sessionInput = generationInput?.sessionId === params.sessionId ? generationInput?.preview : undefined;
   const savedTargetId = params.mapId || params.sharedMapId || params.publicMapId;
-  const isOpeningSavedMap = Boolean(!params.isRegenerating && (savedTargetId || params.guestMapId || params.compareHistoryId));
+  const isOpeningSavedMap = Boolean(!params.isRegenerating && (savedTargetId || params.compareHistoryId));
   const savedPreview = savedMapPreview?.requestKey === getParamKey() ? savedMapPreview : undefined;
   const knownSavedMap = savedTargetId && mindMaps.find(map => map.id === savedTargetId || map.id === savedTargetId.replace(/^public_/, ''));
   const pm = generationPartial?.previewMap;
@@ -1842,7 +1759,7 @@ function MindMapPageContent() {
 
   if (error) {
     const { title, description, canRetry, signIn, aiLab, sample } = getCanvasLoadError(error, {
-      signedIn: Boolean(user), guest: !user && Boolean(params.isGhost || params.guestMapId),
+      signedIn: Boolean(user), guest: false,
     });
 
     return (
@@ -1899,7 +1816,7 @@ function MindMapPageContent() {
     );
   }
 
-  const feedbackMapId = user && !isReadOnlyPublicView && !params.guestMapId && mindMap.mode !== 'compare' ? mindMap.id : undefined;
+  const feedbackMapId = user && !isReadOnlyPublicView && mindMap.mode !== 'compare' ? mindMap.id : undefined;
   const activeFeedback = feedbackMap && feedbackMap.userId === user?.id && feedbackMap.id === feedbackMapId ? feedbackMap : undefined;
   const noteFeedbackContext = (context: FirstMapContext) => {
     if (!feedbackMapId || !user) return;
@@ -1954,7 +1871,7 @@ function MindMapPageContent() {
             aiPersona={mindMap.aiPersona || aiPersona}
             onRegenerate={handleRegenerateClick}
             isRegenerating={isLoading}
-            canRegenerate={mode !== 'self-reference' && mindMap?.mode !== 'compare' && !isReadOnlyPublicView && !params.guestMapId}
+            canRegenerate={mode !== 'self-reference' && mindMap?.mode !== 'compare' && !isReadOnlyPublicView}
             isReadOnlyPublicView={isReadOnlyPublicView}
             onMapPublished={mapTracker.trackMapPublished}
             onMapUnpublished={mapTracker.trackMapUnpublished}
@@ -2223,9 +2140,6 @@ function MindMapPageContent() {
           onLatestResponse={handleLatestChatResponse}
         />
       </ErrorBoundary>
-
-      {/* Ghost mode: show signup banner after map generation */}
-      {params.isGhost && <GhostSignupBanner trigger="auto" delay={5000} />}
 
     </>
   );

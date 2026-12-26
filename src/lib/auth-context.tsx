@@ -3,7 +3,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { SupabaseClient, Session, AuthChangeEvent } from '@supabase/supabase-js';
 import { createClient } from '@/lib/client';
-import { requestGuestMapImport, requestGoogleGuestMapImport } from '@/lib/guest-map-import';
 import { beginGoogleSignInActivity, clearGoogleSignInActivity, recordSignInActivity } from '@/lib/auth-login-activity';
 
 export interface User {
@@ -21,10 +20,10 @@ interface AuthContextType {
   session: Session | null;
   isUserLoading: boolean;
   recoveryUserId: string | null;
-  signIn: (email: string, password: string, saveGuestMaps?: boolean) => Promise<{ error: Error | null }>;
+  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signUp: (email: string, password: string, username?: string) => Promise<{ error: Error | null; needsEmailConfirmation?: boolean }>;
   signOut: (scope?: 'local' | 'global') => Promise<void>;
-  signInWithGoogle: (saveGuestMaps?: boolean) => Promise<{ error: Error | null }>;
+  signInWithGoogle: () => Promise<{ error: Error | null }>;
   resetPassword: (email: string) => Promise<{ error: Error | null }>;
   isAdmin: boolean;
 }
@@ -138,25 +137,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
   }, [supabase]);
 
-  const signIn = useCallback(async (email: string, password: string, saveGuestMaps = false) => {
+  const signIn = useCallback(async (email: string, password: string) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
-    const cancelImport = saveGuestMaps ? requestGuestMapImport(email) : undefined;
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) cancelImport?.();
-    else if (data?.session) recordSignInActivity(data.session.user.id, 'password');
+    if (!error && data?.session) recordSignInActivity(data.session.user.id, 'password');
     return { error: error as Error | null };
   }, [supabase]);
 
   const signUp = useCallback(async (email: string, password: string, username?: string) => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
-    const cancelImport = requestGuestMapImport(email);
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { data: { username: username || email.split('@')[0] } },
     });
-    if (error) cancelImport?.();
-    else if (data?.session) recordSignInActivity(data.session.user.id, 'signup');
+    if (!error && data?.session) recordSignInActivity(data.session.user.id, 'signup');
     return { error: error as Error | null, needsEmailConfirmation: !error && !data.session };
   }, [supabase]);
 
@@ -166,7 +161,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (error) throw error;
   }, [supabase]);
 
-  const signInWithGoogle = useCallback(async (saveGuestMaps = false) => {
+  const signInWithGoogle = useCallback(async () => {
     if (!supabase) return { error: new Error('Supabase not initialized') };
     const origin = typeof window !== 'undefined' ? window.location.origin : (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
     const redirectUrl = `${origin}/auth/callback`;
@@ -180,7 +175,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
       }
     }
-    const cancelImport = saveGuestMaps ? requestGoogleGuestMapImport() : undefined;
     beginGoogleSignInActivity(session?.user.last_sign_in_at);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
@@ -193,7 +187,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
       },
     });
     if (error) {
-      cancelImport?.();
       clearGoogleSignInActivity();
     }
     return { error: error as Error | null };

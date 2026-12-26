@@ -4,7 +4,7 @@ const features = {
   tour: { path: '/canvas', query: 'tour=mindscape', section: 'canvas-tour', heading: 'First visit and Canvas tour', label: 'Try the Canvas tour' },
   sources: { path: '/', query: 'mode=sources', section: 'combine-sources', heading: 'Combine Sources', label: 'Try Combine Sources' },
   gallery: { path: '/canvas', query: 'tour=mindscape', section: 'canvas-and-library-images', heading: 'Images in Canvas and Library', label: 'Try the sample gallery' },
-  guest: { path: '/library', query: '', section: 'guest-maps', heading: 'Guest maps', label: 'Open Library' },
+  guest: { path: '/library', query: '', section: 'free-starter-maps', heading: 'Starter maps', label: 'Open Library' },
   login: { path: '/login', query: '', section: 'home-help-and-navigation', heading: 'Home, help, and navigation', label: 'See the new sign-in page' },
 } as const;
 

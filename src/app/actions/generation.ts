@@ -65,6 +65,7 @@ export async function generateMindMapAction(
       return { data: null, error: 'Context exceeds maximum allowed size.' };
     }
 
+    options.enforceFreeMapQuota = true;
     const effectiveApiKey = await resolveApiKey(options);
     const rawDepth = input.depth || 'auto';
 
@@ -209,6 +210,7 @@ export async function generateMindMapFromImageAction(
 
   try {
     const depth = input.depth || 'low';
+    options.enforceFreeMapQuota = true;
     const effectiveApiKey = await resolveApiKey(options);
     const rawResult = await generateMindMapFromImage({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
     if (!rawResult) return { data: null, error: 'AI failed to process image.' };
@@ -238,6 +240,7 @@ export async function generateMindMapFromPdfAction(
   }
 
   try {
+    options.enforceFreeMapQuota = true;
     const effectiveApiKey = await resolveApiKey(options);
     const rawDepth = input.depth || 'auto';
     const depth = (rawDepth === 'auto')
@@ -276,6 +279,7 @@ export async function generateMindMapFromTextAction(
   }
 
   try {
+    options.enforceFreeMapQuota = true;
     const effectiveApiKey = await resolveApiKey(options);
     const rawDepth = input.depth || 'auto';
     const depth = (rawDepth === 'auto')
@@ -309,6 +313,7 @@ export async function generateYouTubeMindMapAction(
   options: AIActionOptions = {}
 ) {
   try {
+    options.enforceFreeMapQuota = true;
     const effectiveApiKey = await resolveApiKey(options);
     const finalOptions = {
       provider: options.provider || 'pollinations',
@@ -333,7 +338,7 @@ export async function generateYouTubeMindMapAction(
     return { data: sanitized, error: null };
   } catch (error) {
     console.error('Error in generateYouTubeMindMapAction:', error);
-    return { data: null, error: 'Failed to initiate YouTube mind map generation.' };
+    return { data: null, error: toSafeActionError(error, 'Failed to initiate YouTube mind map generation.') };
   }
 }
 
@@ -369,6 +374,7 @@ export async function generateMindMapFromWebsiteAction(
   try {
     // P0 SECURITY: authenticate before doing any outbound work (SSRF-guarded
     // website extraction is expensive — gate it behind the session first).
+    options.enforceFreeMapQuota = true;
     const effectiveApiKey = await resolveApiKey(options);
 
     // 1. Extract content from the website

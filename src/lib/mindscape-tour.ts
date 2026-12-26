@@ -21,7 +21,7 @@ export const MINDSCAPE_TOUR_MAP: SingleMindMapData = {
   subTopics: [
     branch('create', 'Create a map', 'sparkles', 'Choose a mode on Home based on what you want to learn.', [
       group('home-modes', 'Two ways to create', 'Start with one topic or build a map from one or more sources.', [
-        node('create-map', 'Create Map', 'Enter a topic, paste a supported link, or attach a PDF, image, or plain-text file on Home. As a guest, you can try a limited number of basic maps without an account.', 'file-text'),
+        node('create-map', 'Create Map', 'Sign in to enter a topic, paste a supported link, or attach a PDF, image, or plain-text file on Home. Your first 5 mind maps are free with no API key required.', 'file-text'),
         node('combine-sources', 'Combine Sources', 'Sign in and enter a topic, paste a link or note, or attach a file. One source is enough; add more before generating if you need them.', 'layers'),
       ]),
       group('source-types', 'What can I add?', 'Start from a question or bring material you already have.', [
@@ -50,8 +50,8 @@ export const MINDSCAPE_TOUR_MAP: SingleMindMapData = {
       ]),
     ]),
     branch('keep', 'Save and share', 'library', 'Keep a personal copy or choose who should see it.', [
-      group('saving-maps', 'Where maps live', 'Guest maps and account maps are stored differently.', [
-        node('guest-maps', 'Guest maps', 'Guest-generated maps stay in the browser that created them for up to 24 hours. Reopen the latest available map from Home or Library. After signup in that browser, unexpired maps are saved privately when you sign in. If you already have an account, use Save guest maps to Library.', 'clock'),
+      group('saving-maps', 'Where maps live', 'Sign in to get 5 free starter maps and save everything in your Library.', [
+        node('free-starter-maps', 'Starter maps', 'Sign in to create your first 5 mind maps using MindScape’s built-in Pollinations key — no API key setup required. After 5 maps, connect your own key in Profile → AI Lab for unlimited generation.', 'sparkles'),
         node('library', 'Your Library', 'Sign in to save and organize maps in your Library. New maps saved from Canvas can get a Library cover in the background. This tour is only a sample and is not added to your account. You can also open it from the sign-in page without signing in.', 'library'),
       ]),
       group('sharing-maps', 'Share or discover', 'Choose intentionally before sharing your work.', [

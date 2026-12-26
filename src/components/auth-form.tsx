@@ -54,7 +54,7 @@ function SignupFieldGroup({ aligned, isSignUp, children }: { aligned: boolean; i
   return aligned ? <div className={signupStyles.pageFields} data-mode={isSignUp ? 'signup' : 'signin'}>{children}</div> : <>{children}</>;
 }
 
-export function AuthForm({ onSuccess, headingAs = 'h2', saveGuestMaps = false, presentation = 'card' }: { onSuccess?: () => void; headingAs?: 'h1' | 'h2'; saveGuestMaps?: boolean; presentation?: 'card' | 'page' }) {
+export function AuthForm({ onSuccess, headingAs = 'h2', presentation = 'card' }: { onSuccess?: () => void; headingAs?: 'h1' | 'h2'; presentation?: 'card' | 'page' }) {
   const isPage = presentation === 'page';
   const HeadingTag = headingAs;
   const [email, setEmail] = useState('');
@@ -103,7 +103,7 @@ export function AuthForm({ onSuccess, headingAs = 'h2', saveGuestMaps = false, p
         }
 
         if (needsEmailConfirmation) {
-          toast({ title: 'Check your email', description: 'Confirm your account, then sign in in this browser to save any guest maps that are still here.' });
+          toast({ title: 'Check your email', description: 'Confirm your account, then sign in to start creating your first 5 free mind maps — no API key required.' });
           switchMode(false);
           return;
         }
@@ -119,7 +119,7 @@ export function AuthForm({ onSuccess, headingAs = 'h2', saveGuestMaps = false, p
 
         toast({ title: 'Account created successfully!' });
       } else {
-        const { error: signInError } = await signIn(email, password, saveGuestMaps);
+        const { error: signInError } = await signIn(email, password);
 
         if (signInError) {
           setError(getAuthErrorMessage(signInError));
@@ -151,7 +151,7 @@ export function AuthForm({ onSuccess, headingAs = 'h2', saveGuestMaps = false, p
     setIsGoogleLoading(true);
     console.log('[Google Login] Starting OAuth flow...');
     try {
-      const result = await signInWithGoogle(isSignUp || saveGuestMaps);
+      const result = await signInWithGoogle();
       console.log('[Google Login] Result:', result);
 
       if (result.error) {
@@ -274,9 +274,7 @@ export function AuthForm({ onSuccess, headingAs = 'h2', saveGuestMaps = false, p
                 </HeadingTag>
                 <p className={`text-muted-foreground ${isPage || isSignUp ? 'text-sm' : 'text-base'}`}>
                   {isPage
-                    ? saveGuestMaps
-                      ? 'Sign in or create an account to save the guest maps still in this browser.'
-                      : 'Keep your mind maps in one place.'
+                    ? 'Keep your mind maps in one place. First 5 maps free — no API key required.'
                     : isSignUp ? 'Start your knowledge journey today' : 'Sign in to access your mind maps'}
                 </p>
               </div>

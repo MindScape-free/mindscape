@@ -252,8 +252,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
           onChunk(chunk);
         })
         : await route.adapter.generate(input);
-      // Guest maps have already reserved their independent IP quota.
-      const result = agent?.guestMap ? await call() : await withLegacyQuota(options.verifiedUserId, task, estimateLegacyTokens(input.systemPrompt + input.userPrompt, input.maxTokens, input.images?.length), call, r => r.usage);
+      const result = await withLegacyQuota(options.verifiedUserId, task, estimateLegacyTokens(input.systemPrompt + input.userPrompt, input.maxTokens, input.images?.length), call, r => r.usage);
       if (!onChunk && request.schema && request.strict && (!result.content || !request.schema.safeParse(result.content).success)) {
         throw new StructuredOutputError('AI response did not match the required schema structure.', result.raw);
       }

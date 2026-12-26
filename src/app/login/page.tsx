@@ -188,8 +188,7 @@ function LoginForm() {
   }
 
   return (
-    <AuthForm onSuccess={() => router.push(redirect)} headingAs="h1" presentation="page"
-      saveGuestMaps={searchParams.get('saveGuestMaps') === '1'} />
+    <AuthForm onSuccess={() => router.push(redirect)} headingAs="h1" presentation="page" />
   );
 }
 

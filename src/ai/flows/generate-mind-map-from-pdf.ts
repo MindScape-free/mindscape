@@ -14,6 +14,7 @@ import {
 } from '@/ai/schemas/generate-mind-map-from-text-schema';
 import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { tryStreamMindMapJson } from '@/ai/flows/stream-mind-map';
 import { analyzeDocument } from '@/knowledge-engine';
 import { buildPersonaInstruction, NODE_DESCRIPTION_RULE, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
 
@@ -156,10 +157,28 @@ RULES:
             console.log(`📄 PMG Pipeline: Generation attempt ${attempt + 1}/${attempts}...`);
             const capability = depth === 'deep' ? 'reasoning' : (depth === 'medium' ? 'creative' : 'fast');
             reportMapGenerationStage('drafting');
-            const result = await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
+            const maxTokens = depth === 'deep' ? 12_000 : depth === 'medium' ? 8_000 : 4_500;
+            const streamed = attempt === 0
+              ? await tryStreamMindMapJson({
+                  systemPrompt,
+                  userPrompt,
+                  schema: GenerateMindMapFromTextOutputSchema,
+                  strict: strict ?? true,
+                  maxTokens,
+                  provider,
+                  apiKey,
+                  apiKeys: input.apiKeys,
+                  baseUrls: input.baseUrls,
+                  model,
+                  capability,
+                  taskType: 'generate-mind-map-from-pdf',
+                })
+              : null;
+            const result = streamed || await generateContent({ apiKeys: input.apiKeys, baseUrls: input.baseUrls,
 provider, apiKey, model, systemPrompt, userPrompt,
                 schema: GenerateMindMapFromTextOutputSchema,
                 strict: strict ?? true,
+                taskType: 'generate-mind-map-from-pdf',
                 options: { capability },
             });
 

@@ -21,12 +21,6 @@ type Inputs = {
   image: GenerateMindMapFromImageInput;
   website: LinkInput;
   youtube: LinkInput;
-  'guest-topic': { topic: string };
-  'guest-text': { text: string; topic?: string };
-  'guest-pdf': { text: string; topic?: string };
-  'guest-image': { imageDataUri: string; topic?: string };
-  'guest-website': { url: string; topic?: string };
-  'guest-youtube': { url: string; topic?: string };
 };
 
 type Result = { data: MindMapData | null; error: string | null };

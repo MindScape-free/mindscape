@@ -21,7 +21,6 @@ const rateLimits: Record<string, RateLimitConfig> = {
   upload: { windowMs: 60 * 1000, maxRequests: 5 },
   analytics: { windowMs: 60 * 1000, maxRequests: 120 },
   feedback: { windowMs: 15 * 60 * 1000, maxRequests: 5 },
-  ghost: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 4 },
   guestLocal: { windowMs: 24 * 60 * 60 * 1000, maxRequests: 4 },
   health: { windowMs: 60 * 1000, maxRequests: 10 },
   verify: { windowMs: 60 * 1000, maxRequests: 60 },
@@ -134,22 +133,8 @@ export async function checkRateLimit(
           reset: Number(payload.reset),
         };
       }
-      if (error && type === 'ghost') {
-        return {
-          success: false,
-          remaining: 0,
-          reset: Date.now() + config.windowMs,
-        };
-      }
     } catch (err) {
       console.warn('[RateLimit] Database rate check failed:', err);
-      if (type === 'ghost') {
-        return {
-          success: false,
-          remaining: 0,
-          reset: Date.now() + config.windowMs,
-        };
-      }
     }
   }
 

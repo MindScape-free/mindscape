@@ -29,7 +29,6 @@ export function useMindMapRouter() {
             publicMapId: searchParams.get('publicMapId'),
             studioId: searchParams.get('studioId'),
             compareHistoryId: searchParams.get('compareHistoryId'),
-            guestMapId: searchParams.get('guestMapId'),
             challenge: searchParams.get('challenge'),
             lang: searchParams.get('lang') || 'en',
             depth,
@@ -42,14 +41,13 @@ export function useMindMapRouter() {
             useSearch: searchParams.get('useSearch') || 'false',
             mode: searchParams.get('mode'),
             ownerId: searchParams.get('ownerId'),
-            isGhost: searchParams.get('ghost') === 'true',
         };
     }, [searchParams]);
 
     const navigateToMap = useCallback((id: string, topic?: string, nestedSwitch = false) => {
         const newParams = new URLSearchParams(searchParams.toString());
         if (nestedSwitch) {
-            for (const key of ['publicMapId', 'sharedMapId', 'studioId', 'compareHistoryId', 'guestMapId', 'ownerId', 'ghost', 'selfReference', 'topic1', 'topic2', 'sessionId', 'parent', 'mapAgentId', 'mapAgentName']) newParams.delete(key);
+            for (const key of ['publicMapId', 'sharedMapId', 'studioId', 'compareHistoryId', 'ownerId', 'selfReference', 'topic1', 'topic2', 'sessionId', 'parent', 'mapAgentId', 'mapAgentName']) newParams.delete(key);
         }
         newParams.set('mapId', id);
         if (topic) newParams.delete('topic'); // Use ID as primary
@@ -85,7 +83,6 @@ export function useMindMapRouter() {
             topic2: params.topic2,
             sessionId: params.sessionId,
             compareHistoryId: params.compareHistoryId,
-            guestMapId: params.guestMapId,
             mapId: params.mapId,
             sharedMapId: params.sharedMapId,
             publicMapId: params.publicMapId,

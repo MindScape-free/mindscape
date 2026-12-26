@@ -8,6 +8,7 @@ import {
 } from '@/ai/schemas/generate-mind-map-from-text-schema';
 import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent, AIProvider } from '@/ai/client-dispatcher';
+import { tryStreamMindMapJson } from '@/ai/flows/stream-mind-map';
 import { analyzeDocument } from '@/knowledge-engine';
 import { INSTAGRAM_REEL_CAPTION_ONLY } from '@/lib/instagram-reel';
 import { buildPersonaInstruction, NODE_DESCRIPTION_RULE, SYSTEM_GUARANTEES as BASE_SYSTEM_GUARANTEES } from '@/ai/prompt-helpers';
@@ -160,6 +161,23 @@ RULES:
 
   try {
     reportMapGenerationStage('drafting');
+    const maxTokens = depth === 'deep' ? 12_000 : depth === 'medium' ? 8_000 : 4_500;
+    const streamed = await tryStreamMindMapJson({
+      systemPrompt,
+      userPrompt,
+      schema: GenerateMindMapFromTextOutputSchema,
+      strict: strict ?? true,
+      maxTokens,
+      provider,
+      apiKey,
+      apiKeys: input.apiKeys,
+      baseUrls: input.baseUrls,
+      model,
+      capability,
+      freeOnly: input.freeOnly,
+      taskType: 'generate-mind-map-from-text',
+    });
+    if (streamed) return streamed;
     return await generateContent({ freeOnly: input.freeOnly, apiKeys: input.apiKeys, baseUrls: input.baseUrls,
 provider, apiKey, model, systemPrompt, userPrompt, schema: GenerateMindMapFromTextOutputSchema, strict: strict ?? true, capability, taskType: 'generate-mind-map-from-text' });
   } catch (e: any) {
