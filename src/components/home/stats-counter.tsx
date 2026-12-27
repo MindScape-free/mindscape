@@ -142,7 +142,7 @@ export function StatsCounter() {
               <StatCard
                 key={stat.label}
                 {...stat}
-                value={shouldReduceMotion || settledBeforeData || alreadyVisible ? stat.value : Math.floor(stat.value * progress)}
+                value={shouldReduceMotion || settledBeforeData || alreadyVisible || visibleAt === null ? stat.value : Math.floor(stat.value * progress)}
               />
             ))
           )}

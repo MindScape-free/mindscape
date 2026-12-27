@@ -22,6 +22,7 @@ try {
     'src/lib/mind-map-proposals.ts',
     'src/ai/tools/study-coach-tools.ts',
     'src/lib/app-url.ts',
+    'src/server/ai/free-map-quota.ts',
   ].map((file) => resolve(root, file));
 
   const tempConfig = {
@@ -431,6 +432,23 @@ try {
       getPublicAppUrl({ nextPublicAppUrl: 'http://localhost:3000', nodeEnv: 'development' }),
       'http://localhost:3000',
     );
+  });
+
+  // 10. free-map-quota tests (pure evaluator)
+  const quotaPath = join(outDir, 'src/server/ai/free-map-quota.js');
+  writeFileSync(quotaPath, readFileSync(quotaPath, 'utf8').replaceAll('require("server-only");', ''));
+  const { evaluateFreeMapQuota, FREE_STARTER_MAPS_LIMIT } = require(quotaPath);
+
+  test('evaluateFreeMapQuota allows first 5 starter maps and computes remaining', () => {
+    assert.equal(FREE_STARTER_MAPS_LIMIT, 5);
+    assert.deepEqual(evaluateFreeMapQuota(0), { limit: 5, used: 0, remaining: 5, allowed: true });
+    assert.deepEqual(evaluateFreeMapQuota(4), { limit: 5, used: 4, remaining: 1, allowed: true });
+  });
+
+  test('evaluateFreeMapQuota blocks at 5+ maps and clamps invalid inputs', () => {
+    assert.deepEqual(evaluateFreeMapQuota(5), { limit: 5, used: 5, remaining: 0, allowed: false });
+    assert.deepEqual(evaluateFreeMapQuota(9), { limit: 5, used: 9, remaining: 0, allowed: false });
+    assert.deepEqual(evaluateFreeMapQuota(-3), { limit: 5, used: 0, remaining: 5, allowed: true });
   });
 
   console.log(`\n${passed} tests passed.`);

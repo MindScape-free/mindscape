@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
+import { getPublicAppUrl } from '@/lib/app-url';
 import { ArrowRight, Network } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
     images: ['/MindScape-Logo.png'],
   },
   alternates: {
-    canonical: `${process.env.NEXT_PUBLIC_APP_URL || 'https://mindscape-free.vercel.app'}/use-cases/ai-mind-map-generator`,
+    canonical: `${getPublicAppUrl()}/use-cases/ai-mind-map-generator`,
   },
 };
 

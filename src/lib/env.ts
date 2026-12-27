@@ -79,6 +79,9 @@ export function getEnv(): EnvVars {
   }
 
   // Optional vars: only warn on the server (not expected in browser)
+  // Additional opt-in flags read directly at runtime:
+  //   - USE_VERCEL_AI_SDK=true (enables Vercel AI SDK Standard Chat map/proposal/study-coach tools)
+  //   - FREELLMAPI_BASE_URL (optional default HTTPS router URL paired only with FREELLMAPI_API_KEY)
   if (isServer()) {
     const checks: Array<[string, string]> = [
       ['SUPABASE_SERVICE_ROLE_KEY', 'Admin ops fall back to anon key (limited).'],

@@ -31,8 +31,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ agents: safeAgents });
   } catch (error) {
+    console.error('[GET /api/agents] Failed to list agents:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to list agents' },
+      { error: 'Failed to list agents' },
       { status: 500 }
     );
   }

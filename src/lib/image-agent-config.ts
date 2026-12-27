@@ -308,15 +308,3 @@ export function sanitizeImageAgentConfig(raw: unknown): ImageAgentConfig {
     aspectRatios: sanitizeAspectRatios(input.aspectRatios),
   };
 }
-
-export function buildImageAgentUpsertSql(config: ImageAgentConfig): string {
-  const sanitized = sanitizeImageAgentConfig(config);
-  const escapedJson = JSON.stringify(sanitized, null, 2).replace(/'/g, "''");
-  return [
-    'INSERT INTO public.builtin_agent_settings (agent_id, config, updated_at)',
-    `VALUES ('${IMAGE_AGENT_ID}', '${escapedJson}'::jsonb, now())`,
-    'ON CONFLICT (agent_id) DO UPDATE SET',
-    '  config = EXCLUDED.config,',
-    '  updated_at = EXCLUDED.updated_at;',
-  ].join('\n');
-}

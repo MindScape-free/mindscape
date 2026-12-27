@@ -11,7 +11,8 @@ export default function PrivacyPolicyPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 pb-20 pt-28 text-foreground sm:pt-32">
       <Link href="/" className="text-sm text-muted-foreground underline underline-offset-4">MindScape home</Link>
-      <h1 className="mb-4 mt-6 text-4xl font-bold tracking-tight">MindScape Privacy Policy</h1>
+      <h1 className="mb-2 mt-6 text-4xl font-bold tracking-tight">MindScape Privacy Policy</h1>
+      <p className="mb-4 text-xs font-medium uppercase tracking-wider text-muted-foreground/80">Last updated: December 27, 2026</p>
       <p className="text-muted-foreground">This policy explains what MindScape collects and how it uses that information to create, save, and share learning maps.</p>
 
       <div className="mt-9 space-y-8 text-sm leading-relaxed text-muted-foreground sm:text-base">

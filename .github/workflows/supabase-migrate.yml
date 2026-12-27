@@ -21,8 +21,8 @@ jobs:
         id: check-secrets
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_ID" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping Supabase migration push: one or more required secrets are not configured."
+            echo "::error::Supabase migration secrets are missing (SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_ID, SUPABASE_DB_PASSWORD). Configure them in GitHub repository secrets or run migrations manually."
+            exit 1
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi

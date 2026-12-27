@@ -1,9 +1,22 @@
+import { z } from 'zod';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAdminRequest } from '@/lib/supabase-server';
 import { deleteModel, getModelById, updateModel } from '@/server/models/model-store';
 
 export const runtime = 'nodejs';
 const NO_STORE = { 'Cache-Control': 'no-store' };
+const UpdateModelSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  model: z.string().trim().min(1).max(200).optional(),
+  icon: z.string().max(120).optional().nullable(),
+  description: z.string().max(500).optional().nullable(),
+  url: z.string().max(2048).optional().nullable(),
+  apiKey: z.string().max(1024).optional().nullable(),
+  provider: z.string().max(80).optional().nullable(),
+  type: z.enum(['text', 'image', 'embedding', 'audio']).optional(),
+  isActive: z.boolean().optional(),
+  metadata: z.record(z.unknown()).optional(),
+});
 
 export async function GET(
   req: NextRequest,
@@ -25,8 +38,9 @@ export async function GET(
     }
     return NextResponse.json({ model }, { headers: NO_STORE });
   } catch (error) {
+    console.error('[GET /api/admin/models/[id]] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to fetch model' },
+      { error: 'Failed to fetch model' },
       { status: 500, headers: NO_STORE }
     );
   }
@@ -46,15 +60,23 @@ export async function PATCH(
 
   try {
     const { id } = await context.params;
-    const body = await req.json();
+    const raw = await req.json();
+    const parsed = UpdateModelSchema.safeParse(raw);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Invalid model update payload' },
+        { status: 400, headers: NO_STORE }
+      );
+    }
+    const body = parsed.data;
     const updated = await updateModel(id, {
       name: body.name,
       model: body.model,
-      icon: body.icon,
-      description: body.description,
-      url: body.url,
-      apiKey: body.apiKey,
-      provider: body.provider,
+      icon: body.icon ?? undefined,
+      description: body.description ?? undefined,
+      url: body.url ?? undefined,
+      apiKey: body.apiKey ?? undefined,
+      provider: body.provider ?? undefined,
       type: body.type,
       isActive: body.isActive,
       metadata: body.metadata,
