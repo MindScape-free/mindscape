@@ -14,7 +14,6 @@
 import { ModelCapability } from './pollinations-client';
 import { orchestrate } from './providers/orchestrator';
 import { StructuredOutputError } from './providers/post-processor';
-import { getAgentExecution } from '@/server/agents/agent-execution';
 
 export { StructuredOutputError };
 export type AIProvider = 'pollinations' | 'openrouter' | 'nvidia' | 'freellmapi';

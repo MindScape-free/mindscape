@@ -1424,7 +1424,7 @@ function MindMapPageContent() {
       : '/canvas';
     toast({
       title: `Sign in to use ${featureLabel}`,
-      description: 'Guest maps are read-only. Sign in free to chat with AI, explain nodes, and take quizzes.',
+      description: 'This map is read-only while signed out. Sign in to chat with AI, explain nodes, and take quizzes.',
       action: (
         <ToastAction altText="Sign in" onClick={() => router.push(`/login?redirect=${encodeURIComponent(redirect)}`)}>
           Sign in
@@ -1759,7 +1759,7 @@ function MindMapPageContent() {
 
   if (error) {
     const { title, description, canRetry, signIn, aiLab, sample } = getCanvasLoadError(error, {
-      signedIn: Boolean(user), guest: false,
+      signedIn: Boolean(user),
     });
 
     return (

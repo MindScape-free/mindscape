@@ -2,16 +2,13 @@ import { VIDEO_UNREADABLE } from './video-link';
 import { INSTAGRAM_REEL_UNREADABLE } from './instagram-reel';
 import { COMPARISON_RETIRED_MESSAGE } from './retired-compare';
 
-export const GUEST_DAILY_LIMIT = 'Daily guest map limit reached.';
-export const GUEST_GENERATION_UNAVAILABLE = 'Guest map generation is temporarily unavailable.';
-
-export function getCanvasLoadError(error: string, { signedIn, guest }: { signedIn: boolean; guest: boolean }) {
+export function getCanvasLoadError(error: string, { signedIn }: { signedIn: boolean }) {
   const message = error.toLowerCase();
   const quota = /rate limit|429|quota/.test(message);
   const credentials = /api key|unauthorized|\b401\b|\b403\b|authentication required|sign in/.test(message);
   const unavailable = /no compatible ai provider|no connected ai provider|unreadable response/.test(message);
   const timeout = /timed out|timeout|fetch failed/.test(message);
-  const base = { canRetry: true, signIn: false, aiLab: false, sample: guest };
+  const base = { canRetry: true, signIn: false, aiLab: false, sample: !signedIn };
   if (error.includes(VIDEO_UNREADABLE)) return {
     ...base, canRetry: false, title: 'Could not read this video',
     description: 'The site did not expose enough readable content. Try another public video link.',
@@ -24,17 +21,9 @@ export function getCanvasLoadError(error: string, { signedIn, guest }: { signedI
     ...base, canRetry: false, title: 'Compare mode has been retired',
     description: 'Use Combine Sources on Home to create a map from one or more inputs. Saved comparisons still open from your Library.',
   };
-  if (error === GUEST_DAILY_LIMIT || message.includes('daily limit for free map generation')) return {
-    ...base, canRetry: false, signIn: !signedIn, sample: true, title: 'Daily guest map limit reached',
-    description: 'Guests can generate up to 4 maps per IP every 24 hours. Try again after the limit resets, or explore the sample map now.',
-  };
-  if (message.includes('no recent guest map')) return {
-    ...base, canRetry: false, sample: true, title: 'No recent guest map',
-    description: 'Guest maps stay in the browser that created them for up to 24 hours. Try a new map or open the Canvas tour.',
-  };
-  if (guest && (error === GUEST_GENERATION_UNAVAILABLE || unavailable || credentials || quota || timeout)) return {
-    ...base, signIn: true, title: 'Guest map generation is temporarily unavailable',
-    description: 'Try again later, or open the interactive sample map now. The sample needs no account or AI key.',
+  if (/^you've used your \d+ free starter maps\./.test(message)) return {
+    ...base, canRetry: false, signIn: !signedIn, aiLab: signedIn, title: 'Free starter maps used',
+    description: 'Connect your own API key in Profile → AI Lab to create more mind maps. Your provider’s usage limits still apply.',
   };
   if (quota) return { ...base, title: 'Too many requests right now', description: 'The AI provider is at its usage limit. Try again later.' };
   if (timeout) return { ...base, title: 'Connection timed out', description: 'The request took too long. Try again in a moment.' };

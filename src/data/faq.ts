@@ -20,11 +20,11 @@ const FAQ = {
   },
   start: {
     question: 'How do I create my first mind map?',
-    answer: 'On Home, choose Create Map, enter a topic, paste a link, or attach a supported file. Select Generate to open the result in Canvas.',
+    answer: 'Sign in, then on Home choose Create Map, enter a topic, paste a link, or attach a supported file. Select Generate to open the result in Canvas.',
   },
   account: {
     question: 'Do I need an account?',
-    answer: 'You can try a limited number of basic maps as a guest. Guest maps stay in this browser for up to 24 hours. After signup, sign in in the same browser to save unexpired guest maps to your Library. If you already have an account, use Save guest maps to Library. The MindScape Canvas tour is available without AI generation. Sign in to save maps to your Library, combine sources or use Canvas chat.',
+    answer: 'Yes, sign in to create and save mind maps. Your first 5 starter maps are free with no personal API key required. After that, connect your own provider key in Profile → AI Lab. You can explore the interactive Canvas tour without signing in.',
   },
   modes: {
     question: 'When should I use Create Map or Combine Sources?',
@@ -64,7 +64,7 @@ const FAQ = {
   },
   generationError: {
     question: 'What should I do if generation fails?',
-    answer: 'As a guest, try again later or open the Canvas tour without an account or AI key. If you are signed in, check your provider connection in Profile → AI Lab. For Pollinations, check your Pollen balance. If a file or link failed to load, try another source or paste its text. Use Feedback if the problem persists.',
+    answer: 'Sign in before generating. If you have used your free starter maps, add a personal API key in Profile → AI Lab. If your own provider fails, check the key and usage limits (including Pollen for Pollinations). If a file or link fails to load, try another source or paste its text. Use Feedback if the problem persists.',
   },
   views: {
     question: 'What is the difference between Explore View and Branch View?',
