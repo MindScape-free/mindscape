@@ -47,12 +47,13 @@ function buildRoutes(request: AIRequest, options: OrchestratorOptions, streaming
 
 async function recordTelemetry(request: AIRequest, task: string, route: string, model: string, result?: AIResponse, error?: string, durationMs?: number) {
   try {
-    await getSupabaseAdmin().from('ai_calls').insert({
+    const { error: writeError } = await getSupabaseAdmin().from('ai_calls').insert({
       task_type: task, provider: result?.provider || route, model: result?.model || model,
       duration_ms: result?.latencyMs ?? durationMs ?? 0, was_error: !result, error_message: error || null,
       user_id: request.userId || null, repair_applied: result?.repairApplied || false, salvaged: result?.salvaged || false,
       metadata: { requestedModel: model }, created_at: new Date().toISOString(),
-    });
+    }).abortSignal(AbortSignal.timeout(3000));
+    if (writeError) console.warn('[Orchestrator] AI telemetry unavailable.');
   } catch {
     console.warn('[Orchestrator] AI telemetry unavailable.');
   }
@@ -144,7 +145,9 @@ async function runPersonalAgent(
       if (backup && route.model) recordAgentModelOutcome('pollinations', agent.category, route.model, true);
       reportMapGenerationEvent({ kind: 'provider_success', provider: result.provider, model: result.model,
         durationMs: result.latencyMs, message: backup ? 'Quest-only Pollinations backup succeeded' : 'Your provider succeeded' });
-      void recordTelemetry(input, task, route.provider, model, result);
+      const telemetry = recordTelemetry(input, task, route.provider, model, result);
+      if (agent.category === 'mindmap') await telemetry;
+      else void telemetry;
       return result;
     } catch (error) {
       const reason = classify(error);
@@ -185,6 +188,15 @@ async function runPersonalAgent(
 }
 
 async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: AIStreamCallback): Promise<AIResponse> {
+  const task = options.taskType || request.taskType || 'unknown';
+  const isMapGen = task === 'generate-mind-map' || task.startsWith('generate-mind-map-') || task === 'generate-mindmap-website';
+  if (isMapGen) {
+    // Both progressive and non-streamed calls must be attributed to the
+    // authenticated account, even when the optional legacy ledger is disabled.
+    const verifiedUserId = await (await import('@/lib/require-auth')).requireAuth();
+    options = { ...options, verifiedUserId };
+    request = { ...request, userId: verifiedUserId };
+  }
   const agent = getAgentExecution();
   if (agent) {
     if (agent.started) throw new AgentRoutingError('The selected Agent already attempted this request. Retry to start a new run.');
@@ -207,14 +219,12 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
   }
 
   const routes = buildRoutes(request, options, Boolean(onChunk), agent?.provider);
-  const task = options.taskType || request.taskType || 'unknown';
   if (!routes.length) {
     if (agent) throw new AgentRoutingError('The selected Agent’s provider connection is unavailable.');
     if (options.freeOnly) throw new Error('No free video map model is available. Try again later.');
     throw new Error('No compatible AI provider is configured. Add one working API key in Profile > AI Lab. Image inputs need a vision-capable provider.');
   }
   // Remove forced 70s deadline for mind map generation; only apply explicit caller timeout/budget.
-  const isMapGen = task === 'generate-mind-map' || task.startsWith('generate-mind-map-');
   const budgetMs = request.timeout || options.latencyBudget || (isMapGen ? undefined : 70_000);
   const deadline = budgetMs ? Date.now() + budgetMs : undefined;
   const failures: string[] = [];
@@ -268,7 +278,9 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
         message: `${result.provider || route.name} succeeded`,
       });
       if (agent && model) recordAgentModelOutcome(agent.provider, agent.category, model, true);
-      void recordTelemetry(request, task, route.name, model || 'auto', result);
+      const telemetry = recordTelemetry(request, task, route.name, model || 'auto', result);
+      if (isMapGen) await telemetry;
+      else void telemetry;
       return result;
     } catch (error) {
       if (error instanceof LegacyQuotaError) throw error;

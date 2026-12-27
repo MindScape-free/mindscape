@@ -52,7 +52,7 @@ function mapModelsToUI(apiModels: any[], type: 'text' | 'image'): ModelItem[] {
             value: name,
             label,
             icon: Icon,
-            isFree: m.isFree !== false
+            isFree: m.isFree === true
         };
     });
 }
@@ -123,7 +123,7 @@ export function CompactModelSelector({ value, onChange, className, freeOnly = fa
                                 <span className="truncate">{model.label}</span>
                             </div>
                             <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-mono uppercase tracking-wider ${model.isFree ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>
-                                {model.isFree ? 'Free' : 'Paid'}
+                                {model.isFree ? (config.provider === 'pollinations' ? 'Quest eligible' : 'Free') : 'Paid'}
                             </span>
                         </div>
                     </SelectItem>

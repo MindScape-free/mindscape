@@ -41,6 +41,7 @@ export interface BalanceCacheEntry {
 
 function isSafeUserFacingError(message: string): boolean {
   return (
+    message === 'Starter map quota could not be verified. Please try again shortly.' ||
     message.includes('Authentication required') ||
     message.includes('Rate limit') ||
     message.includes('Admin privileges') ||

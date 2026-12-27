@@ -113,9 +113,11 @@ export const GET = jsonSafe(async (req: Request) => {
           openrouterTextCache = data.data
             // OpenRouter models are mostly text models, filter out embedding/image generation if needed, but typically all are text/multimodal
             .map((m: any) => {
-              const costPrompt = parseFloat(m.pricing?.prompt || '0');
-              const costCompletion = parseFloat(m.pricing?.completion || '0');
-              const isFree = costPrompt === 0 && costCompletion === 0;
+              const zeroPrice = (price: unknown) => (typeof price === 'number' ||
+                (typeof price === 'string' && price.trim() !== '')) && Number(price) === 0;
+              const costCompletion = Number(m.pricing?.completion ?? NaN);
+              const isFree = typeof m.id === 'string' && m.id.endsWith(':free') &&
+                zeroPrice(m.pricing?.prompt) && zeroPrice(m.pricing?.completion);
               
               return {
                 id: m.id,
@@ -163,8 +165,8 @@ export const GET = jsonSafe(async (req: Request) => {
           .filter((m: any) => m.output_modalities?.includes('text') && m.category === 'text')
           .map((m: any) => {
             const cost = m.pricing?.completionTextTokens ? parseFloat(m.pricing.completionTextTokens) : 0;
-            // Free text models are explicitly not paid AND have a cost <= 0.000001 pollen
-            const isFree = m.paid_only === true ? false : (cost === 0 || cost <= 0.000001);
+            // Quest Pollen eligibility is not the same as zero token price.
+            const isFree = m.paid_only === false;
             
             return {
               id: m.name,
@@ -181,8 +183,7 @@ export const GET = jsonSafe(async (req: Request) => {
           .filter((m: any) => m.output_modalities?.includes('image') && m.category === 'image')
           .map((m: any) => {
             const cost = m.pricing?.completionImageTokens ? parseFloat(m.pricing.completionImageTokens) : 0.04;
-            // Free image models are explicitly not paid AND have a cost < 0.005 pollen
-            const isFree = m.paid_only === true ? false : (cost < 0.005);
+            const isFree = m.paid_only === false;
 
             return {
               id: m.name,

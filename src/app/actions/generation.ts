@@ -31,7 +31,20 @@ import { generateSearchContext } from './generateSearchContext';
 import { resolveApiKey, type AIActionOptions } from '@/server/ai/resolve-api-key';
 import { mapToMindMapData, normalizeDepth, apiCache, toSafeActionError, MAX_TOPIC_LENGTH, MAX_TEXT_LENGTH, MAX_IMAGE_DATA_URI_BYTES, IMAGE_DATA_URI_REGEX } from './core';
 
-const MAP_PROMPT_VERSION = 4;
+const MAP_PROMPT_VERSION = 5;
+
+// Do not spread client-supplied routing options over validated source content.
+// Only the resolver's provider credentials and selected model belong here.
+function resolvedProviderOptions(options: AIActionOptions, apiKey: string | undefined) {
+  return {
+    provider: options.provider,
+    model: options.model,
+    apiKey,
+    apiKeys: options.apiKeys,
+    baseUrls: options.baseUrls,
+    baseUrl: undefined,
+  };
+}
 
 export interface MapToMindMapDataOptions {
   isAiOutput?: boolean;
@@ -75,7 +88,19 @@ export async function generateMindMapAction(
       : 'default';
     const providerTag = options.provider || 'auto';
     const modelTag = options.model || 'auto';
-    const cacheKey = `map-v${MAP_PROMPT_VERSION}-${topic}-${rawDepth}-${input.persona || 'teacher'}-${input.targetLang || 'en'}-${providerTag}-${modelTag}-${keyTag}`;
+    // The parent topic changes the prompt. Use one canonical cache key for both
+    // stores, so standalone maps and sub-maps cannot accidentally share results.
+    const cacheKey = crypto.createHash('sha256').update(JSON.stringify({
+      topic,
+      parentTopic: input.parentTopic || '',
+      depth: rawDepth,
+      persona: input.persona || 'teacher',
+      lang: input.targetLang || 'en',
+      version: MAP_PROMPT_VERSION,
+      provider: providerTag,
+      model: modelTag,
+      keyTag,
+    })).digest('hex');
     const agentRun = getAgentExecution()?.category === 'mindmap';
     const cacheable = !agentRun && !input.context && !input.useSearch;
     if (cacheable) reportMapGenerationStage('cache');
@@ -86,16 +111,7 @@ export async function generateMindMapAction(
     }
 
     // ⚡ Persistent DB Cache Check (48 hours TTL)
-    const dbQueryKey = crypto.createHash('sha256').update(JSON.stringify({
-      topic,
-      depth: rawDepth,
-      persona: input.persona || 'teacher',
-      lang: input.targetLang || 'en',
-      version: MAP_PROMPT_VERSION,
-      provider: providerTag,
-      model: modelTag,
-      keyTag,
-    })).digest('hex');
+    const dbQueryKey = cacheKey;
 
     if (cacheable) try {
       const { getSupabaseAdmin } = await import('@/lib/supabase-server');
@@ -150,10 +166,7 @@ export async function generateMindMapAction(
       topic,
       depth: normalizedDepth === 'low' ? 'quick' as const : (normalizedDepth === 'deep' ? 'detailed' as const : 'balanced' as const),
       searchContext, 
-      ...options,
-      apiKey: effectiveApiKey,
-      apiKeys: options.apiKeys,
-      baseUrls: options.baseUrls,
+      ...resolvedProviderOptions(options, effectiveApiKey),
       capability: normalizedDepth === 'deep' ? 'reasoning' : 'fast'
     });
 
@@ -212,7 +225,7 @@ export async function generateMindMapFromImageAction(
     const depth = input.depth || 'low';
     options.enforceFreeMapQuota = true;
     const effectiveApiKey = await resolveApiKey(options);
-    const rawResult = await generateMindMapFromImage({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
+    const rawResult = await generateMindMapFromImage({ ...input, depth, ...resolvedProviderOptions(options, effectiveApiKey) });
     if (!rawResult) return { data: null, error: 'AI failed to process image.' };
 
     reportMapGenerationStage('formatting');
@@ -246,7 +259,7 @@ export async function generateMindMapFromPdfAction(
     const depth = (rawDepth === 'auto')
       ? await resolveDepthFast(input.text.substring(0, 200))
       : normalizeDepth(String(rawDepth));
-    const result = await generateMindMapFromPdf({ ...input, depth, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
+    const result = await generateMindMapFromPdf({ ...input, depth, ...resolvedProviderOptions(options, effectiveApiKey) });
     if (!result) return { data: null, error: 'AI failed to process PDF.' };
 
     reportMapGenerationStage('formatting');
@@ -285,7 +298,7 @@ export async function generateMindMapFromTextAction(
     const depth = (rawDepth === 'auto')
       ? (freeOnly ? 'low' : await resolveDepthFast((textValue || input.context || '').substring(0, 300)))
       : normalizeDepth(String(rawDepth));
-    const result = await generateMindMapFromText({ ...input, depth, ...options, freeOnly, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
+    const result = await generateMindMapFromText({ ...input, depth, ...resolvedProviderOptions(options, effectiveApiKey), freeOnly });
     if (!result) return { data: null, error: freeOnly ? 'A free model could not create the video map. Try again later.' : 'AI failed to process text.' };
     reportMapGenerationStage('formatting');
     const sanitized = await mapToMindMapData(result, depth);
@@ -348,7 +361,7 @@ export async function analyzeImageContentAction(
 ): Promise<{ data: AnalyzeImageContentOutput | null; error: string | null }> {
   try {
     const effectiveApiKey = await resolveApiKey(options);
-    const result = await analyzeImageContent({ ...input, ...options, apiKey: effectiveApiKey, apiKeys: options.apiKeys, baseUrls: options.baseUrls });
+    const result = await analyzeImageContent({ ...input, ...resolvedProviderOptions(options, effectiveApiKey) });
     return { data: result, error: null };
   } catch (error: any) {
     console.error('Error in analyzeImageContentAction:', error);
@@ -403,11 +416,8 @@ export async function generateMindMapFromWebsiteAction(
       depth: depth,
       context: input.context,
       sessionId: input.sessionId,
-      ...options,
+      ...resolvedProviderOptions(options, effectiveApiKey),
       freeOnly,
-      apiKey: effectiveApiKey,
-      apiKeys: options.apiKeys,
-      baseUrls: options.baseUrls,
     });
 
     if (!result) return { data: null, error: freeOnly ? 'A free model could not create the video map. Try again later.' : 'AI failed to process website content.' };

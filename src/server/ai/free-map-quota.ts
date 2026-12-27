@@ -59,9 +59,15 @@ export async function getFreeMapQuotaForUser(userId: string): Promise<FreeMapQuo
       .in('task_type', [...FREE_MAP_TASK_TYPES]),
   ]);
 
-  const savedCount = savedRes.error ? 0 : (savedRes.count ?? 0);
-  const callsCount = callsRes.error ? 0 : (callsRes.count ?? 0);
-  return evaluateFreeMapQuota(Math.max(savedCount, callsCount));
+  // A missing or failed count is not evidence of zero usage. Fail closed
+  // instead of offering additional server-funded generations during an outage.
+  if (savedRes.error || callsRes.error ||
+      !Number.isSafeInteger(savedRes.count) || !Number.isSafeInteger(callsRes.count) ||
+      savedRes.count == null || callsRes.count == null ||
+      savedRes.count < 0 || callsRes.count < 0) {
+    throw new Error('Starter map quota could not be verified. Please try again shortly.');
+  }
+  return evaluateFreeMapQuota(Math.max(savedRes.count, callsRes.count));
 }
 
 export async function assertFreeMapQuotaOrThrow(userId: string): Promise<FreeMapQuotaStatus> {
