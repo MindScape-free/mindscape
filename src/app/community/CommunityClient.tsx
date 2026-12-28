@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Search, Filter, Sparkles, AlertCircle, RefreshCw, LayoutGrid, PanelsTopLeft } from 'lucide-react';
@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { getSupabaseClient } from '@/lib/supabase-db';
 import { mapPublicMindMapRows } from '@/lib/map-mappers';
+import { createCommunityScan, readCommunityPage, type CommunitySort } from '@/lib/community-feed';
 import { CommunityCard } from '@/components/community/community-card';
 import { MapCollectionCardSkeleton } from '@/components/mind-map/map-collection-loading';
 import { cn } from '@/lib/utils';
@@ -27,7 +28,7 @@ import { FAQSection } from '@/components/faq-section';
 import { COMMUNITY_FAQS } from '@/data/faq';
 import { useMapCollectionView } from '@/components/mind-map/map-collection-view';
 
-type SortOption = 'recent' | 'views';
+type SortOption = CommunitySort;
 
 export default function CommunityPage() {
     const router = useRouter();
@@ -44,74 +45,48 @@ export default function CommunityPage() {
     const [isStreamingMoreMaps, setIsStreamingMoreMaps] = useState(false);
     const [fetchError, setFetchError] = useState<string | null>(null);
 
-    const [reload, setReload] = useState(0);
-    const loadPublicMaps = () => {
-        setIsLoading(true);
-        setIsStreamingMoreMaps(false);
-        setFetchError(null);
-        setReload(value => value + 1);
-    };
+    const retry = useRef(() => {});
+    const removeMap = useRef((_id: string) => {});
 
     useEffect(() => {
-        const controller = new AbortController();
-        const { signal } = controller;
-        // Cleanup aborts the previous sort or retry before it can change the visible result.
-        let active = true;
+        const lifetime = new AbortController();
+        const { signal } = lifetime;
+        const scan = createCommunityScan(readCommunityPage(supabase, sortOption));
+        let running = false;
+        let hasBatch = false;
+        const removedIds = new Set<string>();
+
         async function fetchMaps() {
-            const rowsById = new Map<string, any>();
-            let offset = 0;
-
+            if (running || signal.aborted) return;
+            running = true;
+            setFetchError(null);
+            setIsLoading(!hasBatch);
+            setIsStreamingMoreMaps(hasBatch);
             try {
-                while (active && !signal.aborted) {
-                    const size = offset === 0 ? 12 : 24;
-                    let query = supabase.from('public_mindmaps').select('*').eq('is_public', true);
-                    query = sortOption === 'recent'
-                        ? query.order('updated_at', { ascending: false, nullsFirst: false })
-                        : query.order('public_views', { ascending: false, nullsFirst: false });
-                    const { data, error } = await query.order('id').range(offset, offset + size - 1).abortSignal(signal);
-
-                    if (error) throw error;
-                    if (!active || signal.aborted) return;
-
-                    if (!data?.length) {
-                        if (offset === 0) {
-                            setPublicMaps([]);
-                        }
-                        setIsStreamingMoreMaps(false);
-                        break;
-                    }
-
-                    for (const row of data) {
-                        rowsById.set(String(row.id), row);
-                    }
-
-                    const hasMore = data.length === size;
-                    setPublicMaps(mapPublicMindMapRows(Array.from(rowsById.values())));
-                    if (offset === 0) {
-                        setIsLoading(false);
-                    }
-                    setIsStreamingMoreMaps(hasMore);
-
-                    if (!hasMore) {
-                        break;
-                    }
-                    offset += data.length;
-                }
+                await scan(signal, (rows, complete) => {
+                    setPublicMaps(mapPublicMindMapRows(rows.filter(row => !removedIds.has(row.id))));
+                    hasBatch = true;
+                    setIsLoading(false);
+                    setIsStreamingMoreMaps(!complete);
+                });
             } catch {
-                if (active && !signal.aborted) {
-                    setPublicMaps([]);
-                    setFetchError("We couldn't load community mind maps right now.");
-                }
+                if (!signal.aborted) setFetchError("We couldn't finish loading community mind maps.");
             } finally {
-                if (active && !signal.aborted) {
+                running = false;
+                if (!signal.aborted) {
                     setIsLoading(false);
                     setIsStreamingMoreMaps(false);
                 }
             }
         }
-        void fetchMaps();
-        return () => { active = false; controller.abort(); };
-    }, [sortOption, supabase, reload]);
+        retry.current = () => { void fetchMaps(); };
+        removeMap.current = id => {
+            removedIds.add(id);
+            setPublicMaps(prev => prev.filter(map => map.id !== id));
+        };
+        queueMicrotask(() => { if (!signal.aborted) { setPublicMaps([]); void fetchMaps(); } });
+        return () => lifetime.abort();
+    }, [sortOption, supabase]);
 
     const { categories, categoryCounts } = useMemo(() => {
         const counts = new Map<string, number>();
@@ -153,10 +128,11 @@ export default function CommunityPage() {
     const totalCount = publicMaps.length;
     const filteredCount = filteredMaps.length;
     const isFiltering = searchQuery.length > 0 || selectedCategories.length > 0;
-    const showCount = !isLoading && !fetchError;
+    const showCount = !isLoading && (!fetchError || totalCount > 0);
+    const incomplete = isStreamingMoreMaps || !!fetchError;
     const countAriaLabel = isFiltering
-        ? `${filteredCount} of ${totalCount}${isStreamingMoreMaps ? '+' : ''} ${totalCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : ''}`
-        : `${totalCount}${isStreamingMoreMaps ? '+' : ''} ${totalCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : ''}`;
+        ? `${filteredCount} of ${totalCount}${incomplete ? '+' : ''} ${totalCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : fetchError ? ', incomplete' : ''}`
+        : `${totalCount}${incomplete ? '+' : ''} ${totalCount === 1 ? 'map' : 'maps'}${isStreamingMoreMaps ? ', loading' : fetchError ? ', incomplete' : ''}`;
 
     const handleMapClick = (id: string) => {
         router.push(`/canvas?publicMapId=${id}`);
@@ -206,11 +182,11 @@ export default function CommunityPage() {
                                 {isFiltering ? (
                                     <>
                                         <span className="text-zinc-300">{filteredCount}</span>
-                                        <span className="text-zinc-600">/ {totalCount}{isStreamingMoreMaps ? '+' : ''}</span>
+                                        <span className="text-zinc-600">/ {totalCount}{incomplete ? '+' : ''}</span>
                                     </>
                                 ) : (
                                     <>
-                                        <span className="text-zinc-300">{totalCount}{isStreamingMoreMaps ? '+' : ''}</span>
+                                        <span className="text-zinc-300">{totalCount}{incomplete ? '+' : ''}</span>
                                         <span className="text-zinc-600">{totalCount === 1 ? 'map' : 'maps'}</span>
                                     </>
                                 )}
@@ -331,27 +307,22 @@ export default function CommunityPage() {
                     </div>
                 </div>
 
+                {fetchError && (
+                    <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                        <AlertCircle className="h-4 w-4 text-destructive" aria-hidden="true" />
+                        {fetchError}{totalCount > 0 && ' Showing maps already loaded.'}
+                        <Button variant="outline" size="sm" className="gap-2" onClick={() => retry.current()}>
+                            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Retry
+                        </Button>
+                    </div>
+                )}
                 {isLoading ? (
                     <div className={gridClass} role="status" aria-label="Loading community mind maps">
                         {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
                             <MapCollectionCardSkeleton key={i} view={selectedView.value} />
                         ))}
                     </div>
-                ) : fetchError ? (
-                    <div className="text-center py-16 px-4 clay-card rounded-3xl border-destructive/30">
-                        <AlertCircle className="h-10 w-10 text-destructive mx-auto mb-3" aria-hidden="true" />
-                        <h2 className="text-xl font-bold text-foreground">{fetchError}</h2>
-                        <p className="text-muted-foreground mt-2 text-sm">Please check your connection and try again.</p>
-                        <Button
-                            variant="outline"
-                            className="mt-5 gap-2"
-                            onClick={loadPublicMaps}
-                        >
-                            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                            Try again
-                        </Button>
-                    </div>
-                ) : filteredMaps.length > 0 ? (
+                ) : filteredMaps.length > 0 || isStreamingMoreMaps ? (
                     <div className={gridClass}>
                         <AnimatePresence mode="popLayout">
                             {filteredMaps.map((map, index) => (
@@ -366,7 +337,7 @@ export default function CommunityPage() {
                                         map={map}
                                         view={selectedView.value}
                                         onClick={handleMapClick}
-                                        onRemoved={(removedId) => setPublicMaps(prev => prev.filter(m => m.id !== removedId))}
+                                        onRemoved={(removedId) => removeMap.current(removedId)}
                                     />
                                 </motion.div>
                             ))}
@@ -375,7 +346,7 @@ export default function CommunityPage() {
                             <MapCollectionCardSkeleton key={`streaming-skeleton-${i}`} view={selectedView.value} />
                         ))}
                     </div>
-                ) : (
+                ) : fetchError ? null : (
                     <div className="text-center py-20 px-4 clay-card rounded-3xl border-dashed border-border">
                         <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4" aria-hidden="true" />
                         <h2 className="text-xl font-bold text-foreground">No Mind Maps Found</h2>
@@ -386,7 +357,12 @@ export default function CommunityPage() {
                             onClick={() => {
                                 setSearchQuery('');
                                 setSelectedCategories([]);
-                                setSortOption('recent');
+                                if (sortOption !== 'recent') {
+                                    setIsLoading(true);
+                                    setIsStreamingMoreMaps(false);
+                                    setFetchError(null);
+                                    setSortOption('recent');
+                                }
                             }}
                         >
                             Reset all filters

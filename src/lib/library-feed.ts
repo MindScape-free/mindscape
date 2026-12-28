@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types';
+import { withRequestDeadline } from './map-request-deadline';
 
 const FIRST_BATCH = 12;
 const NEXT_BATCH = 24;
@@ -41,23 +42,6 @@ export function readLibraryPage(client: SupabaseClient, owner: string): ReadPage
   };
 }
 
-async function withDeadline<T>(read: (signal: AbortSignal) => Promise<T>, parent: AbortSignal, timeoutMs: number): Promise<T> {
-  parent.throwIfAborted();
-  const request = new AbortController();
-  const cancel = () => request.abort(parent.reason);
-  parent.addEventListener('abort', cancel, { once: true });
-  const timer = setTimeout(() => request.abort(new DOMException('Library batch timed out.', 'TimeoutError')), timeoutMs);
-  try {
-    // Settle even if the network adapter or session lookup ignores cancellation.
-    const interrupted = new Promise<never>((_, reject) => {
-      request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true });
-    });
-    return await Promise.race([interrupted, read(request.signal)]);
-  } finally {
-    clearTimeout(timer);
-    parent.removeEventListener('abort', cancel);
-  }
-}
 
 function isTransient(error: unknown) {
   return (error instanceof Error && error.name === 'TimeoutError')
@@ -76,7 +60,7 @@ export function createLibraryScan<T extends { id: string }>(read: ReadPage<T>, t
     while (!complete) {
       const page = cursor;
       const size = page.kind === 'recent' ? FIRST_BATCH : NEXT_BATCH;
-      const attempt = () => withDeadline(batchSignal => read(page, size, batchSignal), signal, timeoutMs);
+      const attempt = () => withRequestDeadline(batchSignal => read(page, size, batchSignal), signal, timeoutMs);
       let rows: T[];
       try {
         rows = await attempt();
