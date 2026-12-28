@@ -1,6 +1,6 @@
 # Video link imports
 
-Paste a link in Create Map or Combine Sources. The importer reads exposed WebVTT/SRT subtitles first. If there is readable media and a local worker is configured, it also extracts speech and on-screen text. A public Instagram caption is the fallback, not a transcript. An unreadable video is skipped in Combine Sources; it does not prevent you from using other ready sources.
+Paste a link in Create Map or Combine Sources. The importer reads exposed WebVTT/SRT subtitles first. If there is readable media and a local worker is configured, it also extracts speech and on-screen text. A public Instagram caption is the fallback, not a transcript. Remove an unreadable video in Combine Sources before generating from the remaining ready sources.
 
 Supported paths: canonical Instagram Reel URLs, direct HTTPS MP4/WebM or supported audio URLs, and recognized TikTok, Facebook and X video pages when their public HTML exposes a usable source. Embedded players, short/redirect links, authenticated videos and platforms that don't expose media are not guaranteed. YouTube keeps its existing transcript import.
 

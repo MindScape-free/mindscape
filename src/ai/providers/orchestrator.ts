@@ -9,7 +9,7 @@ import { assertSafeFreeLlmBaseUrl } from '@/lib/ssrf-guard';
 import { mapModel } from './model-mapper';
 import { StructuredOutputError } from './post-processor';
 import { withLegacyQuota, estimateLegacyTokens, LegacyQuotaError } from '@/lib/legacy-agent-quota';
-import { reportMapGenerationEvent } from '@/lib/map-generation-progress-server';
+import { getMapGenerationSignal, reportMapGenerationEvent } from '@/lib/map-generation-progress-server';
 import { getAgentExecution } from '@/server/agents/agent-execution';
 import { AgentRoutingError, chooseAgentModel, recordAgentModelOutcome, type AgentProvider } from '@/server/agents/model-catalog';
 
@@ -150,6 +150,7 @@ async function runPersonalAgent(
       else void telemetry;
       return result;
     } catch (error) {
+      request.signal?.throwIfAborted();
       const reason = classify(error);
       if (backup && route.model && !signal.aborted && !['quota', 'credentials'].includes(reason)) {
         recordAgentModelOutcome('pollinations', agent.category, route.model, false);
@@ -188,6 +189,9 @@ async function runPersonalAgent(
 }
 
 async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: AIStreamCallback): Promise<AIResponse> {
+  const mapSignal = getMapGenerationSignal();
+  if (mapSignal) request = { ...request, signal: request.signal ? AbortSignal.any([mapSignal, request.signal]) : mapSignal };
+  request.signal?.throwIfAborted();
   const task = options.taskType || request.taskType || 'unknown';
   const isMapGen = task === 'generate-mind-map' || task.startsWith('generate-mind-map-') || task === 'generate-mindmap-website';
   if (isMapGen) {
@@ -197,6 +201,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
     options = { ...options, verifiedUserId };
     request = { ...request, userId: verifiedUserId };
   }
+  request.signal?.throwIfAborted();
   const agent = getAgentExecution();
   if (agent) {
     if (agent.started) throw new AgentRoutingError('The selected Agent already attempted this request. Retry to start a new run.');
@@ -231,7 +236,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
   let invalidOutput: StructuredOutputError | undefined;
 
   for (const [index, route] of routes.entries()) {
-    if (request.signal?.aborted) break;
+    request.signal?.throwIfAborted();
     if (deadline !== undefined && deadline - Date.now() <= 500) break;
     const model = agent ? route.ownModel : mapModel(route.name, route.ownModel);
     const started = Date.now();
@@ -247,6 +252,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
         if (providerTime <= 500) break;
         timeout = index < routes.length - 1 ? Math.ceil(providerTime * .62) : providerTime;
       }
+      request.signal?.throwIfAborted();
       const input = { ...request, apiKey: route.apiKey, baseUrl, model, timeout, taskType: task, attempt: 0, freeOnly: options.freeOnly };
       console.log('[Orchestrator] Attempting ' + route.name + ': Task=' + task + ', Model=' + (model || 'auto'));
       reportMapGenerationEvent({
@@ -255,14 +261,18 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
         model: model || 'auto',
         message: `Trying ${route.name} (${model || 'auto'})`,
       });
-      const call = async () => onChunk
+      const call = async () => {
+        request.signal?.throwIfAborted();
+        return onChunk
         ? await route.adapter.generateStream!(input, chunk => {
           if (chunk.done) return;
           if (chunk.text || chunk.reasoning) emitted = true;
           onChunk(chunk);
         })
         : await route.adapter.generate(input);
+      };
       const result = await withLegacyQuota(options.verifiedUserId, task, estimateLegacyTokens(input.systemPrompt + input.userPrompt, input.maxTokens, input.images?.length), call, r => r.usage);
+      request.signal?.throwIfAborted();
       if (!onChunk && request.schema && request.strict && (!result.content || !request.schema.safeParse(result.content).success)) {
         throw new StructuredOutputError('AI response did not match the required schema structure.', result.raw);
       }
@@ -283,6 +293,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
       else void telemetry;
       return result;
     } catch (error) {
+      request.signal?.throwIfAborted();
       if (error instanceof LegacyQuotaError) throw error;
       const reason = classify(error);
       if (error instanceof StructuredOutputError) invalidOutput = error;
@@ -306,7 +317,7 @@ async function run(request: AIRequest, options: OrchestratorOptions, onChunk?: A
         if (agent) throw new AgentRoutingError('The selected Agent stopped before finishing. Retry to start a new response.');
         throw new Error('The response stopped before it finished. Try again.');
       }
-      if (request.signal?.aborted) break;
+      request.signal?.throwIfAborted();
     }
   }
 

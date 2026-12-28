@@ -1,3 +1,4 @@
+import { getMapGenerationSignal } from '@/lib/map-generation-progress-server';
 import {
   IAIProvider,
   AIRequest,
@@ -7,6 +8,7 @@ import {
   AIStreamCallback,
 } from './types';
 import { postProcess } from './post-processor';
+import { isFreeLlmAutoModel } from './model-mapper';
 
 const DEFAULT_FREELLMAPI_BASE_URL = 'http://127.0.0.1:31415/v1';
 const DEFAULT_FREELLMAPI_MODEL = 'auto';
@@ -50,7 +52,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
 
   private resolveModel(request: AIRequest): string {
     const routing = request.model || process.env.FREELLMAPI_MODEL;
-    return routing && /^auto(?::[a-z0-9_-]+)?$/i.test(routing) ? routing : DEFAULT_FREELLMAPI_MODEL;
+    return isFreeLlmAutoModel(routing) ? routing : DEFAULT_FREELLMAPI_MODEL;
   }
 
   private buildMessages(request: AIRequest): any[] {
@@ -252,6 +254,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
         salvaged: false,
       };
     } catch (fetchError: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       this.recordOutcome(false);
 
       if (fetchError.name === 'AbortError' && !request.signal?.aborted) {
@@ -321,6 +324,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
           console.warn(
             `⚠️ [FreeLLMAPI] Model "${model}" rejected response_format, retrying without it.`
           );
+          request.signal?.throwIfAborted();
           response = await sendRequest(false);
           if (!response.ok) {
             errDetails = await this.extractErrorDetails(response);
@@ -361,6 +365,7 @@ export class FreeLlmApiAdapter implements IAIProvider {
         salvaged: parsedContent.salvaged,
       };
     } catch (error: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       this.recordOutcome(false);
       throw error;
     }

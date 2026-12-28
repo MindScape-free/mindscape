@@ -1,3 +1,4 @@
+import { getMapGenerationSignal, mapGenerationSignalWithTimeout } from '@/lib/map-generation-progress-server';
 import * as cheerio from "cheerio";
 import { safeFetch, assertSafeOutboundUrl } from "@/lib/ssrf-guard";
 import { getVideoLink, VIDEO_UNREADABLE } from '@/lib/video-link';
@@ -12,6 +13,7 @@ export async function extractWebsiteContent(url: string) {
     };
   }
 
+  getMapGenerationSignal()?.throwIfAborted();
   const video = getVideoLink(url);
   if (video) {
     const extracted = await extractPublicVideo(video);
@@ -41,7 +43,7 @@ export async function extractWebsiteContent(url: string) {
     try {
       const jinaRes = await fetch(`https://r.jina.ai/${targetUrl}`, {
         headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(8000),
+        signal: mapGenerationSignalWithTimeout(8000),
       });
 
       if (jinaRes.ok) {
@@ -71,19 +73,16 @@ export async function extractWebsiteContent(url: string) {
     }
 
     // Tier 2: Direct SSRF-guarded fetch
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const signal = mapGenerationSignalWithTimeout(10000);
 
     const response = await safeFetch(targetUrl, {
-      signal: controller.signal,
+      signal,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.5',
       },
     });
-
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
       throw new Error(`Website returned HTTP ${response.status}: ${response.statusText}`);
@@ -142,6 +141,7 @@ export async function extractWebsiteContent(url: string) {
     };
 
   } catch (error: any) {
+    getMapGenerationSignal()?.throwIfAborted();
     console.error("Error extracting website content:", error);
     // Tier 3: Return graceful title-only context instead of crashing the flow
     const domain = targetUrl.replace(/https?:\/\//, '').split('/')[0];

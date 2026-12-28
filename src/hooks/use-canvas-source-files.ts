@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getMapSources, type getSupabaseClient } from '@/lib/supabase-db';
 import type { MindMapData } from '@/types/mind-map';
 
@@ -66,20 +66,29 @@ export function useCanvasSourceFiles(map: MindMapData | undefined, supabase: Ret
   }), [sourceFileType, sourceFileContent, originalPdfFileContent, sourceFile2Type, sourceFile2Content, originalPdf2FileContent]);
 
   const mapId = userId && map?.userId === userId ? map.id : undefined;
-  const [loaded, setLoaded] = useState<{ mapId: string; userId: string; embedded: SourceFields; fields: SourceFields }>();
-  const stored = loaded?.mapId === mapId && loaded?.userId === userId && loaded?.embedded === embedded ? loaded?.fields : undefined;
+  const [attempt, setAttempt] = useState(0);
+  const retrySourceContext = useCallback(() => setAttempt(value => value + 1), []);
+  const [loaded, setLoaded] = useState<{
+    mapId: string; userId: string; embedded: SourceFields; attempt: number;
+    result: { fields: SourceFields } | { error: true };
+  }>();
+  const currentLoad = loaded?.mapId === mapId && loaded?.userId === userId &&
+    loaded?.embedded === embedded && loaded?.attempt === attempt ? loaded.result : undefined;
+  const stored = currentLoad && 'fields' in currentLoad ? currentLoad.fields : undefined;
+  const sourceContextError = currentLoad && 'error' in currentLoad
+    ? 'Could not restore saved sources. Retry before using this map in chat.' : null;
   const fields = stored ?? embedded;
 
   useEffect(() => {
     if (!mapId || !userId) return;
     let current = true;
     void getMapSources(supabase, userId, mapId).then(rows => {
-      if (current) setLoaded({ mapId, userId, embedded, fields: readStoredSources(rows, embedded) });
+      if (current) setLoaded({ mapId, userId, embedded, attempt, result: { fields: readStoredSources(rows, embedded) } });
     }).catch(() => {
-      if (current) setLoaded({ mapId, userId, embedded, fields: embedded });
+      if (current) setLoaded({ mapId, userId, embedded, attempt, result: { error: true } });
     });
     return () => { current = false; };
-  }, [supabase, mapId, userId, embedded]);
+  }, [supabase, mapId, userId, embedded, attempt]);
 
   const primaryPdf = fields.sourceFileContent ? undefined : fields.originalPdfFileContent;
   const secondaryPdf = fields.sourceFile2Content ? undefined : fields.originalPdf2FileContent;
@@ -102,6 +111,8 @@ export function useCanvasSourceFiles(map: MindMapData | undefined, supabase: Ret
     sourceFile2Content: fields.sourceFile2Content || currentRecovery?.secondary,
     hasSourceFile: Boolean(fields.sourceFileContent || fields.originalPdfFileContent ||
       fields.sourceFile2Content || fields.originalPdf2FileContent),
-    isSourceContextLoading: Boolean(mapId && !stored) || (missingText && !currentRecovery),
+    sourceContextError,
+    retrySourceContext,
+    isSourceContextLoading: !sourceContextError && (Boolean(mapId && !currentLoad) || (missingText && !currentRecovery)),
   };
 }

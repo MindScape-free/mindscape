@@ -111,7 +111,7 @@ export function SourcePillList({ sources, onRemove, onClearAll, contextUsage }: 
 
       {sources.some(source => source.status === 'error' && (source.error === VIDEO_UNREADABLE || source.error === INSTAGRAM_REEL_UNREADABLE)) && (
         <p role="status" className="px-0.5 pt-2 text-left text-xs text-amber-300">
-          An unreadable video will be skipped. You can still generate a map from your other sources.
+          Remove the unreadable video to generate a map from your other sources.
         </p>
       )}
 

@@ -1,7 +1,7 @@
 
 import { getVideoId } from '@/utils/youtube/extract-id';
 import { fetchTranscriptParts, normalizeTranscript, getVideoMetadata, TranscriptPart } from '@/utils/youtube/transcript';
-import { reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import { getMapGenerationSignal, reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { generateContent } from '@/ai/client-dispatcher';
 import { tryStreamMindMapJson } from '@/ai/flows/stream-mind-map';
 import { AIGeneratedMindMapSchema } from '@/ai/mind-map-schema';
@@ -42,6 +42,7 @@ export async function generateYouTubeMindMap(
 
     let transcriptParts: TranscriptPart[] = [];
     let metadata = await getVideoMetadata(videoId).catch(() => null);
+    getMapGenerationSignal()?.throwIfAborted();
 
     try {
       reportMapGenerationStage('transcript');
@@ -50,6 +51,7 @@ export async function generateYouTubeMindMap(
       console.warn(`⚠️ YouTube transcript fetch failed for ${videoId}, using metadata fallback.`);
     }
 
+    getMapGenerationSignal()?.throwIfAborted();
     const fullTranscript = normalizeTranscript(transcriptParts, 120);
     const truncatedTranscript = fullTranscript.length > 25000
       ? fullTranscript.substring(0, 25000) + '\n\n[transcript truncated]'

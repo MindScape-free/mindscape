@@ -1,3 +1,4 @@
+import { getMapGenerationSignal } from './map-generation-progress-server';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,8 @@ const run = promisify(execFile);
 let active = false;
 
 export async function readShortVideo(download: () => Promise<Buffer | null>, needSpeech: boolean) {
+  const signal = getMapGenerationSignal();
+  signal?.throwIfAborted();
   const model = process.env.MINDSCAPE_WHISPER_MODEL;
   if (!model || active) return null;
   active = true;
@@ -17,9 +20,10 @@ export async function readShortVideo(download: () => Promise<Buffer | null>, nee
   const env = { NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP,
     TMP: process.env.TMP, TESSDATA_PREFIX: process.env.TESSDATA_PREFIX, OMP_THREAD_LIMIT: '1' };
   const command = (exe: string, args: string[], timeout: number) =>
-    run(exe, args, { timeout, env, windowsHide: true, maxBuffer: 128 * 1024 });
+    run(exe, args, { timeout, signal, env, windowsHide: true, maxBuffer: 128 * 1024 });
   try {
     const data = await download();
+    signal?.throwIfAborted();
     if (!data?.length) return null;
     directory = await mkdtemp(join(tmpdir(), 'mindscape-video-'));
     const input = join(directory, 'media');

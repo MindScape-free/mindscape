@@ -23,8 +23,10 @@ export interface CanvasSaveConfirmation {
 /** A save may acknowledge only the edit revision it actually wrote. */
 export function createCanvasSaveGuard() {
   let revision = 0;
+  let committedRevision = 0;
 
   return {
+    isDirty() { return revision !== committedRevision; },
     markEdited() {
       revision++;
     },
@@ -34,7 +36,7 @@ export function createCanvasSaveGuard() {
       return {
         isCurrent,
         markCommitted() {
-          if (isCurrent()) onCommitted();
+          if (isCurrent()) { committedRevision = savedRevision; onCommitted(); }
         },
       };
     },

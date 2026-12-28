@@ -39,6 +39,7 @@ export interface ChatComposerProps {
   input: string;
   setInput: (val: string) => void;
   isLoading: boolean;
+  isBlocked?: boolean;
   isStreaming?: boolean;
   onStop?: () => void;
   attachments: Attachment[];
@@ -62,6 +63,7 @@ export function ChatComposer({
   input,
   setInput,
   isLoading,
+  isBlocked = false,
   isStreaming = false,
   onStop,
   attachments,
@@ -94,9 +96,11 @@ export function ChatComposer({
     }
   }, [input, resetTextareaHeight]);
 
-  const isBusy = isLoading || isStreaming;
+  const isBusy = isLoading || isStreaming || isBlocked;
+  const canSend = !isBusy && !isProcessingFiles && !isScrapingUrl && (input.trim() !== '' || attachments.length > 0);
   return (
     <div className="shrink-0 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 border-t border-white/[0.08] bg-popover">
+      {isProcessingFiles && <p role="status" className="mb-2 text-xs text-muted-foreground">Preparing attachments…</p>}
       {/* File Attachments & Scraping Chips */}
       {(attachments.length > 0 || isScrapingUrl) && (
         <div className="flex flex-wrap gap-2 mb-3">
@@ -162,7 +166,7 @@ export function ChatComposer({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (isBusy || (input.trim() === '' && attachments.length === 0)) return;
+          if (!canSend) return;
           handleSend();
           resetTextareaHeight();
         }}
@@ -237,7 +241,7 @@ export function ChatComposer({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
-                    if (!isBusy && (input.trim() !== '' || attachments.length > 0)) {
+                    if (canSend) {
                       handleSend();
                       resetTextareaHeight();
                     }
@@ -350,7 +354,7 @@ export function ChatComposer({
           <Button
             type="submit"
             aria-label="Send message"
-            disabled={isBusy || (input.trim() === '' && attachments.length === 0)}
+            disabled={!canSend}
             className="h-11 w-11 rounded-2xl shadow-lg transition-all hover:scale-105 active:scale-95 bg-primary text-white flex-shrink-0"
           >
             {isLoading ? (

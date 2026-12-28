@@ -271,10 +271,7 @@ export async function getMapSources(
     .eq('user_id', userId)
     .order('created_at', { ascending: true });
 
-  if (error) {
-    console.error('Error fetching map sources:', error);
-    return [];
-  }
+  if (error) throw error;
   return data || [];
 }
 

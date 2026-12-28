@@ -1,3 +1,4 @@
+import { getMapGenerationSignal, mapGenerationSignalWithTimeout } from './map-generation-progress-server';
 import { load } from 'cheerio/slim';
 import { getInstagramReelUrl, INSTAGRAM_REEL_CAPTION_ONLY } from './instagram-reel';
 import { readPublicReelCaption } from './instagram-reel-caption';
@@ -13,7 +14,7 @@ function readable(text: string) {
 }
 
 async function fetchBytes(url: string, accept: RegExp, max: number, ms: number, keepPrefix = false) {
-  const response = await safeFetch(url, { signal: AbortSignal.timeout(ms) }, 0);
+  const response = await safeFetch(url, { signal: mapGenerationSignalWithTimeout(ms) }, 0);
   if (!response.ok || !response.body) return null;
   const reader = response.body.getReader();
   try {
@@ -108,6 +109,7 @@ export async function extractPublicVideo(link: Link) {
       caption = page?.caption ?? null;
     } catch { /* A failed public request is not evidence. */ }
   }
+  getMapGenerationSignal()?.throwIfAborted();
   if (track) {
     try {
       const data = await fetchBytes(track, /^(?:text\/(?:vtt|plain)|application\/(?:x-subrip|octet-stream))\b/i, 256 * 1024, 4500);
@@ -115,9 +117,11 @@ export async function extractPublicVideo(link: Link) {
       if (readable(text)) transcript = text;
     } catch { /* Try accessible media instead. */ }
   }
+  getMapGenerationSignal()?.throwIfAborted();
   const result = media ? await readShortVideo(() =>
     fetchBytes(media, /^(?:video\/(?:mp4|webm|quicktime)|audio\/(?:mpeg|mp4|wav|x-wav|webm))\b/i, 24 * 1024 * 1024, 9500),
     !transcript) : null;
+  getMapGenerationSignal()?.throwIfAborted();
   if (!transcript && readable(result?.speech || '')) transcript = result!.speech;
   const screen = readable(result?.screen || '') ? result!.screen : '';
   if (transcript || screen) {

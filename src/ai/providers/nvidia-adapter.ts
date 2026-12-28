@@ -1,3 +1,4 @@
+import { getMapGenerationSignal } from '@/lib/map-generation-progress-server';
 import {
   IAIProvider,
   AIRequest,
@@ -189,6 +190,7 @@ export class NvidiaAdapter implements IAIProvider {
         salvaged: false,
       };
     } catch (fetchError: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       this.healthStatus.consecutiveFailures++;
       this.healthStatus.successRate = (this.healthStatus.successRate * 9 + 0) / 10;
       this.healthStatus.status = this.healthStatus.consecutiveFailures >= 3 ? 'down' : 'degraded';
@@ -276,6 +278,7 @@ export class NvidiaAdapter implements IAIProvider {
         salvaged: parsedContent.salvaged,
       };
     } catch (error: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       this.healthStatus.consecutiveFailures++;
       this.healthStatus.successRate = (this.healthStatus.successRate * 9 + 0) / 10;
       this.healthStatus.status = this.healthStatus.consecutiveFailures >= 3 ? 'down' : 'degraded';

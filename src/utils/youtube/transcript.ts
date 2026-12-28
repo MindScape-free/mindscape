@@ -1,3 +1,4 @@
+import { getMapGenerationSignal, mapGenerationSignalWithTimeout } from '@/lib/map-generation-progress-server';
 import { YoutubeTranscript } from 'youtube-transcript';
 
 export interface VideoMetadata {
@@ -20,7 +21,7 @@ async function fetchYouTubeMetadata(videoId: string): Promise<Partial<VideoMetad
 
   try {
     const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoId}&key=${apiKey}`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const response = await fetch(url, { signal: mapGenerationSignalWithTimeout(10_000) });
     if (!response.ok) return null;
 
     const data = await response.json().catch(() => ({}));
@@ -50,7 +51,15 @@ export interface TranscriptPart {
  */
 export async function fetchTranscriptParts(videoId: string): Promise<TranscriptPart[]> {
   try {
-    const transcript = await YoutubeTranscript.fetchTranscript(videoId);
+    const signal = getMapGenerationSignal();
+    signal?.throwIfAborted();
+    const transcript = await YoutubeTranscript.fetchTranscript(videoId, signal ? {
+      fetch: (url, init) => {
+        signal.throwIfAborted();
+        return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal });
+      },
+    } : undefined);
+    signal?.throwIfAborted();
 
     if (!transcript || transcript.length === 0) {
       throw new Error('TRANSCRIPT_EMPTY');

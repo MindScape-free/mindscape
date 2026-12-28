@@ -82,9 +82,11 @@ export async function discoverFreePollinationsModel(
   streaming = false,
   options?: { requireTools?: boolean },
 ) {
+  request.signal?.throwIfAborted();
   if (!cached || cached.until < Date.now()) {
+    const timeout = AbortSignal.timeout(Math.min(5000, request.timeout || 5000));
     const response = await fetch('https://gen.pollinations.ai/v1/models?category=text', {
-      signal: AbortSignal.timeout(Math.min(5000, request.timeout || 5000)), cache: 'no-store', redirect: 'error',
+      signal: request.signal ? AbortSignal.any([request.signal, timeout]) : timeout, cache: 'no-store', redirect: 'error',
     });
     if (!response.ok) throw new Error('Pollinations model catalog is unavailable.');
     const body = await response.json();

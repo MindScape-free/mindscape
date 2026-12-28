@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { jsonSafe } from '@/lib/api-wrapper';
 import { getEnv } from '@/lib/env';
+import { isFreeLlmAutoModel } from '@/ai/providers/model-mapper';
 import { rateLimit, createRateLimitResponse, getClientIdentifier } from '@/lib/rate-limit';
 
 const ALLOWED_TYPES = new Set(['text', 'image', 'all']);
@@ -54,9 +55,9 @@ export const GET = jsonSafe(async (req: Request) => {
 
         const data = await response.json();
         if (data?.data && Array.isArray(data.data)) {
-          const priorityOrder = ['auto', 'fusion', 'claude-sonnet-4-5', 'claude-opus-4-5', 'claude-haiku-4-5'];
+          const priorityOrder = ['auto'];
           freellmapiTextCache = data.data
-            .filter((m: any) => m.available !== false)
+            .filter((m: any) => m?.available !== false && isFreeLlmAutoModel(m?.id))
             .map((m: any) => ({
               id: m.id,
               name: m.name || m.id,

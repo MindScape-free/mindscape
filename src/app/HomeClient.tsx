@@ -512,8 +512,9 @@ function Hero({
       return;
     }
 
-    const raw = event.dataTransfer.getData('text/plain') || event.dataTransfer.getData('text/uri-list');
-    const dropped = raw
+    const plainText = event.dataTransfer.getData('text/plain').trim();
+    const uriList = event.dataTransfer.getData('text/uri-list');
+    const dropped = plainText || uriList
       .split(/\r?\n/)
       .map((line) => line.trim())
       .find((line) => line && !line.startsWith('#')) || '';
@@ -524,8 +525,10 @@ function Hero({
       onScrollToInput?.();
       return;
     }
+    const pasteNotes = notesMode || dropped.includes('\n');
     setTopic(dropped);
-    setTimeout(() => topicInputRef.current?.focus(), 100);
+    if (pasteNotes) setNotesMode(true);
+    setTimeout(() => (pasteNotes ? notesInputRef.current : topicInputRef.current)?.focus(), 100);
   };
 
   const mapSettingsFields = (
@@ -1066,7 +1069,7 @@ export default function Home() {
     const effectivePersona = persona;
 
     const trimmed = topic.trim();
-    const detected = detectInputType(trimmed);
+    const detected = forceTextSource ? 'text' : detectInputType(trimmed);
     const automaticSource: MapDepth | undefined = SOURCE_DEPTH_PRESETS[fileInfo?.type || urlInfo?.type]
       || (detected === 'youtube' ? SOURCE_DEPTH_PRESETS.youtube : detected === 'website' || detected === 'image' ? SOURCE_DEPTH_PRESETS.website : undefined);
     const resolvedDepth = resolveSelectedDepth(depth, () => automaticSource

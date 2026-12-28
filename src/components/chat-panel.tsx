@@ -3,7 +3,7 @@
 import { CanvasActionIcon, CanvasActionLabel, buildDeepDivePrompt } from '@/components/mind-map/canvas-action-icons';
 import { readChatStream } from '@/lib/stream-parser';
 
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -147,6 +147,8 @@ interface ChatPanelProps {
   sourceFileContent?: string | null;
   sourceFileType?: 'text' | 'pdf' | 'image' | null;
   isSourceContextLoading?: boolean;
+  sourceContextError?: string | null;
+  onRetrySourceContext?: () => void;
   onMindMapGenerated?: (data: MindMapData) => void;
   onOpenPinnedMessages?: () => void;
   onAddMindMapPin?: (question: ChatMessage, response?: ChatMessage) => void;
@@ -241,6 +243,8 @@ export function ChatPanel({
   sourceFileContent: canvasSourceContent,
   sourceFileType: canvasSourceType,
   isSourceContextLoading: isCanvasSourceLoading = false,
+  sourceContextError: canvasSourceError = null,
+  onRetrySourceContext,
   onMindMapGenerated,
   onAddMindMapPin,
   onRemoveMindMapPin,
@@ -298,6 +302,8 @@ export function ChatPanel({
   const sourceFileContent = isCurrentMapChat ? canvasSourceContent : undefined;
   const sourceFileType = isCurrentMapChat ? canvasSourceType : undefined;
   const isSourceContextLoading = isCurrentMapChat && isCanvasSourceLoading;
+  const sourceContextError = isCurrentMapChat ? canvasSourceError : null;
+  const sourceContextBlocked = isSourceContextLoading || Boolean(sourceContextError);
   const chatContextLabel = activeSession?.mapId
     ? `Map chat · ${activeSession.mapTitle || activeSession.title}`
     : 'General chat';
@@ -333,6 +339,10 @@ export function ChatPanel({
   const chatDraftRevision = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const attachmentSendLock = useRef(false);
+  // Release only after the prepared attachment state has committed.
+  useLayoutEffect(() => {
+    if (!isProcessingFiles) attachmentSendLock.current = false;
+  }, [isProcessingFiles, attachments]);
 
   // RESIZE STATE
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -403,6 +413,7 @@ export function ChatPanel({
 
   // QUIZ STATE
   const [isQuizLoading, setIsQuizLoading] = useState(false);
+  const quizGenerationLock = useRef(false);
   const [isDeepeningMap, setIsDeepeningMap] = useState(false);
   const [deepenedTags, setDeepenedTags] = useState<string[]>([]);
   const [quizShowingDifficultySelector, setQuizShowingDifficultySelector] = useState(false);
@@ -648,6 +659,8 @@ export function ChatPanel({
 
   const resetChatDraft = useCallback(() => {
     chatDraftRevision.current += 1;
+    attachmentSendLock.current = false;
+    if (fileInputRef.current) fileInputRef.current.value = '';
     setInput('');
     setAttachments([]);
     setIsProcessingFiles(false);
@@ -681,7 +694,7 @@ export function ChatPanel({
       type: 'quiz-selector',
       timestamp: Date.now()
     };
-    updateSession(activeSessionId, { messages: [...(currentSession?.messages || []), quizSelectorMessage] });
+    updateSession(activeSessionId, current => ({ messages: [...current.messages, quizSelectorMessage] }));
   }, [isOpen, initialMode, isCurrentMapChat, needsLinkedMap, activeSessionId, topic, updateSession, sessions]);
 
   const messages = activeSession?.messages ?? [];
@@ -694,7 +707,7 @@ export function ChatPanel({
     const currentAttachments = [...attachments];
     const content = rawContent || (currentAttachments.length > 0 ? 'Please analyze the attached file(s).' : '');
     const modelPrompt = typeof messageToSend === 'object' ? messageToSend.modelPrompt : undefined;
-    if (!content || !activeSessionId || needsLinkedMap || isSourceContextLoading) return;
+    if (!content || !activeSessionId || needsLinkedMap || sourceContextBlocked || isProcessingFiles || isScrapingUrl) return;
 
     if (attachmentSendLock.current || pendingReplyRef.current) return;
     const newMessage: ChatMessage = {
@@ -712,7 +725,6 @@ export function ChatPanel({
     setAttachments([]); // Clear UI immediately
 
     const currentMessages = activeSession?.messages ?? [];
-    const updatedMessages = [...currentMessages, newMessage];
 
     if (!messageToSend) {
       setInput('');
@@ -734,7 +746,7 @@ export function ChatPanel({
     };
 
     // Add placeholder message
-    updateSession(activeSessionId, { messages: [...updatedMessages, assistantMessagePlaceholder] });
+    updateSession(activeSessionId, current => ({ messages: [...current.messages, newMessage, assistantMessagePlaceholder] }));
 
     // Track this message as streaming
     beginReply({ sessionId: activeSessionId, messageId: streamingMessageId, regenerating: false, agentId: selectedAgentId, usesSource: usePdfContext });
@@ -778,7 +790,9 @@ export function ChatPanel({
     session,
     needsLinkedMap,
     sourceFileContent,
-    isSourceContextLoading,
+    sourceContextBlocked,
+    isProcessingFiles,
+    isScrapingUrl,
     sourceFileType,
     usePdfContext,
     mindMapData,
@@ -792,18 +806,21 @@ export function ChatPanel({
    */
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
-    if (!files || !activeSessionId || needsLinkedMap) return;
+    if (!files?.length || !activeSessionId || needsLinkedMap || attachmentSendLock.current) return;
 
     const revision = chatDraftRevision.current;
+    attachmentSendLock.current = true;
     setIsProcessingFiles(true);
     const newAttachments: Attachment[] = [];
 
     for (const file of Array.from(files)) {
       try {
         if (file.type.startsWith('image/')) {
-          const rawBase64 = await new Promise<string>((resolve) => {
+          const rawBase64 = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result as string);
+            reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Image could not be read.'));
+            reader.onerror = () => reject(reader.error || new Error('Image could not be read.'));
+            reader.onabort = () => reject(new Error('Image read was cancelled.'));
             reader.readAsDataURL(file);
           });
 
@@ -845,7 +862,8 @@ export function ChatPanel({
    * Generates a quiz based on the current topic.
    */
   const handleStartQuiz = useCallback(async (difficulty: 'easy' | 'medium' | 'hard' = 'medium', messageIndex?: number) => {
-    if (!activeSessionId || needsLinkedMap) return;
+    if (!activeSessionId || needsLinkedMap || sourceContextBlocked || isQuizLoading || quizGenerationLock.current) return;
+    quizGenerationLock.current = true;
 
     // Mark this selector message as hidden if index provided
     if (messageIndex !== undefined) {
@@ -893,7 +911,7 @@ export function ChatPanel({
         timestamp: Date.now()
       };
 
-      updateSession(activeSessionId, { messages: [...(activeSession?.messages || []), quizMessage] });
+      updateSession(activeSessionId, current => ({ messages: [...current.messages, quizMessage] }));
     } catch (err) {
       toast({
         title: "Quiz Generation Failed",
@@ -909,9 +927,10 @@ export function ChatPanel({
       }
       setQuizShowingDifficultySelector(true);
     } finally {
+      quizGenerationLock.current = false;
       setIsQuizLoading(false);
     }
-  }, [activeSessionId, activeSession, topic, isCurrentMapChat, needsLinkedMap, mindMapData, usePdfContext, providerOptions, updateSession, toast, setHiddenSelectorMessages, setIsQuizLoading, setQuizShowingDifficultySelector]);
+  }, [activeSessionId, activeSession, topic, isCurrentMapChat, needsLinkedMap, sourceContextBlocked, isQuizLoading, mindMapData, usePdfContext, providerOptions, updateSession, toast, setHiddenSelectorMessages, setIsQuizLoading, setQuizShowingDifficultySelector]);
 
   /**
    * Handles quiz submission and results calculation
@@ -943,11 +962,11 @@ export function ChatPanel({
       timestamp: Date.now()
     };
 
-    updateSession(activeSessionId, {
-      messages: [...activeSession.messages, resultMessage],
-      quizHistory: [...(activeSession.quizHistory || []), results],
-      weakTags: sessionWeakTags
-    });
+    updateSession(activeSessionId, current => ({
+      messages: [...current.messages, resultMessage],
+      quizHistory: [...(current.quizHistory || []), results],
+      weakTags: [...new Set([...(current.weakTags || []), ...sessionWeakTags])],
+    }));
   }, [activeSession, activeSessionId, updateSession, onQuizDeepen, isCurrentMapChat, topic, user?.id]);
 
   const handleInlineQuizSubmit = useCallback(async (quiz: Quiz, answers: Record<string, string>) => {
@@ -975,11 +994,11 @@ export function ChatPanel({
       timestamp: Date.now()
     };
 
-    updateSession(activeSessionId, {
-      messages: [...activeSession.messages, resultMessage],
-      quizHistory: [...(activeSession.quizHistory || []), results],
-      weakTags: sessionWeakTags
-    });
+    updateSession(activeSessionId, current => ({
+      messages: [...current.messages, resultMessage],
+      quizHistory: [...(current.quizHistory || []), results],
+      weakTags: [...new Set([...(current.weakTags || []), ...sessionWeakTags])],
+    }));
   }, [activeSession, activeSessionId, updateSession, onQuizDeepen, isCurrentMapChat, topic, user?.id]);
 
   /**
@@ -999,8 +1018,8 @@ export function ChatPanel({
       timestamp: Date.now()
     };
 
-    updateSession(activeSessionId, { messages: [...(activeSession?.messages || []), selectorMessage] });
-  }, [activeSessionId, activeSession?.messages, updateSession]);
+    updateSession(activeSessionId, current => ({ messages: [...current.messages, selectorMessage] }));
+  }, [activeSessionId, updateSession]);
 
 
 
@@ -1348,11 +1367,11 @@ export function ChatPanel({
   }, [initialMessage]);
 
   useEffect(() => {
-    if (isOpen && initialMessage && !hasSentInitialMessage.current && isCurrentMapChat && !needsLinkedMap && !pendingReply && !isSourceContextLoading && !attachmentSendLock.current) {
+    if (isOpen && initialMessage && !hasSentInitialMessage.current && isCurrentMapChat && !needsLinkedMap && !pendingReply && !sourceContextBlocked && !isProcessingFiles && !isScrapingUrl && !attachmentSendLock.current) {
       hasSentInitialMessage.current = true;
       handleSend(initialMessage);
     }
-  }, [isOpen, initialMessage, isCurrentMapChat, needsLinkedMap, handleSend, isSourceContextLoading, pendingReply]);
+  }, [isOpen, initialMessage, isCurrentMapChat, needsLinkedMap, handleSend, sourceContextBlocked, isProcessingFiles, isScrapingUrl, pendingReply]);
 
 
 
@@ -1593,7 +1612,7 @@ export function ChatPanel({
   const handleRegenerate = (event: React.MouseEvent<HTMLButtonElement>) => {
     const replyIndex = Number(event.currentTarget.dataset.replyIndex);
     const promptIndex = findChatReplyPrompt(messages, replyIndex);
-    if (!activeSessionId || !activeSession || needsLinkedMap || isSourceContextLoading || pendingReply) return;
+    if (!activeSessionId || !activeSession || needsLinkedMap || sourceContextBlocked || pendingReply) return;
     const reply = messages[replyIndex];
     const prompt = messages[promptIndex];
     if (!reply || !prompt) return;
@@ -2415,6 +2434,7 @@ export function ChatPanel({
                                       key={d}
                                       variant="ghost"
                                       size="sm"
+                                      disabled={sourceContextBlocked || isQuizLoading}
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleStartQuiz(d as any);
@@ -2598,6 +2618,7 @@ export function ChatPanel({
                                             key={d.id}
                                             variant="ghost"
                                             size="sm"
+                                            disabled={sourceContextBlocked || isQuizLoading}
                                             onClick={() => handleStartQuiz(d.id as any, index)}
                                             className={cn(
                                               "h-10 px-6 text-[10px] font-black uppercase tracking-[0.2em] rounded-2xl border hover:scale-105 active:scale-95 transition-all backdrop-blur-md font-sans",
@@ -2688,7 +2709,7 @@ export function ChatPanel({
                                         {promptIndex >= 0 && !needsLinkedMap && (
                                           <TooltipProvider><Tooltip><TooltipTrigger asChild>
                                             <Button type="button" variant="ghost" size="icon" aria-label="Regenerate response"
-                                              disabled={Boolean(pendingReply) || isSourceContextLoading}
+                                              disabled={Boolean(pendingReply) || sourceContextBlocked}
                                               className="h-7 w-7 rounded-lg text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
                                               data-reply-index={index} onClick={handleRegenerate}>
                                               <RefreshCw aria-hidden="true" className="size-3.5" />
@@ -2763,6 +2784,7 @@ export function ChatPanel({
                                       initial={{ opacity: 0, x: -10 }}
                                       animate={{ opacity: 1, x: 0 }}
                                       transition={{ delay: qIndex * 0.05 }}
+                                      disabled={sourceContextBlocked || isProcessingFiles || Boolean(pendingReply)}
                                       onClick={() => handleSend(q)}
                                       className="group relative text-[11px] bg-zinc-900/50 hover:bg-zinc-800/80 text-zinc-300 hover:text-white border border-white/[0.06] hover:border-primary/30 py-2.5 px-4 rounded-2xl transition-all duration-200 flex items-start gap-3 text-left w-full shadow-sm hover:shadow-lg hover:shadow-primary/5 overflow-hidden font-sans"
                                     >
@@ -2828,7 +2850,12 @@ export function ChatPanel({
                   </div>
                 </div>
               </ScrollArea>
-              {isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
+              {sourceContextError ? (
+                <div role="alert" className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-destructive/30 p-2 text-xs text-muted-foreground">
+                  <p className="flex-1">{sourceContextError}</p>
+                  {onRetrySourceContext && <Button type="button" variant="outline" size="sm" onClick={onRetrySourceContext}>Retry</Button>}
+                </div>
+              ) : isSourceContextLoading && <p role="status" className="px-4 text-xs text-muted-foreground">Restoring source context…</p>}
               {onApplyMapProposal && isCurrentMapChat && proposals.length > 0 && (
                 <div className="shrink-0 border-t border-white/10 bg-primary/[0.06] px-3 py-2.5 sm:px-4 space-y-2 max-h-52 overflow-y-auto" aria-label="Suggested mind map edits">
                   {proposals.map((proposal) => {
@@ -2926,6 +2953,7 @@ export function ChatPanel({
                 input={input}
                 setInput={setInput}
                 isLoading={isLoading || isSourceContextLoading || !activeSession}
+                isBlocked={Boolean(sourceContextError)}
                 isStreaming={isStreaming}
                 onStop={handleStopReply}
                 attachments={attachments}

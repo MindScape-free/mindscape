@@ -117,10 +117,27 @@ export async function POST(request: Request) {
     }
   }
 
+  const abort = new AbortController();
   let cancelled = false;
+  const cancelJob = () => {
+    cancelled = true;
+    abort.abort();
+    request.signal.removeEventListener('abort', onRequestAbort);
+  };
+  let onRequestAbort: () => void = cancelJob;
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
+      onRequestAbort = () => {
+        if (cancelled) return;
+        cancelJob();
+        controller.close();
+      };
+      request.signal.addEventListener('abort', onRequestAbort, { once: true });
+      if (request.signal.aborted) {
+        onRequestAbort();
+        return;
+      }
       let last: MapGenerationStage | undefined;
       let source: MapGenerationSource = { kind: 'unknown' };
       const send = (event: object) => {
@@ -154,19 +171,21 @@ export async function POST(request: Request) {
           : run());
       };
       void withMapGenerationProgress(report, async () => {
-        report('preparing');
         try {
+          abort.signal.throwIfAborted();
+          report('preparing');
           const { data, error } = await runJob();
           const map = data ? { ...data, generationSource: source, ...(agent ? { aiPersona: agent.name, mapAgentId: agent.id } : {}) } : null;
           send({ type: 'result', result: { data: map, error } });
         } catch {
           send({ type: 'result', result: { data: null, error: agent ? 'The selected Map Builder Agent could not generate the map. Retry or choose another Agent.' : 'Could not generate the mind map. Try again.' } });
         } finally {
+          request.signal.removeEventListener('abort', onRequestAbort);
           if (!cancelled) controller.close();
         }
-      }, sendEvent, sendPartial);
+      }, sendEvent, sendPartial, abort.signal);
     },
-    cancel() { cancelled = true; },
+    cancel() { cancelJob(); },
   });
   return new Response(stream, {
     headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' },

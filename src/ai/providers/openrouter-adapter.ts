@@ -1,3 +1,4 @@
+import { getMapGenerationSignal } from '@/lib/map-generation-progress-server';
 import {
   IAIProvider,
   AIRequest,
@@ -199,6 +200,7 @@ export class OpenRouterAdapter implements IAIProvider {
         salvaged: false,
       };
     } catch (fetchError: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       this.healthStatus.consecutiveFailures++;
       this.healthStatus.successRate = (this.healthStatus.successRate * 9 + 0) / 10;
       if (this.healthStatus.consecutiveFailures >= 3) {
@@ -233,6 +235,7 @@ export class OpenRouterAdapter implements IAIProvider {
     let failure: unknown;
     try {
       for (const [index, model] of models.entries()) {
+        request.signal?.throwIfAborted();
         const remaining = deadline - Date.now();
         if (remaining < 500) break;
         const timeout = index === 0 && models.length > 1 ? Math.ceil(remaining * 0.7) : remaining;
@@ -278,12 +281,14 @@ export class OpenRouterAdapter implements IAIProvider {
             repairApplied: parsedContent.repairApplied, salvaged: parsedContent.salvaged,
           };
         } catch (error) {
+          request.signal?.throwIfAborted();
           if (isMap) console.warn('[OpenRouter] Map model attempt failed:', model, error instanceof Error ? error.name : 'unknown');
           failure = error;
         }
       }
       throw failure ?? new Error('OpenRouter request timed out.');
     } catch (error: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       this.healthStatus.consecutiveFailures++;
       this.healthStatus.successRate = (this.healthStatus.successRate * 9 + 0) / 10;
       if (this.healthStatus.consecutiveFailures >= 3) {

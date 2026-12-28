@@ -1,6 +1,6 @@
 'use server';
 
-import { reportMapGenerationEvent, reportMapGenerationStage } from '@/lib/map-generation-progress-server';
+import { getMapGenerationSignal, reportMapGenerationEvent, reportMapGenerationStage } from '@/lib/map-generation-progress-server';
 import { getAgentExecution } from '@/server/agents/agent-execution';
 import { hasVideoEvidence, videoSourceCoverage } from '@/lib/video-link';
 
@@ -79,7 +79,9 @@ export async function generateMindMapAction(
     }
 
     options.enforceFreeMapQuota = true;
+    getMapGenerationSignal()?.throwIfAborted();
     const effectiveApiKey = await resolveApiKey(options);
+    getMapGenerationSignal()?.throwIfAborted();
     const rawDepth = input.depth || 'auto';
 
     // ⚡ Cache check to avoid redundant expensive AI calls
@@ -136,6 +138,7 @@ export async function generateMindMapAction(
       console.warn('⚠️ DB Map Cache check failed, proceeding to generation:', dbCacheErr);
     }
 
+    getMapGenerationSignal()?.throwIfAborted();
     let normalizedDepth: 'low' | 'medium' | 'deep';
     if ((rawDepth as string) === 'auto') {
       normalizedDepth = await resolveDepthFast(topic);
@@ -170,6 +173,7 @@ export async function generateMindMapAction(
       capability: normalizedDepth === 'deep' ? 'reasoning' : 'fast'
     });
 
+    getMapGenerationSignal()?.throwIfAborted();
     if (!generationResult) return { data: null, error: 'AI failed to generate content.' };
 
     reportMapGenerationStage('formatting');
@@ -181,6 +185,7 @@ export async function generateMindMapAction(
       sanitized.searchTimestamp = searchContext.timestamp;
     }
 
+    getMapGenerationSignal()?.throwIfAborted();
     // Save to memory cache
     if (cacheable) apiCache.set(cacheKey, sanitized);
 
@@ -188,6 +193,7 @@ export async function generateMindMapAction(
     if (cacheable) try {
       const { getSupabaseAdmin } = await import('@/lib/supabase-server');
       const supabase = getSupabaseAdmin();
+      getMapGenerationSignal()?.throwIfAborted();
       await supabase
         .from('map_cache')
         .upsert({
@@ -224,7 +230,9 @@ export async function generateMindMapFromImageAction(
   try {
     const depth = input.depth || 'low';
     options.enforceFreeMapQuota = true;
+    getMapGenerationSignal()?.throwIfAborted();
     const effectiveApiKey = await resolveApiKey(options);
+    getMapGenerationSignal()?.throwIfAborted();
     const rawResult = await generateMindMapFromImage({ ...input, depth, ...resolvedProviderOptions(options, effectiveApiKey) });
     if (!rawResult) return { data: null, error: 'AI failed to process image.' };
 
@@ -254,7 +262,9 @@ export async function generateMindMapFromPdfAction(
 
   try {
     options.enforceFreeMapQuota = true;
+    getMapGenerationSignal()?.throwIfAborted();
     const effectiveApiKey = await resolveApiKey(options);
+    getMapGenerationSignal()?.throwIfAborted();
     const rawDepth = input.depth || 'auto';
     const depth = (rawDepth === 'auto')
       ? await resolveDepthFast(input.text.substring(0, 200))
@@ -293,7 +303,9 @@ export async function generateMindMapFromTextAction(
 
   try {
     options.enforceFreeMapQuota = true;
+    getMapGenerationSignal()?.throwIfAborted();
     const effectiveApiKey = await resolveApiKey(options);
+    getMapGenerationSignal()?.throwIfAborted();
     const rawDepth = input.depth || 'auto';
     const depth = (rawDepth === 'auto')
       ? (freeOnly ? 'low' : await resolveDepthFast((textValue || input.context || '').substring(0, 300)))
@@ -327,7 +339,9 @@ export async function generateYouTubeMindMapAction(
 ) {
   try {
     options.enforceFreeMapQuota = true;
+    getMapGenerationSignal()?.throwIfAborted();
     const effectiveApiKey = await resolveApiKey(options);
+    getMapGenerationSignal()?.throwIfAborted();
     const finalOptions = {
       provider: options.provider || 'pollinations',
       apiKey: effectiveApiKey,
@@ -360,7 +374,9 @@ export async function analyzeImageContentAction(
   options: AIActionOptions = {}
 ): Promise<{ data: AnalyzeImageContentOutput | null; error: string | null }> {
   try {
+    getMapGenerationSignal()?.throwIfAborted();
     const effectiveApiKey = await resolveApiKey(options);
+    getMapGenerationSignal()?.throwIfAborted();
     const result = await analyzeImageContent({ ...input, ...resolvedProviderOptions(options, effectiveApiKey) });
     return { data: result, error: null };
   } catch (error: any) {
@@ -388,7 +404,9 @@ export async function generateMindMapFromWebsiteAction(
     // P0 SECURITY: authenticate before doing any outbound work (SSRF-guarded
     // website extraction is expensive — gate it behind the session first).
     options.enforceFreeMapQuota = true;
+    getMapGenerationSignal()?.throwIfAborted();
     const effectiveApiKey = await resolveApiKey(options);
+    getMapGenerationSignal()?.throwIfAborted();
 
     // 1. Extract content from the website
     reportMapGenerationStage('link');

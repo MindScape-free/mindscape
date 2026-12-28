@@ -3,6 +3,7 @@ import type { ZodTypeAny, z } from 'zod';
 import type { AIProvider } from '@/ai/client-dispatcher';
 import { orchestrateStream } from '@/ai/providers/orchestrator';
 import {
+  getMapGenerationSignal,
   hasMapGenerationPartialListener,
   reportMapGenerationPartial,
 } from '@/lib/map-generation-progress-server';
@@ -99,6 +100,7 @@ export async function tryStreamMindMapJson<S extends ZodTypeAny>(
     }
     return null;
   } catch (streamErr) {
+    getMapGenerationSignal()?.throwIfAborted();
     if (agentRun) throw streamErr;
     console.warn(
       `[${options.taskType}] Progressive stream fallback to standard call:`,

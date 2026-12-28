@@ -1,3 +1,4 @@
+import { getMapGenerationSignal } from '@/lib/map-generation-progress-server';
 /**
  * Pollinations AI Adapter
  *
@@ -98,6 +99,7 @@ export class PollinationsAdapter implements IAIProvider {
         salvaged,
       };
     } catch (error: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       failureCount++;
       consecutiveFailures++;
       lastErrorAt = Date.now();
@@ -223,6 +225,7 @@ export class PollinationsAdapter implements IAIProvider {
         salvaged: false,
       };
     } catch (fetchError: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       failureCount++;
       consecutiveFailures++;
       lastErrorAt = Date.now();
@@ -300,6 +303,7 @@ export class PollinationsAdapter implements IAIProvider {
         return text;
       }
     } catch (fetchError: any) {
+      getMapGenerationSignal()?.throwIfAborted();
       if (fetchError.name === 'AbortError') {
         throw new Error(`Pollinations API request timed out (${timeout}ms)`);
       }

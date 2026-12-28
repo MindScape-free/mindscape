@@ -181,9 +181,16 @@ export function useMindMapPersistence(options: PersistenceOptions = {}) {
         nestedExpansions: nestedExpansions || mapToSave.nestedExpansions || [],
       };
 
+      // A queued/unmount save must not run under a different signed-in account.
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || sessionData.session?.user.id !== user.id) {
+        throw new Error('The signed-in account changed. Sign in with the original account to save this draft.');
+      }
       const sources = canvasSourceWrites(normalizedMap, safeTopic);
       const nodeTreeVersion = mapToSave.nodeTreeVersion ?? null;
-      finalId = sources.length
+      // Use the same stable Canvas draft ID for text-only creations too.
+      // The atomic RPC safely retries a committed draft when its response was lost.
+      finalId = (sources.length || (!targetId && mapToSave.canvasDraftId))
         ? await saveMindMapWithSources(supabase, targetId ?? key, !targetId, metadataToSave, contentToSave, nodeTreeVersion, sources)
         : await saveMindMap(supabase, user.id, targetId, metadataToSave, contentToSave, nodeTreeVersion);
       if (!finalId) throw new Error('The database did not confirm that the map was saved.');

@@ -1,8 +1,13 @@
+/** FreeLLMAPI currently supports only free automatic routing hints. */
+export function isFreeLlmAutoModel(value: unknown): value is string {
+  return typeof value === 'string' && /^auto(?::[a-z0-9_-]+)?$/i.test(value);
+}
+
 /** A model ID belongs to the provider that supplied it. Never translate it into a paid model on fallback. */
 export function mapModel(provider: string, model?: string): string | undefined {
   const hint = model?.trim();
   if (provider === 'freellmapi') {
-    return hint && /^auto(?::[a-z0-9_-]+)?$/i.test(hint) ? hint : 'auto';
+    return isFreeLlmAutoModel(hint) ? hint : 'auto';
   }
 
   if (provider === 'openrouter') {

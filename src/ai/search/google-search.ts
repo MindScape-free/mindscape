@@ -1,4 +1,5 @@
 'use server';
+import { mapGenerationSignalWithTimeout } from '@/lib/map-generation-progress-server';
 
 import { SearchRequest } from './search-schema';
 
@@ -84,7 +85,7 @@ Identify and provide direct image URLs (jpg, png, webp) for visual reference.`
                 ...(effectiveApiKey ? { 'Authorization': `Bearer ${effectiveApiKey}` } : {})
             },
             body: JSON.stringify(body),
-            signal: AbortSignal.timeout(30_000),
+            signal: mapGenerationSignalWithTimeout(30_000),
         });
 
         if (!response.ok) {
