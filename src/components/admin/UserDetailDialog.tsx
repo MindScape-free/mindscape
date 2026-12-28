@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/lib/auth-context';
-import { mapMindMapRows } from '@/lib/map-mappers';
 import { useToast } from '@/hooks/use-toast';
 import { adminDeleteUserAction } from '@/app/actions';
 import { adminGetUserLoginDatesAction } from '@/app/actions/admin';
@@ -12,7 +11,6 @@ import { format } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AnalyticsCardSkeleton } from './AdminSkeletons';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { MindMapData } from '@/types/mind-map';
 import { getStatCardTheme } from '@/components/admin/lib/admin-color-themes';
 import {
   UserActivityHeatmap,
@@ -49,12 +47,12 @@ interface UserDetailDialogProps {
 }
 
 export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted, rank }: UserDetailDialogProps) {
-  const { supabase, isAdmin, session } = useAuth();
+  const { isAdmin, session, user: signedInUser } = useAuth();
   const { toast } = useToast();
   const [loginResult, setLoginResult] = useState<{ userId: string; data: AdminUserLoginDates | null; failed: boolean } | null>(null);
-  const [chatCount, setChatCount] = useState<number | null>(null);
-  const [userMaps, setUserMaps] = useState<MindMapData[]>([]);
-  const [isLoadingMaps, setIsLoadingMaps] = useState(false);
+  const [detailResult, setDetailResult] = useState<{
+    userId: string; chatCount: number | null; maps: any[] | null;
+  } | null>(null);
   const [copiedId, setCopiedId] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -103,61 +101,38 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
     setTimeout(() => setCopiedId(false), 2000);
   }, [userId]);
 
+  const token = session?.access_token;
   useEffect(() => {
-    let active = true;
-    if (!(isOpen && userId && (supabase || session))) {
-      Promise.resolve().then(() => {
-        if (!active) return;
-        setChatCount(null);
-        setUserMaps([]);
+    if (!isOpen || !isAdmin || !userId || !token) return;
+    const controller = new AbortController();
+    const fetchJson = async (url: string) => {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
-      return () => { active = false; };
-    }
-
-    const fetchData = async () => {
-      setIsLoadingMaps(true);
-      try {
-        // 1. Get chat count from the unified endpoint (user profile)
-        const token = session?.access_token;
-        if (token) {
-          const res = await fetch(`/api/admin/unified?userId=${userId}`, {
-            headers: { 'Authorization': `Bearer ${token}` },
-          });
-          if (res.ok) {
-            const data = await res.json();
-            const profile = data?.user?.profile;
-            if (profile && active) {
-              setChatCount(profile.total_chats);
-            }
-          }
-        }
-
-        // 2. Get mindmaps using Supabase select (still needed for individual map details)
-        if (supabase) {
-          const { data: mapsData, error: mapsError } = await supabase
-            .from('mindmaps')
-            .select('*')
-            .eq('user_id', userId)
-            .order('updated_at', { ascending: false });
-          
-          if (mapsError) throw mapsError;
-          if (active) {
-            setUserMaps(mapMindMapRows(mapsData || []) as unknown as MindMapData[]);
-          }
-        }
-      } catch (e) {
-        console.error('Error fetching profile detail:', e);
-      } finally {
-        if (active) setIsLoadingMaps(false);
-      }
+      if (!response.ok) throw new Error('Could not load user details.');
+      return response.json();
     };
-    fetchData();
-    return () => { active = false; };
-    // Deps: `session?.access_token` covers the session object (only access_token is used).
-    // `userId` covers the user identity. `supabase` is the stable client.
-    // Adding `session` or `user` would re-fetch on every render since they are new objects.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, userId, supabase, session?.access_token]);
+    const query = new URLSearchParams({ userId });
+    void Promise.allSettled([
+      fetchJson(`/api/admin/unified?${query}`),
+      fetchJson(`/api/admin/user-maps?${query}`),
+    ]).then(([profile, maps]) => {
+      if (controller.signal.aborted) return;
+      setDetailResult({
+        userId,
+        chatCount: profile.status === 'fulfilled' ? profile.value?.user?.profile?.total_chats ?? null : null,
+        maps: maps.status === 'fulfilled' && Array.isArray(maps.value?.maps) ? maps.value.maps : null,
+      });
+    });
+    return () => controller.abort();
+  }, [isOpen, isAdmin, userId, token]);
+
+  const details = detailResult?.userId === userId ? detailResult : null;
+  const chatCount = details?.chatCount ?? null;
+  const userMaps = details?.maps ?? [];
+  const isLoadingMaps = !!(token && isAdmin && userId && !details);
+  const mapsFailed = !isLoadingMaps && !details?.maps;
 
   if (!user) return null;
 
@@ -203,10 +178,10 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
           {/* Stats Grid - Premium Compact Refinement */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
             {[
-              { label: 'Total Created', value: stats.totalMapsCreated || 0, icon: MapIcon, color: 'violet', trend: '+12%' },
-              { label: 'Active Maps', value: userMaps.length, icon: Brain, color: 'indigo', isLoading: isLoadingMaps },
-              { label: 'Avg Complexity', value: avgNodesPerMap, icon: Layers, color: 'blue', isLoading: isLoadingMaps },
-              { label: 'Total Bubbles', value: currentTotalNodes, icon: Zap, color: 'emerald', isLoading: isLoadingMaps },
+              { label: 'Total Created', value: stats.totalMapsCreated || 0, icon: MapIcon, color: 'violet' },
+              { label: 'Active Maps', value: mapsFailed ? 'Unavailable' : userMaps.length, icon: Brain, color: 'indigo', isLoading: isLoadingMaps },
+              { label: 'Avg Complexity', value: mapsFailed ? 'Unavailable' : avgNodesPerMap, icon: Layers, color: 'blue', isLoading: isLoadingMaps },
+              { label: 'Total Bubbles', value: mapsFailed ? 'Unavailable' : currentTotalNodes, icon: Zap, color: 'emerald', isLoading: isLoadingMaps },
               { label: 'Images Created', value: stats.totalImagesGenerated || 0, icon: ImageIcon, color: 'pink' },
               { label: 'AI Chats', value: chatCount ?? '-', icon: BarChart3, color: 'yellow', isLoading: isLoadingMaps },
               { label: 'Daily Streak', value: `${stats.currentStreak || 0}d`, icon: Flame, color: 'orange' },
@@ -241,11 +216,7 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
                           {stat.value}
                         </p>
                       )}
-                      {stat.trend && (
-                        <span className="text-[8px] font-black text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded-md border border-emerald-500/20">
-                          {stat.trend}
-                        </span>
-                      )}
+
                     </div>
                     {stat.note && !stat.isLoading && <p className="text-xs leading-snug text-muted-foreground">{stat.note}</p>}
                   </div>
@@ -312,7 +283,9 @@ export default function UserDetailDialog({ user, isOpen, onClose, onUserDeleted,
             </div>
           )}
 
-          <UserMapsTable userMaps={userMaps} isLoading={isLoadingMaps} userId={user.id} />
+          {mapsFailed ? (
+            <p role="alert" className="rounded-xl border border-border p-4 text-sm text-muted-foreground">Map summaries could not be loaded. Close and reopen this detail to retry.</p>
+          ) : <UserMapsTable userMaps={userMaps} isLoading={isLoadingMaps} isOwner={signedInUser?.id === user.id} />}
 
           {/* Map Analytics Card */}
           {(isLoadingMaps || userMaps.length > 0) && (

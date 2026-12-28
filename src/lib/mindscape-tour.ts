@@ -21,7 +21,7 @@ export const MINDSCAPE_TOUR_MAP: SingleMindMapData = {
   subTopics: [
     branch('create', 'Create a map', 'sparkles', 'Choose a mode on Home based on what you want to learn.', [
       group('home-modes', 'Two ways to create', 'Start with one topic or build a map from one or more sources.', [
-        node('create-map', 'Create Map', 'Sign in to enter a topic, paste a supported link, or attach a PDF, image, or plain-text file on Home. Your first 5 mind maps are free with no API key required.', 'file-text'),
+        node('create-map', 'Create Map', 'Enter a topic, paste a supported link, or attach a PDF, image, or plain-text file on Home. If asked to sign in, your submitted topic or notes return to Home; reattach any file before generating. Your first 5 mind maps are free with no API key required.', 'file-text'),
         node('combine-sources', 'Combine Sources', 'Sign in and enter a topic, paste a link or note, or attach a file. One source is enough; add more before generating if you need them.', 'layers'),
       ]),
       group('source-types', 'What can I add?', 'Start from a question or bring material you already have.', [

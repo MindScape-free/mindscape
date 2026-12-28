@@ -148,8 +148,34 @@ const HERO_CONTENT_OPTIONS = [
 const MOBILE_CREATE_EXAMPLES = ['Try: How do stars form?', 'Why do bees dance?', 'What makes a city walkable?'] as const;
 const CREATE_EXAMPLES = ['Try: Why do stars explode?', 'How do bees find flowers?', 'What makes a city walkable?'] as const;
 
+// Only save an explicitly submitted guest draft for the sign-in round trip.
+// Never store an attachment, its extracted content, or provider/account settings here.
+const GUEST_HOME_DRAFT_KEY = 'mindscape:guest-home-draft:v1';
+type HomeMode = 'single' | 'multi';
+type GuestHomeDraft = {
+  topic: string;
+  notesMode: boolean;
+  mode: HomeMode;
+  needsAttachment: boolean;
+};
+
+function consumeGuestHomeDraft(): GuestHomeDraft | null {
+  try {
+    const raw = sessionStorage.getItem(GUEST_HOME_DRAFT_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(GUEST_HOME_DRAFT_KEY);
+    const draft = JSON.parse(raw);
+    if (!draft || typeof draft.topic !== 'string' || typeof draft.notesMode !== 'boolean' ||
+        (draft.mode !== 'single' && draft.mode !== 'multi') || typeof draft.needsAttachment !== 'boolean') return null;
+    return { topic: draft.topic, notesMode: draft.notesMode, mode: draft.mode, needsAttachment: draft.needsAttachment };
+  } catch {
+    return null;
+  }
+}
+
 function getSourcesPreview() {
-  return new URLSearchParams(window.location.search).get('mode') === 'sources';
+  const mode = new URLSearchParams(window.location.search).get('mode');
+  return mode === 'sources' || mode === 'multi';
 }
 
 function Hero({
@@ -166,6 +192,13 @@ function Hero({
   mapAgent,
   topic,
   setTopic,
+  selectedMode,
+  setActiveMode,
+  notesMode,
+  setNotesMode,
+  needsAttachment,
+  clearNeedsAttachment,
+  onSignInForMulti,
   selectedSource,
   onScrollToInput,
 }: {
@@ -187,19 +220,16 @@ function Hero({
   mapAgent?: { id?: string; select: (id: string | undefined) => void };
   topic: string;
   setTopic: (topic: string) => void;
+  selectedMode: HomeMode | null;
+  setActiveMode: (mode: HomeMode) => void;
+  notesMode: boolean;
+  setNotesMode: (notesMode: boolean) => void;
+  needsAttachment: boolean;
+  clearNeedsAttachment: () => void;
+  onSignInForMulti: () => void;
   selectedSource: { type: string; timestamp: number } | null;
   onScrollToInput?: () => void;
 }) {
-  const router = useRouter();
-  const [selectedMode, setActiveMode] = useState<'single' | 'multi' | null>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (new URLSearchParams(window.location.search).get('mode') === 'multi') {
-      const id = setTimeout(() => setActiveMode('multi'), 0);
-      return () => clearTimeout(id);
-    }
-  }, []);
   const sourcesPreview = useSyncExternalStore(subscribeNoop, getSourcesPreview, getServerMounted);
   const activeMode = selectedMode ?? (sourcesPreview ? 'multi' : 'single');
   const [isPreparingSources, setIsPreparingSources] = useState(false);
@@ -233,7 +263,6 @@ function Hero({
   const shouldReduceMotion = useReducedMotion();
   const topicInputRef = useRef<HTMLInputElement>(null);
   const notesInputRef = useRef<HTMLTextAreaElement>(null);
-  const [notesMode, setNotesMode] = useState(false);
   const [uploadedUrl, setUploadedUrl] = useState<{ name: string; type: 'youtube' | 'website'; url: string } | null>(null);
   const [uploadedFile, setUploadedFile] = useState<any>(null);
   const [preparingFile, setPreparingFile] = useState<string | null>(null);
@@ -320,11 +349,7 @@ function Hero({
   };
 
   const handleInternalSubmit = () => {
-    if (!user) {
-      router.push('/login?redirect=%2F');
-      return;
-    }
-    if (isGenerating || preparingFile || (!topic.trim() && !uploadedFile && !uploadedUrl)) return;
+    if (isGenerating || preparingFile || needsAttachment || (!topic.trim() && !uploadedFile && !uploadedUrl)) return;
     onGenerate(topic, uploadedFile, uploadedUrl, notesMode);
   };
 
@@ -434,6 +459,7 @@ function Hero({
       if (fileSelectionIdRef.current !== selectionId) return;
       if (!content.trim()) throw new Error('The attachment has no readable content.');
       setUploadedFile({ name: file.name, type, content, ...(type === 'pdf' ? { originalPdf: file } : {}) });
+      clearNeedsAttachment();
       setTimeout(() => topicInputRef.current?.focus(), 100);
       onScrollToInput?.();
     } catch {
@@ -693,9 +719,7 @@ function Hero({
                     Sign in to get your first 5 mind maps free — no API key required.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button asChild>
-                      <Link prefetch={false} href="/login?redirect=%2F%3Fmode%3Dmulti">Sign in to combine sources</Link>
-                    </Button>
+                    <Button type="button" onClick={onSignInForMulti}>Sign in to combine sources</Button>
                     <Button type="button" variant="ghost" onClick={() => handleModeChange('single')}>
                       Back to Create Map
                     </Button>
@@ -861,6 +885,14 @@ function Hero({
                           </div>
                           {mobileSettingsControl}
                         </div>
+                        {needsAttachment && (
+                          <div role="status" className="flex w-full flex-wrap items-center justify-between gap-2 text-left text-xs text-muted-foreground">
+                            <span>Reattach your file to continue with this draft.</span>
+                            <button type="button" onClick={clearNeedsAttachment} className="text-violet-200 underline underline-offset-2">
+                              Continue without file
+                            </button>
+                          </div>
+                        )}
                         {preparingFile && (
                           <span className={COMPOSER_CHIP_CLASS}>
                             <Loader2 className="h-3 w-3 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
@@ -892,7 +924,7 @@ function Hero({
                         <Button
                           type="button"
                           onClick={handleInternalSubmit}
-                          disabled={isGenerating || Boolean(preparingFile) || (!topic.trim() && !uploadedFile && !uploadedUrl)}
+                          disabled={isGenerating || Boolean(preparingFile) || needsAttachment || (!topic.trim() && !uploadedFile && !uploadedUrl)}
                           className={cn(COMPOSER_CTA_CLASS, 'ml-auto w-full sm:w-auto')}
                           aria-label="Generate Mind Map"
                         >
@@ -934,6 +966,9 @@ export default function Home() {
   const router = useRouter();
   const [isGenerating, setIsGenerating] = useState(false);
   const [topic, setTopic] = useState('');
+  const [notesMode, setNotesMode] = useState(false);
+  const [selectedMode, setActiveMode] = useState<HomeMode | null>(null);
+  const [needsAttachment, setNeedsAttachment] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { user, supabase } = useAuth();
   const { defaultDepth, defaultAIPersona, preferredLanguage, defaultMapAgentId, defaultMapAgentName } = useAccountMapPreferences(supabase, user?.id);
@@ -966,6 +1001,36 @@ export default function Home() {
 
   const [showScrollTop, setShowScrollTop] = useState(false);
 
+  // Restore once, after hydration. Delay consumption until the effect actually runs
+  // so React Strict Mode's setup/cleanup probe cannot discard the pending draft.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      const draft = consumeGuestHomeDraft();
+      if (!draft) return;
+      setTopic(draft.topic);
+      setNotesMode(draft.notesMode);
+      setActiveMode(draft.mode);
+      setNeedsAttachment(draft.needsAttachment);
+    }, 0);
+    return () => clearTimeout(id);
+  }, []);
+
+  const redirectGuestToLogin = (draft: GuestHomeDraft) => {
+    try {
+      if (draft.topic || draft.needsAttachment) {
+        sessionStorage.setItem(GUEST_HOME_DRAFT_KEY, JSON.stringify(draft));
+      } else {
+        sessionStorage.removeItem(GUEST_HOME_DRAFT_KEY);
+      }
+    } catch {
+      if (draft.topic || draft.needsAttachment) {
+        toast({ variant: 'destructive', title: 'Could not keep your draft', description: 'Your draft is still here. Allow browser session storage before signing in.' });
+        return;
+      }
+    }
+    router.push(draft.mode === 'multi' ? '/login?redirect=%2F%3Fmode%3Dmulti' : '/login?redirect=%2F');
+  };
+
   // Track landing page view
   useEffect(() => {
     analytics.trackLandingPageViewed(!!user);
@@ -993,7 +1058,7 @@ export default function Home() {
 
   const handleGenerate = async (topic: string, fileInfo?: any, urlInfo?: any, forceTextSource?: boolean) => {
     if (!user) {
-      router.push('/login?redirect=%2F');
+      redirectGuestToLogin({ topic, notesMode: Boolean(forceTextSource), mode: 'single', needsAttachment: Boolean(fileInfo || urlInfo) });
       return;
     }
     setIsGenerating(true);
@@ -1150,6 +1215,10 @@ export default function Home() {
         persona={persona} setPersona={setPersona} mapAgent={mapAgent} isGenerating={isGenerating}
         fileInputRef={fileInputRef}
         topic={topic} setTopic={setTopic}
+        selectedMode={selectedMode} setActiveMode={setActiveMode}
+        notesMode={notesMode} setNotesMode={setNotesMode}
+        needsAttachment={needsAttachment} clearNeedsAttachment={() => setNeedsAttachment(false)}
+        onSignInForMulti={() => redirectGuestToLogin({ topic, notesMode, mode: 'multi', needsAttachment })}
         selectedSource={selectedSource}
         onScrollToInput={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
       />

@@ -493,15 +493,6 @@ function SignedInLibrary({ user, supabase }: { user: NonNullable<LibraryAuth['us
   const handleShareLink = async (map: SavedMindMap): Promise<boolean> => {
     if (!user || !supabase) return false;
 
-    if ((map as any).isPublic) {
-      const publicUrl = `${window.location.origin}/canvas?publicMapId=${map.id}`;
-      await navigator.clipboard.writeText(publicUrl);
-      setIsCopiedMapId(map.id);
-      setTimeout(() => setIsCopiedMapId(null), 2000);
-      toast({ title: 'Public Link Copied', description: 'Anyone with this link can view your published map.' });
-      return true;
-    }
-
     const tryCopyShareLink = async (url: string) => {
       try {
         await navigator.clipboard.writeText(url);
@@ -511,35 +502,24 @@ function SignedInLibrary({ user, supabase }: { user: NonNullable<LibraryAuth['us
       }
     };
 
-    if ((map as any).isShared) {
-      const shareUrl = `${window.location.origin}/canvas?mapId=share_${map.id}`;
-      const copied = await tryCopyShareLink(shareUrl);
-      if (copied) {
+    if ((map as any).isPublic) {
+      const publicUrl = `${window.location.origin}/canvas?publicMapId=${map.id}`;
+      if (await tryCopyShareLink(publicUrl)) {
         setIsCopiedMapId(map.id);
         setTimeout(() => setIsCopiedMapId(null), 2000);
-        toast({ title: 'Link Copied', description: 'Anyone with this link can view your map.' });
+        toast({ title: 'Public Link Copied', description: 'Anyone with this link can view your published map.' });
       } else {
-        toast({ title: 'Copy link manually', description: shareUrl });
+        toast({ title: 'Copy link manually', description: publicUrl });
       }
       return true;
     }
 
     setIsSharingMapId(map.id);
     try {
-      const { data: fullData, error: fetchError } = await supabase
-        .from('mindmaps')
-        .select('*')
-        .eq('id', map.id)
-        .eq('user_id', user.id)
-        .single();
-
-      if (fetchError || !fullData) throw new Error('Mind map not found.');
-
       const shareId = `share_${map.id}`;
       const shareRes = await shareMindMapAction({
         id: shareId,
         originalMapId: map.id,
-        content: (fullData.content || {}) as Record<string, unknown>,
       });
 
       if (!shareRes.success) throw new Error(shareRes.error || 'Failed to generate share link.');
@@ -552,7 +532,10 @@ function SignedInLibrary({ user, supabase }: { user: NonNullable<LibraryAuth['us
       if (copied) {
         setIsCopiedMapId(map.id);
         setTimeout(() => setIsCopiedMapId(null), 2000);
-        toast({ title: 'Sharing Enabled!', description: 'Unlisted link copied to clipboard. Share it with anyone!' });
+        toast({
+          title: map.isShared ? 'Link Copied' : 'Sharing Enabled!',
+          description: 'Unlisted link copied to clipboard. Share it with anyone!',
+        });
       } else {
         toast({ title: 'Sharing Enabled!', description: `Copy this link: ${shareUrl}` });
       }

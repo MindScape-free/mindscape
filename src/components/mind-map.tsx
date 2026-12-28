@@ -1214,7 +1214,6 @@ export const MindMap = React.memo(({
       const shareRes = await shareMindMapAction({
         id: shareId,
         originalMapId: cleanId,
-        content: toPlainObject(data) as unknown as Record<string, unknown>,
       });
 
       if (!shareRes.success) throw new Error(shareRes.error || 'Failed to generate share link.');

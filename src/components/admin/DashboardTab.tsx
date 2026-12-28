@@ -603,7 +603,7 @@ const DashboardTabInner: React.FC<DashboardTabProps> = ({
                     {[
                       { label: 'Public', value: safeMapAnalytics.publicPrivate.public, color: 'emerald', icon: Unlock },
                       { label: 'Private', value: safeMapAnalytics.publicPrivate.private, color: 'amber', icon: Lock },
-                      { label: 'Public Rate', value: safeMapAnalytics.totalAnalyzed > 0 ? Math.round((safeMapAnalytics.publicPrivate.public / safeMapAnalytics.totalAnalyzed) * 100) : 0, color: 'rose', icon: TrendingUp, isPercent: true },
+                      { label: 'Public Rate', value: safeMapAnalytics.publicPrivate.public + safeMapAnalytics.publicPrivate.private > 0 ? Math.round((safeMapAnalytics.publicPrivate.public / (safeMapAnalytics.publicPrivate.public + safeMapAnalytics.publicPrivate.private)) * 100) : 0, color: 'rose', icon: TrendingUp, isPercent: true },
                     ].map(({ label, value, color, icon: Icon, isPercent }) => (
                       <div key={label} className="clay-inset rounded-xl p-3.5 transition-all">
                         <div className="flex items-center gap-2 mb-2">

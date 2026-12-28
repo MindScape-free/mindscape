@@ -15,10 +15,10 @@ import {
 interface UserMapsTableProps {
   userMaps: any[];
   isLoading: boolean;
-  userId: string;
+  isOwner: boolean;
 }
 
-export default function UserMapsTable({ userMaps, isLoading, userId }: UserMapsTableProps) {
+export default function UserMapsTable({ userMaps, isLoading, isOwner }: UserMapsTableProps) {
   return (
     <div className="relative overflow-hidden rounded-2xl bg-white/[0.02] border border-white/10 p-5 sm:p-6 transition-all hover:border-white/20 hover:bg-white/[0.04] shadow-[inset_0_0_30px_rgba(255,255,255,0.01)] group/library">
       <div className="absolute top-0 left-0 w-64 h-64 bg-indigo-600/[0.03] rounded-full blur-[90px] pointer-events-none group-hover/library:bg-indigo-600/[0.06] transition-all duration-700" />
@@ -146,14 +146,14 @@ export default function UserMapsTable({ userMaps, isLoading, userId }: UserMapsT
                         })()}
                       </td>
                       <td className="py-2.5 text-right pr-4 bg-white/[0.02] rounded-r-2xl border-y border-r border-white/5 group-hover/row:bg-white/[0.05] transition-colors">
-                        <motion.button 
+                        {m.hasPublishedCopy || isOwner ? <motion.button
                           whileHover={{ scale: 1.1, x: -3 }}
                           whileTap={{ scale: 0.9 }}
-                          onClick={() => window.open(`/canvas?mapId=${m.id}&ownerId=${userId}`, '_blank')}
+                          onClick={() => window.open(m.hasPublishedCopy ? `/canvas?publicMapId=${encodeURIComponent(m.id)}` : `/canvas?mapId=${encodeURIComponent(m.id)}`, '_blank', 'noopener,noreferrer')}
                           className="p-2.5 rounded-lg bg-white/5 hover:bg-violet-600 text-zinc-400 hover:text-white border border-white/10 transition-all shadow-xl"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
-                        </motion.button>
+                        </motion.button> : <span className="text-xs text-muted-foreground">Private</span>}
                       </td>
                     </motion.tr>
                   );

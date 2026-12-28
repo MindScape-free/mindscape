@@ -78,8 +78,6 @@ import { mapMindMapRow, mapPublicMindMapRow } from '@/lib/map-mappers';
 // shareMindMapAction removed - using client-side sharing
 import { cn, depthFromServer } from '@/lib/utils';
 import { loadComparisonHistory } from '@/lib/comparison-history';
-import { toPlainObject } from '@/lib/serialize';
-import { withoutMapSourceFiles } from '@/lib/without-map-source-files';
 import { mindscapeMap } from '@/lib/mindscape-data';
 import { MINDSCAPE_TOUR_URL } from '@/lib/mindscape-tour';
 import { useMindMapStack } from '@/hooks/use-mind-map-stack';
@@ -1658,6 +1656,15 @@ function MindMapPageContent() {
       const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
       const cleanId = rawId.replace(/^(public_|share_)/, '');
 
+      // A viewer can copy the link they already opened without trying to
+      // create or replace the original owner's saved share.
+      if (isSharedView) {
+        const url = new URL('/canvas', baseUrl);
+        url.searchParams.set(params.sharedMapId ? 'sharedMapId' : 'mapId', params.sharedMapId || params.mapId || rawId);
+        if (params.lang && params.lang !== 'en') url.searchParams.set('lang', params.lang);
+        return { url: url.href, description: 'Anyone with this link can view this mind map.' };
+      }
+
       if (mindMap.isPublic) {
         const url = new URL('/canvas', baseUrl);
         url.searchParams.set('publicMapId', cleanId);
@@ -1665,11 +1672,17 @@ function MindMapPageContent() {
         return { url: url.href, description: 'Anyone with this link can view this public mind map.' };
       }
 
+      // Sharing reads the confirmed saved row, so flush the visible edit
+      // first when the Canvas still has unsaved changes.
+      if (hasUnsavedChanges) {
+        const savedId = await saveCanvasRevision(mindMap, true);
+        if (!savedId) throw new Error('Save this map before sharing.');
+      }
+
       const shareId = `share_${cleanId}`;
       const shareRes = await shareMindMapAction({
         id: shareId,
         originalMapId: cleanId,
-        content: toPlainObject(withoutMapSourceFiles(mindMap)),
       });
 
       if (!shareRes.success) throw new Error(shareRes.error || 'Failed to generate share link.');
@@ -1681,9 +1694,7 @@ function MindMapPageContent() {
     } catch (err: any) {
       toast({ variant: "destructive", title: "Sharing Failed", description: err.message || "Failed to generate share link." });
     } finally { setIsSharing(false); }
-    // `supabase` intentionally omitted: it is the stable getSupabaseClient() result.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mindMap, isSharing, user, toast, params.lang]);
+  }, [mindMap, isSharing, setIsSharing, toast, params.lang, params.sharedMapId, params.mapId, isSharedView, hasUnsavedChanges, saveCanvasRevision]);
 
   const sessionInput = generationInput?.sessionId === params.sessionId ? generationInput?.preview : undefined;
   const savedTargetId = params.mapId || params.sharedMapId || params.publicMapId;
