@@ -22,8 +22,9 @@ export async function GET(req: NextRequest) {
     const agents = await listAgents({ category, activeOnly });
     return NextResponse.json({ agents }, { headers: NO_STORE });
   } catch (error) {
+    console.error('[GET /api/admin/agents] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to list agents' },
+      { error: 'Failed to list agents' },
       { status: 500, headers: NO_STORE }
     );
   }
@@ -47,8 +48,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ agent }, { status: 201, headers: NO_STORE });
   } catch (error) {
+    console.error('[POST /api/admin/agents] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to create agent' },
+      { error: 'Failed to create agent' },
       { status: 500, headers: NO_STORE }
     );
   }

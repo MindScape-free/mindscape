@@ -26,8 +26,9 @@ export async function GET(
     }
     return NextResponse.json({ agent }, { headers: NO_STORE });
   } catch (error) {
+    console.error('[GET /api/admin/agents/[id]] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to fetch agent' },
+      { error: 'Failed to fetch agent' },
       { status: 500, headers: NO_STORE }
     );
   }
@@ -66,8 +67,9 @@ export async function PATCH(
     const updated = await updateAgent(id, changes);
     return NextResponse.json({ agent: updated }, { headers: NO_STORE });
   } catch (error) {
+    console.error('[PATCH /api/admin/agents/[id]] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to update agent' },
+      { error: 'Failed to update agent' },
       { status: 500, headers: NO_STORE }
     );
   }
@@ -95,8 +97,9 @@ export async function DELETE(
     await deleteAgent(id);
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (error) {
+    console.error('[DELETE /api/admin/agents/[id]] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to delete agent' },
+      { error: 'Failed to delete agent' },
       { status: 500, headers: NO_STORE }
     );
   }

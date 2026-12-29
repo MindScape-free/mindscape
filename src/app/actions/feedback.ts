@@ -167,6 +167,25 @@ export async function submitFeedbackAction(input: FeedbackInput) {
   }
 }
 
+function extractFeedbackAttachmentPath(entry: string): string | null {
+  const value = entry.trim();
+  if (!value) return null;
+  // Already a raw storage path: "<uuid>/<file>"
+  if (!/^https?:\/\//i.test(value)) {
+    return /^[0-9a-f-]{36}\/[^?#]+$/i.test(value) ? value : null;
+  }
+  try {
+    const url = new URL(value);
+    const marker = '/storage/v1/object/sign/feedback-attachments/';
+    const idx = url.pathname.indexOf(marker);
+    if (idx === -1) return null;
+    const rawPath = decodeURIComponent(url.pathname.slice(idx + marker.length));
+    return rawPath && !rawPath.includes('..') ? rawPath : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getFeedbackAction(filters?: { type?: string; status?: string; priority?: string }) {
   try {
     // P0 SECURITY: Require authenticated administrator before exposing feedback records
@@ -182,7 +201,46 @@ export async function getFeedbackAction(filters?: { type?: string; status?: stri
     const { data, error } = await query;
     if (error) throw error;
 
-    return { success: true, data: data || [] };
+    const rows = data || [];
+    const pathSet = new Set<string>();
+    for (const row of rows) {
+      if (!Array.isArray(row.attachments)) continue;
+      for (const att of row.attachments) {
+        if (typeof att !== 'string') continue;
+        const path = extractFeedbackAttachmentPath(att);
+        if (path) pathSet.add(path);
+      }
+    }
+
+    const signedByPath = new Map<string, string>();
+    if (pathSet.size > 0) {
+      try {
+        const { data: signedList } = await supabase.storage
+          .from('feedback-attachments')
+          .createSignedUrls([...pathSet], SIGNED_ATTACHMENT_TTL_SECONDS);
+        for (const item of signedList || []) {
+          if (item.path && item.signedUrl && !item.error) {
+            signedByPath.set(item.path, item.signedUrl);
+          }
+        }
+      } catch (signErr) {
+        console.warn('[getFeedbackAction] Could not re-sign feedback attachments:', signErr);
+      }
+    }
+
+    const hydrated = rows.map(row => {
+      if (!Array.isArray(row.attachments) || signedByPath.size === 0) return row;
+      return {
+        ...row,
+        attachments: row.attachments.map((att: unknown) => {
+          if (typeof att !== 'string') return att;
+          const path = extractFeedbackAttachmentPath(att);
+          return (path && signedByPath.get(path)) || att;
+        }),
+      };
+    });
+
+    return { success: true, data: hydrated };
   } catch (error: any) {
     console.error('Error getting feedback:', error);
     const msg = error?.message || '';

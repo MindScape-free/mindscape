@@ -90,8 +90,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ model: created }, { status: 201, headers: NO_STORE });
   } catch (error) {
+    console.error('[POST /api/admin/models] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to create model' },
+      { error: 'Failed to create model' },
       { status: 500, headers: NO_STORE }
     );
   }

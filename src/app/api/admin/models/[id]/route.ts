@@ -83,8 +83,9 @@ export async function PATCH(
     });
     return NextResponse.json({ model: updated }, { headers: NO_STORE });
   } catch (error) {
+    console.error('[PATCH /api/admin/models/[id]] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to update model' },
+      { error: 'Failed to update model' },
       { status: 500, headers: NO_STORE }
     );
   }
@@ -107,8 +108,9 @@ export async function DELETE(
     await deleteModel(id);
     return NextResponse.json({ ok: true }, { headers: NO_STORE });
   } catch (error) {
+    console.error('[DELETE /api/admin/models/[id]] Failed:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to delete model' },
+      { error: 'Failed to delete model' },
       { status: 500, headers: NO_STORE }
     );
   }
