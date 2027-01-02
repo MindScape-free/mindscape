@@ -174,7 +174,7 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
     const nextStep = async () => {
         if (step === 'CATEGORY') setStep('DETAILS');
         else if (step === 'DETAILS') {
-            const isValid = await trigger(['title', 'description']);
+            const isValid = await trigger(['title', 'affectedArea', 'description']);
             if (isValid) setStep('REVIEW');
         }
     };
@@ -361,10 +361,13 @@ export const FeedbackForm: React.FC<{ userId?: string, userName?: string, userEm
                                             <Label htmlFor="feedback-area" className="text-zinc-300 text-[10px] font-black uppercase tracking-widest font-sans px-1">Affected Page / Area <span className="text-zinc-400 normal-case tracking-normal font-normal">(optional)</span></Label>
                                             <Input 
                                                 id="feedback-area"
+                                                aria-invalid={Boolean(errors.affectedArea)}
+                                                aria-describedby={errors.affectedArea ? "feedback-area-error" : undefined}
                                                 {...register('affectedArea')}
                                                 placeholder="e.g. Canvas page, Sign in card, Navbar"
                                                 className="bg-black/40 border-white/5 h-16 rounded-[1.5rem] text-white px-8 font-sans placeholder:text-zinc-400 focus:border-primary/50 transition-all focus:bg-black/60 outline-none"
                                             />
+                                            {errors.affectedArea && <p id="feedback-area-error" className="text-destructive text-[9px] font-black uppercase tracking-widest px-2">Affected area must be at most 120 characters.</p>}
                                         </div>
 
                                         <div className="space-y-2">
